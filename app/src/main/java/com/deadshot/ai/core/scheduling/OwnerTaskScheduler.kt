@@ -16,6 +16,7 @@ import androidx.work.workDataOf
 import com.deadshot.ai.DeadshotApplication
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.workflow.WorkflowStatus
+import com.deadshot.ai.core.workflow.WorkflowExecutionResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -86,6 +87,95 @@ class OwnerTaskScheduler(
 
     suspend fun get(id: String): OwnerScheduledTask? = store.find(id)
 
+    /** Move a worker-owned record to the explicit owner-approval state. */
+    suspend fun markAwaitingApproval(id: String, message: String): Boolean {
+        val current = store.find(id) ?: return false
+        if (current.status !in setOf(OwnerScheduleStatus.RUNNING, OwnerScheduleStatus.AWAITING_APPROVAL)) {
+            return false
+        }
+        store.update(id) {
+            it.copy(
+                enabled = false,
+                status = OwnerScheduleStatus.AWAITING_APPROVAL,
+                lastResult = message.take(MAX_RESULT_CHARS)
+            )
+        }
+        return true
+    }
+
+    /**
+     * Commits the final result after an owner resumes a scheduled workflow.
+     * A verified periodic run gets a fresh WorkManager request; all ambiguous,
+     * rejected or unverified outcomes remain disabled and require review.
+     */
+    suspend fun recordApprovalOutcome(
+        id: String,
+        execution: WorkflowExecutionResult?
+    ): OwnerScheduledTask {
+        val outcome = OwnerScheduleOutcomePolicy.resolve(execution)
+        val now = System.currentTimeMillis()
+        val summary = execution?.summary()?.take(MAX_RESULT_CHARS)
+            ?: "Owner-approved workflow returned no execution receipt."
+        val shouldRepeat = outcome == OwnerScheduleStatus.COMPLETED &&
+            store.find(id)?.intervalMillis != null
+        val updated = store.update(id) { task ->
+            task.copy(
+                enabled = shouldRepeat,
+                status = if (shouldRepeat) OwnerScheduleStatus.SCHEDULED else outcome,
+                runAtEpochMillis = if (shouldRepeat) {
+                    now + requireNotNull(task.intervalMillis)
+                } else {
+                    task.runAtEpochMillis
+                },
+                lastRunAtEpochMillis = now,
+                lastResult = summary
+            )
+        }
+        if (shouldRepeat) {
+            try {
+                enqueue(updated)
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) {
+                    runCatching {
+                        store.update(id) {
+                            it.copy(
+                                enabled = false,
+                                status = OwnerScheduleStatus.NEEDS_REVIEW,
+                                lastResult = "Verified run completed, but the next periodic schedule could not be enqueued. Review before retrying."
+                            )
+                        }
+                    }
+                }
+                throw cancelled
+            } catch (failure: Exception) {
+                store.update(id) {
+                    it.copy(
+                        enabled = false,
+                        status = OwnerScheduleStatus.NEEDS_REVIEW,
+                        lastResult = "Verified run completed, but the next periodic schedule could not be enqueued: " +
+                            (failure.message ?: failure.javaClass.simpleName)
+                    )
+                }
+                throw failure
+            }
+        }
+        return updated
+    }
+
+    /** Record a rejected or interrupted scheduled workflow without replaying it. */
+    suspend fun markApprovalNeedsReview(id: String, message: String): Boolean {
+        if (store.find(id) == null) return false
+        store.update(id) {
+            it.copy(
+                enabled = false,
+                status = OwnerScheduleStatus.NEEDS_REVIEW,
+                lastRunAtEpochMillis = System.currentTimeMillis(),
+                lastResult = message.take(MAX_RESULT_CHARS)
+            )
+        }
+        return true
+    }
+
     suspend fun delete(id: String): Boolean {
         val current = store.find(id) ?: return false
         workManager.cancelUniqueWork(uniqueName(id)).await()
@@ -128,6 +218,7 @@ class OwnerTaskScheduler(
 
     companion object {
         const val MAX_COMMAND_CHARS = 12_000
+        const val MAX_RESULT_CHARS = 8_000
         const val MINIMUM_LEAD_TIME_MILLIS = 5_000L
         const val TAG_OWNER_SCHEDULE = "deadshot-owner-scheduled-task"
         const val KEY_SCHEDULE_ID = "owner_schedule_id"
