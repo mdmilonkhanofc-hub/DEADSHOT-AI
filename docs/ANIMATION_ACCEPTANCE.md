@@ -34,4 +34,4 @@ This overrides the earlier product-design preference to follow Android's global 
 
 ## Current limitations
 
-The Chat list's final auto-scroll still uses Compose's native `animateScrollToItem`; it is not yet migrated to the app-owned frame clock. Physical-device frame pacing, reduced-intensity tuning and full avatar/TTS lip-sync acceptance remain open.
+The Chat list's final auto-scroll now uses the app-owned frame clock; it animates estimated distance and corrects against the measured target item. Physical-device scroll pacing remains an acceptance gate. Physical-device frame pacing, reduced-intensity tuning and full avatar/TTS lip-sync acceptance remain open.
