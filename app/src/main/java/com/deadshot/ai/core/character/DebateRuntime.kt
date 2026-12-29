@@ -16,6 +16,7 @@ data class DebateRuntimeState(
     val session: DebateSession? = null,
     val busy: Boolean = false,
     val speakingCharacterId: String? = null,
+    val verifying: Boolean = false,
     val lastVoiceMessage: String? = null,
     val lastError: String? = null
 )
@@ -67,7 +68,7 @@ class DebateRuntime(
         }
         var session = requireNotNull(sessions.get(sessionId)) { "Debate session was not found." }
         require(session.state == DebateState.OPEN) { "Debate session is not open." }
-        mutableState.value = mutableState.value.copy(busy = true, lastError = null)
+        mutableState.value = mutableState.value.copy(busy = true, verifying = false, lastError = null)
         try {
             repeat(rounds) {
                 for (characterId in session.participantIds) {
@@ -88,6 +89,7 @@ class DebateRuntime(
         } finally {
             mutableState.value = mutableState.value.copy(
                 busy = false,
+                verifying = false,
                 speakingCharacterId = null,
                 session = sessions.get(sessionId) ?: mutableState.value.session
             )
@@ -212,7 +214,7 @@ class DebateRuntime(
 
     fun pause(sessionId: String): DebateSession = synchronized(playbackLock) {
         val updated = sessions.pause(sessionId)
-        mutableState.value = mutableState.value.copy(session = updated, speakingCharacterId = null)
+        mutableState.value = mutableState.value.copy(session = updated, speakingCharacterId = null, verifying = false)
         speech.stop()
         updated
     }
@@ -225,7 +227,7 @@ class DebateRuntime(
 
     fun stop(sessionId: String): DebateSession = synchronized(playbackLock) {
         val updated = sessions.stop(sessionId)
-        mutableState.value = mutableState.value.copy(session = updated, speakingCharacterId = null, busy = false)
+        mutableState.value = mutableState.value.copy(session = updated, speakingCharacterId = null, verifying = false, busy = false)
         speech.stop()
         updated
     }
@@ -273,7 +275,7 @@ class DebateRuntime(
             appendLine("DEBATE TRANSCRIPT:")
             appendLine(transcript.take(MAX_VERIFIER_TRANSCRIPT_CHARS))
         }.take(MAX_VERIFIER_PROMPT_CHARS)
-        mutableState.value = mutableState.value.copy(busy = true, speakingCharacterId = verifier.characterId, lastError = null)
+        mutableState.value = mutableState.value.copy(busy = true, verifying = true, speakingCharacterId = null, lastError = null)
         try {
             val response = brain.generate(
                 ModelRequest(
