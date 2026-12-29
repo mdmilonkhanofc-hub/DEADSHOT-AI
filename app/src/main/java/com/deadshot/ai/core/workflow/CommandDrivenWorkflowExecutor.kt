@@ -38,6 +38,16 @@ data class PendingWorkflowApproval(
     val expiresAtEpochMillis: Long
 )
 
+data class PendingWorkflowRecovery(
+    val requestId: String,
+    val workflowTitle: String,
+    val stepId: String,
+    val skillId: String,
+    val actionKind: String,
+    val instruction: String,
+    val approvalCreatedAtEpochMillis: Long
+)
+
 private data class SuspendedWorkflow(
     val plan: WorkflowPlan,
     val sensitivity: DataSensitivity,
@@ -71,6 +81,8 @@ class CommandDrivenWorkflowExecutor(
     private val motionSequences = ConcurrentHashMap<String, AtomicLong>()
     private val mutablePendingApproval = MutableStateFlow<PendingWorkflowApproval?>(null)
     val pendingApproval: StateFlow<PendingWorkflowApproval?> = mutablePendingApproval.asStateFlow()
+    private val mutableRecoveryReview = MutableStateFlow<PendingWorkflowRecovery?>(null)
+    val recoveryReview: StateFlow<PendingWorkflowRecovery?> = mutableRecoveryReview.asStateFlow()
     private var suspendedWorkflow: SuspendedWorkflow? = null
 
     suspend fun handle(
@@ -82,7 +94,17 @@ class CommandDrivenWorkflowExecutor(
         require(command.isNotBlank() && command.length <= MAX_COMMAND_CHARS) {
             "Command is empty or exceeds the mobile task limit."
         }
+        if (mutableRecoveryReview.value != null) {
+            return CommandDrivenResponse(
+                "আগে অনুমোদিত একটি workflow action-এর ফল অনিশ্চিত। Recovery review acknowledge না করা পর্যন্ত নতুন execution শুরু করিনি। একই external action পুনরায় চালাবেন না।"
+            )
+        }
         if (mutablePendingApproval.value == null) restorePendingApproval()
+        if (mutableRecoveryReview.value != null) {
+            return CommandDrivenResponse(
+                "আগে অনুমোদিত একটি workflow action-এর ফল অনিশ্চিত। Recovery review acknowledge না করা পর্যন্ত নতুন execution শুরু করিনি। একই external action পুনরায় চালাবেন না।"
+            )
+        }
         if (mutablePendingApproval.value != null) {
             return CommandDrivenResponse(
                 "একটি high-risk action approval-এর অপেক্ষায় আছে। সেটি approve/reject না করা পর্যন্ত নতুন execution শুরু করিনি।"
@@ -299,6 +321,26 @@ class CommandDrivenWorkflowExecutor(
             expectedRequestId.toByteArray(Charsets.US_ASCII),
             saved.requestId.toByteArray(Charsets.US_ASCII)
         )
+        if (spec == null || !requestMatches) {
+            workflowApprovalStore.clear()
+            return false
+        }
+        if (saved.executionInProgress) {
+            // An approved action may have reached an external system before the
+            // process died. Keep the encrypted marker and require owner review;
+            // never reconstruct an approval or automatically replay the action.
+            mutableRecoveryReview.value = PendingWorkflowRecovery(
+                requestId = saved.requestId,
+                workflowTitle = saved.checkpoint.plan.title,
+                stepId = spec.id,
+                skillId = spec.skillId,
+                actionKind = spec.actionKind.name,
+                instruction = spec.instruction,
+                approvalCreatedAtEpochMillis = saved.createdAtEpochMillis
+            )
+            clearPendingApproval()
+            return false
+        }
         val timeValid = saved.createdAtEpochMillis <= now + MAX_APPROVAL_FUTURE_SKEW_MILLIS &&
             now < saved.expiresAtEpochMillis
         if (spec == null || !requestMatches || !timeValid) {
@@ -340,17 +382,17 @@ class CommandDrivenWorkflowExecutor(
         ) {
             return CommandDrivenResponse("Approval token মেলেনি। কোনো action execute করা হয়নি।")
         }
-        if (System.currentTimeMillis() !in
-            suspended.createdAtEpochMillis..(approval.expiresAtEpochMillis - 1L)
-        ) {
+        val now = System.currentTimeMillis()
+        if (now < suspended.createdAtEpochMillis || now >= approval.expiresAtEpochMillis) {
             workflowApprovalStore.clear()
             emitWorkflowMotion(suspended.plan.id, MotionEventType.CANCELLED)
             clearPendingApproval()
             return CommandDrivenResponse("Approval-এর সময়সীমা শেষ। কোনো high-risk action execute হয়নি; external side effect review করে নতুন command দিন।")
         }
-        // Consume the encrypted checkpoint before execution so an app/process crash
-        // cannot replay an already-approved non-idempotent external action.
-        workflowApprovalStore.clear()
+        // Persist an in-progress marker before execution. If the process dies
+        // during a non-idempotent external action, startup requires owner review
+        // instead of replaying an action with an ambiguous remote outcome.
+        workflowApprovalStore.markExecutionStarted(requestId)
         clearPendingApproval()
         val result = executeWithMotion(
             plan = suspended.plan,
@@ -363,7 +405,8 @@ class CommandDrivenWorkflowExecutor(
             suspended.plan,
             suspended.sensitivity,
             result,
-            suspended.ownerCommand
+            suspended.ownerCommand,
+            consumedApproval = suspended
         )
         val details = result.steps.joinToString("\n") { step ->
             "- ${step.stepId} · ${step.status}: ${step.message.take(MAX_STEP_SUMMARY_CHARS)}"
@@ -386,6 +429,16 @@ class CommandDrivenWorkflowExecutor(
         if (!current.requestId.equals(requestId, ignoreCase = true)) return false
         workflowApprovalStore.clear()
         suspendedWorkflow?.let { emitWorkflowMotion(it.plan.id, MotionEventType.CANCELLED) }
+        clearPendingApproval()
+        return true
+    }
+
+    /** Acknowledge an interrupted approved action only after checking its external postcondition. */
+    suspend fun acknowledgeInterruptedExecution(requestId: String): Boolean {
+        val current = mutableRecoveryReview.value ?: return false
+        if (!current.requestId.equals(requestId, ignoreCase = true)) return false
+        workflowApprovalStore.clear()
+        mutableRecoveryReview.value = null
         clearPendingApproval()
         return true
     }
@@ -490,11 +543,29 @@ class CommandDrivenWorkflowExecutor(
         plan: WorkflowPlan,
         sensitivity: DataSensitivity,
         result: WorkflowExecutionResult,
-        ownerCommand: String
+        ownerCommand: String,
+        consumedApproval: SuspendedWorkflow? = null
     ): Boolean {
         val waiting = result.steps.firstOrNull { it.status == WorkflowStepStatus.NEEDS_APPROVAL }
         if (waiting == null) {
+            if (consumedApproval != null &&
+                !(result.status == WorkflowStatus.COMPLETED && result.independentlyVerified)
+            ) {
+                val spec = consumedApproval.plan.steps.first { it.id == consumedApproval.approvedStepId }
+                mutableRecoveryReview.value = PendingWorkflowRecovery(
+                    requestId = consumedApproval.requestId,
+                    workflowTitle = consumedApproval.plan.title,
+                    stepId = spec.id,
+                    skillId = spec.skillId,
+                    actionKind = spec.actionKind.name,
+                    instruction = spec.instruction,
+                    approvalCreatedAtEpochMillis = consumedApproval.createdAtEpochMillis
+                )
+                clearPendingApproval()
+                return true
+            }
             workflowApprovalStore.clear()
+            mutableRecoveryReview.value = null
             clearPendingApproval()
             return true
         }
@@ -540,6 +611,7 @@ class CommandDrivenWorkflowExecutor(
             return false
         }
 
+        mutableRecoveryReview.value = null
         suspendedWorkflow = SuspendedWorkflow(
             plan = plan,
             sensitivity = sensitivity,
