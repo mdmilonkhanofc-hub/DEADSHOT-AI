@@ -260,6 +260,7 @@ class DebateRuntime(
             "The registered independent Verifier persona is unavailable."
         }
         require(verifier.characterId !in session.participantIds)
+        val verificationGeneration = playbackGeneration.get()
         val citedInTranscript = session.turns.flatMap { it.evidenceIds }.distinct()
         require(citedInTranscript.isNotEmpty()) {
             "No host-verified source has been cited in a Debate turn; convergence is blocked."
@@ -306,6 +307,9 @@ class DebateRuntime(
             }.orEmpty()
             val idsAreValid = requestedIds.isNotEmpty() &&
                 requestedIds.all { it in citedInTranscript && it in session.availableEvidenceIds }
+            check(playbackGeneration.get() == verificationGeneration) {
+                "Independent verification was interrupted by Debate pause or stop; the stale result was discarded."
+            }
             val summary = payload?.optString("summary")?.trim()
                 ?.takeIf { it.isNotBlank() }
                 ?.take(DebateSessionController.MAX_VERIFIER_SUMMARY_CHARS)
