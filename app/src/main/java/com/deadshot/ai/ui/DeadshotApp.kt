@@ -1266,8 +1266,8 @@ private fun SystemDashboardCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        if (readiness.aiReady) "AI engine: provider ready"
-                        else "AI engine: model setup required",
+                        if (readiness.aiReady) "AI provider route: ready"
+                        else "AI provider route: unavailable",
                         style = MaterialTheme.typography.bodyMedium,
                         color = aiColor
                     )
@@ -1291,7 +1291,7 @@ private fun SystemDashboardCard(
                             readiness.onlineProviderReady
                         )
                         DashboardStatusRow(
-                            "Configured provider entries",
+                            "Provider adapters registered",
                             readiness.configuredProviderCount.toString()
                         )
                         Divider(color = Color(0xFF29384C))
