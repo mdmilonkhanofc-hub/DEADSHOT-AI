@@ -330,8 +330,7 @@ class AppContainer(context: Context) {
         professionalSkillRegistry.register(
             CreatorProjectHistorySkill(
                 profile("project_memory_archivist"),
-                creatorProjectsRoot,
-                creatorProjectProtector
+                creatorProjectHistoryStore
             )
         )
 
@@ -355,11 +354,11 @@ class AppContainer(context: Context) {
             "voice_director" to "voice_director",
             "sound_designer" to "sound_designer",
             "video_editor" to "professional_video_editor",
-            "youtube_strategist" to "youtube_channel_analyst"
-            , "motion_graphics" to "motion_graphics_typography"
-            , "copyright_auditor" to "copyright_licensing_auditor"
-            , "independent_qa" to "documentary_quality_controller"
-            , "project_archivist" to "project_memory_archivist"
+            "youtube_strategist" to "youtube_channel_analyst",
+            "motion_graphics" to "motion_graphics_typography",
+            "copyright_auditor" to "copyright_licensing_auditor",
+            "independent_qa" to "documentary_quality_controller",
+            "project_archivist" to "project_memory_archivist"
         )
         productionAgentSkills.forEach { (roleId, skillId) ->
             specialistWorkerRegistry.register(
