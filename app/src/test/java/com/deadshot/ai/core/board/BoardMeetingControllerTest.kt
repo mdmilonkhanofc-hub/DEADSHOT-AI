@@ -1,5 +1,6 @@
 package com.deadshot.ai.core.board
 
+import com.deadshot.ai.core.agent.AgentExecutionStatus
 import com.deadshot.ai.core.agent.AgentRoleSkillBindings
 import com.deadshot.ai.core.agent.AgentTask
 import com.deadshot.ai.core.agent.AgentWorkerResult
@@ -45,7 +46,7 @@ class BoardMeetingControllerTest {
         }
     }
 
-    @Test fun storesOwnerTurnsDecisionsDissentAndFinalMinutes() {
+    @Test fun storesOwnerTurnsDecisionsDissentAndBlocksFinalMinutesWithoutVerifier() {
         val store = MemoryPersistence()
         val controller = controller(store)
         val id = meetingId()
@@ -58,11 +59,12 @@ class BoardMeetingControllerTest {
         controller.addDisagreement(id, "Severity needs contextual review.")
         controller.addUnresolvedItem(id, "No runtime artifact was provided.")
         controller.pause(id)
-        controller.resume(id)
-        controller.finish(id, "Decision and dissent preserved.")
+        assertThrows(IllegalStateException::class.java) {
+            controller.finish(id, "Decision and dissent preserved.")
+        }
         val restored = controller(store).get(id)!!
-        assertEquals(BoardMeetingStatus.ENDED, restored.status)
-        assertEquals("Decision and dissent preserved.", restored.minutes)
+        assertEquals(BoardMeetingStatus.PAUSED, restored.status)
+        assertNull(restored.minutes)
         assertEquals(1, restored.decisions.size)
         assertEquals(1, restored.disagreements.size)
         assertEquals(1, restored.unresolvedItems.size)
@@ -81,6 +83,42 @@ class BoardMeetingControllerTest {
         controller.recordOwnerTurn(id, "Pause and explain the engineering risk.")
         assertEquals("speaker.owner", controller.get(id)!!.turns.single().speakerId)
         assertNull(controller.get(id)!!.activeSpeakerId)
+    }
+
+    @Test fun mixedSkillBatchKeepsIndividualFailuresButMarksPartialResultsReady() {
+        val controller = controller()
+        val id = meetingId()
+        controller.create(id, BoardTeamId.NORMAL, "Production task", listOf(
+            BoardAgendaItem("production", "Production", "Review multiple assigned skills")
+        ))
+        controller.activate(id)
+        val results = controller.recordWorkerResults(
+            id,
+            "normal_n2",
+            listOf(
+                AgentWorkerResult(
+                    taskId = "skill-task-video",
+                    roleId = "video_editor",
+                    status = AgentExecutionStatus.FAILED,
+                    output = "Video editor adapter failed.",
+                    adapterId = null,
+                    adapterVersion = null
+                ),
+                AgentWorkerResult(
+                    taskId = "skill-task-timeline",
+                    roleId = "timeline_editor",
+                    status = AgentExecutionStatus.SUCCEEDED_UNVERIFIED,
+                    output = "Timeline review completed without a verification receipt.",
+                    adapterId = null,
+                    adapterVersion = null
+                )
+            )
+        )
+        assertEquals(BoardMemberState.RESULT_READY, results.memberStates["normal_n2"])
+        assertEquals(
+            listOf(AgentExecutionStatus.FAILED, AgentExecutionStatus.SUCCEEDED_UNVERIFIED),
+            results.turns.mapNotNull { it.executionStatus }
+        )
     }
 
     @Test fun processDeathRecoversActivePlaybackAsPausedWithoutStaleSpeaker() {

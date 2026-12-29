@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.board
 
 import com.deadshot.ai.core.agent.AgentDataClass
+import com.deadshot.ai.core.agent.AgentRoleCatalog
 import com.deadshot.ai.core.agent.AgentTask
 import com.deadshot.ai.core.agent.AgentTaskScope
 import com.deadshot.ai.core.agent.AgentWorkerResult
@@ -178,10 +179,20 @@ class BoardMeetingWorkerCoordinator(
         meeting: BoardMeetingSession,
         characterId: String,
         request: BoardRoleTaskRequest
-    ): String = buildString {
+    ): String {
+        val member = roster.resolve(meeting.teamId).members.single {
+            it.profile.characterId == characterId
+        }
+        val role = requireNotNull(AgentRoleCatalog.find(request.roleId))
+        return buildString {
         appendLine("BOARD_MEETING_ID: ${meeting.id}")
         appendLine("BOARD_TEAM: ${meeting.teamId.name}")
         appendLine("BOARD_MEMBER_ID: $characterId")
+        appendLine("MEMBER_PERSONA_STYLE: ${member.profile.personaStyle}")
+        appendLine("MEMBER_EVIDENCE_RESPONSIBILITY: ${member.profile.evidenceRole}")
+        appendLine("SPECIALIST_ROLE: ${role.displayName}")
+        appendLine("SPECIALIST_ROLE_PURPOSE: ${role.purpose}")
+        appendLine("Speak in this member's established persona. The role purpose narrows the task; do not impersonate another member.") 
         appendLine("BOARD_ROLE_ID: ${request.roleId}")
         appendLine("MEETING_TOPIC: ${meeting.topic}")
         appendLine("AGENDA:")
@@ -193,7 +204,8 @@ class BoardMeetingWorkerCoordinator(
         appendLine("Return a concise, evidence-aware result. Mark assumptions and unresolved items.")
         appendLine("OWNER_REQUEST:")
         append(request.instruction)
-    }.take(MAX_TASK_INSTRUCTION_CHARS)
+        }.take(MAX_TASK_INSTRUCTION_CHARS)
+    }
 
     companion object {
         private const val MAX_OWNER_INSTRUCTION_CHARS = 8_000

@@ -275,14 +275,17 @@ class BoardMeetingController(
                 verificationReceipt = receipt
             )
         }
-        val lastState = when (results.last().status) {
-            AgentExecutionStatus.SUCCEEDED, AgentExecutionStatus.SUCCEEDED_UNVERIFIED -> BoardMemberState.RESULT_READY
-            AgentExecutionStatus.BLOCKED -> BoardMemberState.BLOCKED
-            AgentExecutionStatus.FAILED, AgentExecutionStatus.TIMED_OUT -> BoardMemberState.FAILED
+        val aggregateState = when {
+            results.any {
+                it.status == AgentExecutionStatus.SUCCEEDED ||
+                    it.status == AgentExecutionStatus.SUCCEEDED_UNVERIFIED
+            } -> BoardMemberState.RESULT_READY
+            results.any { it.status == AgentExecutionStatus.BLOCKED } -> BoardMemberState.BLOCKED
+            else -> BoardMemberState.FAILED
         }
         current.copy(
             turns = current.turns + newTurns,
-            memberStates = current.memberStates + (characterId to lastState)
+            memberStates = current.memberStates + (characterId to aggregateState)
         )
     }
 
@@ -319,16 +322,20 @@ class BoardMeetingController(
         )
     }
 
+    /**
+     * Final minutes are blocked until host-verified source evidence and an
+     * independent non-participant Board verifier are wired. A transcript alone
+     * must never be promoted to a verified Board decision.
+     */
     @Synchronized
-    fun finish(id: String, minutes: String) = update(id) { current ->
+    fun finish(id: String, minutes: String): BoardMeetingSession {
+        val current = requireNotNull(sessions[id]) { "Board Meeting does not exist." }
         require(current.status == BoardMeetingStatus.ACTIVE || current.status == BoardMeetingStatus.PAUSED)
         require(current.activeSpeakerId == null) { "Stop current speaker playback before finalizing minutes." }
         require(minutes.isNotBlank() && minutes.length <= MAX_MINUTES_CHARS)
-        current.copy(
-            status = BoardMeetingStatus.ENDING, activeSpeakerId = null,
-            memberStates = current.participantIds.associateWith { BoardMemberState.IDLE },
-            minutes = minutes.trim()
-        ).copy(status = BoardMeetingStatus.ENDED)
+        throw IllegalStateException(
+            "Board finalization is blocked until trusted evidence resolution and independent verifier approval are implemented."
+        )
     }
 
     @Synchronized

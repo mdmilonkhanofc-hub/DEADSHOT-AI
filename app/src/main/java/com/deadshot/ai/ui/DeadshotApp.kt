@@ -227,6 +227,8 @@ class ChatViewModel(
     val recoveryError = mutableRecoveryError.asStateFlow()
     private var activeSendJob: Job? = null
     private var activeTaskId: String? = null
+    private var activeBoardJob: Job? = null
+    private var activeBoardMeetingId: String? = null
     val busy = mutableBusy.asStateFlow()
 
     init {
@@ -573,8 +575,9 @@ class ChatViewModel(
 
     fun startBoardMeeting(teamId: BoardTeamId, topic: String) {
         val cleanTopic = topic.trim().take(500)
-        if (cleanTopic.isBlank()) return
-        viewModelScope.launch {
+        if (cleanTopic.isBlank() || activeBoardJob?.isActive == true) return
+        activeBoardJob = viewModelScope.launch {
+            var createdMeetingId: String? = null
             try {
                 val session = boardMeetingController.create(
                     meetingId = "board-" + UUID.randomUUID().toString(),
@@ -588,6 +591,8 @@ class ChatViewModel(
                     )
                 )
                 boardMeetingController.activate(session.id)
+                createdMeetingId = session.id
+                activeBoardMeetingId = session.id
                 chats.add(
                     "assistant",
                     (if (teamId == BoardTeamId.DARK) "Dark Board" else "Normal Board") +
@@ -595,29 +600,39 @@ class ChatViewModel(
                     "board-meeting-started"
                 )
                 executeBoardRound(session.id, cleanTopic)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: Exception) {
                 chats.add(
                     "assistant",
                     "Board Meeting শুরু বা চালানো যায়নি: " + (failure.message ?: failure.javaClass.simpleName),
                     "board-meeting-error"
                 )
+            } finally {
+                if (activeBoardMeetingId == createdMeetingId) activeBoardJob = null
             }
         }
     }
 
     fun askBoardQuestion(meetingId: String, question: String) {
         val cleanQuestion = question.trim().take(8_000)
-        if (cleanQuestion.isBlank()) return
-        viewModelScope.launch {
+        if (cleanQuestion.isBlank() || activeBoardJob?.isActive == true ||
+            activeBoardMeetingId != meetingId
+        ) return
+        activeBoardJob = viewModelScope.launch {
             try {
                 boardMeetingController.recordOwnerTurn(meetingId, cleanQuestion)
                 executeBoardRound(meetingId, cleanQuestion)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: Exception) {
                 chats.add(
                     "assistant",
                     "Board-এর follow-up সম্পন্ন হয়নি: " + (failure.message ?: failure.javaClass.simpleName),
                     "board-follow-up-error"
                 )
+            } finally {
+                if (activeBoardMeetingId == meetingId) activeBoardJob = null
             }
         }
     }
@@ -625,6 +640,11 @@ class ChatViewModel(
     fun pauseBoardMeeting(meetingId: String) {
         viewModelScope.launch {
             try {
+                if (activeBoardMeetingId == meetingId) {
+                    activeBoardJob?.cancel()
+                    activeBoardJob = null
+                    activeBoardMeetingId = null
+                }
                 speechOutput.stopPlayback()
                 boardMeetingController.pause(meetingId)
             } catch (failure: Exception) {
@@ -634,7 +654,10 @@ class ChatViewModel(
     }
 
     fun resumeBoardMeeting(meetingId: String) {
-        runCatching { boardMeetingController.resume(meetingId) }
+        runCatching {
+            boardMeetingController.resume(meetingId)
+            activeBoardMeetingId = meetingId
+        }
             .onFailure { failure ->
                 viewModelScope.launch {
                     chats.add("assistant", "Board resume করা যায়নি: " + (failure.message ?: "unknown error"), "board-resume-error")
@@ -645,6 +668,11 @@ class ChatViewModel(
     fun stopBoardMeeting(meetingId: String) {
         viewModelScope.launch {
             try {
+                if (activeBoardMeetingId == meetingId) {
+                    activeBoardJob?.cancel()
+                    activeBoardJob = null
+                    activeBoardMeetingId = null
+                }
                 speechOutput.stopPlayback()
                 boardMeetingController.stop(meetingId)
             } catch (failure: Exception) {

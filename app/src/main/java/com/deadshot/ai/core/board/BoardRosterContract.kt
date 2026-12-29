@@ -40,7 +40,7 @@ data class ResolvedBoardMember(
 
 data class ResolvedBoardTeam(val teamId: BoardTeamId, val members: List<ResolvedBoardMember>)
 
-/** Canonical six-member roster recovered from the prior owner-authored Boardroom specification. */
+/** Current working 3+3 roster derived from owner requirements; not a recovered historical ID table. */
 object BoardTeamCatalog {
     fun definitions(): List<BoardTeamDefinition> = listOf(
         BoardTeamDefinition(BoardTeamId.NORMAL, listOf(
