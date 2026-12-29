@@ -4,6 +4,7 @@ import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
+import com.deadshot.ai.core.brain.ProviderMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -15,7 +16,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
 
-data class OpenRouterFreeModel(val id: String, val name: String, val contextLength: Long)
+data class OpenRouterFreeModel(val id: String, val name: String, val contextLength: Long, val supportsImages: Boolean = false)
 
 data class OpenRouterFreeStatus(
     val enabled: Boolean,
@@ -45,6 +46,9 @@ class OpenRouterFreeProvider(
     override val supportsPersonalData: Boolean
         get() = configuration.isEnabled() && configuration.allowPersonalData()
     override val isLocal: Boolean = false
+    override val supportsImages: Boolean
+        get() = configuration.isEnabled() && configuration.allowImageDataTransfer() &&
+            lastStatus?.freeModels?.any { it.id == configuration.selectedModel() && it.supportsImages } == true
     override val isReady: Boolean get() = configuration.isEnabled() && lastStatus?.ready == true
 
     private val statusLock = Mutex()
@@ -87,13 +91,16 @@ class OpenRouterFreeProvider(
                     val item = raw.optJSONObject(index) ?: return@mapNotNull null
                     val modelId = item.optString("id").trim()
                     val pricing = item.optJSONObject("pricing") ?: return@mapNotNull null
-                    if (!isZeroPriceFreeModel(modelId, pricing.optString("prompt"), pricing.optString("completion"))) {
+                    if (!OpenRouterFreeVisionPolicy.isZeroPriceFreeModel(modelId, pricing, requiresImageInput = false)) {
                         return@mapNotNull null
                     }
+                    val supportsImages = OpenRouterFreeVisionPolicy.supportsImageInput(item.optJSONObject("architecture")) &&
+                        OpenRouterFreeVisionPolicy.isZeroPriceFreeModel(modelId, pricing, requiresImageInput = true)
                     OpenRouterFreeModel(
                         modelId,
                         item.optString("name").takeIf { it.isNotBlank() } ?: modelId,
-                        item.optLong("context_length", 0L).coerceAtLeast(0L)
+                        item.optLong("context_length", 0L).coerceAtLeast(0L),
+                        supportsImages
                     )
                 }.distinctBy { it.id }.sortedBy { it.id }
 
@@ -121,7 +128,14 @@ class OpenRouterFreeProvider(
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> = withContext(Dispatchers.IO) {
         try {
             inferenceLock.withLock {
-                require(request.image == null) { "OpenRouter free-only route currently accepts text only." }
+                if (request.image != null) {
+                    require(request.providerMode == ProviderMode.CLOUD_ONLY) {
+                        "Image data is never sent automatically; explicitly select the approved online image route."
+                    }
+                    require(configuration.allowImageDataTransfer()) {
+                        "Image transfer is disabled. Enable the separate image-data setting first."
+                    }
+                }
                 require(request.sensitivity != DataSensitivity.CONFIDENTIAL) {
                     "Confidential data cannot be sent to OpenRouter."
                 }
