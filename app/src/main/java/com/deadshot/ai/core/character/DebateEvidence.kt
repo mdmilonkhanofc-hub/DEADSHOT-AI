@@ -11,7 +11,9 @@ data class DebateEvidenceSource(
     val sourceTitle: String,
     val sourceUrl: String,
     val supportingExcerpt: String,
-    val publishedDate: String?
+    val publishedDate: String?,
+    val reviewedBy: String? = null,
+    val reviewedAtEpochMillis: Long? = null
 ) {
     init {
         require(evidenceId.matches(Regex("[A-Za-z0-9_-]{1,64}")))
