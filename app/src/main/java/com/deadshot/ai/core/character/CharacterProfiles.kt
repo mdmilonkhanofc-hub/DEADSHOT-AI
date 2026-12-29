@@ -192,66 +192,32 @@ class DebateSessionController(
         it.copy(state = DebateState.OPEN)
     }
 
-    /** A verifier must be outside the participant roster and cite evidence before convergence. */
-    @Synchronized fun recordVerifierResult(
-        sessionId: String,
-        verifierId: String,
-        evidenceIds: List<String>,
-        passed: Boolean
-    ): DebateSession = update(sessionId) {
-        require(it.state == DebateState.OPEN || it.state == DebateState.PAUSED)
-        require(verifierId == VERIFIER_ID && characters.find(verifierId) != null &&
-            verifierId !in it.participantIds
-        ) { "Only the registered independent Verifier character may converge a Debate." }
-        val verifiedEvidenceIds = validateEvidenceIds(evidenceIds)
-        require(verifiedEvidenceIds.isNotEmpty()) { "Verifier evidence is required." }
-        require(verifiedEvidenceIds.all { it in it.availableEvidenceIds }) {
-            "The verifier may cite only evidence attached to this Debate session."
-        }
-        it.copy(
-            state = if (passed) DebateState.CONVERGED else DebateState.OPEN,
-            verifierId = verifierId,
-            verifierEvidenceIds = verifiedEvidenceIds,
-            verifierSummary = null
-        )
-    }
-
-    @Synchronized fun stop(sessionId: String): DebateSession = update(sessionId) {
-        require(it.state != DebateState.CONVERGED)
-        it.copy(state = DebateState.STOPPED)
-    }
-
+    /** Only the registered independent Verifier can evaluate host-verified session evidence. */
     @Synchronized fun recordVerifierResult(
         sessionId: String,
         verifierId: String,
         evidenceIds: List<String>,
         passed: Boolean,
-        summary: String
-    ): DebateSession = update(sessionId) {
-        require(summary.isNotBlank() && summary.length <= MAX_VERIFIER_SUMMARY_CHARS)
-        val verified = recordVerifierResultWithoutSummary(it, verifierId, evidenceIds, passed)
-        verified.copy(verifierSummary = summary.trim())
-    }
-
-    private fun recordVerifierResultWithoutSummary(
-        current: DebateSession,
-        verifierId: String,
-        evidenceIds: List<String>,
-        passed: Boolean
-    ): DebateSession {
+        summary: String? = null
+    ): DebateSession = update(sessionId) { current ->
         require(current.state == DebateState.OPEN || current.state == DebateState.PAUSED)
         require(verifierId == VERIFIER_ID && characters.find(verifierId) != null &&
             verifierId !in current.participantIds
         ) { "Only the registered independent Verifier character may converge a Debate." }
         val verifiedEvidenceIds = validateEvidenceIds(evidenceIds)
         require(verifiedEvidenceIds.isNotEmpty()) { "Verifier evidence is required." }
-        require(verifiedEvidenceIds.all { it in current.availableEvidenceIds }) {
+        require(verifiedEvidenceIds.all { evidenceId -> evidenceId in current.availableEvidenceIds }) {
             "The verifier may cite only evidence attached to this Debate session."
         }
-        return current.copy(
+        val normalizedSummary = summary?.trim()
+        require(summary == null || !normalizedSummary.isNullOrBlank() &&
+            normalizedSummary.length <= MAX_VERIFIER_SUMMARY_CHARS
+        ) { "Verifier summary is empty or too large." }
+        current.copy(
             state = if (passed) DebateState.CONVERGED else DebateState.OPEN,
             verifierId = verifierId,
-            verifierEvidenceIds = verifiedEvidenceIds
+            verifierEvidenceIds = verifiedEvidenceIds,
+            verifierSummary = normalizedSummary
         )
     }
 
