@@ -49,7 +49,7 @@ class OfficeArtifactEngineTest {
     @Test fun createsValidXlsxPackageWithInlineStringsAndNoFormulaExecution() {
         val bytes = OfficeArtifactEngine.createXlsxBytes(
             "Sales: Q4",
-            "Name,Amount,Formula\nAlice,125,=HYPERLINK(\"https://bad.example\")"
+            "Name,Amount,Formula\nAlice,125,\"=HYPERLINK(\"\"https://bad.example\"\")\""
         )
         val entries = unzip(bytes)
         assertTrue(entries.keys.containsAll(listOf(
