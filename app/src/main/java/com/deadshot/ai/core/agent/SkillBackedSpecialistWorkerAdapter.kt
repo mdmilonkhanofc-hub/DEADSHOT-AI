@@ -113,7 +113,7 @@ class SkillBackedSpecialistWorkerAdapter(
         }
 
         val artifactBoundary = if (readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY) {
-            "[PERSISTED TEXT/PLANNING ARTIFACT ONLY — NOT RENDERED MEDIA OR DEVICE EXECUTION]\\n"
+            "[PERSISTED TEXT/PLANNING ARTIFACT ONLY — NOT RENDERED MEDIA OR DEVICE EXECUTION]\n"
         } else {
             ""
         }
