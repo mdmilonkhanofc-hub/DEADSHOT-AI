@@ -23,10 +23,13 @@ object ActionRiskPolicy {
         val reminderOnly = PAYMENT_REMINDER_INTENT.containsMatchIn(activeIntent) &&
             !IMMEDIATE_PAYMENT_INTENT.containsMatchIn(activeIntent)
         if (reminderOnly) return false
-        return PAYMENT_INTENT.containsMatchIn(activeIntent) ||
+        val paymentVerb = PAYMENT_INTENT.containsMatchIn(activeIntent) ||
             BENGALI_PAYMENT_INTENT.containsMatchIn(activeIntent) ||
-            MONEY_TRANSFER_INTENT.containsMatchIn(activeIntent) ||
             MONEY_AMOUNT_ACTION.containsMatchIn(activeIntent)
+        val moneyTransfer = MONEY_TRANSFER_INTENT.containsMatchIn(activeIntent)
+        val connectorFinancialPayload = kind == ActionKind.MCP_TOOL_CALL &&
+            MCP_FINANCIAL_FIELD_TRANSFER.containsMatchIn(activeIntent)
+        return paymentVerb || moneyTransfer || connectorFinancialPayload
     }
     fun classify(kind: ActionKind): ActionRisk = when (kind) {
         ActionKind.OPEN_APP, ActionKind.NAVIGATE_UI, ActionKind.SCROLL_OR_SEARCH,
@@ -117,6 +120,9 @@ object ActionRiskPolicy {
     )
     private val NEGATED_FINANCIAL_INTENT = Regex(
         """\b(do not|don't|dont|never|without|not to|avoid)\s+(?:[a-z]+\s+){0,3}(?:pay(?:ment)?|purchase|buy|transfer|withdraw|deposit|donate|checkout|refund|send money)\b"""
+    )
+    private val MCP_FINANCIAL_FIELD_TRANSFER = Regex(
+        """(?i)\\b(transfer|send|move|withdraw|deposit|charge|purchase|pay)\\b.{0,120}\\b(amount|currency|wallet|bank|balance|account balance|payment|invoice|price)\\b|\\b(amount|currency|wallet|bank|balance|account balance|payment|invoice|price)\\b.{0,120}\\b(transfer|send|move|withdraw|deposit|charge|purchase|pay)\\b|(?:৳|\\b(?:bdt|usd|taka)\\b|টাকা|বিকাশ|নগদ|রকেট)"""
     )
     private val MONEY_AMOUNT_ACTION = Regex(
         """\b(send|transfer|wire|pay|purchase|buy|deposit|withdraw|donate|refund)\b.{0,48}(?:[$৳€£]\s?\d|\b\d+(?:[,.]\d{1,2})?\s?(?:bdt|taka|tk)\b)|(?:[০-৯0-9][০-৯0-9,.\s]{0,12}\s?(?:টাকা|taka|tk|bdt).{0,28}(?:পাঠা|পাঠাও|ট্রান্সফার|দাও|দিয়ে দাও|দিয়ে দাও|পরিশোধ))|(?:(?:পাঠা|পাঠাও|ট্রান্সফার|পরিশোধ).{0,28}[০-৯0-9][০-৯0-9,.\s]{0,12}\s?(?:টাকা|taka|tk|bdt))"""
