@@ -160,6 +160,9 @@ class AndroidSpeechOutput(
             requireNotNull(compatible) {
                 "The selected voice is not an installed offline Bengali voice on this device."
             }
+            check(tts.setVoice(compatible) == TextToSpeech.SUCCESS) {
+                "The active Android TTS engine rejected this offline voice."
+            }
             val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val currentAssignments = PersonalAgentVoiceAssignmentPolicy.characterIds.mapNotNull { id ->
                 prefs.getString(id + ".voice", null)?.let { id to it }
