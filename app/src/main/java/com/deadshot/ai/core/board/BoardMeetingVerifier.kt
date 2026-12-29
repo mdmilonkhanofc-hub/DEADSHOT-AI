@@ -222,7 +222,7 @@ class BoardMeetingVerifier(
         const val MAX_TURN_CHARS = 6_000
         const val MAX_TRANSCRIPT_CHARS = 6_000
         const val MAX_PROMPT_CHARS = 20_000
-        const val MAX_MINUTES_DRAFT_CHARS = 4_000
+        const val MAX_MINUTES_DRAFT_CHARS = BoardMeetingController.MAX_VERIFIER_MINUTES_CHARS
         const val MAX_EVIDENCE_CONTEXT_CHARS = 8_000
         const val MAX_CLAIM_CHARS = 180
         const val MAX_TITLE_CHARS = 100
