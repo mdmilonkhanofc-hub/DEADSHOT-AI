@@ -33,7 +33,7 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
             ?: return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Requested skill is not registered.")
 
         return try {
-            val execution = skill.execute(task)
+            val execution = skill.execute(task.copy(ownerApproved = ownerApproved))
             execution.exceptionOrNull()?.let { error ->
                 if (error is CancellationException) throw error
             }
