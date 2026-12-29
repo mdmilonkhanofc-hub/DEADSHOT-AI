@@ -1,0 +1,104 @@
+# DEADSHOT AI — Phase 1 ও Phase 2 Gap-Closure Report
+
+**তারিখ:** 29 December 2026  
+**Implementation branch:** `work/phase-1-2-gap-closure`  
+**Base branch:** `execution/three-phase-plan`  
+**বর্তমান acceptance:** Phase 1 — NOT ACCEPTED; Phase 2 — NOT ACCEPTED; Phase 3 — BLOCKED
+
+## Executive result
+
+Phase 1 ও Phase 2-এর source-level অসম্পূর্ণ কাজের একটি বড় অংশ বাস্তবায়ন করে পৃথক working branch-এ সংরক্ষণ করা হয়েছে। 3+3 specialist roster, বিদ্যমান skill registry, MasterBrain, worker permission boundary, Creator Research evidence ledger, TTS event synchronizer এবং encrypted Board store পুনর্ব্যবহার করা হয়েছে; নতুন parallel authority/permission system তৈরি করা হয়নি।
+
+**এটি implementation handoff, acceptance certificate নয়।** বর্তমান branch-এর tests/build/device acceptance এখনো চালানো হয়নি।
+
+## Phase 1 closure work
+
+1. Existing six specialist profiles-এর unique speaker ID ও voice-profile ID test-এর পাশাপাশি six distinct persona-style assertion যোগ করা হয়েছে।
+2. Motion runtime Android animator-duration scale, Power Saver mode এবং API 29+ thermal state পড়ে animation amplitude ও UI frame publication কমায়।
+3. Animator scale শূন্য হলেও product-এর নির্ধারিত identity behaviour অনুযায়ী 12% bounded non-zero motion থাকে।
+4. Eight preferred offline TTS slots-এর বাস্তব Bangla voice availability বা Normal/Dark audible distinction-এর device evidence তৈরি করা হয়নি; তাই voice acceptance এখনও pending।
+
+## Phase 2 implementation
+
+### Task-fit, chair ও agenda
+
+- Conservative bilingual English/Bangla intent matching দিয়ে registered role নির্বাচন।
+- Unmatched request হলে কোনো worker dispatch হয় না; unresolved item রাখা হয়।
+- প্রতি member-এ সর্বোচ্চ আটটি distinct assigned skill।
+- Deterministic owner-chaired scheduler; canonical roster order; নির্দিষ্ট N1/N2/N3 বা D1/D2/D3 target।
+- Cross-team/mixed-team explicit target হলে সম্পূর্ণ round বাতিল; অন্য seat-এ fallback নয়।
+- Persisted active/completed agenda checkpoint; owner follow-up-এর জন্য bounded নতুন checkpoint।
+- Pause/Stop-এ active coroutine join করে member state reconcile করা; cancelled batch THINKING state-এ আটকে থাকে না।
+
+### Trusted evidence ও verifier
+
+- Board source ID Creator Research ledger-এ unambiguous, owner-VERIFIED record হিসেবে resolve হতে হবে।
+- Reviewer identity ও review timestamp বাধ্যতামূলক এবং evidence digest-এ অন্তর্ভুক্ত।
+- Worker turn কেবল meeting-এ attached source-কে `[EVIDENCE:id]` দিয়ে cite করতে পারবে।
+- Non-participant `verifier` profile local-only MasterBrain route ব্যবহার করে transcript, claims, dissent, unresolved items ও exact draft minutes assess করে।
+- Final minutes-এর জন্য agenda complete, verifier pass, transcript digest, owner-reviewed evidence/provenance digest এবং exact minutes text digest—সব মেলাতে হবে।
+- যেকোনো transcript/agenda/note/source/minutes পরিবর্তনে আগের verification আর finalization-এর জন্য গ্রহণযোগ্য থাকে না।
+- Source excerpt preview প্রথম 250 character; full stored excerpt hash দিয়ে bind করা হয়। Preview অসম্পূর্ণ হতে পারে, তাই verifier unsupported claim-কে unresolved রাখবে। Model-based verification factual truth-এর cryptographic proof নয়।
+
+### Persistence ও UI
+
+- Creator Research resolver একইভাবে AppContainer, Board controller, worker coordinator ও independent verifier-এ wired।
+- Encrypted Board store schema v4; v2/v3 backward read আছে; legacy v2 evidence marker trusted source হিসেবে গ্রহণ করা হয় না।
+- Board Room-এ agenda state, source attachment, decision/dissent/open-item note, verifier state, gated minutes এবং previous verified minutes।
+- ছয় member-এর পৃথক procedural vector role emblem, active TTS speaker-এর playback aura, actual spoken turn থেকে live caption, TalkBack semantics।
+- TTS playback indicator কেবল actual playback state active থাকলে pulse করে; এটি measured audio waveform নয়, lip-sync-ও নয়।
+- Reduced motion/Power Saver/thermal state অনুযায়ী animation intensity ও frame pacing কমে।
+
+## নতুন বা সম্প্রসারিত tests
+
+- `BoardTaskFitSelectorTest`
+- `BoardMeetingTurnSchedulerTest`
+- `BoardMeetingVerificationTest`
+- `MotionFrameClockTest`
+- `BoardMeetingControllerTest` — agenda progression/follow-up
+- `CharacterPresentationCatalogTest` — persona uniqueness
+- `CreatorResearchDebateEvidenceResolverTest` — owner review provenance
+
+Tests source branch-এ যোগ করা হয়েছে; **কোনো test run বা pass দাবি করা হচ্ছে না**।
+
+## Diff summary
+
+Base `execution/three-phase-plan` থেকে working branch-এ:
+
+- **23টি file changed**
+- **90টি commit ahead**
+- নতুন source classes: `BoardTaskFitSelector`, `BoardMeetingTurnScheduler`, `BoardMeetingVerifier`
+- Updated source surfaces: Board controller, coordinator, encrypted store, evidence resolver/model, DI, ChatViewModel, Board UI, motion runtime
+- Added/expanded 7টি targeted test surface
+- Updated canonical plan, phase specification, execution status ও ledger
+
+## এখনও অসম্পূর্ণ / acceptance blocker
+
+1. Exact branch HEAD-এ targeted JVM tests run ও failure fix।
+2. Gradle compile এবং debug APK assemble।
+3. Independent source review—worker concurrency, permission, role scope, evidence trust, cancellation, encrypted restore, TTS/voice, DI ও UI।
+4. Android 11+ physical device-এ Keystore process-death recovery, eight Bangla TTS slot, actual audible timbre separation, interruption/playback, captions/TalkBack, font scale, Power Saver এবং thermal behaviour।
+5. সম্পূর্ণ Chat hard-coded colour audit ও বাকি low-resource visual regression review।
+6. Measured waveform/viseme animation কেবল platform data সমর্থন করলে; বর্তমান pulse waveform নয়।
+7. Phase 1 এবং Phase 2-এর পৃথক explicit acceptance record।
+
+## Verification ও CI
+
+| Check | ফলাফল |
+|---|---|
+| JVM tests | NOT RUN |
+| Gradle compile | NOT RUN |
+| Debug APK assembly | NOT RUN |
+| Android instrumentation | NOT RUN |
+| Android 11+ device acceptance | NOT RUN |
+| Eight Bangla offline TTS timbres | NOT VERIFIED |
+| GitHub Actions | NOT DISPATCHED |
+
+বর্তমান workflow file-এ শুধুমাত্র `workflow_dispatch` trigger আছে। CI usage রক্ষায় এই implementation turn-এ কোনো workflow dispatch করা হয়নি। Consolidated CI run তিন phase-এর implementation ও pre-CI review শেষ হওয়ার পরেই চালানো যাবে।
+
+## Final decision
+
+- Phase 1: source closure update complete; validation and device acceptance remain open.
+- Phase 2: source gap-closure implementation complete for this increment; validation and device acceptance remain open.
+- Accepted phases: **0/3**.
+- Phase 3: **BLOCKED** until Phase 1 and Phase 2 are separately accepted.
