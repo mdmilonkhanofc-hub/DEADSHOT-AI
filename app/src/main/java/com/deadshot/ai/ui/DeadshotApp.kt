@@ -583,6 +583,8 @@ private fun ScreenIntelligenceCard(state: LiveScreenShareSnapshot) {
             )
             if (state.latestInsight.isNotBlank()) {
                 Text(state.latestInsight, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+            } else if (state.latestChangeSummary.isNotBlank()) {
+                Text(state.latestChangeSummary, style = MaterialTheme.typography.bodySmall, maxLines = 3)
             } else if (state.lastOcrText.isNotBlank()) {
                 Text(state.lastOcrText, style = MaterialTheme.typography.bodySmall, maxLines = 3)
             } else {
