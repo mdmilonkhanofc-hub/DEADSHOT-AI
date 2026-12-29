@@ -2,7 +2,7 @@
 
 **Repository:** `mdmilonkhanofc-hub/DEADSHOT-AI`  
 **Branch:** `implementation/v3.4-foundation`  
-**Source implementation HEAD (latest code commit):** `b3ea7a751068e6b03e929f082a20e3bb11b39bc1`  
+**Source implementation HEAD (latest code commit):** `5f20cee349010ffa47cb7afee7dca43a675b9a6b`  
 **Acceptance state:** **0/10 phases accepted complete.** This is source-level implementation progress, not a release declaration. An unconfigured install keeps standing non-payment authority OFF; only explicit Settings opt-in may enable it.
 
 ## Ten-phase execution status
@@ -41,10 +41,12 @@
 - The Creator Audio/Timeline continuation was fast-forward integrated into this branch from `feat/motion-studio-v4-code-audio` (four commits ahead, zero behind relative to the prior implementation branch head); the integration added the timeline editor, soundtrack loader, sound-design receipt, motion-code compiler, registry/DI wiring and tests.
 - New timeline-editor, soundtrack-loader and sound-design-receipt tests are present in source. They have not been executed.
 
+- Creator Timeline Editor now propagates coroutine cancellation rather than converting it into a normal failure result. Timeline revision save and prior preview-approval revocation are grouped in a non-cancellable local commit to avoid a cancelled edit leaving a partially committed approval state. This source change has not been compiled or tested at the exact current head.
+
 ## Verification truth
 
-GitHub Actions is configured for manual dispatch. The connected GitHub tool surface available in this session exposes repository and file operations but not workflow dispatch. No build, unit-test, instrumentation or APK task was executed for source implementation HEAD `b3ea7a751068e6b03e929f082a20e3bb11b39bc1`. Historical run #25 was on an older SHA and failed Android-test compilation on an unresolved `assertExists` import; that import has since been removed and instrumentation coverage expanded, but no new pass is claimed.
+GitHub Actions is configured for manual dispatch. The connected GitHub tool surface available in this session exposes repository and file operations but not workflow dispatch. No build, unit-test, instrumentation or APK task was executed for source implementation HEAD `5f20cee349010ffa47cb7afee7dca43a675b9a6b`. Historical run #25 was on an older SHA and failed Android-test compilation on an unresolved `assertExists` import; that import has since been removed and instrumentation coverage expanded, but no new pass is claimed.
 
-No APK has been produced from source implementation HEAD `b3ea7a751068e6b03e929f082a20e3bb11b39bc1`.
+No APK has been produced from source implementation HEAD `5f20cee349010ffa47cb7afee7dca43a675b9a6b`.
 
 The owner-required animation behavior is recorded in `docs/ANIMATION_ACCEPTANCE.md`. Android's global animation scales must not disable DEADSHOT-owned motion, but actual Android 11 scale-zero behavior, frame pacing, thermal/battery use, TalkBack and microphone operation still require a real-device acceptance pass.
