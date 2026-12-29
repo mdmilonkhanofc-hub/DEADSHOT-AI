@@ -22,17 +22,19 @@ interface DeadshotSkill {
 
 class SkillRegistry {
     private val skills = LinkedHashMap<String, DeadshotSkill>()
-
-    @Synchronized
+    private val listeners = LinkedHashSet<(DeadshotSkill) -> Unit>()
     fun register(skill: DeadshotSkill) {
-        require(skill.id.isNotBlank()) { "Skill id cannot be blank." }
-        require(!skills.containsKey(skill.id)) { "A skill with id '${skill.id}' is already registered." }
-        skills[skill.id] = skill
+        val callbacks = synchronized(this) {
+            require(skill.id.isNotBlank()) { "Skill id cannot be blank." }
+            require(!skills.containsKey(skill.id)) { "A skill with id '${skill.id}' is already registered." }
+            skills[skill.id] = skill; listeners.toList()
+        }
+        callbacks.forEach { runCatching { it(skill) } }
     }
-
-    @Synchronized
-    fun find(id: String): DeadshotSkill? = skills[id]
-
-    @Synchronized
-    fun all(): List<DeadshotSkill> = skills.values.toList()
+    fun addRegistrationListener(listener: (DeadshotSkill) -> Unit) {
+        val existing = synchronized(this) { listeners += listener; skills.values.toList() }
+        existing.forEach { runCatching { listener(it) } }
+    }
+    @Synchronized fun find(id: String): DeadshotSkill? = skills[id]
+    @Synchronized fun all(): List<DeadshotSkill> = skills.values.toList()
 }

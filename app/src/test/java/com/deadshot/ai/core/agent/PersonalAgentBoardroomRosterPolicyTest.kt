@@ -30,6 +30,27 @@ class PersonalAgentBoardroomRosterPolicyTest {
         }
     }
 
+
+    @Test fun dynamicSpecialistsCanJoinUpToTwelveSeats() {
+        val template = PersonalAgentCatalog.find("forge")!!
+        val specialist = template.copy(
+            id = "specialist-test",
+            displayName = "Test Specialist",
+            domain = "Testing",
+            characterIdentityId = "personal-agent.specialist-test",
+            animationProfileId = "agent-motion.specialist-test",
+            voiceCharacterId = "agent.specialist.specialist-test"
+        )
+        val profiles = PersonalAgentCatalog.all + specialist
+        val defaults = AgentBoardroomRosterPolicy.defaultParticipantIds(AgentBoardroomMode.MIXED, profiles)
+        assertEquals(7, defaults.size)
+        val selected = AgentBoardroomRosterPolicy.validate(
+            AgentBoardroomMode.MIXED, defaults, profiles
+        )
+        assertEquals(7, selected.size)
+        assertEquals("specialist-test", selected.last().id)
+    }
+
     @Test fun mixedAllowsBothAndRejectsDuplicatesOrUnknownIds() {
         val selected = AgentBoardroomRosterPolicy.validate(
             AgentBoardroomMode.MIXED,

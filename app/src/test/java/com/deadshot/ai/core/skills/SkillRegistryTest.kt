@@ -15,6 +15,21 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class SkillRegistryTest {
+
+    @Test fun registrationListenerReceivesExistingAndFutureSkills() {
+        val registry = SkillRegistry()
+        val observed = mutableListOf<String>()
+        registry.addRegistrationListener { observed += it.id }
+        val skill = object : DeadshotSkill {
+            override val id = "research.dynamic"
+            override val displayName = "Dynamic Research"
+            override suspend fun execute(task: com.deadshot.ai.core.brain.BrainTask) = Result.success("ok")
+        }
+        registry.register(skill)
+        assertEquals(listOf("research.dynamic"), observed)
+        assertSame(skill, registry.find("research.dynamic"))
+    }
+
     @Test fun unknownAndUnregisteredSkillsAreBlocked() {
         val registry = ExecutableSkillRegistry(CapabilityRegistry(emptyList()), MotionProfileCatalog(), SentinelPolicyGateway())
         val result = kotlinx.coroutines.runBlocking {

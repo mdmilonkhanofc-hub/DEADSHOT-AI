@@ -303,7 +303,26 @@ object PersonalAgentCatalog {
     fun forMode(mode: PersonalAgentMode): List<PersonalAgentProfile> = all.filter { it.mode == mode }
 
     /** Runtime availability is derived only from real SkillRegistry entries. */
-    class Directory(private val skills: SkillRegistry) {
+    class Directory(
+        private val skills: SkillRegistry,
+        private val dynamicProfiles: () -> List<PersonalAgentProfile> = { emptyList() },
+        private val assignedSkillIds: (String) -> Set<String> = { emptySet() }
+    ) {
+        fun allAgents(): List<PersonalAgentProfile> = (PersonalAgentCatalog.all + dynamicProfiles()).distinctBy { it.id }.map(::decorate)
+        fun forMode(mode: PersonalAgentMode): List<PersonalAgentProfile> = allAgents().filter { it.mode == mode }
+        fun findAgent(id: String): PersonalAgentProfile? =
+            (PersonalAgentCatalog.find(id) ?: dynamicProfiles().firstOrNull { it.id == id })?.let(::decorate)
+        private fun decorate(profile: PersonalAgentProfile): PersonalAgentProfile {
+            val declared = profile.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }.toSet()
+            val additions = assignedSkillIds(profile.id).filter { it !in declared }.mapNotNull { id ->
+                skills.find(id)?.let { skill -> PersonalAgentSkill("auto-" + id.take(80), skill.displayName,
+                    "Auto-matched registered skill; execution remains gated by Sentinel and verification.", id) }
+            }
+            if (additions.isEmpty()) return profile
+            return profile.copy(skillGroups = profile.skillGroups + PersonalAgentSkillGroup(
+                "auto-assigned-${profile.id}", "Automatically Assigned Skills",
+                "Capability-matched registered skills.", additions))
+        }
         fun availableBackendSkillIds(profile: PersonalAgentProfile): Set<String> {
             val registered = skills.all().map { it.id }.toSet()
             return resolve(profile, linkedSetOf()).filter { it in registered }.toSet()

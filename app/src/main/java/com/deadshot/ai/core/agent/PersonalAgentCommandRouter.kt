@@ -25,8 +25,8 @@ class PersonalAgentCommandRouter(
         screenContext: String = ""
     ): CommandDrivenResponse {
         require(ownerMessage.isNotBlank()) { "Agent message cannot be blank." }
-        val profile = PersonalAgentCatalog.find(agentId)
-            ?: return CommandDrivenResponse("এই Agent ID নিবন্ধিত নয়। কোনো কাজ চালানো হয়নি।")
+        val profile = directory.findAgent(agentId)
+            ?: return CommandDrivenResponse("এই Agent ID নিবন্ধিত নয় অথবা Active নয়। কোনো কাজ চালানো হয়নি.")
         val allowedSkillIds = directory.availableBackendSkillIds(profile)
         return when (PersonalAgentRequestClassifier.classify(ownerMessage)) {
             AgentRequestIntent.CONVERSATION -> {
@@ -83,6 +83,9 @@ class PersonalAgentCommandRouter(
             }
         }
     }
+
+    fun profile(agentId: String): PersonalAgentProfile? = directory.findAgent(agentId)
+    fun allProfiles(): List<PersonalAgentProfile> = directory.allAgents()
 
     /** Compatibility entry point for older callers; new conversation code uses handle(). */
     suspend fun execute(

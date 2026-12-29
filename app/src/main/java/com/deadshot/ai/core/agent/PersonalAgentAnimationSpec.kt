@@ -55,5 +55,15 @@ object PersonalAgentAnimationCatalog {
     fun find(agentId: String): PersonalAgentAnimationSpec? = byId[agentId]
 
     fun forAgent(agentId: String): PersonalAgentAnimationSpec =
-        find(agentId) ?: specs.first()
+        find(agentId) ?: run {
+            require(agentId.matches(Regex("[a-z][a-z0-9_-]{1,31}")))
+            val hash = agentId.hashCode()
+            val effects = AgentVisualEffect.entries
+            PersonalAgentAnimationSpec(
+                agentId, 2_400L + Math.floorMod(hash, 4_000).toLong(),
+                3_200L + Math.floorMod(hash / 7, 8_000).toLong(),
+                210L + Math.floorMod(hash / 13, 480).toLong(),
+                3 + Math.floorMod(hash / 19, 6), effects[Math.floorMod(hash, effects.size)]
+            )
+        }
 }

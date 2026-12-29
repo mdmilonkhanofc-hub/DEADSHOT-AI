@@ -106,6 +106,11 @@ import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.agent.AgentRoleCatalog
 import com.deadshot.ai.core.agent.PersonalAgentCommandRouter
 import com.deadshot.ai.core.agent.PersonalAgentConversationRuntime
+import com.deadshot.ai.core.agent.DynamicAgentRegistry
+import com.deadshot.ai.core.agent.DynamicAgentRecord
+import com.deadshot.ai.core.agent.DynamicAgentStatus
+import com.deadshot.ai.core.providers.GeminiProviderConfiguration
+import com.deadshot.ai.core.providers.GeminiSlotState
 import com.deadshot.ai.core.agent.PersonalAgentCatalog
 import com.deadshot.ai.core.agent.PersonalAgentMode
 import com.deadshot.ai.core.agent.AgentBoardroomMode
@@ -603,9 +608,12 @@ class ChatViewModel(
         }
         val cleanTopic = topic.trim()
         if (cleanTopic.isBlank()) return
+        val allAgents = personalAgentCommandRouter.allProfiles()
         val participantIds = if (requestedAgentNames.isEmpty()) {
-            AgentBoardroomRosterPolicy.defaultParticipantIds(mode)
-        } else requestedAgentNames
+            AgentBoardroomRosterPolicy.defaultParticipantIds(mode, allAgents)
+        } else requestedAgentNames.map { requested ->
+            allAgents.firstOrNull { it.id.equals(requested, true) || it.displayName.equals(requested, true) }?.id ?: requested
+        }
         viewModelScope.launch {
             mutableBusy.value = true
             try {
@@ -634,7 +642,7 @@ class ChatViewModel(
     fun send(text: String) {
         val input = text.trim()
         if (input.isBlank() || busy.value) return
-        val boardroomCommand = Regex("""(?is)^@?BOARDROOM\s+(NORMAL|DARK|MIXED)(?:\s*\[([A-Z,\s]+)\])?\s*[:,]\s*(.+)$""")
+        val boardroomCommand = Regex("""(?is)^@?BOARDROOM\s+(NORMAL|DARK|MIXED)(?:\s*\[([A-Za-z0-9_,\-\s]+)\])?\s*[:,]\s*(.+)$""")
             .find(input)
         if (boardroomCommand != null) {
             val mode = when (boardroomCommand.groupValues[1].uppercase()) {
@@ -650,10 +658,15 @@ class ChatViewModel(
             startPersonalBoardroom(mode, boardroomCommand.groupValues[3], selected)
             return
         }
-        val directAgent = Regex("""(?is)^@?(NEXA|MUSE|PULSE|FORGE|PHANTOM|ATLAS)\s*[:,]\s*(.+)$""")
-            .find(input)
+        val knownAgents = personalAgentCommandRouter.allProfiles()
+        val agentNames = knownAgents.flatMap { listOf(it.id, it.displayName) }
+            .sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
+        val directAgent = Regex("""(?is)^@?($agentNames)\s*[:,]\s*(.+)$""").find(input)
         if (directAgent != null) {
-            sendToAgent(directAgent.groupValues[1].lowercase(), directAgent.groupValues[2])
+            val id = knownAgents.firstOrNull {
+                it.id.equals(directAgent.groupValues[1], true) || it.displayName.equals(directAgent.groupValues[1], true)
+            }?.id
+            if (id != null) sendToAgent(id, directAgent.groupValues[2])
             return
         }
         if (!recoveryReady.value) {
@@ -858,7 +871,9 @@ data class ProviderUiState(
     val localModelLoaded: Boolean = false,
     val localModelName: String = "No local model",
     val localModelBusy: Boolean = false,
-    val localAvailableRamBytes: Long = 0L
+    val localAvailableRamBytes: Long = 0L,
+    val dynamicAgents: List<DynamicAgentRecord> = emptyList(),
+    val geminiSlots: List<GeminiSlotState> = emptyList()
 )
 
 class ProviderSettingsViewModel(
@@ -866,7 +881,9 @@ class ProviderSettingsViewModel(
     private val vault: ApiKeyVault,
     private val openRouter: com.deadshot.ai.core.providers.OpenRouterFreeProvider,
     private val openRouterConfig: com.deadshot.ai.core.providers.OpenRouterFreeConfiguration,
-    private val localRuntime: com.deadshot.ai.core.providers.LocalLlamaRuntime
+    private val localRuntime: com.deadshot.ai.core.providers.LocalLlamaRuntime,
+    private val dynamicAgentRegistry: DynamicAgentRegistry,
+    private val geminiConfig: GeminiProviderConfiguration
 ) : ViewModel() {
     private val appContext = context.applicationContext
 
@@ -882,14 +899,72 @@ class ProviderSettingsViewModel(
         )
     )
     val state = mutableState.asStateFlow()
-    init { refresh() }
+    init {
+        mutableState.value = mutableState.value.copy(dynamicAgents = dynamicAgentRegistry.allRecords(), geminiSlots = geminiConfig.snapshot())
+        refresh()
+    }
+    fun refreshDynamicAgents() {
+        mutableState.value = mutableState.value.copy(dynamicAgents = dynamicAgentRegistry.allRecords())
+    }
+    fun approveDynamicAgent(agentId: String) {
+        viewModelScope.launch {
+            try {
+                dynamicAgentRegistry.approve(agentId); refreshDynamicAgents()
+                mutableState.value = mutableState.value.copy(message = "Specialist Agent approved and activated.")
+            } catch (failure: Exception) {
+                refreshDynamicAgents()
+                mutableState.value = mutableState.value.copy(message = failure.message ?: "Agent activation failed.")
+            }
+        }
+    }
+    fun pauseDynamicAgent(agentId: String) {
+        viewModelScope.launch {
+            try {
+                dynamicAgentRegistry.pause(agentId); refreshDynamicAgents()
+                mutableState.value = mutableState.value.copy(message = "Specialist Agent paused.")
+            } catch (failure: Exception) {
+                refreshDynamicAgents()
+                mutableState.value = mutableState.value.copy(message = failure.message ?: "Agent pause failed.")
+            }
+        }
+    }
+    fun setGeminiEnabled(id: String, enabled: Boolean) {
+        viewModelScope.launch {
+            try {
+                if (enabled) check(id in vault.listProviderIds()) { "Save this Gemini slot's API key first." }
+                geminiConfig.setEnabled(id, enabled)
+                mutableState.value = mutableState.value.copy(geminiSlots = geminiConfig.snapshot())
+            } catch (failure: Exception) {
+                geminiConfig.setEnabled(id, false)
+                mutableState.value = mutableState.value.copy(geminiSlots = geminiConfig.snapshot(), message = failure.message ?: "Gemini slot update failed.")
+            }
+        }
+    }
+    fun setGeminiPersonalData(id: String, allowed: Boolean) {
+        geminiConfig.setAllowPersonalData(id, allowed)
+        mutableState.value = mutableState.value.copy(geminiSlots = geminiConfig.snapshot())
+    }
+    fun setGeminiDailyLimit(id: String, limit: Int) {
+        try {
+            geminiConfig.setDailyRequestLimit(id, limit)
+            mutableState.value = mutableState.value.copy(geminiSlots = geminiConfig.snapshot(),
+                message = "Gemini local daily request cap saved.")
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(message = failure.message ?: "Gemini cap update failed.")
+        }
+    }
+
+    fun setGeminiImageTransfer(id: String, allowed: Boolean) {
+        geminiConfig.setAllowImageTransfer(id, allowed)
+        mutableState.value = mutableState.value.copy(geminiSlots = geminiConfig.snapshot())
+    }
 
     fun refresh() {
         viewModelScope.launch {
             try {
                 runCatchingCancellable { vault.listProviderIds() }
                     .onSuccess { ids ->
-                        mutableState.value = mutableState.value.copy(saved = ids)
+                        mutableState.value = mutableState.value.copy(saved = ids, geminiSlots = geminiConfig.snapshot())
                     }
                     .onFailure { failure ->
                         mutableState.value = mutableState.value.copy(
@@ -923,8 +998,10 @@ class ProviderSettingsViewModel(
             try {
                 runCatchingCancellable { vault.put(id, key) }
                     .onSuccess {
+                        if (id.startsWith("gemini-")) geminiConfig.setKeyConfigured(id, true)
                         mutableState.value = mutableState.value.copy(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
+                            geminiSlots = geminiConfig.snapshot(),
                             message = "API key encrypted local vault-এ রাখা হয়েছে। Inference remains gated by explicit enable and live free-quota verification."
                         )
                         if (id == "openrouter" && openRouterConfig.isEnabled()) {
@@ -954,8 +1031,15 @@ class ProviderSettingsViewModel(
                             openRouterConfig.setAllowPersonalData(false)
                             openRouterConfig.setAllowImageDataTransfer(false)
                         }
+                        if (id.startsWith("gemini-")) {
+                            geminiConfig.setKeyConfigured(id, false)
+                            geminiConfig.setEnabled(id, false)
+                            geminiConfig.setAllowPersonalData(id, false)
+                            geminiConfig.setAllowImageTransfer(id, false)
+                        }
                         mutableState.value = ProviderUiState(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
+                            geminiSlots = geminiConfig.snapshot(),
                             openRouterEnabled = false,
                             allowPersonalData = false,
                             allowImageDataTransfer = false,
@@ -1556,6 +1640,7 @@ fun DeadshotApp(container: AppContainer) {
                             MotionEntrance(key = "boardroom-presence-${boardroomRuntimeState.session?.id}") {
                                 PersonalAgentBoardroomScreen(
                                     runtime = container.personalAgentBoardroomRuntime,
+                                    directory = container.personalAgentDirectory,
                                     modifier = Modifier.padding(padding)
                                 )
                             }
@@ -3047,6 +3132,62 @@ private fun DebateTurnCard(turn: com.deadshot.ai.core.character.DebateTurn) {
 private const val MAX_VISIBLE_DEBATE_TURNS = 6
 
 @Composable
+private fun GeminiProviderSettingsCard(
+    slot: GeminiSlotState, busy: Boolean,
+    onSave: (String) -> Unit, onRemove: () -> Unit,
+    onEnabled: (Boolean) -> Unit, onPersonal: (Boolean) -> Unit, onImage: (Boolean) -> Unit,
+    onDailyLimit: (Int) -> Unit
+) {
+    var keyDraft by remember(slot.slot.id) { mutableStateOf("") }
+    var dailyLimitDraft by remember(slot.slot.id) { mutableStateOf(slot.dailyRequestLimit.toString()) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(slot.slot.title, style = MaterialTheme.typography.titleMedium)
+            Text(slot.slot.role, style = MaterialTheme.typography.bodySmall)
+            Text("Key: " + if (slot.keyConfigured) "saved in encrypted vault" else "not configured", style = MaterialTheme.typography.labelSmall)
+            OutlinedTextField(value = keyDraft, onValueChange = { keyDraft = it }, modifier = Modifier.fillMaxWidth(),
+                singleLine = true, label = { Text("Google AI Studio API key") },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Button(enabled = !busy && keyDraft.isNotBlank(), onClick = { onSave(keyDraft); keyDraft = "" }) {
+                    Text(if (busy) "Saving…" else "Save encrypted key")
+                }
+                OutlinedButton(enabled = !busy && slot.keyConfigured, onClick = onRemove) { Text("Remove key") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = dailyLimitDraft, onValueChange = { dailyLimitDraft = it.filter(Char::isDigit).take(4) },
+                    modifier = Modifier.weight(1f), singleLine = true, label = { Text("Daily request cap") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+                TextButton(onClick = { dailyLimitDraft.toIntOrNull()?.let(onDailyLimit) }) { Text("Save cap") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Enable this Gemini provider", Modifier.weight(1f))
+                Switch(checked = slot.enabled, onCheckedChange = onEnabled, enabled = slot.keyConfigured)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Allow personal data")
+                    Text("Separate explicit consent", style = MaterialTheme.typography.labelSmall)
+                }
+                Switch(checked = slot.allowPersonalData, onCheckedChange = onPersonal, enabled = slot.enabled)
+            }
+            if (slot.slot.skillGroup == "multimedia") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Allow image transfer")
+                        Text("Only explicit CLOUD_ONLY requests", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Switch(checked = slot.allowImageTransfer, onCheckedChange = onImage, enabled = slot.enabled)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun McpServerSettingsCard(
     state: McpServerSettingsState,
     onServerId: (String) -> Unit,
@@ -4074,6 +4215,56 @@ private fun SettingsScreen(
                 { vm.save(provider.id, it) }, { vm.remove(provider.id) }
             )
         }
+        item {
+            Text("Five independent Gemini API slots", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "প্রতিটি slot আলাদা Google account/project-এর API key রাখার জন্য। সব slot default OFF; personal-data ও image transfer আলাদা consent ছাড়া হবে না।",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        items(state.geminiSlots, key = { it.slot.id }) { slot ->
+            GeminiProviderSettingsCard(
+                slot = slot, busy = state.busyId == slot.slot.id,
+                onSave = { vm.save(slot.slot.id, it) }, onRemove = { vm.remove(slot.slot.id) },
+                onEnabled = { vm.setGeminiEnabled(slot.slot.id, it) },
+                onPersonal = { vm.setGeminiPersonalData(slot.slot.id, it) },
+                onImage = { vm.setGeminiImageTransfer(slot.slot.id, it) },
+                onDailyLimit = { vm.setGeminiDailyLimit(slot.slot.id, it) }
+            )
+        }
+        item {
+            MotionEntrance(key = "settings-dynamic-agent-registry", durationMillis = 420L) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Dynamic Specialist Agent Registry", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "নতুন Skill কোনো Core Agent-এর capability-তে না মিললে এখানে Pending Specialist তৈরি হবে। Owner approval ছাড়া Agent Active হবে না।",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (state.dynamicAgents.isEmpty()) {
+                        Text("এখনো কোনো unmatched Skill থেকে Specialist তৈরি হয়নি।", style = MaterialTheme.typography.labelSmall)
+                    }
+                    state.dynamicAgents.forEach { record ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(record.profile.displayName, style = MaterialTheme.typography.titleMedium)
+                                Text(record.profile.domain, style = MaterialTheme.typography.bodySmall)
+                                Text("Status: ${record.status.name} · Skills: ${record.skillIds.size}", style = MaterialTheme.typography.labelSmall)
+                                Text(record.skillIds.joinToString(", "), style = MaterialTheme.typography.bodySmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (record.status == DynamicAgentStatus.PENDING_APPROVAL || record.status == DynamicAgentStatus.PAUSED) {
+                                        Button(onClick = { vm.approveDynamicAgent(record.profile.id) }) { Text("Approve & activate") }
+                                    }
+                                    if (record.status == DynamicAgentStatus.ACTIVE) {
+                                        OutlinedButton(onClick = { vm.pauseDynamicAgent(record.profile.id) }) { Text("Pause") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    TextButton(onClick = { vm.refreshDynamicAgents() }) { Text("Refresh Agent Registry") }
+                }
+            }
+        }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         item {
             MotionEntrance(key = "settings-panel-09", durationMillis = 460L) {
@@ -4909,7 +5100,8 @@ class AudioRuntimeViewModel(
     private val context: Context,
     private val installer: AudioModelPackInstaller,
     private val asr: OfflineAsrRuntime,
-    private val speechOutput: com.deadshot.ai.core.audio.AndroidSpeechOutput
+    private val speechOutput: com.deadshot.ai.core.audio.AndroidSpeechOutput,
+    private val dynamicAgentRegistry: DynamicAgentRegistry
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
         AudioRuntimeUiState(
@@ -4929,7 +5121,7 @@ class AudioRuntimeViewModel(
             val environmentReady = runCatchingCancellable { installer.installedEnvironmentalSoundModelOrNull() != null }.getOrDefault(false)
             val offlineVoices = runCatchingCancellable { speechOutput.availableOfflineVoices("bn-BD").map { it.name } }.getOrDefault(emptyList())
             val agentVoiceAssignments = runCatchingCancellable {
-                speechOutput.personalAgentVoiceAssignments("bn-BD")
+                speechOutput.personalAgentVoiceAssignments("bn-BD", dynamicAgentRegistry.activeAgents().map { it.voiceCharacterId })
             }.getOrDefault(emptyList())
             mutableState.value = mutableState.value.copy(
                 asrInstalled = asrReady,

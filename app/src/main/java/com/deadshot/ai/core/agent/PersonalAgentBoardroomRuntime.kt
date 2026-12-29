@@ -19,24 +19,25 @@ enum class AgentBoardroomStatus { IDLE, DISCUSSING, SUMMARIZING, COMPLETED, STOP
 enum class AgentBoardroomMode { NORMAL_ONLY, DARK_ONLY, MIXED }
 
 object AgentBoardroomRosterPolicy {
-    fun defaultParticipantIds(mode: AgentBoardroomMode): List<String> =
-        PersonalAgentCatalog.all.filter { profile ->
+    fun defaultParticipantIds(mode: AgentBoardroomMode, profiles: List<PersonalAgentProfile> = PersonalAgentCatalog.all): List<String> =
+        profiles.filter { profile ->
             when (mode) {
                 AgentBoardroomMode.NORMAL_ONLY -> profile.mode == PersonalAgentMode.NORMAL
                 AgentBoardroomMode.DARK_ONLY -> profile.mode == PersonalAgentMode.DARK
                 AgentBoardroomMode.MIXED -> true
             }
-        }.map { it.id }
+        }.take(12).map { it.id }
 
-    fun validate(mode: AgentBoardroomMode, participantIds: List<String>): List<PersonalAgentProfile> {
-        require(participantIds.size in 2..PersonalAgentCatalog.all.size) {
-            "Choose between two and six Boardroom Agents."
+    fun validate(mode: AgentBoardroomMode, participantIds: List<String>,
+        registeredProfiles: List<PersonalAgentProfile> = PersonalAgentCatalog.all): List<PersonalAgentProfile> {
+        require(participantIds.size in 2..12 && participantIds.size <= registeredProfiles.size) {
+            "Choose between two and twelve registered Boardroom Agents."
         }
         require(participantIds.distinct().size == participantIds.size) {
             "Duplicate Boardroom Agent."
         }
         val profiles = participantIds.map { id ->
-            PersonalAgentCatalog.find(id) ?: throw IllegalArgumentException("Unregistered Boardroom Agent: $id")
+            registeredProfiles.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Unregistered or inactive Boardroom Agent: $id")
         }
         when (mode) {
             AgentBoardroomMode.NORMAL_ONLY -> require(profiles.all { it.mode == PersonalAgentMode.NORMAL }) {
@@ -103,7 +104,8 @@ data class AgentBoardroomSession(
  */
 class PersonalAgentBoardroomRuntime(
     private val brain: MasterBrain,
-    private val speech: AndroidSpeechOutput
+    private val speech: AndroidSpeechOutput,
+    private val registeredAgents: () -> List<PersonalAgentProfile> = { PersonalAgentCatalog.all }
 ) {
     private val mutex = Mutex()
     private val mutableState = MutableStateFlow(AgentBoardroomSessionState())
@@ -120,7 +122,7 @@ class PersonalAgentBoardroomRuntime(
         val cleanTopic = topic.trim()
         require(cleanTopic.isNotBlank() && cleanTopic.length <= 4_000) { "Boardroom topic is empty or too long." }
         require(rounds in 1..6) { "A meeting request may run between one and six discussion rounds." }
-        val participants = AgentBoardroomRosterPolicy.validate(mode, participantIds)
+        val participants = AgentBoardroomRosterPolicy.validate(mode, participantIds, registeredAgents())
         stopRequested = false
         activeMeetingJob = currentCoroutineContext()[Job]
         var session = AgentBoardroomSession(

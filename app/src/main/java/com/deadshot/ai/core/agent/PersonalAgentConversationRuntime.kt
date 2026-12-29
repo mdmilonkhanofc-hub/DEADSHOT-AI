@@ -31,10 +31,12 @@ class PersonalAgentConversationRuntime(
     private val speech: AndroidSpeechOutput,
     private val memory: EncryptedPersonalAgentMemoryStore
 ) {
-    private val mutexByAgent = PersonalAgentCatalog.all.associate { it.id to Mutex() }
+    private val mutexByAgent = java.util.concurrent.ConcurrentHashMap<String, Mutex>().apply {
+        PersonalAgentCatalog.all.forEach { put(it.id, Mutex()) }
+    }
     private val mutableActiveAgentId = MutableStateFlow<String?>(null)
     private val mutablePresenceStates = MutableStateFlow(
-        PersonalAgentCatalog.all.associate { it.id to AgentPresenceState.IDLE }
+        router.allProfiles().associate { it.id to AgentPresenceState.IDLE }
     )
     private val performanceTracker = PersonalAgentPerformanceTracker()
     val activeAgentId: StateFlow<String?> = mutableActiveAgentId.asStateFlow()
@@ -42,7 +44,7 @@ class PersonalAgentConversationRuntime(
     val performanceMetrics = performanceTracker.metrics
 
     fun activate(agentId: String) {
-        require(PersonalAgentCatalog.find(agentId) != null) { "Unknown Personal Agent." }
+        require(router.profile(agentId) != null) { "Unknown Personal Agent." }
         updatePresence(agentId, AgentPresenceState.ENTERING)
         mutableActiveAgentId.value = agentId
     }
@@ -89,7 +91,7 @@ class PersonalAgentConversationRuntime(
         require(clean.isNotBlank() && clean.length <= MAX_TURN_CHARS) {
             "Conversation message is empty or exceeds the allowed limit."
         }
-        val mutex = mutexByAgent[agentId] ?: error("Personal Agent session lock is missing.")
+        val mutex = mutexByAgent.computeIfAbsent(agentId) { Mutex() }
         return mutex.withLock {
             val startedAtMillis = System.currentTimeMillis()
             val intent = PersonalAgentRequestClassifier.classify(clean)

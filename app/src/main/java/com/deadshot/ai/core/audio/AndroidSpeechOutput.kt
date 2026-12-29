@@ -78,9 +78,11 @@ class AndroidSpeechOutput(
      * other Personal Agent uses the same installed voice identity.
      */
     suspend fun personalAgentVoiceAssignments(
-        languageTag: String = "bn-BD"
+        languageTag: String = "bn-BD",
+        additionalCharacterIds: List<String> = emptyList()
     ): List<PersonalAgentVoiceAssignment> = withContext(Dispatchers.Main.immediate) {
-        val ids = PersonalAgentVoiceAssignmentPolicy.characterIds
+        val ids = (PersonalAgentVoiceAssignmentPolicy.characterIds + additionalCharacterIds)
+            .filter(PersonalAgentVoiceAssignmentPolicy::isPersonalAgent).distinct()
         if (closed || withTimeout(INIT_TIMEOUT_MS) { initResult.await() } != TextToSpeech.SUCCESS) {
             return@withContext ids.map {
                 PersonalAgentVoiceAssignment(
@@ -331,7 +333,10 @@ class AndroidSpeechOutput(
         val localeKey = characterId + ".locale"
         val engine = tts.defaultEngine.orEmpty()
         val locked = prefs.getString(key, null)
-        val personalAgentIds = PersonalAgentVoiceAssignmentPolicy.characterIds
+        val dynamicIds = prefs.all.keys.filter { it.startsWith("agent.specialist.") && it.endsWith(".voice") }
+            .map { it.removeSuffix(".voice") }
+        val personalAgentIds = (PersonalAgentVoiceAssignmentPolicy.characterIds + dynamicIds).distinct()
+        val isPersonalAgent = PersonalAgentVoiceAssignmentPolicy.isPersonalAgent(characterId)
         val assignedToOtherAgents = personalAgentIds
             .filter { it != characterId }
             .mapNotNull { otherId -> prefs.getString(otherId + ".voice", null) }
@@ -340,13 +345,13 @@ class AndroidSpeechOutput(
             if (prefs.getString(engineKey, "") != engine ||
                 !prefs.getString(localeKey, "").equals(locale.toLanguageTag(), true)) return null
             // Never silently let two Personal Agents share one installed voice identity.
-            if (characterId in personalAgentIds && locked in assignedToOtherAgents) return null
+            if (isPersonalAgent && locked in assignedToOtherAgents) return null
             return voices.firstOrNull { it.name == locked }
         }
         // Personal Agent voices require an explicit owner assignment in Settings.
         // Do not silently choose a default voice on first conversation.
-        if (characterId in personalAgentIds && locked == null) return null
-        val eligibleVoices = if (characterId in personalAgentIds) {
+        if (isPersonalAgent && locked == null) return null
+        val eligibleVoices = if (isPersonalAgent) {
             voices.filterNot { it.name in assignedToOtherAgents }
         } else voices
         // There must be a genuinely separate installed offline voice identity for each Agent.

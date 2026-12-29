@@ -37,6 +37,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishCoordinator
 import com.deadshot.ai.core.agent.SkillBackedSpecialistWorkerAdapter
 import com.deadshot.ai.core.agent.PersonalAgentCatalog
+import com.deadshot.ai.core.agent.DynamicAgentRegistry
 import com.deadshot.ai.core.agent.PersonalAgentCommandRouter
 import com.deadshot.ai.core.agent.PersonalAgentConversationRuntime
 import com.deadshot.ai.core.agent.PersonalAgentBoardroomRuntime
@@ -90,6 +91,8 @@ import com.deadshot.ai.core.skills.McpToolGatewaySkill
 import com.deadshot.ai.ui.McpServerSettingsViewModel
 import com.deadshot.ai.core.providers.OpenRouterFreeConfiguration
 import com.deadshot.ai.core.providers.OpenRouterFreeProvider
+import com.deadshot.ai.core.providers.GeminiProviderConfiguration
+import com.deadshot.ai.core.providers.GeminiModelProvider
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.LocalLlamaProvider
 import com.deadshot.ai.core.device.LiveScreenShareSession
@@ -180,7 +183,11 @@ class AppContainer(context: Context) {
     val personalAgentMemoryStore = EncryptedPersonalAgentMemoryStore(context.applicationContext)
     val knowledgeContextProvider = LocalKnowledgeContextProvider(context.applicationContext)
     val localMemoryContextCompiler = LocalMemoryContextCompiler(encryptedMemoryStore, knowledgeContextProvider)
-    val modelRouter = ModelRouter(listOf(localLlamaProvider, openRouterProvider))
+    val geminiConfiguration = GeminiProviderConfiguration(context.applicationContext)
+    val geminiProviders = geminiConfiguration.slots.map { slot ->
+        GeminiModelProvider(slot, geminiConfiguration) { apiKeyVault.getForAdapter(slot.id) }
+    }
+    val modelRouter = ModelRouter(listOf(localLlamaProvider, openRouterProvider) + geminiProviders)
     val masterBrain = MasterBrain(
         modelRouter,
         connectivity = { connectivityMonitor.state.value },
@@ -197,7 +204,9 @@ class AppContainer(context: Context) {
     val characterRegistry = CharacterRegistry()
     val debateSessionController = DebateSessionController(characterRegistry)
     val debateRuntime = DebateRuntime(characterRegistry, debateSessionController, masterBrain, speechOutput)
-    val personalAgentBoardroomRuntime = PersonalAgentBoardroomRuntime(masterBrain, speechOutput)
+    val personalAgentBoardroomRuntime = PersonalAgentBoardroomRuntime(
+        masterBrain, speechOutput
+    ) { personalAgentDirectory.allAgents() }
     private val chats = ChatRepository(database.messages())
     private val notes = LocalNoteRepository(database.notes())
     private val integratedProductionSkillIds = setOf(
@@ -257,7 +266,12 @@ class AppContainer(context: Context) {
         creatorProjectsRoot, youtubePublishJobStore, youtubeApiClient
     )
     val professionalSkillRegistry = SkillRegistry()
-    val personalAgentDirectory = PersonalAgentCatalog.Directory(professionalSkillRegistry)
+    val dynamicAgentRegistry = DynamicAgentRegistry(context.applicationContext, professionalSkillRegistry)
+    val personalAgentDirectory = PersonalAgentCatalog.Directory(
+        professionalSkillRegistry,
+        dynamicProfiles = { dynamicAgentRegistry.activeAgents() },
+        assignedSkillIds = { agentId -> dynamicAgentRegistry.assignedSkillIds(agentId) }
+    )
     val taskOrchestrator = TaskOrchestrator(professionalSkillRegistry, ownerAutonomyGrantStore)
     val workflowOrchestrator = WorkflowOrchestrator(
         taskOrchestrator, professionalSkillRegistry, professionalSkillProfiles
@@ -568,27 +582,37 @@ class AppContainer(context: Context) {
             personalAgentCommandRouter, personalAgentConversationRuntime, personalAgentBoardroomRuntime
         )
     }
-    val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
+    val settingsFactory = factory {
+        ProviderSettingsViewModel(
+            context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig,
+            localLlamaRuntime, dynamicAgentRegistry, geminiConfiguration
+        )
+    }
     val githubConnectorFactory = factory { GitHubConnectorViewModel(apiKeyVault, githubRestClient) }
     val mcpSettingsFactory = factory { McpServerSettingsViewModel(mcpServerManager) }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
     val ownerAutonomyFactory = factory { OwnerAutonomyViewModel(ownerAutonomyGrantStore) }
     val audioSettingsFactory = factory {
-        AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, offlineAsrRuntime, speechOutput)
+        AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, offlineAsrRuntime, speechOutput, dynamicAgentRegistry)
     }
     val audioSessionFactory = DeadshotAudioSessionFactory(
         installer = audioModelPackInstaller,
         asr = offlineAsrRuntime,
         onTranscript = { transcription ->
             val activePersonalAgent = personalAgentConversationRuntime.activeAgentId.value
-            val directAgentPrefix = Regex("""(?is)^@?(NEXA|MUSE|PULSE|FORGE|PHANTOM|ATLAS)\s*[:,]\s*(.+)$""")
-                .find(transcription.text)
+            val knownAgents = personalAgentDirectory.allAgents()
+            val agentNames = knownAgents.flatMap { listOf(it.id, it.displayName) }
+                .sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
+            val directAgentPrefix = Regex("""(?is)^@?($agentNames)\s*[:,]\s*(.+)$""").find(transcription.text)
+            val directAgentId = directAgentPrefix?.groupValues?.get(1)?.let { requested ->
+                knownAgents.firstOrNull { it.id.equals(requested, true) || it.displayName.equals(requested, true) }?.id
+            }
             if (activePersonalAgent == null && directAgentPrefix == null) {
                 chats.add("user", transcription.text, "voice")
             }
             val answer = when {
-                directAgentPrefix != null -> personalAgentConversationRuntime.send(
-                    directAgentPrefix.groupValues[1].lowercase(),
+                directAgentPrefix != null && directAgentId != null -> personalAgentConversationRuntime.send(
+                    directAgentId,
                     directAgentPrefix.groupValues[2]
                 ).text
                 activePersonalAgent != null -> personalAgentConversationRuntime.send(

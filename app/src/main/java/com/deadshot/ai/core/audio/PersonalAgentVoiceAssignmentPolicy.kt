@@ -13,7 +13,7 @@ object PersonalAgentVoiceAssignmentPolicy {
     )
 
     fun isPersonalAgent(characterId: String): Boolean =
-        characterId in characterIds
+        characterId in characterIds || characterId.startsWith("agent.specialist.")
 
     fun conflictingAgentId(
         characterId: String,

@@ -67,8 +67,8 @@ fun PersonalAgentWorkspaceScreen(
     var mode by rememberSaveable { mutableStateOf(PersonalAgentMode.NORMAL) }
     var selectedId by rememberSaveable { mutableStateOf("nexa") }
     var command by rememberSaveable { mutableStateOf("") }
-    val visibleAgents = PersonalAgentCatalog.forMode(mode)
-    val selected = PersonalAgentCatalog.find(selectedId)?.takeIf { it.mode == mode } ?: visibleAgents.first()
+    val visibleAgents = directory.forMode(mode)
+    val selected = directory.findAgent(selectedId)?.takeIf { it.mode == mode } ?: visibleAgents.first()
     val available = directory.availableBackendSkillIds(selected)
     val availability = directory.availability(selected)
 
@@ -251,9 +251,11 @@ fun PersonalAgentWorkspaceScreen(
 @Composable
 fun PersonalAgentBoardroomScreen(
     runtime: PersonalAgentBoardroomRuntime,
+    directory: PersonalAgentCatalog.Directory? = null,
     modifier: Modifier = Modifier
 ) {
     val runtimeState by runtime.state.collectAsState()
+    fun resolveAgent(id: String) = directory?.findAgent(id) ?: PersonalAgentCatalog.find(id)
     val session = runtimeState.session
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -268,7 +270,7 @@ fun PersonalAgentBoardroomScreen(
             )
             Text(current.topic, style = MaterialTheme.typography.titleMedium)
             current.activeAgentId?.let { activeId ->
-                PersonalAgentCatalog.find(activeId)?.let { activeAgent ->
+                resolveAgent(activeId)?.let { activeAgent ->
                     MotionEntrance(
                         key = "boardroom-active-stage-" + current.id + "-" + activeId + "-" + current.turns.size,
                         durationMillis = 360L
@@ -320,7 +322,7 @@ fun PersonalAgentBoardroomScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 current.participantIds.forEach { participantId ->
-                    val participant = PersonalAgentCatalog.find(participantId)
+                    val participant = resolveAgent(participantId)
                     if (participant != null) {
                         val active = current.activeAgentId == participantId
                         val memberState = when {
@@ -368,7 +370,7 @@ fun PersonalAgentBoardroomScreen(
                 )
             }
             current.turns.forEach { turn ->
-                val profile = PersonalAgentCatalog.find(turn.agentId)
+                val profile = resolveAgent(turn.agentId)
                 MotionEntrance(key = "boardroom-turn-" + current.id + "-" + turn.index, durationMillis = 300L) {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
