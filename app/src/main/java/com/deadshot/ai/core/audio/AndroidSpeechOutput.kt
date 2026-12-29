@@ -103,11 +103,11 @@ class AndroidSpeechOutput(
                 onState(SpeechOutputState.UNAVAILABLE)
                 return@withContext null
             }
-            val prosody = characterProsody(characterId)
+            val prosody = CharacterVoicePolicy.prosody(characterId)
             // TTS engines may share the same installed timbre across personas;
             // character-specific prosody still differentiates their speaking style.
-            runCatching { tts.setPitch(prosody.first) }
-            runCatching { tts.setSpeechRate(prosody.second) }
+            runCatching { tts.setPitch(prosody.pitch) }
+            runCatching { tts.setSpeechRate(prosody.speechRate) }
             val complete = CompletableDeferred<Boolean>()
             val utteranceId = "deadshot-" + UUID.randomUUID().toString()
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -166,23 +166,6 @@ class AndroidSpeechOutput(
         onState(SpeechOutputState.IDLE)
     }
 
-    /** Stable, bounded pitch/speech-rate profile for each registered character. */
-    private fun characterProsody(characterId: String): Pair<Float, Float> = when (characterId) {
-        "normal" -> 1.00f to 1.00f
-        "dark" -> 0.91f to 0.94f
-        "researcher" -> 1.03f to 0.95f
-        "historian" -> 0.94f to 0.90f
-        "technologist" -> 1.08f to 1.01f
-        "strategist" -> 0.99f to 0.97f
-        "skeptic" -> 1.09f to 1.02f
-        "creator" -> 1.12f to 1.05f
-        "economist" -> 0.97f to 0.95f
-        "ethicist" -> 1.02f to 0.92f
-        "futurist" -> 1.14f to 1.04f
-        "verifier" -> 0.90f to 0.88f
-        else -> 1.00f to 1.00f
-    }
-
     private fun selectLockedVoice(voices: List<Voice>, characterId: String, locale: Locale): Voice? {
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val key = characterId + ".voice"
@@ -195,12 +178,9 @@ class AndroidSpeechOutput(
                 !prefs.getString(localeKey, "").equals(locale.toLanguageTag(), true)) return null
             return voices.firstOrNull { it.name == locked }
         }
-        val preferredIndex = when (characterId) {
-            "normal" -> 0
-            "dark" -> 1
-            else -> Math.floorMod(characterId.hashCode(), voices.size)
-        }
-        val selected = voices[preferredIndex.coerceAtMost(voices.lastIndex)]
+        val preferredIndex = CharacterVoicePolicy.preferredVoiceIndex(characterId, voices.size)
+            ?: return null
+        val selected = voices[preferredIndex]
         val saved = prefs.edit()
             .putString(key, selected.name)
             .putString(engineKey, engine)
