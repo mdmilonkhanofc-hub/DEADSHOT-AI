@@ -475,7 +475,8 @@ class AppContainer(context: Context) {
         workflows = workflowOrchestrator,
         skills = professionalSkillRegistry,
         profiles = professionalSkillProfiles,
-        mcpGateway = mcpToolGateway
+        mcpGateway = mcpToolGateway,
+        motionRuntime = motionRuntime
     )
 
     private val execution = ExecutionController(
