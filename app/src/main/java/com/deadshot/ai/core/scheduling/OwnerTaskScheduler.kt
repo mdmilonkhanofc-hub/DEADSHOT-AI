@@ -122,7 +122,7 @@ class OwnerTaskScheduler(
 
     companion object {
         const val MAX_COMMAND_CHARS = 12_000
-        const val MINIMUM_LEAD_TIME_MILLIS = 60_000L
+        const val MINIMUM_LEAD_TIME_MILLIS = 5_000L
         const val TAG_OWNER_SCHEDULE = "deadshot-owner-scheduled-task"
         const val KEY_SCHEDULE_ID = "owner_schedule_id"
     }
