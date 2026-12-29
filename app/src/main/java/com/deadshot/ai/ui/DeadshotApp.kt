@@ -689,6 +689,12 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
                     )
                 }
             }
+            if (motion != MotionState.IDLE) {
+                MotionEntrance(key = "execution-state-" + motion.name, durationMillis = 320L) {
+                    MotionStatusCard(motion)
+                }
+                Spacer(Modifier.height(7.dp))
+            }
             Spacer(Modifier.height(10.dp))
             MotionEntrance(key = "screen-intelligence-" + screenState.active) {
                 ScreenIntelligenceCard(screenState)
@@ -784,6 +790,82 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
                         else Icon(Icons.Default.Send, contentDescription = "Send message")
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MotionStatusCard(state: MotionState) {
+    val motionFrame by LocalMotionFrame.current
+    val active = state in setOf(
+        MotionState.THINKING,
+        MotionState.EXECUTING,
+        MotionState.AWAITING_APPROVAL,
+        MotionState.VERIFYING
+    )
+    val color = when (state) {
+        MotionState.VERIFIED -> Color(0xFF68E0BD)
+        MotionState.FAILED, MotionState.CANCELLED -> Color(0xFFFF7B83)
+        MotionState.AWAITING_APPROVAL -> Color(0xFFFFC66D)
+        MotionState.PAUSED -> Color(0xFFB0A0FF)
+        else -> Color(0xFF6AD7F4)
+    }
+    val label = when (state) {
+        MotionState.IDLE -> "প্রস্তুত"
+        MotionState.THINKING -> "কাজের পরিকল্পনা তৈরি হচ্ছে"
+        MotionState.EXECUTING -> "বাস্তব engine কাজ সম্পাদন করছে"
+        MotionState.AWAITING_APPROVAL -> "আপনার অনুমতির অপেক্ষায়"
+        MotionState.VERIFYING -> "ফলাফল স্বাধীনভাবে যাচাই হচ্ছে"
+        MotionState.VERIFIED -> "যাচাইকৃতভাবে সম্পন্ন"
+        MotionState.FAILED -> "কাজ ব্যর্থ হয়েছে"
+        MotionState.PAUSED -> "কাজ সাময়িকভাবে বিরতিতে"
+        MotionState.CANCELLED -> "কাজ বাতিল করা হয়েছে"
+    }
+    val turn = motionFrame.rotation(1_500L)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
+    ) {
+        Row(
+            Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
+            Canvas(Modifier.size(30.dp)) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val radius = size.minDimension * 0.39f
+                drawCircle(color.copy(alpha = 0.18f), radius, center, style = Stroke(width = 2.dp.toPx()))
+                if (active) {
+                    rotate(turn) {
+                        drawArc(
+                            color = color,
+                            startAngle = 0f,
+                            sweepAngle = 235f,
+                            useCenter = false,
+                            topLeft = Offset(center.x - radius, center.y - radius),
+                            size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
+                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+                    drawCircle(color.copy(alpha = 0.22f + motionFrame.oscillation(900L) * 0.22f), radius * 0.32f, center)
+                } else {
+                    drawCircle(color, radius * 0.55f, center)
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, style = MaterialTheme.typography.labelLarge, color = color)
+                Text(
+                    when (state) {
+                        MotionState.VERIFIED -> "সফলতা যাচাই evidence-এর পরেই দেখানো হয়েছে।"
+                        MotionState.AWAITING_APPROVAL -> "কোনো sensitive action অনুমোদনের আগে চলবে না।"
+                        MotionState.FAILED, MotionState.CANCELLED -> "কোনো সফলতার দাবি করা হচ্ছে না।"
+                        else -> "অগ্রগতি কেবল runtime event থেকে দেখানো হচ্ছে; অনুমানভিত্তিক শতাংশ নয়।"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
