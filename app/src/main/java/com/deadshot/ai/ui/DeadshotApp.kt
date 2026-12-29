@@ -16,6 +16,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material.icons.filled.Language
 import com.deadshot.ai.core.browser.BrowserSessionController
 import com.deadshot.ai.core.browser.BrowserActionStatus
+import com.deadshot.ai.core.documents.OfficeArtifactEngine
+import com.deadshot.ai.core.documents.OfficeArtifactFormat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -111,7 +116,7 @@ private fun Context.findActivity(): Activity? {
 }
 
 private enum class Destination(val title: String) {
-    CHAT("Chat"), BROWSER("Browser"), HISTORY("History"), SETTINGS("Settings")
+    CHAT("Chat"), BROWSER("Browser"), STUDIO("Studio"), HISTORY("History"), SETTINGS("Settings")
 }
 
 class ChatViewModel(
@@ -585,6 +590,7 @@ fun DeadshotApp(container: AppContainer) {
                 listOf(
                     Destination.CHAT to Icons.Default.Chat,
                     Destination.BROWSER to Icons.Default.Language,
+                    Destination.STUDIO to Icons.Default.Description,
                     Destination.HISTORY to Icons.Default.History,
                     Destination.SETTINGS to Icons.Default.Settings
                 ).forEach { (item, icon) ->
@@ -617,6 +623,7 @@ fun DeadshotApp(container: AppContainer) {
                 when (destination) {
                     Destination.CHAT -> ChatScreen(chat, Modifier.padding(padding))
                     Destination.BROWSER -> BrowserScreen(container.browserSessionController, Modifier.padding(padding))
+                    Destination.STUDIO -> StudioScreen(Modifier.padding(padding))
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
                         settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
@@ -628,6 +635,201 @@ fun DeadshotApp(container: AppContainer) {
             }
         }
     }
+    }
+}
+
+@Composable
+private fun StudioScreen(modifier: Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var format by remember { mutableStateOf(OfficeArtifactFormat.PDF) }
+    var title by remember { mutableStateOf("DEADSHOT Document") }
+    var body by remember {
+        mutableStateOf(
+            "Write your document content here.\n\nFor spreadsheet export, choose XLSX and paste CSV data with a header row."
+        )
+    }
+    var exporting by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Choose PDF, DOCX or XLSX and save the real generated file.") }
+
+    suspend fun export(uri: android.net.Uri?, targetFormat: OfficeArtifactFormat) {
+        if (uri == null) {
+            status = "Save operation cancelled. No file was written."
+            return
+        }
+        if (exporting) return
+        exporting = true
+        status = "Generating " + targetFormat.extension.uppercase() + " using the on-device document engine…"
+        try {
+            val result = withContext(Dispatchers.IO) {
+                val bytes = when (targetFormat) {
+                    OfficeArtifactFormat.PDF -> OfficeArtifactEngine.createPdfBytes(title, body)
+                    OfficeArtifactFormat.DOCX -> OfficeArtifactEngine.createDocxBytes(title, body)
+                    OfficeArtifactFormat.XLSX -> OfficeArtifactEngine.createXlsxBytes(title, body)
+                }
+                val output = context.contentResolver.openOutputStream(uri, "w")
+                    ?: throw IllegalStateException("Android could not open the selected output location.")
+                output.use { stream ->
+                    stream.write(bytes)
+                    stream.flush()
+                }
+                val sha = MessageDigest.getInstance("SHA-256")
+                    .digest(bytes)
+                    .joinToString("") { "%02x".format(it) }
+                bytes.size.toLong() to sha
+            }
+            status = targetFormat.extension.uppercase() + " file saved. Size: " +
+                result.first + " bytes · SHA-256: " + result.second
+        } catch (failure: Exception) {
+            status = "Export failed. No successful file write is claimed: " +
+                (failure.message ?: failure.javaClass.simpleName)
+        } finally {
+            exporting = false
+        }
+    }
+
+    val pdfLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(OfficeArtifactFormat.PDF.mimeType)
+    ) { uri -> scope.launch { export(uri, OfficeArtifactFormat.PDF) } }
+    val docxLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(OfficeArtifactFormat.DOCX.mimeType)
+    ) { uri -> scope.launch { export(uri, OfficeArtifactFormat.DOCX) } }
+    val xlsxLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(OfficeArtifactFormat.XLSX.mimeType)
+    ) { uri -> scope.launch { export(uri, OfficeArtifactFormat.XLSX) } }
+
+    Column(
+        modifier.fillMaxSize().background(Color(0xFF080E18)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        MotionEntrance(key = "studio-header", durationMillis = 420L) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Document Studio", style = MaterialTheme.typography.headlineSmall, color = Color(0xFFE9FBFF))
+                Text(
+                    "Native PDF renderer · real Office Open XML DOCX/XLSX packages · local CSV parsing",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("Output format", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OfficeArtifactFormat.values().forEach { option ->
+                        FilterChip(
+                            selected = format == option,
+                            onClick = { format = option },
+                            label = { Text(option.extension.uppercase()) },
+                            enabled = !exporting
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(180) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Document / workbook title") }
+                )
+                OutlinedTextField(
+                    value = body,
+                    onValueChange = {
+                        body = it.take(
+                            if (format == OfficeArtifactFormat.XLSX) {
+                                OfficeArtifactEngine.MAX_SPREADSHEET_CSV_CHARS
+                            } else OfficeArtifactEngine.MAX_DOCUMENT_CHARS
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                    minLines = 7,
+                    maxLines = 14,
+                    label = {
+                        Text(
+                            if (format == OfficeArtifactFormat.XLSX) "CSV data · include the header row"
+                            else "Document content"
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            if (format == OfficeArtifactFormat.XLSX) {
+                                "Name,Amount,Status\nAlice,125,Complete"
+                            } else "Write the document body…"
+                        )
+                    }
+                )
+                Text(
+                    when (format) {
+                        OfficeArtifactFormat.PDF -> "PDF: paginated document with title, page footer and wrapped text."
+                        OfficeArtifactFormat.DOCX -> "DOCX: editable WordprocessingML document with styles and paragraphs."
+                        OfficeArtifactFormat.XLSX -> "XLSX: editable worksheet. CSV values remain text unless they are safe numeric cells; formulas are not evaluated."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    enabled = !exporting && title.isNotBlank() && body.isNotBlank(),
+                    onClick = {
+                        val filename = title.trim()
+                            .replace(Regex("[\\/:*?\"<>|]"), "_")
+                            .take(100)
+                            .ifBlank { "DEADSHOT-Document" } + "." + format.extension
+                        when (format) {
+                            OfficeArtifactFormat.PDF -> pdfLauncher.launch(filename)
+                            OfficeArtifactFormat.DOCX -> docxLauncher.launch(filename)
+                            OfficeArtifactFormat.XLSX -> xlsxLauncher.launch(filename)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (exporting) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Generating…")
+                    } else {
+                        Icon(Icons.Default.Description, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Generate and Save " + format.extension.uppercase())
+                    }
+                }
+            }
+        }
+        MotionEntrance(key = "studio-output-status") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
+            ) {
+                Row(
+                    Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    val motionFrame by LocalMotionFrame.current
+                    Canvas(Modifier.size(26.dp)) {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        if (exporting) {
+                            rotate(motionFrame.rotation(900L)) {
+                                drawArc(
+                                    Color(0xFF68E0BD),
+                                    30f,
+                                    280f,
+                                    false,
+                                    topLeft = Offset(size.width * 0.12f, size.height * 0.12f),
+                                    size = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.76f),
+                                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                            }
+                        } else {
+                            drawCircle(Color(0xFF68E0BD), size.minDimension * 0.22f, center)
+                        }
+                    }
+                    Text(status, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
     }
 }
 
