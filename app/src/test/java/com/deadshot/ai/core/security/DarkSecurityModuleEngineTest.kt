@@ -16,7 +16,7 @@ class DarkSecurityModuleEngineTest {
         }
     }
 
-    @Test fun moduleAnalysisRetainsExactLineEvidenceAndLimitations() {
+    @Test fun moduleAnalysisRetainsLineEvidenceAndLimitations() {
         val moduleId = DarkSecurityModuleEngine.supportedModuleIds().first()
         val result = DarkSecurityModuleEngine.analyze(
             moduleId,
