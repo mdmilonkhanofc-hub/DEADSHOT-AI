@@ -31,7 +31,6 @@ class PersonalAgentIntelligenceTest {
         val prompt = PersonalAgentPromptComposer.execution(
             profile = profile,
             availableSkillIds = setOf("github_repository"),
-            priorContext = "Earlier owner request",
             ownerMessage = "Review this repository"
         )
         assertTrue(prompt.contains("FORGE"))
@@ -40,6 +39,18 @@ class PersonalAgentIntelligenceTest {
         assertTrue(prompt.contains("Sentinel"))
         assertTrue(prompt.contains("owner approval"))
         assertFalse(prompt.contains("NO_REGISTERED_BACKEND:EXECUTABLE"))
+    }
+
+    @Test fun executableTaskPromptsCannotAcceptPrivateConversationMemory() {
+        val profile = PersonalAgentCatalog.find("forge")!!
+        val prompt = PersonalAgentPromptComposer.execution(
+            profile = profile,
+            availableSkillIds = setOf("github_repository"),
+            ownerMessage = "Review this repository"
+        )
+        assertFalse(prompt.contains("Earlier private owner context"))
+        assertFalse(prompt.contains("RECENT PRIVATE CONTEXT"))
+        assertTrue(prompt.contains("Sentinel"))
     }
 
     @Test fun allCoreAgentsHaveUniqueMaleCharacterAndAnimationManifests() {
