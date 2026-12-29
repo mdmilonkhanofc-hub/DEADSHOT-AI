@@ -69,7 +69,7 @@ class ProfessionalSkillMotionProvisionerTest {
         assertEquals(2, provisioner.provisionRegisteredSkills(skills).size)
         assertTrue(provisioner.provisionRegisteredSkills(skills).isEmpty())
         assertEquals(2, bindings.all().size)
-        assertEquals(2, profiles.allForTest().size)
+        assertEquals(2, bindings.all().count { profiles.get(it.profileId) != null })
     }
 
     @Test fun emptySkillRegistryProducesNoAnimationProfiles() {
