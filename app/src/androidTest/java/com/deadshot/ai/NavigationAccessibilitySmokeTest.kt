@@ -1,6 +1,7 @@
 package com.deadshot.ai
 
 import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,6 +15,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
+import com.deadshot.ai.core.agent.PersonalAgentCatalog
+import com.deadshot.ai.ui.AgentPortraitAvatar
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -27,6 +30,22 @@ import org.junit.runner.RunWith
 class NavigationAccessibilitySmokeTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun allSixMalePersonalAgentAvatarsRenderWithDistinctAccessibleIdentity() {
+        compose.setContent {
+            Column {
+                PersonalAgentCatalog.all.forEach { agent ->
+                    AgentPortraitAvatar(agent = agent, dimension = 88)
+                }
+            }
+        }
+        PersonalAgentCatalog.all.forEach { agent ->
+            compose.onNodeWithContentDescription(
+                agent.displayName + " male animated character, " + agent.domain + ", state IDLE"
+            ).assertIsDisplayed()
+        }
+    }
 
     @Test
     fun drawerNavigatesBetweenChatHistoryAndSettings() {
