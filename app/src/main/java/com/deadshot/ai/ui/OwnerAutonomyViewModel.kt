@@ -3,12 +3,21 @@ package com.deadshot.ai.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.deadshot.ai.core.security.OwnerAutonomyGrantStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private suspend fun <T> runOwnerSettingOperation(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Exception) {
+    Result.failure(failure)
+}
 
 data class OwnerAutonomyUiState(
     val enabled: Boolean = false,
@@ -29,11 +38,20 @@ class OwnerAutonomyViewModel(
 
     private fun initializeFromOwnerGrant() {
         viewModelScope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    val configured = grantStore.isConfigured()
-                    configured to grantStore.isEnabled()
+            val result = try {
+                runOwnerSettingOperation {
+                    withContext(Dispatchers.IO) {
+                        val configured = grantStore.isConfigured()
+                        configured to grantStore.isEnabled()
+                    }
                 }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = OwnerAutonomyUiState(
+                    enabled = false,
+                    loading = false,
+                    message = "Owner authority initialization cancelled; autonomous execution remains disabled."
+                )
+                throw cancelled
             }
             mutableState.value = result.fold(
                 onSuccess = { (configured, enabled) ->
@@ -62,7 +80,16 @@ class OwnerAutonomyViewModel(
         if (mutableState.value.saving) return
         mutableState.value = mutableState.value.copy(loading = true, message = null)
         viewModelScope.launch {
-            val result = runCatching { withContext(Dispatchers.IO) { grantStore.isEnabled() } }
+            val result = try {
+                runOwnerSettingOperation { withContext(Dispatchers.IO) { grantStore.isEnabled() } }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = OwnerAutonomyUiState(
+                    enabled = false,
+                    loading = false,
+                    message = "Owner authority refresh cancelled; autonomous execution remains disabled."
+                )
+                throw cancelled
+            }
             mutableState.value = result.fold(
                 onSuccess = { OwnerAutonomyUiState(enabled = it, loading = false) },
                 onFailure = {
@@ -80,11 +107,21 @@ class OwnerAutonomyViewModel(
         if (mutableState.value.loading || mutableState.value.saving) return
         mutableState.value = mutableState.value.copy(saving = true, message = null)
         viewModelScope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    grantStore.setEnabled(enabled)
-                    grantStore.isEnabled()
+            val result = try {
+                runOwnerSettingOperation {
+                    withContext(Dispatchers.IO) {
+                        grantStore.setEnabled(enabled)
+                        grantStore.isEnabled()
+                    }
                 }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = OwnerAutonomyUiState(
+                    enabled = false,
+                    loading = false,
+                    saving = false,
+                    message = "Owner authority update cancelled; execution remains disabled until refreshed."
+                )
+                throw cancelled
             }
             mutableState.value = result.fold(
                 onSuccess = { verified ->
