@@ -96,7 +96,7 @@ class PersonalAgentPerformanceTracker {
         )
     }
 
-    private inline fun update(agentId: String, transform: (PersonalAgentPerformanceMetrics) -> PersonalAgentPerformanceMetrics) {
+    private fun update(agentId: String, transform: (PersonalAgentPerformanceMetrics) -> PersonalAgentPerformanceMetrics) {
         require(PersonalAgentCatalog.find(agentId) != null) { "Unknown Personal Agent performance identity." }
         synchronized(lock) {
             val current = mutableMetrics.value[agentId]
