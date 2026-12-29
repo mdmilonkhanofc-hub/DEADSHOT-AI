@@ -138,14 +138,20 @@ class PersonalAgentConversationRuntime(
                     intent = intent
                 )
             } catch (cancelled: CancellationException) {
-                mutablePresenceStates.value = mutablePresenceStates.value + (agentId to AgentPresenceState.IDLE)
+                if (mutablePresenceStates.value[agentId] != AgentPresenceState.EXITING) {
+                    mutablePresenceStates.value = mutablePresenceStates.value + (agentId to AgentPresenceState.IDLE)
+                }
                 throw cancelled
             } catch (failure: Exception) {
-                mutablePresenceStates.value = mutablePresenceStates.value + (agentId to AgentPresenceState.ERROR)
+                if (mutablePresenceStates.value[agentId] != AgentPresenceState.EXITING) {
+                    mutablePresenceStates.value = mutablePresenceStates.value + (agentId to AgentPresenceState.ERROR)
+                }
                 throw failure
             } finally {
-                // REPORTING/ERROR is visible during the render turn; return to IDLE afterward.
-                mutablePresenceStates.value = mutablePresenceStates.value + (agentId to AgentPresenceState.IDLE)
+                // Do not overwrite an in-flight reverse transition with IDLE.
+                if (mutablePresenceStates.value[agentId] != AgentPresenceState.EXITING) {
+                    mutablePresenceStates.value = mutablePresenceStates.value + (agentId to AgentPresenceState.IDLE)
+                }
             }
         }
     }
