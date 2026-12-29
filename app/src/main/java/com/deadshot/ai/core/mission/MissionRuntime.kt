@@ -130,11 +130,31 @@ class EncryptedMissionJournal(context: Context) {
     private val alias = "deadshot.mission-journal.v1"
     private val mutex = Mutex()
 
-    suspend fun save(record: MissionRecord) = withContext(Dispatchers.IO) {
+    suspend fun insert(record: MissionRecord) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val records = readAll()
+            require(!records.has(record.missionId)) { "Mission already exists." }
             records.put(record.missionId, encode(record))
             writeAll(records)
+        }
+    }
+
+    suspend fun mutate(
+        missionId: String,
+        expectedSequence: Long,
+        transform: (MissionRecord) -> MissionRecord
+    ): MissionRecord = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val records = readAll()
+            val current = records.optJSONObject(missionId)?.let(::decode) ?: error("Mission not found.")
+            require(current.sequence == expectedSequence) { "Mission changed; refresh before applying this update." }
+            val updated = transform(current)
+            require(updated.missionId == current.missionId && updated.sequence == current.sequence + 1L) {
+                "Mission update must preserve identity and advance sequence exactly once."
+            }
+            records.put(missionId, encode(updated))
+            writeAll(records)
+            updated
         }
     }
 
@@ -296,8 +316,7 @@ class MissionRuntime(private val journal: EncryptedMissionJournal) {
             approvalIds = emptyList(), evidenceReferences = emptyList(),
             sequence = 0L, createdAt = now, updatedAt = now, expiresAt = plan.expiresAt
         )
-        require(journal.find(plan.missionId) == null) { "Mission already exists." }
-        journal.save(record)
+        journal.insert(record)
         return record
     }
 
@@ -308,30 +327,28 @@ class MissionRuntime(private val journal: EncryptedMissionJournal) {
         evidenceReference: String? = null,
         approvalId: String? = null
     ): MissionRecord {
-        val current = journal.find(missionId) ?: error("Mission not found.")
-        require(current.sequence == expectedSequence) { "Mission changed; refresh before applying this transition." }
-        require(current.expiresAt > System.currentTimeMillis()) { "Mission has expired." }
-        require(MissionStateTransitions.allows(current.state, next)) {
-            "Illegal mission transition from " + current.state + " to " + next + "."
-        }
-        if (next == MissionState.AWAITING_APPROVAL) require(!approvalId.isNullOrBlank()) {
-            "Approval request must have an exact approval ID."
-        }
-        if (current.state == MissionState.AWAITING_APPROVAL && next == MissionState.RUNNING) {
-            require(!approvalId.isNullOrBlank() && approvalId in current.approvalIds) {
-                "A matching owner approval record is required to resume this mission."
+        return journal.mutate(missionId, expectedSequence) { current ->
+            require(current.expiresAt > System.currentTimeMillis()) { "Mission has expired." }
+            require(MissionStateTransitions.allows(current.state, next)) {
+                "Illegal mission transition from " + current.state + " to " + next + "."
             }
+            if (next == MissionState.AWAITING_APPROVAL) require(!approvalId.isNullOrBlank()) {
+                "Approval request must have an exact approval ID."
+            }
+            if (current.state == MissionState.AWAITING_APPROVAL && next == MissionState.RUNNING) {
+                require(!approvalId.isNullOrBlank() && approvalId in current.approvalIds) {
+                    "A matching owner approval record is required to resume this mission."
+                }
+            }
+            val now = System.currentTimeMillis()
+            current.copy(
+                state = next,
+                sequence = current.sequence + 1L,
+                approvalIds = if (approvalId != null && approvalId !in current.approvalIds) current.approvalIds + approvalId else current.approvalIds,
+                evidenceReferences = if (evidenceReference.isNullOrBlank()) current.evidenceReferences else current.evidenceReferences + evidenceReference,
+                updatedAt = now
+            )
         }
-        val now = System.currentTimeMillis()
-        val updated = current.copy(
-            state = next,
-            sequence = current.sequence + 1L,
-            approvalIds = if (approvalId != null && approvalId !in current.approvalIds) current.approvalIds + approvalId else current.approvalIds,
-            evidenceReferences = if (evidenceReference.isNullOrBlank()) current.evidenceReferences else current.evidenceReferences + evidenceReference,
-            updatedAt = now
-        )
-        journal.save(updated)
-        return updated
     }
 
     suspend fun updateStep(
@@ -341,30 +358,27 @@ class MissionRuntime(private val journal: EncryptedMissionJournal) {
         next: MissionStepState,
         evidenceReference: String? = null
     ): MissionRecord {
-        val current = journal.find(missionId) ?: error("Mission not found.")
-        require(current.sequence == expectedSequence) { "Mission changed; refresh before updating a step." }
-        require(current.state == MissionState.RUNNING || current.state == MissionState.VERIFYING) {
-            "Mission is not executing."
+        return journal.mutate(missionId, expectedSequence) { current ->
+            require(current.state == MissionState.RUNNING || current.state == MissionState.VERIFYING) {
+                "Mission is not executing."
+            }
+            val step = current.steps.firstOrNull { it.id == stepId } ?: error("Mission step not found.")
+            if (next == MissionStepState.VERIFIED) {
+                require(!evidenceReference.isNullOrBlank()) { "Verified steps require an evidence reference." }
+                require(step.dependencies.all { dependency ->
+                    current.steps.first { it.id == dependency }.state == MissionStepState.VERIFIED
+                }) { "Step dependencies are not verified." }
+            }
+            val now = System.currentTimeMillis()
+            current.copy(
+                steps = current.steps.map {
+                    if (it.id == stepId) it.copy(state = next, evidenceReference = evidenceReference, updatedAt = now) else it
+                },
+                sequence = current.sequence + 1L,
+                evidenceReferences = if (evidenceReference.isNullOrBlank()) current.evidenceReferences else current.evidenceReferences + evidenceReference,
+                updatedAt = now
+            )
         }
-        val step = current.steps.firstOrNull { it.id == stepId } ?: error("Mission step not found.")
-        if (next == MissionStepState.VERIFIED) {
-            require(!evidenceReference.isNullOrBlank()) { "Verified steps require an evidence reference." }
-            require(step.dependencies.all { dependency ->
-                current.steps.first { it.id == dependency }.state == MissionStepState.VERIFIED
-            }) { "Step dependencies are not verified." }
-        }
-        val updatedSteps = current.steps.map {
-            if (it.id == stepId) it.copy(state = next, evidenceReference = evidenceReference, updatedAt = System.currentTimeMillis()) else it
-        }
-        val now = System.currentTimeMillis()
-        val updated = current.copy(
-            steps = updatedSteps,
-            sequence = current.sequence + 1L,
-            evidenceReferences = if (evidenceReference.isNullOrBlank()) current.evidenceReferences else current.evidenceReferences + evidenceReference,
-            updatedAt = now
-        )
-        journal.save(updated)
-        return updated
     }
 
     suspend fun recoverable(now: Long = System.currentTimeMillis()): List<MissionRecord> =
