@@ -75,7 +75,7 @@ class DebateExecutionSkill(
         if (raw.isNullOrBlank()) return DEFAULT_PARTICIPANTS
         if (raw.equals("all", ignoreCase = true)) return characters.all().map { it.characterId }
         val ids = raw.split(',', ';').map(String::trim).filter(String::isNotBlank).distinct()
-        require(ids.size in 2..DebateRuntime.MAX_PARTICIPANTS) {
+        require(ids.size in 2..com.deadshot.ai.core.character.DebateSessionController.MAX_PARTICIPANTS) {
             "A Debate requires 2 to 12 distinct registered characters."
         }
         require(ids.all { characters.find(it) != null }) {
