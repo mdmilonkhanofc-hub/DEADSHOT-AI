@@ -10,8 +10,9 @@ import org.junit.Test
 
 class SpecialistWorkerOrchestratorTest {
     @Test fun catalogContainsBackendOnlySpecialistRoles() {
-        assertEquals(15, AgentRoleCatalog.all.size)
-        assertEquals(15, AgentRoleCatalog.all.map { it.id }.distinct().size)
+        assertEquals(16, AgentRoleCatalog.all.size)
+        assertEquals(16, AgentRoleCatalog.all.map { it.id }.distinct().size)
+        assertEquals(AgentRoleCatalog.all.map { it.id }.toSet(), AgentRoleSkillBindings.all.map { it.roleId }.toSet())
     }
 
     @Test fun missingAdapterIsBlockedInsteadOfPretendingToRun() = runBlocking {
