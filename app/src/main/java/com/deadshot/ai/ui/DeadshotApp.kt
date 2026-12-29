@@ -764,8 +764,8 @@ class ChatViewModel(
     }
 
     fun verifyAndFinishBoardMeeting(meetingId: String, minutes: String) {
-        val cleanMinutes = minutes.trim().take(BoardMeetingController.MAX_VERIFIER_MINUTES_CHARS)
-        if (cleanMinutes.isBlank() || activeBoardJob?.isActive == true) return
+        val cleanMinutes = minutes.trim()
+        if (cleanMinutes.isBlank() || cleanMinutes.length > BoardMeetingController.MAX_VERIFIER_MINUTES_CHARS || activeBoardJob?.isActive == true) return
         activeBoardJob = viewModelScope.launch {
             try {
                 stopBoardPlayback(meetingId)
