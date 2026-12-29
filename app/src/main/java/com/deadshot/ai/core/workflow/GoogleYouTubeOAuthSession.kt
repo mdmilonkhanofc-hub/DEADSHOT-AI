@@ -76,6 +76,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         }.getOrElse { error ->
             token = null
             scopes = emptySet()
+            scopesState.value = emptySet()
             tokenExpiresAtMillis = 0L
             connectedState.value = false
             connected = false
