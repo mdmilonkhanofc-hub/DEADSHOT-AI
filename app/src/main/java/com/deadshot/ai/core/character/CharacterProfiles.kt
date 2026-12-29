@@ -125,20 +125,37 @@ data class DebateSession(
     val turns: List<DebateTurn> = emptyList(),
     val state: DebateState = DebateState.OPEN,
     val verifierId: String? = null,
-    val verifierEvidenceIds: List<String> = emptyList()
+    val verifierEvidenceIds: List<String> = emptyList(),
+    val verifierSummary: String? = null,
+    val availableEvidenceIds: List<String> = emptyList()
 )
 
 /** Debate length is evidence-driven and intentionally has no fixed round cap. */
-class DebateSessionController(private val characters: CharacterRegistry) {
+class DebateSessionController(
+    private val characters: CharacterRegistry,
+    private val evidenceExists: (String) -> Boolean = { false }
+) {
     private val sessions = LinkedHashMap<String, DebateSession>()
 
-    @Synchronized fun start(sessionId: String, topic: String, participantIds: List<String>): DebateSession {
+    @Synchronized fun start(
+        sessionId: String,
+        topic: String,
+        participantIds: List<String>,
+        evidenceIds: List<String> = emptyList()
+    ): DebateSession {
         require(sessionId.isNotBlank() && topic.isNotBlank())
         require(participantIds.size in 2..MAX_PARTICIPANTS) { "Debate requires 2 to 12 participants." }
         require(participantIds.distinct().size == participantIds.size) { "Duplicate participant." }
         require(participantIds.all { characters.find(it) != null }) { "Every participant must be registered." }
+        require(VERIFIER_ID !in participantIds) { "The independent verifier cannot be a debate participant." }
+        val verifiedEvidenceIds = validateEvidenceIds(evidenceIds)
         require(sessions[sessionId] == null) { "Debate session already exists." }
-        return DebateSession(sessionId, topic, participantIds.toList()).also { sessions[sessionId] = it }
+        return DebateSession(
+            id = sessionId,
+            topic = topic,
+            participantIds = participantIds.toList(),
+            availableEvidenceIds = verifiedEvidenceIds
+        ).also { sessions[sessionId] = it }
     }
 
     @Synchronized fun appendTurn(
@@ -152,10 +169,14 @@ class DebateSessionController(private val characters: CharacterRegistry) {
         val profile = characters.find(characterId) ?: error("Character is not registered.")
         require(characterId in current.participantIds) { "Character is not a participant." }
         require(statement.isNotBlank())
+        val attachedEvidenceIds = validateEvidenceIds(evidenceIds)
+        require(attachedEvidenceIds.all { it in current.availableEvidenceIds }) {
+            "A Debate turn may cite only evidence attached to its session."
+        }
         val index = current.turns.size.toLong() + 1L
         val round = (current.turns.size / current.participantIds.size).toLong() + 1L
         val updated = current.copy(
-            turns = current.turns + DebateTurn(index, round, profile.characterId, profile.speakerId, statement, evidenceIds.distinct())
+            turns = current.turns + DebateTurn(index, round, profile.characterId, profile.speakerId, statement, attachedEvidenceIds)
         )
         sessions[sessionId] = updated
         return updated
@@ -179,14 +200,19 @@ class DebateSessionController(private val characters: CharacterRegistry) {
         passed: Boolean
     ): DebateSession = update(sessionId) {
         require(it.state == DebateState.OPEN || it.state == DebateState.PAUSED)
-        require(verifierId.isNotBlank() && verifierId !in it.participantIds) {
-            "Convergence verifier must be independent of debate participants."
+        require(verifierId == VERIFIER_ID && characters.find(verifierId) != null &&
+            verifierId !in it.participantIds
+        ) { "Only the registered independent Verifier character may converge a Debate." }
+        val verifiedEvidenceIds = validateEvidenceIds(evidenceIds)
+        require(verifiedEvidenceIds.isNotEmpty()) { "Verifier evidence is required." }
+        require(verifiedEvidenceIds.all { it in it.availableEvidenceIds }) {
+            "The verifier may cite only evidence attached to this Debate session."
         }
-        require(evidenceIds.isNotEmpty()) { "Verifier evidence is required." }
         it.copy(
             state = if (passed) DebateState.CONVERGED else DebateState.OPEN,
             verifierId = verifierId,
-            verifierEvidenceIds = evidenceIds.distinct()
+            verifierEvidenceIds = verifiedEvidenceIds,
+            verifierSummary = null
         )
     }
 
@@ -195,7 +221,50 @@ class DebateSessionController(private val characters: CharacterRegistry) {
         it.copy(state = DebateState.STOPPED)
     }
 
+    @Synchronized fun recordVerifierResult(
+        sessionId: String,
+        verifierId: String,
+        evidenceIds: List<String>,
+        passed: Boolean,
+        summary: String
+    ): DebateSession = update(sessionId) {
+        require(summary.isNotBlank() && summary.length <= MAX_VERIFIER_SUMMARY_CHARS)
+        val verified = recordVerifierResultWithoutSummary(it, verifierId, evidenceIds, passed)
+        verified.copy(verifierSummary = summary.trim())
+    }
+
+    private fun recordVerifierResultWithoutSummary(
+        current: DebateSession,
+        verifierId: String,
+        evidenceIds: List<String>,
+        passed: Boolean
+    ): DebateSession {
+        require(current.state == DebateState.OPEN || current.state == DebateState.PAUSED)
+        require(verifierId == VERIFIER_ID && characters.find(verifierId) != null &&
+            verifierId !in current.participantIds
+        ) { "Only the registered independent Verifier character may converge a Debate." }
+        val verifiedEvidenceIds = validateEvidenceIds(evidenceIds)
+        require(verifiedEvidenceIds.isNotEmpty()) { "Verifier evidence is required." }
+        require(verifiedEvidenceIds.all { it in current.availableEvidenceIds }) {
+            "The verifier may cite only evidence attached to this Debate session."
+        }
+        return current.copy(
+            state = if (passed) DebateState.CONVERGED else DebateState.OPEN,
+            verifierId = verifierId,
+            verifierEvidenceIds = verifiedEvidenceIds
+        )
+    }
+
     @Synchronized fun get(sessionId: String): DebateSession? = sessions[sessionId]
+
+    private fun validateEvidenceIds(ids: List<String>): List<String> {
+        require(ids.size <= MAX_EVIDENCE_IDS) { "A Debate may attach at most $MAX_EVIDENCE_IDS source records." }
+        require(ids.distinct().size == ids.size) { "Duplicate Debate evidence ID." }
+        require(ids.all { id ->
+            id.matches(EVIDENCE_ID) && runCatching { evidenceExists(id) }.getOrDefault(false)
+        }) { "Every Debate evidence ID must resolve to an owner-verified source record." }
+        return ids.toList()
+    }
 
     private fun requireSession(id: String) = sessions[id] ?: error("Debate session not found.")
     private inline fun update(id: String, transform: (DebateSession) -> DebateSession): DebateSession {
@@ -204,5 +273,11 @@ class DebateSessionController(private val characters: CharacterRegistry) {
         return result
     }
 
-    companion object { const val MAX_PARTICIPANTS = 12 }
+    companion object {
+        const val MAX_PARTICIPANTS = 12
+        const val MAX_EVIDENCE_IDS = 8
+        const val MAX_VERIFIER_SUMMARY_CHARS = 1_500
+        const val VERIFIER_ID = "verifier"
+        private val EVIDENCE_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
+    }
 }
