@@ -27,6 +27,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import java.security.MessageDigest
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -85,6 +87,7 @@ import com.deadshot.ai.core.character.DebateRuntime
 import com.deadshot.ai.core.character.DebateRuntimeState
 import com.deadshot.ai.core.character.DebateState
 import com.deadshot.ai.core.character.CharacterPresentationCatalog
+import com.deadshot.ai.core.character.CharacterThemeCatalog
 import com.deadshot.ai.core.character.AssistantCharacterMode
 import com.deadshot.ai.core.character.ConversationCharacterModeStore
 import com.deadshot.ai.core.brain.DataSensitivity
@@ -1209,6 +1212,48 @@ fun DeadshotApp(container: AppContainer) {
         }
     }
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
+    val activeCharacterMode by chat.characterMode.collectAsStateWithLifecycle()
+    val characterTheme = CharacterThemeCatalog.forMode(activeCharacterMode)
+    val animatedThemeBackgroundTop by animateColorAsState(
+        targetValue = Color(characterTheme.backgroundTopArgb),
+        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        label = "character-background-top"
+    )
+    val animatedThemeBackgroundBottom by animateColorAsState(
+        targetValue = Color(characterTheme.backgroundBottomArgb),
+        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        label = "character-background-bottom"
+    )
+    val animatedThemeSurface by animateColorAsState(
+        targetValue = Color(characterTheme.surfaceArgb),
+        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        label = "character-surface"
+    )
+    val animatedThemeElevatedSurface by animateColorAsState(
+        targetValue = Color(characterTheme.elevatedSurfaceArgb),
+        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        label = "character-elevated-surface"
+    )
+    val animatedThemePrimary by animateColorAsState(
+        targetValue = Color(characterTheme.primaryAccentArgb),
+        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        label = "character-primary-accent"
+    )
+    val animatedThemeSecondary by animateColorAsState(
+        targetValue = Color(characterTheme.secondaryAccentArgb),
+        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        label = "character-secondary-accent"
+    )
+    val animatedThemeGlow by animateColorAsState(
+        targetValue = Color(characterTheme.activeGlowArgb),
+        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        label = "character-active-glow"
+    )
+    val animatedThemeMessageSurface by animateColorAsState(
+        targetValue = Color(characterTheme.messageSurfaceArgb),
+        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        label = "character-message-surface"
+    )
     val settings: ProviderSettingsViewModel = viewModel(factory = container.settingsFactory)
     val audioSettings: AudioRuntimeViewModel = viewModel(factory = container.audioSettingsFactory)
     val memorySettings: MemoryRuntimeViewModel = viewModel(factory = container.memoryFactory)
@@ -1264,6 +1309,23 @@ fun DeadshotApp(container: AppContainer) {
         }
     }
 
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = animatedThemePrimary,
+            onPrimary = Color(0xFF071017),
+            primaryContainer = animatedThemeElevatedSurface,
+            secondary = animatedThemeSecondary,
+            tertiary = animatedThemeGlow,
+            background = animatedThemeBackgroundTop,
+            surface = animatedThemeBackgroundBottom,
+            surfaceVariant = animatedThemeSurface,
+            onBackground = Color(0xFFEAF2FA),
+            onSurface = Color(0xFFEAF2FA),
+            onSurfaceVariant = Color(0xFFB9C8D5),
+            error = Color(0xFFFF7B83),
+            errorContainer = animatedThemeMessageSurface
+        )
+    ) {
     CompositionLocalProvider(LocalMotionFrame provides motionFrames) {
     BackHandler(enabled = destination != Destination.CHAT || contextualSurface != ContextualSurface.NONE) {
         if (contextualSurface != ContextualSurface.NONE) {
@@ -1369,6 +1431,7 @@ fun DeadshotApp(container: AppContainer) {
                 }
             }
         }
+    }
     }
     }
 }
@@ -2188,7 +2251,7 @@ private fun ChatScreen(
     Box(
         modifier.fillMaxSize().background(
             Brush.verticalGradient(
-                listOf(Color(0xFF070B13), Color(0xFF0B1422), Color(0xFF090F19))
+                listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.background)
             )
         )
     ) {
@@ -2229,7 +2292,7 @@ private fun ChatScreen(
             Spacer(Modifier.height(2.dp))
             Orb(motion, audioState.mode)
             Surface(
-                color = Color(0xFF111D2C),
+                color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = RoundedCornerShape(50),
                 tonalElevation = 2.dp
             ) {
@@ -2315,13 +2378,13 @@ private fun ChatScreen(
             if (debateState.session == null && debateState.lastError != null) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = Color(0xFF351D27),
+                    color = MaterialTheme.colorScheme.errorContainer,
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
                         "Debate session recovery unavailable: ${debateState.lastError}. Existing encrypted data was not overwritten.",
                         modifier = Modifier.padding(12.dp),
-                        color = Color(0xFFFFB4AB),
+                        color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -2336,7 +2399,7 @@ private fun ChatScreen(
                 if (messages.isEmpty()) {
                     item {
                         Surface(
-                            color = Color(0x99131F30),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -2381,7 +2444,7 @@ private fun ChatScreen(
                 }
             }
             Surface(
-                color = Color(0xFF111B29),
+                color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 tonalElevation = 3.dp
