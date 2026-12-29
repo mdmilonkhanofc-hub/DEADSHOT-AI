@@ -18,6 +18,8 @@ Legacy Debate Characters এবং ১৬টি specialist worker adapter আল
 
 `PersonalAgentIntelligence.kt`-এ:
 - একটি shared owner-only doctrine: Bengali-first, bn-BD, Asia/Dhaka, factuality, uncertainty, security, least privilege ও auditability।
+- প্রতিটি Agent prompt-এ ১০-ধাপের advanced reasoning loop: intent/constraint parsing, fact-assumption separation, dependency planning, exact skill matching, risk/privacy/cost/resource assessment, least-privilege routing, Sentinel-governed execution, independent postcondition verification, bounded recovery এবং evidence-based owner report।
+- Delegation accountability, progress truth, Android resource/network discipline এবং private-memory/cloud prompt separation-এর স্পষ্ট operating contract।
 - ছয়টি role-specific operating doctrine: NEXA personal executive, MUSE creative production, PULSE digital growth, FORGE software engineering, PHANTOM authorized cyber defense, ATLAS systems architecture।
 - direct conversation, task execution এবং Boardroom-এর জন্য আলাদা prompt composer।
 - conservative bilingual request classifier; সাধারণ প্রশ্ন direct conversation-এ থাকবে, স্পষ্ট action request registered skill workflow-এ যাবে।
