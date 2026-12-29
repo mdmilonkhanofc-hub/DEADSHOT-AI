@@ -61,6 +61,17 @@ class McpToolGateway(
         }
     }
 
+    /** Returns the exact configured HTTPS host for task-scoped worker egress validation. */
+    fun endpointOrigin(serverId: String): String {
+        val configuration = requireNotNull(registry.get(serverId)) { "MCP server is not approved." }
+        require(configuration.enabled) { "MCP server is disabled." }
+        val uri = java.net.URI(configuration.endpoint)
+        require(uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()) {
+            "MCP endpoint is not a valid approved HTTPS origin."
+        }
+        return uri.host.lowercase()
+    }
+
     fun availableTools(): List<McpAvailableTool> =
         runtimes.entries.flatMap { (serverId, runtime) ->
             val configuration = registry.get(serverId) ?: return@flatMap emptyList()
