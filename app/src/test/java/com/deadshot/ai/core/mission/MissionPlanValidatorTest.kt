@@ -71,13 +71,28 @@ class MissionPlanValidatorTest {
         )
     }
 
-    @Test fun pendingStepsCannotExecuteBeforeTheirDependenciesAreVerified() {
+    @Test fun pendingStepCanEnterRunningOnlyWhenMissionIsExecuting() {
         val pending = step(MissionStepState.PENDING, dependencies = listOf("dependency"))
         assertTrue(
             MissionStepTransitionPolicy.allows(
                 MissionState.RUNNING, pending, MissionStepState.RUNNING, null
             )
         )
+    }
+
+    @Test fun pausingCannotBypassAnExistingOwnerApproval() {
+        assertTrue(MissionApprovalTransitionPolicy.requiresVerifiedGrant(
+            MissionState.AWAITING_APPROVAL, MissionState.RUNNING, hasPendingApproval = true
+        ))
+        assertTrue(MissionApprovalTransitionPolicy.requiresVerifiedGrant(
+            MissionState.PAUSED, MissionState.RUNNING, hasPendingApproval = true
+        ))
+        assertFalse(MissionApprovalTransitionPolicy.requiresVerifiedGrant(
+            MissionState.PAUSED, MissionState.RUNNING, hasPendingApproval = false
+        ))
+        assertFalse(MissionApprovalTransitionPolicy.requiresVerifiedGrant(
+            MissionState.RUNNING, MissionState.VERIFYING, hasPendingApproval = false
+        ))
     }
 
     @Test fun missionCannotCompleteUntilEveryStepHasVerifiedEvidence() {
