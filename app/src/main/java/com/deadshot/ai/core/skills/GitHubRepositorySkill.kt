@@ -16,7 +16,7 @@ class GitHubRepositorySkill(
         val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase() ?: return true
         // Repository mutations require approval unless the encrypted owner
         // standing non-payment authority is enabled by TaskOrchestrator.
-        return action in setOf("WRITE_FILE", "CREATE_ISSUE", "CREATE_PULL_REQUEST")
+        return action in setOf("CREATE_BRANCH", "WRITE_FILE", "CREATE_ISSUE", "CREATE_PULL_REQUEST")
     }
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
@@ -168,7 +168,6 @@ class GitHubRepositorySkill(
         val STATE = Regex("(?im)^GITHUB_STATE:\\s*(OPEN|CLOSED|ALL)\\s*$")
         val HEAD = Regex("(?im)^GITHUB_HEAD:\\s*([^\\r\\n]{1,180})\\s*$")
         val BASE = Regex("(?im)^GITHUB_BASE:\\s*([^\\r\\n]{1,180})\\s*$")
-        val HEAD = Regex("(?im)^GITHUB_HEAD:\\s*([^\\r\\n]{1,180})\\s*$")
         val NEW_BRANCH = Regex("(?im)^GITHUB_NEW_BRANCH:\\s*([^\\r\\n]{1,180})\\s*$")
         val SOURCE_BRANCH = Regex("(?im)^GITHUB_SOURCE_BRANCH:\\s*([^\\r\\n]{1,180})\\s*$")
         val CONTENT = Regex("(?s)GITHUB_CONTENT:\\s*(.*?)\\s*END_GITHUB_CONTENT")
