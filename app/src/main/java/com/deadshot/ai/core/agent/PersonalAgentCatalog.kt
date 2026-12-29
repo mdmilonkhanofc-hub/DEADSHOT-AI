@@ -177,8 +177,10 @@ object PersonalAgentCatalog {
             voiceCharacterId = "agent.forge",
             inheritedAgentIds = normalAgentIds,
             inheritedBackendSkillIds = setOf(
-                "android_device_operator", "workflow_orchestrator", "project_memory_archivist",
-                "mcp_tool_gateway", "github_repository", "browser_automation", "research_verification"
+                "android_device_operator",
+                "workflow_orchestrator",
+                "project_memory_archivist",
+                "research_verification"
             ),
             skillGroups = listOf(
                 group("engineering", "Software Engineering", "Advanced engineering work; engine availability is checked independently.",
@@ -211,8 +213,8 @@ object PersonalAgentCatalog {
             voiceCharacterId = "agent.phantom",
             inheritedAgentIds = normalAgentIds,
             inheritedBackendSkillIds = setOf(
-                "research_verification", "browser_automation", "github_repository",
-                "project_memory_archivist", "mcp_tool_gateway"
+                "research_verification",
+                "project_memory_archivist"
             ),
             skillGroups = listOf(
                 group("assessment", "Authorized Security Assessment", "Security testing is restricted to owned or explicitly authorized targets.",
@@ -241,8 +243,10 @@ object PersonalAgentCatalog {
             voiceCharacterId = "agent.atlas",
             inheritedAgentIds = normalAgentIds,
             inheritedBackendSkillIds = setOf(
-                "android_device_operator", "workflow_orchestrator", "project_memory_archivist",
-                "mcp_tool_gateway", "github_repository", "browser_automation", "research_verification",
+                "android_device_operator",
+                "workflow_orchestrator",
+                "project_memory_archivist",
+                "research_verification",
                 "youtube_channel_analyst"
             ),
             skillGroups = listOf(
