@@ -2,7 +2,7 @@
 
 **Repository:** `mdmilonkhanofc-hub/DEADSHOT-AI`  
 **Branch:** `implementation/v3.4-foundation`  
-**Latest Agent + advanced animation source commit:** `bb8d33a324ad13a36732db5555b0e927c9486d11` (six-agent layered avatars, role-specific animated motifs, Boardroom speaker stage, exit timing and rendering tests; exact-head build/test remains deferred)  
+**Latest Agent + advanced animation source commit:** `77c1a6f8297f50fd78dc3e957af37181be6cfd91` (six-agent layered avatars, six role-specific animated motifs, Boardroom speaker stage, aligned contextual exit timing and rendering tests; exact-head build/test remains deferred)  
 **Acceptance state:** **0/10 phases accepted complete.** This is source-level implementation progress, not a release declaration. An unconfigured install keeps standing non-payment authority OFF; only explicit Settings opt-in may enable it.
 
 ## Ten-phase execution status
