@@ -159,7 +159,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
                 ?: return AccessibilityActionReceipt(false, "The foreground app exposes no accessible UI tree.")
             try {
                 val screenText = visibleTextForAction(root)
-                val financialContext = target + "\\n" + screenText
+                val financialContext = target + "\n" + screenText
                 if (ActionRiskPolicy.isFinancialOperation(ActionKind.NAVIGATE_UI, financialContext) && !ownerApproved) {
                     return AccessibilityActionReceipt(false, "Payment-related UI action withheld. It requires the workflow's explicit owner-approval step.")
                 }
@@ -213,7 +213,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
                 ?: return AccessibilityActionReceipt(false, "The foreground app exposes no accessible UI tree.")
             try {
                 val screenText = visibleTextForAction(root)
-                val financialContext = label + "\\n" + text + "\\n" + screenText
+                val financialContext = label + "\n" + text + "\n" + screenText
                 if (ActionRiskPolicy.isFinancialOperation(ActionKind.EDIT_LOCAL_DRAFT, financialContext) && !ownerApproved) {
                     return AccessibilityActionReceipt(false, "Payment-related field entry withheld. It requires the workflow's explicit owner-approval step.")
                 }
