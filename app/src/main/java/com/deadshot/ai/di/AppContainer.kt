@@ -17,6 +17,8 @@ import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishCoordinator
 import com.deadshot.ai.core.agent.SkillBackedSpecialistWorkerAdapter
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.brain.MasterBrain
@@ -168,6 +170,12 @@ class AppContainer(context: Context) {
     )
     private val creatorPreviewArtifactStore = CreatorPreviewArtifactStore(
         creatorProjectsRoot, creatorProjectProtector
+    )
+    val youtubePublishJobStore = CreatorYouTubePublishJobStore(
+        creatorProjectsRoot, creatorProjectProtector
+    )
+    val youtubePublishCoordinator = CreatorYouTubePublishCoordinator(
+        creatorProjectsRoot, youtubePublishJobStore, youtubeApiClient
     )
     val professionalSkillRegistry = SkillRegistry()
     val taskOrchestrator = TaskOrchestrator(professionalSkillRegistry)
