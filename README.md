@@ -1,41 +1,29 @@
 # DEADSHOT AI
 
-DEADSHOT AI is an Android-first, Bengali-first personal assistant built around one Master Brain, a unified capability registry, proof-based execution, and an offline-first native runtime.
+Single-owner, Bengali-first Android personal assistant. Canonical implementation baseline: Unified Master Architecture v4.0.
 
-## Canonical implementation baseline
+**Connectivity policy: online-capable by default, with capability-based local execution when disconnected.** DEADSHOT is not offline-first. When internet is available, eligible cloud models, live search, OAuth connectors, MCP, and external APIs may be used under privacy and spending policy. Without internet, only capabilities marked and tested as local-capable may execute. Network-dependent tasks must wait or fail honestly; cached data must never be presented as live.
 
-The implementation baseline is the user-reviewed DEADSHOT AI Advanced Master Plan v3.4 (integrated v3.1 + v3.2 + v3.3). It requires:
+Invariants:
+- Permanent navigation: Chat, History, Settings.
+- AI model-provider credentials and OAuth app connectors are separate systems.
+- Kotlin is the primary Android language; Jetpack Compose is the UI framework.
+- Android 11 / API 30 minimum; ARM64-first.
+- One Master Brain, capability registry, mission runtime, Sentinel policy gateway, evidence system, and shared motion runtime.
+- A screen, prompt, manifest, or interface is not proof of a complete feature.
+- Paid provider routing is disabled by default; no silent paid fallback.
+- Credentials must not appear in source, logs, prompts, build artifacts, or Git history.
+- Legacy source repositories are read-only migration inputs and require provenance, licensing, dependency, security, and test review.
 
-- Main navigation limited to Chat, History, and Settings.
-- Settings contains a dedicated AI Provider API screen; connector OAuth is kept separate.
-- Offline-first phone commands, local-model routing, local memory/RAG, and offline-capable skills.
-- Skill motion profiles generated and bound automatically during skill registration.
-- One unified execution controller with policy checks, owner approval where required, verifiable receipts, checkpointing, and recovery.
-- No fixed Debate round limit; a maximum of 12 distinct Debate characters per session.
-- Android 11+ compatibility, Bengali-first voice, resource-aware execution, privacy, and secure secret storage.
+## Foundation implementation
 
-## Engineering rules
+This branch establishes the Android project/build, three-screen shell, Room-backed chat and note persistence, deterministic Bengali/English note command, low-risk policy check, database read-back verification and receipt, connectivity state, shared motion reducer, and Android Keystore-backed provider-key vault.
 
-1. The repository is the implementation source of truth.
-2. The legacy repository is read-only input. Migrate modules selectively after source, license, dependency, test, and security review.
-3. Do not label a capability complete because a screen, profile, prompt, or interface exists.
-4. Do not report success without a real postcondition or test receipt.
-5. Keep paid API usage disabled by default; never silently fall back to paid endpoints.
-6. Keep API credentials out of source, logs, build artifacts, and prompts.
-7. Run local checks before a small number of deliberate CI runs.
-8. Physical-device acceptance and release signing are separate release gates.
+Cloud model adapters, voice engines, connectors, browser automation, full Git operations, screen intelligence, creator pipelines, physical-device acceptance, and release signing are not claimed complete.
 
-## Current status
+## Build
 
-Repository bootstrap only. Product implementation, Android build, device acceptance, and release readiness are not yet established.
+Requirements: JDK 17, Android SDK platform 36, Build Tools 36.0.0.
 
-## Target platform
-
-- Android 11+ (API 30+)
-- ARM64-first
-- Owner's Infinix HOT 11S class device, subject to on-device capability discovery
-- No root requirement
-
-## Security
-
-See [SECURITY.md](SECURITY.md) for reporting and credential-handling requirements.
+    ./gradlew :app:testDebugUnitTest
+    ./gradlew :app:assembleDebug
