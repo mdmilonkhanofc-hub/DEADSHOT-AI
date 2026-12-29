@@ -67,7 +67,19 @@ class McpToolSchemaValidatorTest {
     fun rejectsRemoteSchemaReferencesAndCompositions() {
         assertThrows(IllegalArgumentException::class.java) {
             McpToolSchemaValidator.validate(
-                JSONObject("""{"type":"object","$ref":"https://example.com/schema.json"}"""),
+                JSONObject("""{"type":"object","${'),
+                JSONObject()
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            McpToolSchemaValidator.validate(
+                JSONObject("""{"type":"string","oneOf":[{"type":"string"}]}"""),
+                JSONObject("""{"value":"hello"}""")
+            )
+        }
+    }
+}
+}ref":"https://example.com/schema.json"}"""),
                 JSONObject()
             )
         }
