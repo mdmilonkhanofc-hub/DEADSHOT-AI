@@ -121,6 +121,19 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+/**
+ * Converts ordinary operation failures to Result but never consumes coroutine cancellation.
+ * Settings operations may be suspended during file/network/Keystore work; cancellation must
+ * release the ViewModel job and must not be shown as a normal provider or storage error.
+ */
+private suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Exception) {
+    Result.failure(failure)
+}
+
 private fun Context.findActivity(): Activity? {
     var current: Context = this
     while (current is ContextWrapper) {
@@ -431,7 +444,7 @@ class ProviderSettingsViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            runCatching { vault.listProviderIds() }
+            runCatchingCancellable { vault.listProviderIds() }
                 .onSuccess { mutableState.value = mutableState.value.copy(saved = it) }
                 .onFailure { mutableState.value = mutableState.value.copy(message = "Secure vault পড়া যায়নি।") }
             if (openRouterConfig.isEnabled()) refreshOpenRouterStatus()
@@ -443,10 +456,10 @@ class ProviderSettingsViewModel(
         if (key.isBlank()) return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busyId = id, message = null)
-            runCatching { vault.put(id, key) }
+            runCatchingCancellable { vault.put(id, key) }
                 .onSuccess {
                     mutableState.value = ProviderUiState(
-                        saved = runCatching { vault.listProviderIds() }.getOrDefault(emptySet()),
+                        saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
                         message = "API key encrypted local vault-এ রাখা হয়েছে। Inference এখনও disabled; free quota check ও explicit enable প্রয়োজন।"
                     )
                     if (id == "openrouter") refreshOpenRouterStatus()
@@ -459,7 +472,7 @@ class ProviderSettingsViewModel(
     fun remove(id: String) {
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busyId = id, message = null)
-            runCatching { vault.remove(id) }
+            runCatchingCancellable { vault.remove(id) }
                 .onSuccess {
                     if (id == "openrouter") {
                         openRouterConfig.setEnabled(false)
@@ -467,7 +480,7 @@ class ProviderSettingsViewModel(
                         openRouterConfig.setAllowImageDataTransfer(false)
                     }
                     mutableState.value = ProviderUiState(
-                        saved = runCatching { vault.listProviderIds() }.getOrDefault(emptySet()),
+                        saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
                         openRouterEnabled = false,
                         allowPersonalData = false,
                         allowImageDataTransfer = false,
@@ -520,7 +533,7 @@ class ProviderSettingsViewModel(
 
     fun selectOpenRouterModel(modelId: String) {
         viewModelScope.launch {
-            runCatching { openRouterConfig.setSelectedModel(modelId) }
+            runCatchingCancellable { openRouterConfig.setSelectedModel(modelId) }
                 .onSuccess { refreshOpenRouterStatus() }
                 .onFailure { mutableState.value = mutableState.value.copy(message = it.message) }
         }
@@ -529,7 +542,7 @@ class ProviderSettingsViewModel(
     fun refreshOpenRouterStatus() {
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(openRouterChecking = true, message = null)
-            val result = runCatching { openRouter.refreshStatus() }
+            val result = runCatchingCancellable { openRouter.refreshStatus() }
             result.onSuccess { status ->
                 mutableState.value = mutableState.value.copy(
                     openRouterStatus = status,
@@ -563,7 +576,7 @@ class ProviderSettingsViewModel(
         if (mutableState.value.localModelBusy) return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(localModelBusy = true, message = "Qwen3.5-2B text model downloading; no model is bundled in the APK.")
-            runCatching { localRuntime.downloadQwen35MasterBrainBundle() }
+            runCatchingCancellable { localRuntime.downloadQwen35MasterBrainBundle() }
                 .onSuccess {
                     mutableState.value = mutableState.value.copy(
                         message = "Qwen3.5-2B GGUF downloaded and SHA-256 verified in app-private storage.",
@@ -584,7 +597,7 @@ class ProviderSettingsViewModel(
         if (mutableState.value.localModelBusy) return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(localModelBusy = true, message = "Checking model integrity and available RAM before loading llama.cpp.")
-            runCatching { localRuntime.loadSelectedModel() }
+            runCatchingCancellable { localRuntime.loadSelectedModel() }
                 .onSuccess {
                     mutableState.value = mutableState.value.copy(message = "Qwen local Master Brain is loaded.", localModelBusy = false)
                     refreshLocalModel()
@@ -602,7 +615,7 @@ class ProviderSettingsViewModel(
     fun unloadLocalModel() {
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(localModelBusy = true, message = "Unloading local model and releasing native RAM.")
-            runCatching { localRuntime.unloadModel() }
+            runCatchingCancellable { localRuntime.unloadModel() }
                 .onSuccess {
                     mutableState.value = mutableState.value.copy(localModelBusy = false, message = "Local model unloaded.")
                     refreshLocalModel()
@@ -3745,11 +3758,11 @@ class AudioRuntimeViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            val asrReady = runCatching { asr.verifyInstalled() }.getOrDefault(false)
-            val wakeReady = runCatching { installer.installedWakeWordModelOrNull() != null }.getOrDefault(false)
-            val sileroReady = runCatching { installer.installedSileroVadModelOrNull() != null }.getOrDefault(false)
-            val environmentReady = runCatching { installer.installedEnvironmentalSoundModelOrNull() != null }.getOrDefault(false)
-            val offlineVoices = runCatching { speechOutput.availableOfflineVoices("bn-BD").map { it.name } }.getOrDefault(emptyList())
+            val asrReady = runCatchingCancellable { asr.verifyInstalled() }.getOrDefault(false)
+            val wakeReady = runCatchingCancellable { installer.installedWakeWordModelOrNull() != null }.getOrDefault(false)
+            val sileroReady = runCatchingCancellable { installer.installedSileroVadModelOrNull() != null }.getOrDefault(false)
+            val environmentReady = runCatchingCancellable { installer.installedEnvironmentalSoundModelOrNull() != null }.getOrDefault(false)
+            val offlineVoices = runCatchingCancellable { speechOutput.availableOfflineVoices("bn-BD").map { it.name } }.getOrDefault(emptyList())
             mutableState.value = mutableState.value.copy(
                 asrInstalled = asrReady,
                 wakeWordInstalled = wakeReady,
@@ -3774,7 +3787,7 @@ class AudioRuntimeViewModel(
                     installer.installWakeWordPack()
                 }
                 val sileroReady = installer.installedSileroVadModelOrNull() != null ||
-                    runCatching { installer.installSileroVadPack() }.isSuccess
+                    runCatchingCancellable { installer.installSileroVadPack() }.isSuccess
                 mutableState.value = mutableState.value.copy(
                     asrInstalled = asr.verifyInstalled(),
                     wakeWordInstalled = installer.installedWakeWordModelOrNull() != null,
@@ -3786,11 +3799,14 @@ class AudioRuntimeViewModel(
                         "Whisper ও wake-word model verified; Silero VAD install হয়নি। Bounded energy-gate fallback থাকবে।"
                     }
                 )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    installing = false,
+                    message = "Voice model installation cancelled. Installed model integrity will be rechecked on refresh."
+                )
+                throw cancelled
             } catch (failure: Exception) {
                 mutableState.value = mutableState.value.copy(
-                    asrInstalled = runCatching { asr.verifyInstalled() }.getOrDefault(false),
-                    wakeWordInstalled = runCatching { installer.installedWakeWordModelOrNull() != null }.getOrDefault(false),
-                    sileroInstalled = runCatching { installer.installedSileroVadModelOrNull() != null }.getOrDefault(false),
                     installing = false,
                     message = "Voice model setup সম্পূর্ণ হয়নি: " + (failure.message ?: failure.javaClass.simpleName)
                 )
@@ -3802,21 +3818,26 @@ class AudioRuntimeViewModel(
         if (mutableState.value.installing) return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(installing = true, message = "Optional environmental sound model install হচ্ছে…")
-            runCatching { installer.installEnvironmentalSoundPack() }
-                .onSuccess {
-                    mutableState.value = mutableState.value.copy(
-                        installing = false,
-                        environmentInstalled = true,
-                        message = "Environmental sound model integrity-check হয়েছে। Monitoring এখনো বন্ধ।"
-                    )
-                }
-                .onFailure {
-                    mutableState.value = mutableState.value.copy(
-                        installing = false,
-                        environmentInstalled = false,
-                        message = "Environmental model install হয়নি: " + (it.message ?: it.javaClass.simpleName)
-                    )
-                }
+            try {
+                installer.installEnvironmentalSoundPack()
+                mutableState.value = mutableState.value.copy(
+                    installing = false,
+                    environmentInstalled = true,
+                    message = "Environmental sound model integrity-check হয়েছে। Monitoring এখনো বন্ধ।"
+                )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    installing = false,
+                    message = "Environmental model installation cancelled."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    installing = false,
+                    environmentInstalled = false,
+                    message = "Environmental model install হয়নি: " + (failure.message ?: failure.javaClass.simpleName)
+                )
+            }
         }
     }
 
@@ -3878,7 +3899,7 @@ class MemoryRuntimeViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            runCatching { store.list() }
+            runCatchingCancellable { store.list() }
                 .onSuccess { mutableState.value = mutableState.value.copy(entries = it) }
                 .onFailure {
                     mutableState.value = mutableState.value.copy(
@@ -3893,7 +3914,8 @@ class MemoryRuntimeViewModel(
         if (current.busy || current.draft.isBlank()) return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busy = true, message = null)
-            runCatching { store.save(current.draft, current.category) }
+            try {
+                runCatchingCancellable { store.save(current.draft, current.category) }
                 .onSuccess {
                     mutableState.value = mutableState.value.copy(
                         draft = "",
@@ -3908,13 +3930,18 @@ class MemoryRuntimeViewModel(
                         message = "Memory was not stored: " + (it.message ?: it.javaClass.simpleName)
                     )
                 }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(busy = false, message = "Memory save cancelled.")
+                throw cancelled
+            }
         }
     }
 
     fun delete(id: String) {
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busy = true, message = null)
-            runCatching { store.delete(id) }
+            try {
+                runCatchingCancellable { store.delete(id) }
                 .onSuccess {
                     mutableState.value = mutableState.value.copy(busy = false, message = "Memory entry deleted.")
                     refresh()
@@ -3922,13 +3949,18 @@ class MemoryRuntimeViewModel(
                 .onFailure {
                     mutableState.value = mutableState.value.copy(busy = false, message = "Memory could not be deleted.")
                 }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(busy = false, message = "Memory deletion cancelled.")
+                throw cancelled
+            }
         }
     }
 
     fun deleteAll() {
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busy = true, message = null)
-            runCatching { store.deleteAll() }
+            try {
+                runCatchingCancellable { store.deleteAll() }
                 .onSuccess {
                     mutableState.value = mutableState.value.copy(busy = false, message = "All personal memory was cleared.")
                     refresh()
@@ -3936,6 +3968,10 @@ class MemoryRuntimeViewModel(
                 .onFailure {
                     mutableState.value = mutableState.value.copy(busy = false, message = "Memory could not be cleared.")
                 }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(busy = false, message = "Memory clear cancelled.")
+                throw cancelled
+            }
         }
     }
 }
