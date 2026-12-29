@@ -45,13 +45,17 @@ class WorkflowApprovalStoreInstrumentedTest {
             expiresAtEpochMillis = now + 5L * 60L * 1_000L
         )
 
-        val pending = requireNotNull(store.load(setOf("test.remote")))
+        // A new store instance models process recreation while reusing only
+        // the Android Keystore key and the encrypted durable file.
+        val restartedStore = EncryptedWorkflowApprovalStore(context)
+        val pending = requireNotNull(restartedStore.load(setOf("test.remote")))
         assertEquals(plan.id, pending.checkpoint.plan.id)
         assertEquals("remote-write", pending.approvedStepId)
         assertFalse(pending.executionInProgress)
 
-        store.markExecutionStarted(requestId)
-        val consumed = requireNotNull(store.load(setOf("test.remote")))
+        restartedStore.markExecutionStarted(requestId)
+        val afterSecondRestart = EncryptedWorkflowApprovalStore(context)
+        val consumed = requireNotNull(afterSecondRestart.load(setOf("test.remote")))
         assertTrue(consumed.executionInProgress)
         assertEquals(requestId, consumed.requestId)
 
@@ -63,7 +67,7 @@ class WorkflowApprovalStoreInstrumentedTest {
         }
         assertTrue("A consumed approval must not be replayable.", duplicateStartRejected)
 
-        store.clear()
-        assertNull(store.load(setOf("test.remote")))
+        afterSecondRestart.clear()
+        assertNull(EncryptedWorkflowApprovalStore(context).load(setOf("test.remote")))
     }
 }
