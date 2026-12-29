@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.lazy.LazyListState
+import kotlin.math.abs
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -71,6 +73,79 @@ fun rememberMotionFrameClock(): State<MotionFrame> {
         }
     }
     return state
+}
+
+
+/**
+ * Scrolls a lazy list using DEADSHOT's own display-frame timeline. This keeps
+ * message-arrival motion independent of Android's global animator scale.
+ * An estimated pixel distance is corrected against the measured target item
+ * after the first pass, avoiding a final abrupt snap in normal message lists.
+ */
+suspend fun LazyListState.animateScrollToItemWithAppFrames(
+    index: Int,
+    durationMillis: Long = 340L
+) {
+    require(durationMillis in 120L..1_200L) { "Scroll duration is outside the supported range." }
+    if (index < 0) return
+
+    // Let the newly composed item enter layout before reading the item count.
+    var itemCount = layoutInfo.totalItemsCount
+    repeat(2) {
+        if (itemCount <= index) {
+            withFrameNanos { }
+            itemCount = layoutInfo.totalItemsCount
+        }
+    }
+    if (itemCount == 0) return
+
+    val targetIndex = index.coerceAtMost(itemCount - 1)
+    val currentIndex = firstVisibleItemIndex
+    if (targetIndex < currentIndex) {
+        scrollToItem(targetIndex)
+        return
+    }
+
+    val visibleItems = layoutInfo.visibleItemsInfo
+    val averageItemHeight = visibleItems
+        .map { it.size.toFloat() }
+        .average()
+        .toFloat()
+        .takeIf { it.isFinite() && it > 0f } ?: 240f
+    val estimatedDistance = (
+        (targetIndex - currentIndex) * averageItemHeight - firstVisibleItemScrollOffset
+    ).coerceAtLeast(0f)
+
+    if (estimatedDistance > 0.5f) {
+        animateByAppFrames(estimatedDistance, durationMillis)
+    }
+
+    val targetItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+    if (targetItem == null) {
+        scrollToItem(targetIndex)
+    } else {
+        val correction = (targetItem.offset - layoutInfo.viewportStartOffset).toFloat()
+        if (abs(correction) > 1f) {
+            animateByAppFrames(correction, (durationMillis / 3L).coerceIn(120L, 360L))
+        }
+    }
+}
+
+private suspend fun LazyListState.animateByAppFrames(distancePx: Float, durationMillis: Long) {
+    if (!distancePx.isFinite() || abs(distancePx) < 0.5f) return
+    scroll {
+        var consumed = 0f
+        var progress = 0f
+        val startedAt = withFrameNanos { it }
+        while (progress < 1f) {
+            val frameTime = withFrameNanos { it }
+            val elapsedMillis = ((frameTime - startedAt).coerceAtLeast(0L)) / 1_000_000L
+            progress = MotionFrame(elapsedMillis).entranceProgress(durationMillis)
+            val requested = distancePx * progress
+            val delta = requested - consumed
+            if (abs(delta) > 0.05f) consumed += scrollBy(delta)
+        }
+    }
 }
 
 /**
