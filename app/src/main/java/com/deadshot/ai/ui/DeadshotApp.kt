@@ -596,7 +596,7 @@ class ChatViewModel(
                 chats.add(
                     "assistant",
                     (if (teamId == BoardTeamId.DARK) "Dark Board" else "Normal Board") +
-                        " Room শুরু হয়েছে। তিনটি registered member task পাঠানো হচ্ছে; ফলাফল engine status ও evidence অনুযায়ী দেখানো হবে।",
+                        " Room শুরু হয়েছে। অনুরোধ অনুযায়ী প্রাসঙ্গিক registered skill নির্বাচন হচ্ছে; ফলাফল engine status ও evidence অনুযায়ী দেখানো হবে।",
                     "board-meeting-started"
                 )
                 executeBoardRound(session.id, cleanTopic)
@@ -683,73 +683,64 @@ class ChatViewModel(
 
     private suspend fun executeBoardRound(meetingId: String, ownerInstruction: String) {
         val meeting = requireNotNull(boardMeetingController.get(meetingId)) { "Board Meeting not found." }
-        val bundles: List<Pair<String, List<BoardRoleTaskRequest>>> = when (meeting.teamId) {
-            BoardTeamId.NORMAL -> listOf(
-                "normal_n1" to listOf(
-                    BoardRoleTaskRequest(
-                        "research_evidence",
-                        "Analyze the supplied task context. Separate source-backed facts, assumptions and missing evidence. No external source access unless separately authorized.\nOWNER_CONTEXT:\n$ownerInstruction"
-                    ),
-                    BoardRoleTaskRequest(
-                        "independent_qa",
-                        "Independently challenge the proposed approach. Find contradictions, edge cases, safety risks and acceptance gaps.\nOWNER_CONTEXT:\n$ownerInstruction"
-                    )
-                ),
-                "normal_n2" to listOf(
-                    BoardRoleTaskRequest(
-                        "timeline_materializer",
-                        "Assess the production/artifact prerequisites and identify which actual timeline assets can be materialized. Never claim an artifact exists unless its receipt is present.\nOWNER_CONTEXT:\n$ownerInstruction"
-                    ),
-                    BoardRoleTaskRequest(
-                        "timeline_editor",
-                        "Review timing, sequencing, edit constraints and required timeline changes. Report any missing project or media inputs.\nOWNER_CONTEXT:\n$ownerInstruction"
-                    ),
-                    BoardRoleTaskRequest(
-                        "video_editor",
-                        "Review the video production/editing plan, deliverables and quality checks. Distinguish a proposed edit from a rendered artifact.\nOWNER_CONTEXT:\n$ownerInstruction"
-                    )
-                ),
-                "normal_n3" to listOf(
-                    BoardRoleTaskRequest(
-                        "youtube_strategist",
-                        "Assess audience, publishing strategy and measurable outcomes. State when channel analytics or OAuth data are unavailable.\nOWNER_CONTEXT:\n$ownerInstruction"
-                    ),
-                    BoardRoleTaskRequest(
-                        "copyright_auditor",
-                        "Review rights, licensing, attribution and asset-provenance risks. Mark missing source records explicitly.\nOWNER_CONTEXT:\n$ownerInstruction"
-                    )
-                )
+        // Route only relevant, registered skills. The selector is deliberately
+        // conservative: an unmatched request is recorded as unresolved rather than
+        // dispatching every member's fixed bundle.
+        val matchingSkills = com.deadshot.ai.core.board.BoardTaskFitSelector.select(
+            meeting.teamId,
+            ownerInstruction
+        )
+        if (matchingSkills.isEmpty()) {
+            boardMeetingController.addUnresolvedItem(
+                meetingId,
+                "No registered Board role matched this request. No specialist task was dispatched."
             )
-            BoardTeamId.DARK -> listOf(
-                "dark_d1" to listOf(
-                    BoardRoleTaskRequest(
-                        "cyber_intelligence",
-                        "Extract only supported CVE/IOC indicators from this owner-supplied text. State that no attribution or reputation lookup occurred.\nARTIFACT:\n$ownerInstruction",
-                        dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
-                    )
-                ),
-                "dark_d2" to listOf(
-                    BoardRoleTaskRequest(
-                        "security_engineering",
-                        "Perform bounded heuristic static review of the supplied source/config text. State that this is not full SAST or penetration testing.\nARTIFACT:\n$ownerInstruction",
-                        dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
-                    ),
-                    BoardRoleTaskRequest(
-                        "security_module_analyst",
-                        "CAPABILITY: SECURITY_MODULE_BATCH\nARTIFACT:\n$ownerInstruction",
-                        dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
-                    )
-                ),
-                "dark_d3" to listOf(
-                    BoardRoleTaskRequest(
-                        "forensics_defense",
-                        "Triage only supplied incident/log text. Preserve chronology and explicitly state when chain-of-custody metadata is missing.\n$ownerInstruction",
-                        dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
-                    )
-                )
+            chats.add(
+                "assistant",
+                "এই অনুরোধের সঙ্গে মেলে এমন কোনো registered Board skill পাওয়া যায়নি। কোনো agent task চালানো হয়নি; নির্দিষ্ট কাজ/ক্ষেত্র উল্লেখ করুন।",
+                "board-task-fit-unmatched"
             )
+            return
         }
 
+        val members = boardRosterResolver.resolve(meeting.teamId).members.associateBy { it.profile.characterId }
+        val memberOrder = boardRosterResolver.resolve(meeting.teamId).members
+            .mapIndexed { index, member -> member.profile.characterId to index }
+            .toMap()
+        val bundles: List<Pair<String, List<BoardRoleTaskRequest>>> = matchingSkills
+            .groupBy { it.memberCharacterId }
+            .entries
+            .sortedBy { memberOrder[it.key] ?: Int.MAX_VALUE }
+            .mapNotNull { (memberCharacterId, selections) ->
+                if (members[memberCharacterId] == null) return@mapNotNull null
+                memberCharacterId to selections.map { selection ->
+                    val purpose = com.deadshot.ai.core.agent.AgentRoleCatalog
+                        .find(selection.roleId)?.purpose.orEmpty()
+                    val capabilityPrefix = if (selection.roleId == "security_module_analyst") {
+                        "CAPABILITY: SECURITY_MODULE_BATCH\\n"
+                    } else ""
+                    BoardRoleTaskRequest(
+                        roleId = selection.roleId,
+                        instruction = buildString {
+                            appendLine(capabilityPrefix.trimEnd())
+                            appendLine("TASK_FIT_ROLE_PURPOSE: $purpose")
+                            appendLine("TASK_FIT_MATCHED_SIGNALS: ${selection.matchedSignals.joinToString(", ")}")
+                            appendLine("Work only on the responsibility of this registered role. Do not perform unrelated skills.")
+                            appendLine("OWNER_CONTEXT:")
+                            append(ownerInstruction)
+                        }.trim(),
+                        dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
+                    )
+                }
+            }
+
+        chats.add(
+            "assistant",
+            "Board task-fit routing: " + matchingSkills.joinToString(" · ") {
+                "${it.memberCharacterId}/${it.roleId}"
+            },
+            "board-task-fit-routing"
+        )
         val members = boardRosterResolver.resolve(meeting.teamId).members.associateBy { it.profile.characterId }
         for ((memberCharacterId, requests) in bundles) {
             val current = boardMeetingController.get(meetingId) ?: break
