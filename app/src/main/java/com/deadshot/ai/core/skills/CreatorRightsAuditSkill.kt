@@ -48,11 +48,12 @@ class CreatorRightsAuditSkill(
                     unresolved += "${record.id}: ${record.rights}; source=${record.sourceReference.take(140)}; licence evidence missing or not cleared"
             }
         }
-        val allClear = rejected.isEmpty() && unresolved.isEmpty()
+        val allClear = records.isNotEmpty() && rejected.isEmpty() && unresolved.isEmpty()
         val reportText = buildString {
             appendLine("[CREATOR ASSET RIGHTS & INTEGRITY AUDIT]")
             appendLine("Project: $projectId")
             appendLine("Assets inspected: ${records.size}")
+            if (records.isEmpty()) appendLine("No imported assets were found; clearance cannot be inferred from an empty library.")
             appendLine("Owner-cleared and hash-verified: ${cleared.size}")
             appendLine("Unresolved: ${unresolved.size}")
             appendLine("Rejected: ${rejected.size}")
@@ -73,7 +74,7 @@ class CreatorRightsAuditSkill(
             }
             appendLine()
             appendLine(if (allClear) "RESULT: PASS — all imported assets have a valid file hash and owner-recorded clearance evidence."
-                else "RESULT: HOLD — do not use unresolved or rejected assets in a commercial/final export.")
+                else "RESULT: HOLD — no assets or unresolved/rejected assets; do not infer rights clearance for a commercial/final export.")
             append("This engine verifies stored provenance, byte integrity and recorded owner evidence; it does not independently determine copyright ownership or the legal validity of a licence.")
         }
 
