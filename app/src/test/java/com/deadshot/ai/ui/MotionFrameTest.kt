@@ -1,5 +1,7 @@
 package com.deadshot.ai.ui
 
+import com.deadshot.ai.core.skills.MotionIntensity
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
