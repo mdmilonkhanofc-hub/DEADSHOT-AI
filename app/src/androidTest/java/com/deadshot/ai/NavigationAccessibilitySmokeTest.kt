@@ -1,5 +1,6 @@
 package com.deadshot.ai
 
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,12 +26,35 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
 
+        compose.onNodeWithText("Browser").assertDoesNotExist()
+        compose.onNodeWithText("Studio").assertDoesNotExist()
         compose.onNodeWithText("History").assertIsDisplayed().performClick()
         compose.onNodeWithText("History").assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Open navigation").performClick()
         compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
         compose.onNodeWithText("AI model providers").assertIsDisplayed()
+    }
+
+    @Test
+    fun browserAndDocumentStudioAreContextualSurfacesWithBackNavigation() {
+        compose.onNodeWithContentDescription("Open browser")
+            .assertHasClickAction()
+            .performClick()
+        compose.onNodeWithText("HTTPS address").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Return to Chat")
+            .assertHasClickAction()
+            .performClick()
+        compose.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Open Document Studio")
+            .assertHasClickAction()
+            .performClick()
+        compose.onNodeWithText("Document Studio").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Return to Chat")
+            .assertHasClickAction()
+            .performClick()
+        compose.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
     }
 
     @Test
