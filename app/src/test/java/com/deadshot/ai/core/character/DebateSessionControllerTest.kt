@@ -13,12 +13,12 @@ class DebateSessionControllerTest {
                 "Specialist $i", "Evidence role $i", null
             ))
         }
-        val controller = DebateSessionController(registry)
-        val participants = registry.all().map { it.characterId }
-        controller.start("debate-1", "প্রমাণভিত্তিক প্রশ্ন", participants)
+        val controller = DebateSessionController(registry) { it == "evidence-1" }
+        val participants = registry.all().map { it.characterId }.filter { it != "verifier" }
+        controller.start("debate-1", "প্রমাণভিত্তিক প্রশ্ন", participants, listOf("evidence-1"))
         repeat(40) { index ->
             val participant = participants[index % participants.size]
-            controller.appendTurn("debate-1", participant, "Contribution " + index, listOf("evidence-" + index))
+            controller.appendTurn("debate-1", participant, "Contribution " + index, listOf("evidence-1"))
         }
         assertEquals(40, controller.get("debate-1")?.turns?.size)
         assertEquals(4L, controller.get("debate-1")?.turns?.last()?.round)
@@ -28,17 +28,38 @@ class DebateSessionControllerTest {
     }
 
     @Test fun onlyIndependentEvidenceBackedVerifierCanConverge() {
-        val controller = DebateSessionController(CharacterRegistry())
-        controller.start("d", "topic", listOf("normal", "dark"))
-        controller.appendTurn("d", "normal", "Claim", listOf("src-1"))
+        val controller = DebateSessionController(CharacterRegistry()) {
+            it == "src-1" || it == "src-2"
+        }
+        controller.start("d", "topic", listOf("normal", "dark"), listOf("src-1", "src-2"))
+        controller.appendTurn("d", "normal", "Claim [EVIDENCE:src-1]", listOf("src-1"))
         assertThrows(IllegalArgumentException::class.java) {
             controller.recordVerifierResult("d", "normal", listOf("src-1"), true)
         }
         assertThrows(IllegalArgumentException::class.java) {
             controller.recordVerifierResult("d", "verifier", emptyList(), true)
         }
-        val result = controller.recordVerifierResult("d", "independent-verifier", listOf("src-1", "src-2"), true)
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.recordVerifierResult("d", "independent-verifier", listOf("src-1", "src-2"), true)
+        }
+        val result = controller.recordVerifierResult(
+            "d", "verifier", listOf("src-1", "src-2"), true, "Host-resolved evidence review passed."
+        )
         assertEquals(DebateState.CONVERGED, result.state)
+    }
+
+    @Test fun rejectsUnresolvedEvidenceAndVerifierCannotBeParticipant() {
+        val controller = DebateSessionController(CharacterRegistry()) { it == "trusted-id" }
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.start("bad", "topic", listOf("normal", "dark"), listOf("model-invented-id"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.start("bad-roster", "topic", listOf("normal", "verifier"))
+        }
+        controller.start("good", "topic", listOf("normal", "dark"), listOf("trusted-id"))
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.appendTurn("good", "normal", "claim", listOf("not-attached"))
+        }
     }
 
     @Test fun onlyRegisteredProfilesCanBeUsed() {
