@@ -13,10 +13,12 @@ import com.deadshot.ai.core.data.ChatRepository
 import com.deadshot.ai.core.data.DeadshotDatabase
 import com.deadshot.ai.core.data.LocalNoteRepository
 import com.deadshot.ai.core.execution.ExecutionController
-import com.deadshot.ai.core.motion.MotionProfileCatalog
+import com.deadshot.ai.core.character.CharacterRegistry
+import com.deadshot.ai.core.character.DebateSessionController
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.skills.MotionIntensity
+import com.deadshot.ai.core.skills.MotionProfileCatalog
 import com.deadshot.ai.core.skills.MotionProfileClass
 import com.deadshot.ai.core.skills.SkillMotionCompiler
 import com.deadshot.ai.core.skills.SkillMotionEvent
@@ -34,6 +36,8 @@ class AppContainer(context: Context) {
     val connectivityMonitor = ConnectivityMonitor(context.applicationContext)
     val apiKeyVault = ApiKeyVault(context.applicationContext)
     val motionProfiles = MotionProfileCatalog()
+    val characterRegistry = CharacterRegistry()
+    val debateSessionController = DebateSessionController(characterRegistry)
     private val chats = ChatRepository(database.messages())
     private val notes = LocalNoteRepository(database.notes())
     val capabilityRegistry = CapabilityRegistry(emptyList())
