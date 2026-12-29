@@ -27,10 +27,10 @@ object PersonalAgentRequestClassifier {
         val clean = text.trim()
         if (clean.isBlank()) return AgentRequestIntent.CONVERSATION
         val englishCapabilityQuestion = clean.contains("?") &&
-            Regex("""(?iu)^\\s*(?:can|could|would|will|do|does|is|are|what|how|why|which|who)\\b""")
+            Regex("""(?iu)^\s*(?:can|could|would|will|do|does|is|are|what|how|why|which|who)\b""")
                 .containsMatchIn(clean)
         val bengaliCapabilityQuestion = Regex(
-            """(?u)(?:পারবে|পারো|করতে পারবে|করা যাবে কি|সম্ভব হবে)\\s*[?।!]*$"""
+            """(?u)(?:পারবে|পারো|করতে পারবে|করা যাবে কি|সম্ভব হবে)\s*[?।!]*$"""
         ).containsMatchIn(clean)
         if (englishCapabilityQuestion || bengaliCapabilityQuestion) {
             return AgentRequestIntent.CONVERSATION
