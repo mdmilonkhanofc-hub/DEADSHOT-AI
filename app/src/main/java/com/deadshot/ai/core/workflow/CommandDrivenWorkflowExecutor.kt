@@ -164,7 +164,7 @@ class CommandDrivenWorkflowExecutor(
             val scope = if (profile?.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY) {
                 " (text/planning only)"
             } else ""
-            "- \${step.stepId} · \${step.status}\$scope: \${step.message.take(MAX_STEP_SUMMARY_CHARS)}"
+            "- ${step.stepId} · ${step.status}$scope: ${step.message.take(MAX_STEP_SUMMARY_CHARS)}"
         }
         val summary = buildString {
             appendLine(result.summary())
@@ -202,7 +202,7 @@ class CommandDrivenWorkflowExecutor(
             resumeResults = suspended.resumeResults
         )
         captureApprovalIfNeeded(suspended.plan, suspended.sensitivity, result)
-        val details = result.steps.joinToString("\\n") { step ->
+        val details = result.steps.joinToString("\n") { step ->
             "- ${step.stepId} · ${step.status}: ${step.message.take(MAX_STEP_SUMMARY_CHARS)}"
         }
         return CommandDrivenResponse(
@@ -257,12 +257,12 @@ class CommandDrivenWorkflowExecutor(
         expiresAt: Long
     ): String {
         val canonical = buildString {
-            append(plan.id).append('\\n').append(plan.title).append('\\n')
+            append(plan.id).append('\n').append(plan.title).append('\n')
             plan.steps.forEach { step ->
                 append(step.id).append('|').append(step.skillId).append('|')
                     .append(step.actionKind.name).append('|')
                     .append(step.dependsOn.joinToString(",")).append('|')
-                    .append(step.instruction).append('\\n')
+                    .append(step.instruction).append('\n')
             }
             append("APPROVE:").append(stepId).append('|').append(createdAt).append('|').append(expiresAt)
         }
