@@ -1,0 +1,49 @@
+package com.deadshot.ai.core.skills
+
+import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.device.DeviceOwnerCommandExecutor
+import kotlinx.coroutines.CancellationException
+
+/**
+ * Bounded native Android operator. It forwards only the original owner-authored
+ * exact allowlisted phrase to DeviceOwnerCommandExecutor; model-generated wording
+ * is never treated as a device command.
+ */
+class AndroidDeviceOperatorSkill(
+    private val profile: ProfessionalSkillProfile,
+    private val executor: DeviceOwnerCommandExecutor
+) : DeadshotSkill {
+    override val id: String = profile.id
+    override val displayName: String = profile.displayName
+
+    override suspend fun execute(task: BrainTask): Result<String> = try {
+        require(task.skillId == id) { "Task skill ID does not match Android device operator." }
+        val ownerCommand = OWNER_COMMAND.find(task.instruction)?.groupValues?.get(1)
+            ?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()
+            ?: throw IllegalArgumentException("Original owner-authored command is missing.")
+        require(ownerCommand.length <= MAX_OWNER_COMMAND_CHARS) { "Owner command is too large." }
+
+        val result = executor.execute(ownerCommand)
+            ?: throw IllegalArgumentException(
+                "No exact allowlisted Android command matched the owner's original text. No device action was performed."
+            )
+        Result.success(
+            buildString {
+                appendLine("[ANDROID DEVICE OPERATION]")
+                appendLine("Owner command: $ownerCommand")
+                appendLine("Accepted by Android: ${result.acceptedByAndroid}")
+                appendLine(result.message)
+                append("An accepted navigation request is not an independently verified postcondition.")
+            }
+        )
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+    private companion object {
+        const val MAX_OWNER_COMMAND_CHARS = 500
+        val OWNER_COMMAND = Regex("(?is)OWNER COMMAND CONTEXT.*?:\\s*(.*?)\\s*SPECIALIST TASK:")
+    }
+}
