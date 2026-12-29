@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import org.json.JSONTokener
-import java.net.URI
 import java.security.MessageDigest
 
 enum class BrowserActionStatus { IDLE, RUNNING, NEEDS_APPROVAL, SUCCEEDED, FAILED, BLOCKED }
@@ -438,22 +437,11 @@ class BrowserSessionController {
         mutableState.value = mutableState.value.copy(actionStatus = status, statusMessage = message)
     }
 
-    private fun normalizeAddress(raw: String): String? {
-        val input = raw.trim()
-        if (input.isBlank() || input.length > MAX_URL_CHARS) return null
-        val candidate = if (input.contains("://")) input else "https://$input"
-        if (!isAllowedHttpsUrl(candidate)) return null
-        val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
-        if (uri.host.isNullOrBlank() || uri.userInfo != null) return null
-        return uri.toASCIIString()
-    }
+    private fun normalizeAddress(raw: String): String? =
+        BrowserUrlPolicy.normalizeAddress(raw)
 
-    private fun isAllowedHttpsUrl(raw: String): Boolean {
-        val uri = runCatching { URI(raw) }.getOrNull() ?: return false
-        return uri.scheme.equals("https", ignoreCase = true) &&
-            !uri.host.isNullOrBlank() &&
-            uri.userInfo == null
-    }
+    private fun isAllowedHttpsUrl(raw: String): Boolean =
+        BrowserUrlPolicy.isAllowedHttpsUrl(raw)
 
     private fun digest(action: BrowserAction, pageContext: String): String {
         val material = when (action) {
