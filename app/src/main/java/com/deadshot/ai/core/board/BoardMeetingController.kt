@@ -4,6 +4,9 @@ import com.deadshot.ai.core.agent.AgentExecutionStatus
 import com.deadshot.ai.core.agent.AgentVerificationReceipt
 import com.deadshot.ai.core.agent.AgentWorkerResult
 import java.util.LinkedHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 enum class BoardMeetingStatus { CREATED, ACTIVE, PAUSED, ENDING, ENDED, STOPPED, FAILED }
 enum class BoardMemberState {
@@ -68,6 +71,8 @@ class BoardMeetingController(
     private val persistence: BoardMeetingPersistence? = null
 ) {
     private val sessions = LinkedHashMap<String, BoardMeetingSession>()
+    private val mutableSessionSnapshots = MutableStateFlow<List<BoardMeetingSession>>(emptyList())
+    val sessionSnapshots: StateFlow<List<BoardMeetingSession>> = mutableSessionSnapshots.asStateFlow()
     private var persistenceFailure: String? = null
 
     val recoveryError: String?
@@ -90,6 +95,7 @@ class BoardMeetingController(
                 } else saved
                 sessions[recovered.id] = recovered
             }
+            mutableSessionSnapshots.value = sessions.values.toList()
         } catch (failure: Exception) {
             sessions.clear()
             persistenceFailure = failure.message ?: failure.javaClass.simpleName
@@ -332,6 +338,11 @@ class BoardMeetingController(
     fun latestResumable(): BoardMeetingSession? =
         sessions.values.filter { it.status in ACTIVE_STATUSES }.maxByOrNull { it.updatedAtEpochMillis }
 
+    @Synchronized
+    fun latestActiveMeeting(): BoardMeetingSession? =
+        sessions.values.filter { it.status == BoardMeetingStatus.ACTIVE }
+            .maxByOrNull { it.updatedAtEpochMillis }
+
     private fun addNote(id: String, text: String, kind: Int) = update(id) { current ->
         require(current.status == BoardMeetingStatus.ACTIVE || current.status == BoardMeetingStatus.PAUSED)
         require(text.isNotBlank() && text.length <= MAX_NOTE_CHARS)
@@ -360,6 +371,7 @@ class BoardMeetingController(
             persistenceFailure = failure.message ?: failure.javaClass.simpleName
             throw failure
         }
+        mutableSessionSnapshots.value = sessions.values.toList()
     }
 
     private fun validateRestored(session: BoardMeetingSession) {
