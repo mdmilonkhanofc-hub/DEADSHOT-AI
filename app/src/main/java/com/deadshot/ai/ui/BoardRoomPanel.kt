@@ -1,6 +1,8 @@
 package com.deadshot.ai.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +42,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.deadshot.ai.core.board.BoardMemberState
 import com.deadshot.ai.core.board.BoardMeetingSession
 import com.deadshot.ai.core.board.BoardMeetingStatus
@@ -62,6 +71,7 @@ internal fun BoardRoomPanel(
     var ownerQuestion by rememberSaveable { mutableStateOf("") }
     var minutesDraft by rememberSaveable { mutableStateOf("") }
     var noteDraft by rememberSaveable { mutableStateOf("") }
+    val motionIntensity = LocalMotionIntensity.current
     val current = sessions
         .filter { it.status in setOf(BoardMeetingStatus.CREATED, BoardMeetingStatus.ACTIVE, BoardMeetingStatus.PAUSED) }
         .maxByOrNull { it.updatedAtEpochMillis }
@@ -80,7 +90,7 @@ internal fun BoardRoomPanel(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("AGENT BOARD ROOM", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text("AGENT BOARD ROOM", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     Text(
                         "আপনি Owner seat-এ · তিনজন specialist member",
                         style = MaterialTheme.typography.labelSmall,
@@ -229,7 +239,29 @@ internal fun BoardRoomPanel(
                         )
                     }
                 }
-                Text("MEETING AGENDA · DISCUSSION ORDER", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                val liveCaption = current.activeSpeakerId?.let { speakerId ->
+                    current.turns.lastOrNull { it.speakerId == speakerId }
+                }
+                liveCaption?.let { turn ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().semantics {
+                            liveRegion = LiveRegionMode.Polite
+                            contentDescription = "Live spoken caption from ${turn.characterId}, role ${turn.roleId.orEmpty()}: ${turn.text.take(1_800)}"
+                        }
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "LIVE CAPTION · ${turn.characterId} · ${turn.roleId.orEmpty()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(turn.text.take(1_800), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                Text("MEETING AGENDA · DISCUSSION ORDER", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Column(
                     Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -420,11 +452,19 @@ private fun BoardMemberAvatar(
     accent: Color,
     speaking: Boolean
 ) {
+    val motionIntensity = LocalMotionIntensity.current
     val aura by animateColorAsState(
         targetValue = if (speaking) accent.copy(alpha = 0.34f) else accent.copy(alpha = 0.08f),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = 220),
         label = "board-avatar-aura"
     )
-    Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.size(50.dp).semantics(mergeDescendants = true) {
+            contentDescription = "$characterId avatar"
+            stateDescription = if (speaking) "Speaking" else "Not speaking"
+        },
+        contentAlignment = Alignment.Center
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = size.minDimension * 0.43f
@@ -526,14 +566,37 @@ private fun BoardMemberCard(
     state: BoardMemberState
 ) {
     val speaking = state == BoardMemberState.SPEAKING
+    val motionIntensity = LocalMotionIntensity.current
+    val stateLabel = when (state) {
+        BoardMemberState.SPEAKING -> "SPEAKING"
+        BoardMemberState.THINKING -> "THINKING"
+        BoardMemberState.LISTENING -> "LISTENING"
+        BoardMemberState.CHALLENGING -> "CHALLENGING"
+        BoardMemberState.AGREEING -> "AGREEING"
+        BoardMemberState.DISAGREEING -> "DISSENT"
+        BoardMemberState.WAITING_APPROVAL -> "APPROVAL"
+        BoardMemberState.VERIFYING -> "VERIFYING"
+        BoardMemberState.RESULT_READY -> "RESULT READY"
+        BoardMemberState.BLOCKED -> "BLOCKED"
+        BoardMemberState.FAILED -> "FAILED"
+        BoardMemberState.PAUSED -> "PAUSED"
+        BoardMemberState.IDLE -> "IDLE"
+    }
     val target = when {
         speaking -> accent.copy(alpha = 0.30f)
         state == BoardMemberState.BLOCKED || state == BoardMemberState.FAILED -> MaterialTheme.colorScheme.errorContainer
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
-    val background by animateColorAsState(target, label = "board-member-state")
+    val background by animateColorAsState(
+        target,
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = 240),
+        label = "board-member-state"
+    )
     Card(
-        modifier = modifier,
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = "$name, $role, $skillSummary"
+            stateDescription = stateLabel
+        },
         shape = RoundedCornerShape(15.dp),
         colors = CardDefaults.cardColors(containerColor = background),
         border = BorderStroke(
@@ -561,21 +624,7 @@ private fun BoardMemberCard(
                 maxLines = 2
             )
             Text(
-                when (state) {
-                    BoardMemberState.SPEAKING -> "SPEAKING"
-                    BoardMemberState.THINKING -> "THINKING"
-                    BoardMemberState.LISTENING -> "LISTENING"
-                    BoardMemberState.CHALLENGING -> "CHALLENGING"
-                    BoardMemberState.AGREEING -> "AGREEING"
-                    BoardMemberState.DISAGREEING -> "DISSENT"
-                    BoardMemberState.WAITING_APPROVAL -> "APPROVAL"
-                    BoardMemberState.VERIFYING -> "VERIFYING"
-                    BoardMemberState.RESULT_READY -> "RESULT READY"
-                    BoardMemberState.BLOCKED -> "BLOCKED"
-                    BoardMemberState.FAILED -> "FAILED"
-                    BoardMemberState.PAUSED -> "PAUSED"
-                    BoardMemberState.IDLE -> "IDLE"
-                },
+                stateLabel,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = if (speaking) accent else MaterialTheme.colorScheme.onSurface
