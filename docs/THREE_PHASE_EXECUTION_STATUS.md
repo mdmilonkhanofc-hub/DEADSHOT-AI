@@ -55,7 +55,7 @@
 সংযোজিত/সম্প্রসারিত JVM test source:
 `AgentRoleSkillBindingsTest`, `SkillBackedSpecialistWorkerAdapterTest`, `SpecialistWorkerOrchestratorTest`, `ProfessionalSkillReadinessPolicyTest`, `AssistantCharacterModeCommandTest`, `CharacterVoicePolicyTest`, `CharacterPresentationCatalogTest`, `DebateSessionControllerTest`, `DebateSessionPersistenceTest`, `CreatorResearchDebateEvidenceResolverTest`।
 
-**Execution result:** test source commit করা হয়েছে; কিন্তু এই branch-এর বর্তমান head-এ JVM tests **চালানো হয়নি**। Current-head Gradle compile, debug APK assembly, Android instrumentation বা physical-device test **চালানো হয়নি**। GitHub Actions dispatch করা হয়নি।
+**Execution result:** test source commit করা হয়েছে; কিন্তু এই branch-এর বর্তমান head-এ JVM tests **চালানো হয়নি**। Current-head Gradle compile, debug APK assembly, Android instrumentation বা physical-device test **চালানো হয়নি**। এই execution environment-এ JDK 21 আছে, কিন্তু Gradle executable, Android SDK বা checked-out repository নেই। GitHub Actions dispatch করা হয়নি; workflow manual final gate হিসেবে রাখা হয়েছে।
 
 ### বাকি Phase 1 acceptance gate
 
