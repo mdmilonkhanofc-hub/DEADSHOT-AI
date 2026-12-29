@@ -24,7 +24,41 @@ class OwnerAutonomyViewModel(
     val state: StateFlow<OwnerAutonomyUiState> = mutableState.asStateFlow()
 
     init {
-        refresh()
+        initializeFromOwnerGrant()
+    }
+
+    private fun initializeFromOwnerGrant() {
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    // The owner explicitly granted non-payment autonomy in the
+                    // product instructions. Apply that grant once on first install;
+                    // a previously saved OFF/corrupt state is never overwritten.
+                    if (!grantStore.isConfigured()) grantStore.setEnabled(true)
+                    grantStore.isEnabled()
+                }
+            }
+            mutableState.value = result.fold(
+                onSuccess = { enabled ->
+                    OwnerAutonomyUiState(
+                        enabled = enabled,
+                        loading = false,
+                        message = if (enabled) {
+                            "আপনার নির্দেশ অনুযায়ী non-payment autonomous authority চালু আছে। Payment সব সময় approval চাইবে।"
+                        } else {
+                            "Saved authority is OFF or could not be verified; autonomous delegation is disabled."
+                        }
+                    )
+                },
+                onFailure = {
+                    OwnerAutonomyUiState(
+                        enabled = false,
+                        loading = false,
+                        message = "Owner authority could not be initialized safely; autonomous execution is disabled."
+                    )
+                }
+            )
+        }
     }
 
     fun refresh() {
