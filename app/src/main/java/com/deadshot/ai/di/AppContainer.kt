@@ -544,7 +544,8 @@ class AppContainer(context: Context) {
     )
     val personalAgentCommandRouter = PersonalAgentCommandRouter(
         directory = personalAgentDirectory,
-        workflowExecutor = commandDrivenWorkflowExecutor
+        workflowExecutor = commandDrivenWorkflowExecutor,
+        brain = masterBrain
     )
     val personalAgentConversationRuntime = PersonalAgentConversationRuntime(
         router = personalAgentCommandRouter,
