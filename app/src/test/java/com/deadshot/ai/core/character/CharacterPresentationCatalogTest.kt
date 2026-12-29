@@ -40,6 +40,7 @@ class CharacterPresentationCatalogTest {
         assertEquals(6, profiles.size)
         assertEquals(6, profiles.map { it.speakerId }.distinct().size)
         assertEquals(6, profiles.map { it.voiceProfileId }.distinct().size)
+        assertEquals(6, profiles.map { it.personaStyle }.distinct().size)
         profiles.forEach { profile ->
             val presentation = CharacterPresentationCatalog.forId(profile.characterId)
             assertTrue(presentation.displayNameBn.isNotBlank())
