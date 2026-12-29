@@ -9,6 +9,10 @@ import java.io.File
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalyticsSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
+import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
+import com.deadshot.ai.core.skills.CreatorProjectHistorySkill
+import com.deadshot.ai.core.skills.CreatorRightsAuditSkill
+import com.deadshot.ai.core.skills.CreatorMediaQualitySkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
@@ -145,17 +149,17 @@ class AppContainer(context: Context) {
         "creator_timeline_materializer",
         "professional_video_editor",
         "youtube_channel_analyst",
-        "debate_session"
+        "debate_session",
+        "motion_graphics_typography",
+        "copyright_licensing_auditor",
+        "documentary_quality_controller",
+        "project_memory_archivist"
     )
     private val modelAssistedTextSkillIds = setOf(
         "documentary_story_architect",
         "documentary_scriptwriter",
         "cinematic_storyboard_director",
-        "motion_graphics_typography",
         "thumbnail_metadata_strategist",
-        "copyright_licensing_auditor",
-        "documentary_quality_controller",
-        "project_memory_archivist",
         "workflow_orchestrator"
     )
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles().map { profile ->
@@ -172,6 +176,9 @@ class AppContainer(context: Context) {
         alias = "deadshot.creator.v4.project-store.aes.v1"
     )
     private val creatorTimelineProjectStore = CreatorTimelineProjectStore(
+        creatorProjectsRoot, creatorProjectProtector
+    )
+    private val creatorProjectHistoryStore = CreatorProjectHistoryStore(
         creatorProjectsRoot, creatorProjectProtector
     )
     private val creatorPreviewArtifactStore = CreatorPreviewArtifactStore(
@@ -281,6 +288,16 @@ class AppContainer(context: Context) {
                 generate = { request -> masterBrain.generate(request) }
             )
         )
+
+        // The same real Canvas/timeline materializer powers the dedicated Motion Graphics role.
+        professionalSkillRegistry.register(
+            CreatorTimelineMaterializerSkill(
+                profile("motion_graphics_typography"),
+                creatorProjectsRoot,
+                creatorTimelineProjectStore,
+                generate = { request -> masterBrain.generate(request) }
+            )
+        )
         professionalSkillRegistry.register(
             CreatorVideoEditorSkill(
                 profile("professional_video_editor"),
@@ -295,6 +312,26 @@ class AppContainer(context: Context) {
                 profile("youtube_channel_analyst"),
                 youtubeApiClient,
                 generate = { request -> masterBrain.generate(request) }
+            )
+        )
+
+        professionalSkillRegistry.register(
+            CreatorMediaQualitySkill(
+                profile("documentary_quality_controller"),
+                creatorProjectsRoot
+            )
+        )
+        professionalSkillRegistry.register(
+            CreatorRightsAuditSkill(
+                profile("copyright_licensing_auditor"),
+                creatorProjectsRoot
+            )
+        )
+        professionalSkillRegistry.register(
+            CreatorProjectHistorySkill(
+                profile("project_memory_archivist"),
+                creatorProjectsRoot,
+                creatorProjectProtector
             )
         )
 
@@ -319,6 +356,10 @@ class AppContainer(context: Context) {
             "sound_designer" to "sound_designer",
             "video_editor" to "professional_video_editor",
             "youtube_strategist" to "youtube_channel_analyst"
+            , "motion_graphics" to "motion_graphics_typography"
+            , "copyright_auditor" to "copyright_licensing_auditor"
+            , "independent_qa" to "documentary_quality_controller"
+            , "project_archivist" to "project_memory_archivist"
         )
         productionAgentSkills.forEach { (roleId, skillId) ->
             specialistWorkerRegistry.register(
@@ -334,11 +375,6 @@ class AppContainer(context: Context) {
         val textOnlyAgentRoles = setOf(
             "documentary_architect",
             "documentary_scriptwriter",
-            "motion_graphics",
-            "thumbnail_metadata",
-            "copyright_auditor",
-            "independent_qa",
-            "project_archivist",
             "workflow_orchestrator"
         )
         textOnlyAgentRoles.forEach { roleId ->
