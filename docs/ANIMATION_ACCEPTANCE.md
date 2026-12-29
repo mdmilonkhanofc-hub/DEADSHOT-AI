@@ -29,8 +29,8 @@ This overrides the earlier product-design preference to follow Android's global 
 ## Automated gates
 
 - JVM tests cover bounded oscillation, rotation, elapsed-frame entrance progression, invalid durations, stale event rejection, independent verification and cancellation lifecycle.
-- Android instrumentation covers the permanent navigation contract, contextual Browser/Studio routes, accessible Back control, Chat microphone control, Orb label and send control.
-- A test compile/build is required after the source slice converges. The latest available historical run #25 passed unit tests and debug APK assembly but failed Android-test compilation on an unresolved `assertExists` import; the bad import has been removed from the current test source.
+- Android instrumentation source covers the permanent navigation contract, contextual Browser/Studio routes, History search, GitHub token controls in Settings, Chat microphone control, Orb/send accessibility, PDF rendering and bounded DOCX/XLSX import/export round-trip. These tests are source coverage only until run on the exact HEAD.
+- A test compile/build is required after the source slice converges. Historical run #25 failed Android-test compilation on an unresolved `assertExists` import; that import is removed from the current source. The current instrumentation suite is expanded but has not yet been compiled or executed on the current branch HEAD.
 - Automated emulator success is not physical-device acceptance. Target Android 11 frame pacing, battery/thermal impact, memory use, microphone permission/service behavior, TalkBack and real interaction must be checked on hardware before phase acceptance.
 
 ## Current limitations
