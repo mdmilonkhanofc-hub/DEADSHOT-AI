@@ -160,9 +160,10 @@ class OwnerTaskScheduler(
      */
     suspend fun recordApprovalOutcome(
         id: String,
-        execution: WorkflowExecutionResult?
+        execution: WorkflowExecutionResult?,
+        approvalCheckpointPersisted: Boolean = false
     ): OwnerScheduledTask {
-        val outcome = OwnerScheduleOutcomePolicy.resolve(execution)
+        val outcome = OwnerScheduleOutcomePolicy.resolve(execution, approvalCheckpointPersisted)
         val now = System.currentTimeMillis()
         val summary = execution?.summary()?.take(MAX_RESULT_CHARS)
             ?: "Owner-approved workflow returned no execution receipt."
@@ -429,7 +430,9 @@ class OwnerScheduledTaskWorker(
         val result = execution.execution
         // A generated draft or an execution without an independent receipt must
         // never be persisted as COMPLETED or trigger another periodic side effect.
-        val status = OwnerScheduleOutcomePolicy.resolve(result)
+        val approvalCheckpointPersisted =
+            container.commandDrivenWorkflowExecutor.pendingApproval.value?.scheduleId == record.id
+        val status = OwnerScheduleOutcomePolicy.resolve(result, approvalCheckpointPersisted)
         val message = execution.text.take(MAX_RESULT_CHARS)
         val completedAt = System.currentTimeMillis()
         val continuePeriodic = OwnerScheduleOutcomePolicy.shouldContinuePeriodic(record, status)
