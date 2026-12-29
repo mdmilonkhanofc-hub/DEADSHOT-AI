@@ -466,7 +466,7 @@ fun PersonalAgentConversationScreen(
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AgentPortraitAvatar(agent, speaking = visiblePresence == AgentPresenceState.SPEAKING, dimension = 76, presence = visiblePresence)
+            AgentPortraitAvatar(agent, speaking = visiblePresence == AgentPresenceState.SPEAKING, dimension = 96, presence = visiblePresence)
             Column(Modifier.weight(1f)) {
                 Text(agent.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(agent.domain, style = MaterialTheme.typography.labelMedium)
