@@ -92,7 +92,7 @@ class GitHubConnectorViewModel(
                             failure
                         )
                     }
-                    if (restore.isSuccess && previousToken != null && previousUiState.connected) {
+                    if (restore.isSuccess && previousToken != null && previousUiState.hasStoredToken) {
                         preservedConnection = previousUiState
                     }
                     throw failure
@@ -164,6 +164,7 @@ class GitHubConnectorViewModel(
             onSuccess = { identity ->
                 GitHubConnectionUiState(
                     connected = true,
+                    hasStoredToken = true,
                     login = identity.login,
                     message = "Connected as ${identity.login}."
                 )
@@ -171,6 +172,7 @@ class GitHubConnectorViewModel(
             onFailure = {
                 GitHubConnectionUiState(
                     connected = false,
+                    hasStoredToken = true,
                     message = it.message ?: "Saved GitHub token could not be verified."
                 )
             }
