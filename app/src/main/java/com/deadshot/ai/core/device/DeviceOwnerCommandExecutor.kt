@@ -1,6 +1,10 @@
 package com.deadshot.ai.core.device
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.domain.ActionRiskPolicy
 
 data class DeviceOwnerCommandResult(
     val message: String,
@@ -14,8 +18,45 @@ data class DeviceOwnerCommandResult(
 class DeviceOwnerCommandExecutor(context: Context) {
     private val appContext = context.applicationContext
 
-    fun execute(ownerAuthoredInput: String): DeviceOwnerCommandResult? {
-        val command = DeviceOwnerCommandParser.parse(ownerAuthoredInput) ?: return null
+    fun execute(
+        ownerAuthoredInput: String,
+        ownerApproved: Boolean = false
+    ): DeviceOwnerCommandResult? {
+        val command = DeviceOwnerCommandParser.parse(ownerAuthoredInput)
+        if (command == null) {
+            val uiAction = DeviceUiCommandParser.parse(ownerAuthoredInput) ?: return null
+            return when (uiAction.type) {
+                DeviceUiActionType.OPEN_APP -> launchApp(uiAction.target.orEmpty())
+                DeviceUiActionType.TAP_EXACT_TEXT -> {
+                    val result = DeadshotAccessibilityService.tapExactText(
+                        appContext,
+                        uiAction.target.orEmpty(),
+                        ownerApproved
+                    )
+                    if (!result.accepted && result.message.contains("requires the workflow's explicit owner-approval step")) {
+                        null // Let the command planner create the payload-bound approval request.
+                    } else DeviceOwnerCommandResult(result.message, result.accepted)
+                }
+                DeviceUiActionType.TYPE_IN_FIELD -> {
+                    val result = DeadshotAccessibilityService.setTextInExactField(
+                        appContext,
+                        uiAction.target.orEmpty(),
+                        uiAction.value.orEmpty(),
+                        ownerApproved
+                    )
+                    if (!result.accepted && result.message.contains("requires the workflow's explicit owner-approval step")) {
+                        null
+                    } else DeviceOwnerCommandResult(result.message, result.accepted)
+                }
+                DeviceUiActionType.SCROLL_UP, DeviceUiActionType.SCROLL_DOWN -> {
+                    val result = DeadshotAccessibilityService.scroll(
+                        appContext,
+                        down = uiAction.type == DeviceUiActionType.SCROLL_DOWN
+                    )
+                    DeviceOwnerCommandResult(result.message, result.accepted)
+                }
+            }
+        }
         if (command == DeviceOwnerCommand.INSPECT_SCREEN) {
             // MediaProjection is independent of the optional accessibility operator.
             val liveContext = LiveScreenShareSession.assistantContext()
@@ -69,6 +110,54 @@ class DeviceOwnerCommandExecutor(context: Context) {
             },
             accepted
         )
+    }
+
+    private fun launchApp(ownerRequestedLabel: String): DeviceOwnerCommandResult {
+        val query = ownerRequestedLabel.trim()
+        if (query.isBlank() || query.length > 100) {
+            return DeviceOwnerCommandResult("App name is empty or too long.", false)
+        }
+        val packageManager = appContext.packageManager
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val candidates = runCatching {
+            packageManager.queryIntentActivities(launcherIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        }.getOrDefault(emptyList())
+        val matches = candidates.mapNotNull { item ->
+            val info = item.activityInfo ?: return@mapNotNull null
+            val label = runCatching { item.loadLabel(packageManager).toString().trim() }
+                .getOrDefault("")
+            if (label.equals(query, ignoreCase = true) ||
+                info.packageName.equals(query, ignoreCase = true)
+            ) info.packageName to label else null
+        }.distinctBy { it.first }
+        if (matches.isEmpty()) {
+            return DeviceOwnerCommandResult(
+                "No installed launcher app matches the exact name '" + query + "'. No app was opened.",
+                false
+            )
+        }
+        if (matches.size != 1) {
+            return DeviceOwnerCommandResult(
+                "More than one installed app matches '" + query + "'. Specify the exact app name or package.",
+                false
+            )
+        }
+        val (packageName, label) = matches.single()
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+            ?: return DeviceOwnerCommandResult("Android did not expose a launcher intent for " + label + ".", false)
+        return runCatching {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            appContext.startActivity(launchIntent)
+            DeviceOwnerCommandResult(
+                "Android accepted the launcher request for " + label + ". The app's resulting state has not been verified.",
+                true
+            )
+        }.getOrElse {
+            DeviceOwnerCommandResult(
+                "Android did not launch " + label + ": " + (it.message ?: it.javaClass.simpleName),
+                false
+            )
+        }
     }
 
     private companion object {
