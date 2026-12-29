@@ -310,16 +310,24 @@ class WorkflowOrchestrator(
             )) {
                 "Only completed execution results from the live in-memory approval sequence may be reused."
             }
-            require(result.taskResult != null) {
+            val taskResult = requireNotNull(result.taskResult) {
                 "An in-memory continuation must include its original host task result."
+            }
+            require(taskResult.taskId == "${plan.id}.${result.stepId}") {
+                "In-memory continuation task identity does not match its workflow step."
+            }
+            require(taskResult.output != null) {
+                "In-memory continuation is missing the exact original adapter output."
             }
             require(
                 (result.status == WorkflowStepStatus.SUCCEEDED &&
-                    result.taskResult.status == TaskStatus.SUCCEEDED &&
-                    result.taskResult.verificationReceipt != null) ||
+                    taskResult.status == TaskStatus.SUCCEEDED &&
+                    taskResult.verificationReceipt?.let {
+                        it.taskId == taskResult.taskId && it.skillId == result.skillId
+                    } == true) ||
                 (result.status == WorkflowStepStatus.EXECUTED_UNVERIFIED &&
-                    result.taskResult.status == TaskStatus.SUCCEEDED_UNVERIFIED &&
-                    result.taskResult.verificationReceipt == null)
+                    taskResult.status == TaskStatus.SUCCEEDED_UNVERIFIED &&
+                    taskResult.verificationReceipt == null)
             ) { "Workflow step state does not match its original verifier receipt." }
             val spec = ordered[result.stepId]
                 ?: throw IllegalArgumentException("In-memory continuation references unknown step ${result.stepId}.")
