@@ -85,6 +85,8 @@ import com.deadshot.ai.core.character.DebateRuntime
 import com.deadshot.ai.core.character.DebateRuntimeState
 import com.deadshot.ai.core.character.DebateState
 import com.deadshot.ai.core.character.CharacterPresentationCatalog
+import com.deadshot.ai.core.character.AssistantCharacterMode
+import com.deadshot.ai.core.character.ConversationCharacterModeStore
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.motion.MotionEvent
 import com.deadshot.ai.core.motion.MotionEventType
@@ -189,6 +191,7 @@ class ChatViewModel(
     private val motionRuntime: MotionRuntime,
     private val commandExecutor: CommandDrivenWorkflowExecutor,
     private val debateRuntime: DebateRuntime,
+    private val characterModeStore: ConversationCharacterModeStore,
     private val ownerTaskScheduler: OwnerTaskScheduler
 ) : ViewModel() {
     val messages: StateFlow<List<ChatMessage>> = chats.observeRecent().stateIn(
@@ -201,6 +204,7 @@ class ChatViewModel(
     val pendingApproval = commandExecutor.pendingApproval
     val recoveryReview = commandExecutor.recoveryReview
     val debateState = debateRuntime.state
+    val characterMode = characterModeStore.mode
     private val mutableBusy = MutableStateFlow(false)
     private val mutableRecoveryReady = MutableStateFlow(false)
     private val mutableRecoveryError = MutableStateFlow<String?>(null)
@@ -510,6 +514,23 @@ class ChatViewModel(
             .onFailure { viewModelScope.launch { chats.add("assistant", "Debate stop হয়নি: " + (it.message ?: "unknown error"), "debate-control-error") } }
     }
 
+    fun selectCharacterMode(mode: AssistantCharacterMode) {
+        if (characterMode.value == mode) return
+        if (!characterModeStore.select(mode)) {
+            viewModelScope.launch {
+                chats.add("assistant", "Character mode সংরক্ষণ করা যায়নি। আগের mode-ই সক্রিয় আছে।", "character-mode-error")
+            }
+            return
+        }
+        viewModelScope.launch {
+            chats.add(
+                "assistant",
+                mode.confirmationBn + " এটি শুধু communication style বদলায়; tool permission বা execution authority বদলায় না।",
+                "character-mode"
+            )
+        }
+    }
+
     fun send(text: String) {
         val input = text.trim()
         if (input.isBlank() || busy.value) return
@@ -535,6 +556,18 @@ class ChatViewModel(
             try {
                 chats.add("user", input, "chat")
                 motionRuntime.dispatch(MotionEvent(taskId, 1, MotionEventType.REQUEST_RECEIVED))
+
+                val requestedCharacterMode = characterModeStore.applyOwnerCommand(input)
+                if (requestedCharacterMode != null) {
+                    chats.add(
+                        "assistant",
+                        requestedCharacterMode.confirmationBn +
+                            " এটি শুধু communication style বদলায়; tool permission বা execution authority বদলায় না।",
+                        "character-mode"
+                    )
+                    motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
+                    return@launch
+                }
 
                 // Deterministic scheduling syntax is intercepted before the
                 // normal command planner so no future task runs immediately.
@@ -661,7 +694,8 @@ class ChatViewModel(
                     commandExecutor.handle(
                         ownerCommand = input,
                         screenContext = screenContext,
-                        sensitivity = DataSensitivity.PERSONAL
+                        sensitivity = DataSensitivity.PERSONAL,
+                        characterDirective = characterModeStore.personaDirective()
                     ).text
                 } else reply.text
                 chats.add(
@@ -2120,6 +2154,7 @@ private fun ChatScreen(
     val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
     val recoveryReview by vm.recoveryReview.collectAsStateWithLifecycle()
     val debateState by vm.debateState.collectAsStateWithLifecycle()
+    val characterMode by vm.characterMode.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
 
@@ -2149,6 +2184,25 @@ private fun ChatScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("চরিত্র:", style = MaterialTheme.typography.labelSmall)
+                TextButton(
+                    enabled = characterMode != AssistantCharacterMode.NORMAL,
+                    onClick = { vm.selectCharacterMode(AssistantCharacterMode.NORMAL) }
+                ) { Text("Normal") }
+                TextButton(
+                    enabled = characterMode != AssistantCharacterMode.DARK,
+                    onClick = { vm.selectCharacterMode(AssistantCharacterMode.DARK) }
+                ) { Text("Dark") }
+                Text(
+                    "Active: ${characterMode.labelBn}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Spacer(Modifier.height(2.dp))
             Orb(motion, audioState.mode)
             Surface(
