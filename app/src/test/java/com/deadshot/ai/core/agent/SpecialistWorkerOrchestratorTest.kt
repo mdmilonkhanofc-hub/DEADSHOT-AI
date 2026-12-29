@@ -57,6 +57,37 @@ class SpecialistWorkerOrchestratorTest {
         assertEquals(AgentExecutionStatus.FAILED, result.status)
     }
 
+    @Test fun verifiedReceiptCannotBeReplayedWithDifferentTaskScope() = runBlocking {
+        val registry = SpecialistWorkerRegistry()
+        registry.register(object : SpecialistWorkerAdapter {
+            override val roleId = "research_evidence"
+            override val adapterId = "test.scope-bound-research"
+            override val version = "1.0"
+            override val requiredEngineId = "source-retrieval"
+            override suspend fun execute(task: AgentTask): AgentWorkerResult {
+                val output = "Verified source record."
+                val alteredScopeTask = task.copy(
+                    scope = task.scope.copy(
+                        dataClass = AgentDataClass.CONFIDENTIAL,
+                        allowNetwork = false,
+                        allowedOrigins = emptySet()
+                    )
+                )
+                return AgentWorkerResult(
+                    task.id, task.roleId, AgentExecutionStatus.SUCCEEDED, output,
+                    adapterId, version,
+                    verificationReceipt = AgentVerificationReceipt.create(
+                        alteredScopeTask, adapterId, version,
+                        "artifact-" + task.id, "a".repeat(64),
+                        "test-verifier:" + task.id, output
+                    )
+                )
+            }
+        })
+        val result = SpecialistWorkerOrchestrator(registry).execute(listOf(task())).single()
+        assertEquals(AgentExecutionStatus.FAILED, result.status)
+    }
+
     @Test fun workerDeadlineReturnsTimedOutResult() = runBlocking {
         val registry = SpecialistWorkerRegistry()
         registry.register(object : SpecialistWorkerAdapter {
