@@ -66,6 +66,7 @@ data class BoardMeetingVerification(
     val verifierId: String,
     val evidenceIds: List<String>,
     val evidenceSha256: String,
+    val minutesSha256: String,
     val passed: Boolean,
     val summary: String,
     val transcriptSha256: String,
@@ -365,6 +366,7 @@ class BoardMeetingController(
         evidenceIds: List<String>,
         passed: Boolean,
         summary: String,
+        minutesDraft: String,
         transcriptSha256: String,
         verifiedAtEpochMillis: Long = System.currentTimeMillis()
     ): BoardMeetingSession = update(id) { current ->
@@ -374,6 +376,7 @@ class BoardMeetingController(
             "Only the registered non-participant Board verifier may record a verification result."
         }
         require(summary.isNotBlank() && summary.length <= MAX_VERIFIER_SUMMARY_CHARS)
+        require(minutesDraft.isNotBlank() && minutesDraft.length <= MAX_MINUTES_CHARS)
         validateEvidenceIds(evidenceIds)
         val citedIds = current.turns.flatMap { it.evidenceIds }.distinct()
         require(evidenceIds.isNotEmpty() && evidenceIds.all { it in citedIds && it in current.availableEvidenceIds }) {
@@ -389,6 +392,7 @@ class BoardMeetingController(
                 verifierId = verifierId,
                 evidenceIds = evidenceIds.toList(),
                 evidenceSha256 = evidenceDigest(evidenceIds),
+                minutesSha256 = sha256(minutesDraft.trim()),
                 passed = passed,
                 summary = summary.trim(),
                 transcriptSha256 = transcriptSha256,
@@ -417,6 +421,9 @@ class BoardMeetingController(
         ) { "Final minutes require the verifier's attached host-reviewed evidence." }
         check(verification.evidenceSha256 == evidenceDigest(verification.evidenceIds)) {
             "Owner-reviewed evidence changed or is no longer available; run verification again."
+        }
+        check(verification.minutesSha256 == sha256(minutes.trim())) {
+            "Minutes changed after verification; verify the exact final minutes again."
         }
         return update(id) { session ->
             session.copy(
@@ -530,7 +537,7 @@ class BoardMeetingController(
             require(receipt.evidenceIds.isNotEmpty() && receipt.evidenceIds.all {
                 it in session.availableEvidenceIds && it in session.turns.flatMap { turn -> turn.evidenceIds }
             })
-            require(SHA256.matches(receipt.evidenceSha256))
+            require(SHA256.matches(receipt.evidenceSha256) && SHA256.matches(receipt.minutesSha256))
             require(SHA256.matches(receipt.transcriptSha256) && receipt.transcriptSha256 == transcriptDigest(session))
             require(receipt.verifiedAtEpochMillis > 0L)
         }
@@ -573,6 +580,11 @@ class BoardMeetingController(
         resolveAvailableEvidence(found)
         return found
     }
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     internal fun evidenceDigest(ids: List<String>): String {
         val sources = resolveAvailableEvidence(ids)
