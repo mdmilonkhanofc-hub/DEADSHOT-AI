@@ -12,6 +12,7 @@ import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.skills.CreatorThumbnailMetadataSkill
 import com.deadshot.ai.core.skills.CreatorTextArtifactSkill
 import com.deadshot.ai.core.skills.AndroidDeviceOperatorSkill
+import com.deadshot.ai.core.skills.BrowserAutomationSkill
 import com.deadshot.ai.core.skills.WorkflowExecutionSkill
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.skills.CreatorProjectHistorySkill
@@ -197,7 +198,8 @@ class AppContainer(context: Context) {
         "thumbnail_metadata_strategist",
         "workflow_orchestrator",
         "android_device_operator",
-        "mcp_tool_gateway"
+        "mcp_tool_gateway",
+        "browser_automation"
     )
     private val modelAssistedTextSkillIds = setOf(
         "documentary_story_architect",
@@ -434,6 +436,12 @@ class AppContainer(context: Context) {
             AndroidDeviceOperatorSkill(
                 profile("android_device_operator"),
                 deviceOwnerCommandExecutor
+            )
+        )
+        professionalSkillRegistry.register(
+            BrowserAutomationSkill(
+                profile("browser_automation"),
+                browserSessionController
             )
         )
 
