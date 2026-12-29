@@ -3,6 +3,7 @@ package com.deadshot.ai.core.agent
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.mcp.McpToolGateway
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -16,7 +17,8 @@ class SkillBackedSpecialistWorkerAdapter(
     override val roleId: String,
     override val adapterId: String,
     private val skillId: String,
-    private val skills: SkillRegistry
+    private val skills: SkillRegistry,
+    private val mcpGateway: McpToolGateway? = null
 ) : SpecialistWorkerAdapter {
     override val version: String = "1.0.0-skill-backed"
     override val requiredEngineId: String =
@@ -49,6 +51,24 @@ class SkillBackedSpecialistWorkerAdapter(
             val origins = task.scope.allowedOrigins.map { it.lowercase() }.toSet()
             require(CROSSREF_ORIGIN in origins && EUROPE_PMC_ORIGIN in origins) {
                 "Scholarly research requires explicit Crossref and Europe PMC origin allowlists."
+            }
+        } else if (roleId == MCP_CONNECTOR_ROLE) {
+            require(task.scope.allowNetwork) {
+                "MCP connector work requires an explicit task-scoped origin allowlist."
+            }
+            val serverId = MCP_SERVER_ID.find(task.instruction)?.groupValues?.get(1)
+                ?: throw IllegalArgumentException("MCP_SERVER_ID is required for the connector agent.")
+            val expectedOrigin = requireNotNull(mcpGateway) {
+                "The MCP gateway is not available to this specialist worker."
+            }.endpointOrigin(serverId)
+            val permittedOrigins = task.scope.allowedOrigins.map { it.lowercase() }.toSet()
+            require(expectedOrigin in permittedOrigins) {
+                "The MCP endpoint host is outside this worker's origin allowlist."
+            }
+            if (sensitivity == DataSensitivity.PERSONAL) {
+                require(task.scope.ownerApprovedDataTransfer) {
+                    "Personal-data transfer to MCP requires task-scoped owner consent."
+                }
             }
         } else {
             require(!task.scope.allowNetwork) {
@@ -117,6 +137,8 @@ class SkillBackedSpecialistWorkerAdapter(
 
     private companion object {
         const val RESEARCH_ROLE = "research_evidence"
+        const val MCP_CONNECTOR_ROLE = "mcp_connector"
+        val MCP_SERVER_ID = Regex("(?im)^MCP_SERVER_ID:\\s*([A-Za-z0-9._-]{3,80})\\s*$")
         const val CROSSREF_ORIGIN = "api.crossref.org"
         const val EUROPE_PMC_ORIGIN = "www.ebi.ac.uk"
     }
