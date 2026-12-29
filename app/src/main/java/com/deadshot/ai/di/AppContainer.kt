@@ -59,6 +59,7 @@ import com.deadshot.ai.core.data.DeadshotDatabase
 import com.deadshot.ai.core.data.LocalNoteRepository
 import com.deadshot.ai.core.execution.ExecutionController
 import com.deadshot.ai.core.character.CharacterRegistry
+import com.deadshot.ai.core.character.ConversationCharacterModeStore
 import com.deadshot.ai.core.character.DebateSessionController
 import com.deadshot.ai.core.character.DebateRuntime
 import com.deadshot.ai.core.motion.MotionRuntime
@@ -190,6 +191,10 @@ class AppContainer(context: Context) {
         professionalSkillMotionBindings
     )
     val characterRegistry = CharacterRegistry()
+    val characterModeStore = ConversationCharacterModeStore(
+        context.applicationContext,
+        ConversationCharacterModeStore.DEFAULT_CONVERSATION_ID
+    )
     val debateSessionController = DebateSessionController(characterRegistry)
     val debateRuntime = DebateRuntime(characterRegistry, debateSessionController, masterBrain, speechOutput)
     private val chats = ChatRepository(database.messages())
@@ -530,7 +535,7 @@ class AppContainer(context: Context) {
     val chatFactory = factory {
         ChatViewModel(
             chats, execution, masterBrain, connectivityMonitor, motionRuntime,
-            commandDrivenWorkflowExecutor, debateRuntime, ownerTaskScheduler
+            commandDrivenWorkflowExecutor, debateRuntime, characterModeStore, ownerTaskScheduler
         )
     }
     val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
@@ -546,18 +551,33 @@ class AppContainer(context: Context) {
         asr = offlineAsrRuntime,
         onTranscript = { transcription ->
             chats.add("user", transcription.text, "voice")
-            val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
-            val answer = if (reply.requiresModel) {
-                val screenContext = LiveScreenShareSession.assistantContext()
-                commandDrivenWorkflowExecutor.handle(
-                    ownerCommand = transcription.text,
-                    screenContext = screenContext,
-                    sensitivity = DataSensitivity.PERSONAL
-                ).text
-            } else reply.text
-            chats.add("assistant", answer, "voice-response")
-            speechOutput.speak(answer, languageTag = "bn-BD", characterId = "normal")
-            answer
+            val requestedMode = characterModeStore.applyOwnerCommand(transcription.text)
+            if (requestedMode != null) {
+                val confirmation = requestedMode.confirmationBn +
+                    " এটি শুধু communication style বদলায়; tool permission বা execution authority বদলায় না।"
+                chats.add("assistant", confirmation, "character-mode")
+                speechOutput.speak(
+                    confirmation,
+                    languageTag = "bn-BD",
+                    characterId = requestedMode.characterId
+                )
+                confirmation
+            } else {
+                val activeMode = characterModeStore.mode.value
+                val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
+                val answer = if (reply.requiresModel) {
+                    val screenContext = LiveScreenShareSession.assistantContext()
+                    commandDrivenWorkflowExecutor.handle(
+                        ownerCommand = transcription.text,
+                        screenContext = screenContext,
+                        sensitivity = DataSensitivity.PERSONAL,
+                        characterDirective = characterModeStore.personaDirective()
+                    ).text
+                } else reply.text
+                chats.add("assistant", answer, "voice-response")
+                speechOutput.speak(answer, languageTag = "bn-BD", characterId = activeMode.characterId)
+                answer
+            }
         }
     )
 
