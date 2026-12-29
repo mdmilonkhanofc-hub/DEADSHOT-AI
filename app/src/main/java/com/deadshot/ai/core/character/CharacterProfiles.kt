@@ -225,7 +225,7 @@ class DebateSessionController(
     }
 
     /** Only the registered independent Verifier can evaluate host-verified session evidence. */
-    @Synchronized fun recordVerifierResult(
+    @Synchronized internal fun recordVerifierResult(
         sessionId: String,
         verifierId: String,
         evidenceIds: List<String>,
@@ -245,6 +245,9 @@ class DebateSessionController(
         require(summary == null || !normalizedSummary.isNullOrBlank() &&
             normalizedSummary.length <= MAX_VERIFIER_SUMMARY_CHARS
         ) { "Verifier summary is empty or too large." }
+        require(!passed || !normalizedSummary.isNullOrBlank()) {
+            "A converged Debate requires the independent verifier's written assessment."
+        }
         current.copy(
             state = if (passed) DebateState.CONVERGED else current.state,
             verifierId = verifierId,
