@@ -29,7 +29,7 @@ class CreatorTimelineEditorSkill(
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
-    override suspend fun execute(task: BrainTask): Result<String> = runCatching {
+    override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Timeline editor received a task for a different skill." }
         val projectId = PROJECT_ID.find(task.instruction)?.groupValues?.get(1)
             ?: throw IllegalArgumentException("WORKFLOW must contain a safe Creator project ID.")
@@ -39,11 +39,16 @@ class CreatorTimelineEditorSkill(
             "Encrypted timeline does not exist for project $projectId."
         }
         val currentHash = sha256(CreatorTimelineProjectCodec.encode(project))
-        when (operation) {
+        val output = when (operation) {
             "inspect" -> inspect(project, currentHash)
             "apply" -> apply(task.instruction, project, currentHash)
             else -> error("Unsupported timeline operation.")
         }
+        Result.success(output)
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
     }
 
     override suspend fun verifyExecution(task: BrainTask, output: String): SkillVerificationReceipt? {
@@ -172,6 +177,6 @@ class CreatorTimelineEditorSkill(
         val OPERATION = Regex("(?m)^TIMELINE_OPERATION:\\s*(inspect|apply)\\s*$")
         val EXPECTED_HASH = Regex("(?m)^EXPECTED_TIMELINE_SHA256:\\s*([a-fA-F0-9]{64})\\s*$")
         val HASH_LINE = Regex("(?m)^Timeline SHA-256:\\s*([a-fA-F0-9]{64})\\s*$")
-        val EDITS_JSON = Regex("(?s)^.*?^TIMELINE_EDITS_JSON:\\s*(\\{.*\\})\\s*$")
+        val EDITS_JSON = Regex("(?m)^TIMELINE_EDITS_JSON:\\s*(\\{[^\\n]{2,65536}\\})\\s*$")
     }
 }
