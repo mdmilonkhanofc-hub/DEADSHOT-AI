@@ -658,7 +658,7 @@ fun DeadshotApp(container: AppContainer) {
                         onClick = {
                             contextualSurface = ContextualSurface.NONE
                             destination = item
-                            scope.launch { drawer.close() }
+                            scope.launch(DeadshotMotionDurationScale) { drawer.close() }
                         },
                         icon = { Icon(icon, contentDescription = null) }
                     )
@@ -682,7 +682,7 @@ fun DeadshotApp(container: AppContainer) {
                                 if (destination == Destination.CHAT && contextualSurface != ContextualSurface.NONE) {
                                     contextualSurface = ContextualSurface.NONE
                                 } else {
-                                    scope.launch { drawer.open() }
+                                    scope.launch(DeadshotMotionDurationScale) { drawer.open() }
                                 }
                             }
                         ) {
