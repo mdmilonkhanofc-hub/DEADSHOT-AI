@@ -2,6 +2,7 @@ package com.deadshot.ai.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.deadshot.ai.core.board.BoardMemberState
@@ -141,6 +145,7 @@ internal fun BoardRoomPanel(
                             role = presentation.roleBn,
                             monogram = presentation.monogram,
                             accent = Color(presentation.accentArgb),
+                            skillSummary = member.roles.joinToString { it.skillId },
                             state = state
                         )
                     }
@@ -217,12 +222,44 @@ internal fun BoardRoomPanel(
 }
 
 @Composable
+private fun BoardMemberAvatar(
+    monogram: String,
+    accent: Color,
+    speaking: Boolean
+) {
+    val aura by animateColorAsState(
+        targetValue = if (speaking) accent.copy(alpha = 0.32f) else accent.copy(alpha = 0.08f),
+        label = "board-avatar-aura"
+    )
+    Canvas(Modifier.size(44.dp)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = size.minDimension * 0.46f
+        drawCircle(aura, radius, center)
+        drawCircle(
+            accent,
+            radius * 0.78f,
+            center,
+            style = Stroke(width = if (speaking) 2.5.dp.toPx() else 1.5.dp.toPx())
+        )
+        // Procedural head-and-shoulders avatar; no fabricated mouth/lip movement.
+        drawCircle(Color.White.copy(alpha = 0.92f), radius * 0.17f, Offset(center.x, center.y - radius * 0.23f))
+        drawRoundRect(
+            Color.White.copy(alpha = 0.92f),
+            topLeft = Offset(center.x - radius * 0.40f, center.y + radius * 0.02f),
+            size = androidx.compose.ui.geometry.Size(radius * 0.80f, radius * 0.52f),
+            cornerRadius = CornerRadius(radius * 0.24f)
+        )
+    }
+}
+
+@Composable
 private fun BoardMemberCard(
     modifier: Modifier,
     name: String,
     role: String,
     monogram: String,
     accent: Color,
+    skillSummary: String,
     state: BoardMemberState
 ) {
     val speaking = state == BoardMemberState.SPEAKING
@@ -246,17 +283,19 @@ private fun BoardMemberCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = CircleShape,
-                color = accent
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(monogram, color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            }
+            BoardMemberAvatar(
+                monogram = monogram,
+                accent = accent,
+                speaking = speaking
+            )
             Text(name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             Text(role, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                skillSummary.take(72),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2
+            )
             Text(
                 when (state) {
                     BoardMemberState.SPEAKING -> "SPEAKING"
@@ -267,6 +306,7 @@ private fun BoardMemberCard(
                     BoardMemberState.DISAGREEING -> "DISSENT"
                     BoardMemberState.WAITING_APPROVAL -> "APPROVAL"
                     BoardMemberState.VERIFYING -> "VERIFYING"
+                    BoardMemberState.RESULT_READY -> "RESULT READY"
                     BoardMemberState.BLOCKED -> "BLOCKED"
                     BoardMemberState.FAILED -> "FAILED"
                     BoardMemberState.PAUSED -> "PAUSED"

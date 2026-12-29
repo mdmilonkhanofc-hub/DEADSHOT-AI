@@ -655,56 +655,114 @@ class ChatViewModel(
 
     private suspend fun executeBoardRound(meetingId: String, ownerInstruction: String) {
         val meeting = requireNotNull(boardMeetingController.get(meetingId)) { "Board Meeting not found." }
-        val requests = when (meeting.teamId) {
+        val bundles: List<Pair<String, List<BoardRoleTaskRequest>>> = when (meeting.teamId) {
             BoardTeamId.NORMAL -> listOf(
-                BoardRoleTaskRequest(
-                    "workflow_orchestrator",
-                    "Create a dependency-aware task plan and identify checkpoints.\nOWNER_CONTEXT:\n$ownerInstruction"
+                "normal_n1" to listOf(
+                    BoardRoleTaskRequest(
+                        "research_evidence",
+                        "Analyze the supplied task context. Separate source-backed facts, assumptions and missing evidence. No external source access unless separately authorized.\nOWNER_CONTEXT:\n$ownerInstruction"
+                    ),
+                    BoardRoleTaskRequest(
+                        "independent_qa",
+                        "Independently challenge the proposed approach. Find contradictions, edge cases, safety risks and acceptance gaps.\nOWNER_CONTEXT:\n$ownerInstruction"
+                    )
                 ),
-                BoardRoleTaskRequest(
-                    "timeline_materializer",
-                    "Assess the engineering/production work and identify the concrete artifact or prerequisite required.\nOWNER_CONTEXT:\n$ownerInstruction"
+                "normal_n2" to listOf(
+                    BoardRoleTaskRequest(
+                        "timeline_materializer",
+                        "Assess the production/artifact prerequisites and identify which actual timeline assets can be materialized. Never claim an artifact exists unless its receipt is present.\nOWNER_CONTEXT:\n$ownerInstruction"
+                    ),
+                    BoardRoleTaskRequest(
+                        "timeline_editor",
+                        "Review timing, sequencing, edit constraints and required timeline changes. Report any missing project or media inputs.\nOWNER_CONTEXT:\n$ownerInstruction"
+                    ),
+                    BoardRoleTaskRequest(
+                        "video_editor",
+                        "Review the video production/editing plan, deliverables and quality checks. Distinguish a proposed edit from a rendered artifact.\nOWNER_CONTEXT:\n$ownerInstruction"
+                    )
                 ),
-                BoardRoleTaskRequest(
-                    "copyright_auditor",
-                    "Review communication, publishing and rights implications. Mark missing asset/source evidence clearly.\nOWNER_CONTEXT:\n$ownerInstruction"
+                "normal_n3" to listOf(
+                    BoardRoleTaskRequest(
+                        "youtube_strategist",
+                        "Assess audience, publishing strategy and measurable outcomes. State when channel analytics or OAuth data are unavailable.\nOWNER_CONTEXT:\n$ownerInstruction"
+                    ),
+                    BoardRoleTaskRequest(
+                        "copyright_auditor",
+                        "Review rights, licensing, attribution and asset-provenance risks. Mark missing source records explicitly.\nOWNER_CONTEXT:\n$ownerInstruction"
+                    )
                 )
             )
             BoardTeamId.DARK -> listOf(
-                BoardRoleTaskRequest(
-                    "cyber_intelligence",
-                    "ARTIFACT:\n$ownerInstruction",
-                    dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
+                "dark_d1" to listOf(
+                    BoardRoleTaskRequest(
+                        "cyber_intelligence",
+                        "Extract only supported CVE/IOC indicators from this owner-supplied text. State that no attribution or reputation lookup occurred.\nARTIFACT:\n$ownerInstruction",
+                        dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
+                    )
                 ),
-                BoardRoleTaskRequest(
-                    "security_engineering",
-                    "ARTIFACT:\n$ownerInstruction",
-                    dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
+                "dark_d2" to listOf(
+                    BoardRoleTaskRequest(
+                        "security_engineering",
+                        "Perform bounded heuristic static review of the supplied source/config text. State that this is not full SAST or penetration testing.\nARTIFACT:\n$ownerInstruction",
+                        dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
+                    ),
+                    BoardRoleTaskRequest(
+                        "security_module_analyst",
+                        "CAPABILITY: SECURITY_MODULE_BATCH\nARTIFACT:\n$ownerInstruction",
+                        dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
+                    )
                 ),
-                BoardRoleTaskRequest(
-                    "forensics_defense",
-                    "ARTIFACT:\n$ownerInstruction",
-                    dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
+                "dark_d3" to listOf(
+                    BoardRoleTaskRequest(
+                        "forensics_defense",
+                        "Triage only supplied incident/log text. Preserve chronology and explicitly state when chain-of-custody metadata is missing.\n$ownerInstruction",
+                        dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
+                    )
                 )
             )
         }
-        val result = boardMeetingWorkerCoordinator.executeRound(meetingId, requests)
+
         val members = boardRosterResolver.resolve(meeting.teamId).members.associateBy { it.profile.characterId }
-        for (memberResult in result.memberResults) {
+        for ((memberCharacterId, requests) in bundles) {
             val current = boardMeetingController.get(meetingId) ?: break
             if (current.status != com.deadshot.ai.core.board.BoardMeetingStatus.ACTIVE) break
-            val member = members[memberResult.characterId] ?: continue
-            val workerResult = memberResult.result
-            if (workerResult.status == com.deadshot.ai.core.agent.AgentExecutionStatus.SUCCEEDED ||
-                workerResult.status == com.deadshot.ai.core.agent.AgentExecutionStatus.SUCCEEDED_UNVERIFIED
-            ) {
-                speechOutput.speak(
-                    text = workerResult.output,
-                    characterId = member.profile.characterId,
-                    voiceProfileId = member.profile.voiceProfileId,
-                    speakerId = member.profile.speakerId,
-                    boardRoleId = workerResult.roleId
-                )
+            val member = members[memberCharacterId] ?: continue
+            val report = boardMeetingWorkerCoordinator.executeMemberSkillBundle(
+                meetingId = meetingId,
+                memberCharacterId = memberCharacterId,
+                requests = requests
+            )
+            val statusSummary = report.results.joinToString(separator = "\n") {
+                "• ${it.skillId}: ${it.workerResult.status.name}"
+            }
+            chats.add(
+                "assistant",
+                buildString {
+                    appendLine("${member.profile.characterId} multi-skill report")
+                    appendLine("Verified: ${report.verifiedCount} · Unverified: ${report.unverifiedCount} · Blocked: ${report.blockedCount} · Failed: ${report.failedCount}")
+                    appendLine(statusSummary)
+                    if (report.aggregation.conflicts.isNotEmpty()) {
+                        appendLine("Conflicting claims: ${report.aggregation.conflicts.size}")
+                    }
+                    if (report.aggregation.unresolvedEvidence.isNotEmpty()) {
+                        appendLine("Claims without evidence: ${report.aggregation.unresolvedEvidence.size}")
+                    }
+                },
+                "board-member-skill-report"
+            )
+            for (item in report.results) {
+                val workerResult = item.workerResult
+                if (workerResult.status == com.deadshot.ai.core.agent.AgentExecutionStatus.SUCCEEDED ||
+                    workerResult.status == com.deadshot.ai.core.agent.AgentExecutionStatus.SUCCEEDED_UNVERIFIED
+                ) {
+                    speechOutput.speak(
+                        text = "${item.skillId}. " + workerResult.output.take(1_800),
+                        characterId = member.profile.characterId,
+                        voiceProfileId = member.profile.voiceProfileId,
+                        speakerId = member.profile.speakerId,
+                        boardRoleId = workerResult.roleId
+                    )
+                }
             }
         }
     }
