@@ -320,6 +320,23 @@ class BrowserSessionController {
     }
 
     private fun execute(action: BrowserAction, ownerApproved: Boolean, pageContext: String) {
+        // Re-read the page immediately before dispatch. This closes the gap
+        // between the initial risk scan/owner approval and the actual DOM event.
+        inspectPageContext { latestContext ->
+            if (latestContext == null || digest(action, latestContext) != digest(action, pageContext)) {
+                pendingPayload = null
+                mutableState.value = mutableState.value.copy(
+                    pendingAction = null,
+                    actionStatus = BrowserActionStatus.BLOCKED,
+                    statusMessage = "The page changed between inspection and dispatch. No control was activated; inspect and request the action again."
+                )
+                return@inspectPageContext
+            }
+            executeOnVerifiedPage(action, ownerApproved, latestContext)
+        }
+    }
+
+    private fun executeOnVerifiedPage(action: BrowserAction, ownerApproved: Boolean, pageContext: String) {
         val financial = isFinancialAction(action, pageContext)
         if (financial && !ownerApproved) {
             requestAction(action, "Payment-related page action")
