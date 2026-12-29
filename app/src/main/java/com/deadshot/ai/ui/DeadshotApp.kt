@@ -820,7 +820,7 @@ class ChatViewModel(
                 val purpose = com.deadshot.ai.core.agent.AgentRoleCatalog
                     .find(selection.roleId)?.purpose.orEmpty()
                 val capabilityPrefix = if (selection.roleId == "security_module_analyst") {
-                    "CAPABILITY: SECURITY_MODULE_BATCH\\n"
+                    "CAPABILITY: SECURITY_MODULE_BATCH\n"
                 } else ""
                 BoardRoleTaskRequest(
                     roleId = selection.roleId,
