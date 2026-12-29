@@ -94,7 +94,8 @@ class PersonalAgentConversationRuntime(
             val intent = PersonalAgentRequestClassifier.classify(clean)
             var voiceAttempted = false
             activate(agentId)
-            val userSource = "personal-agent:" + agentId + ":user"
+            try {
+                val userSource = "personal-agent:" + agentId + ":user"
             val assistantSource = "personal-agent:" + agentId + ":assistant"
             chats.add("user", clean, userSource)
 
@@ -112,7 +113,6 @@ class PersonalAgentConversationRuntime(
                 if (intent == AgentRequestIntent.EXECUTION) AgentPresenceState.WORKING
                 else AgentPresenceState.THINKING
             )
-            try {
                 val result = router.handle(
                     agentId = agentId,
                     ownerMessage = clean,
