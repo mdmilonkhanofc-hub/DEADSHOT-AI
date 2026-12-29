@@ -267,6 +267,48 @@ fun PersonalAgentBoardroomScreen(
                 color = MaterialTheme.colorScheme.secondary
             )
             Text(current.topic, style = MaterialTheme.typography.titleMedium)
+            current.activeAgentId?.let { activeId ->
+                PersonalAgentCatalog.find(activeId)?.let { activeAgent ->
+                    MotionEntrance(
+                        key = "boardroom-active-stage-" + current.id + "-" + activeId + "-" + current.turns.size,
+                        durationMillis = 360L
+                    ) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                AgentPortraitAvatar(
+                                    activeAgent,
+                                    speaking = current.activeAgentState == AgentPresenceState.SPEAKING,
+                                    dimension = 104,
+                                    presence = current.activeAgentState ?: AgentPresenceState.THINKING
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text("ACTIVE SPEAKER", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(activeAgent.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    Text(activeAgent.domain, style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        "Round " + (current.turns.lastOrNull()?.round ?: 1L) + " · " +
+                                            (current.activeAgentState?.name ?: "THINKING"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Text(
                 "Main Brain chairperson · owner has final authority · discussion cannot approve actions.",
                 style = MaterialTheme.typography.bodySmall,
