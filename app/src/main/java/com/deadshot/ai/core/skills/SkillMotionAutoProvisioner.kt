@@ -127,3 +127,105 @@ class SkillRegistrationService(
         return profile
     }
 }
+
+/**
+ * Creates and binds a version-matched declarative motion profile for every
+ * already-registered capability that has no profile. It never creates a
+ * capability, changes its risk/approval/offline policy, or marks work successful.
+ *
+ * Call after capability registration during application composition.
+ */
+class SkillMotionAutoProvisioner(
+    private val compiler: SkillMotionCompiler,
+    private val profiles: MotionProfileCatalog,
+    private val capabilities: CapabilityRegistry
+) {
+    @Synchronized
+    fun provisionUnboundCapabilities(): List<CompiledMotionProfile> {
+        val provisioned = mutableListOf<CompiledMotionProfile>()
+        capabilities.all().forEach { capability ->
+            val existingId = capability.motionProfileId
+            if (existingId != null) {
+                require(profiles.get(existingId) != null) {
+                    "Capability points to a missing motion profile: " + capability.id
+                }
+                return@forEach
+            }
+            val manifest = manifestFor(capability)
+            val profile = compiler.compile(manifest)
+            profiles.put(profile)
+            try {
+                capabilities.bindMotionProfile(
+                    id = capability.id,
+                    expectedVersion = capability.version,
+                    profileId = profile.id
+                )
+                provisioned += profile
+            } catch (failure: Throwable) {
+                profiles.remove(profile.id)
+                throw failure
+            }
+        }
+        return provisioned.toList()
+    }
+
+    private fun manifestFor(capability: CapabilityDescriptor): SkillMotionManifest {
+        val labels = SkillMotionState.entries.associateWith { state ->
+            when (state) {
+                SkillMotionState.IDLE -> "প্রস্তুত"
+                SkillMotionState.PREPARING -> "প্রস্তুতি চলছে"
+                SkillMotionState.RUNNING -> "কাজ চলছে"
+                SkillMotionState.WAITING_APPROVAL -> "অনুমতির অপেক্ষায়"
+                SkillMotionState.VERIFYING -> "ফল যাচাই হচ্ছে"
+                SkillMotionState.SUCCESS -> "যাচাইকৃতভাবে সম্পন্ন"
+                SkillMotionState.RECOVERABLE_ERROR -> "পুনরুদ্ধার দরকার"
+                SkillMotionState.FAILED -> "কাজ সম্পন্ন হয়নি"
+                SkillMotionState.PAUSED -> "কাজ বিরতিতে"
+                SkillMotionState.CANCELLED -> "কাজ বাতিল"
+                SkillMotionState.OFFLINE_DEGRADED -> "সীমিত স্থানীয় অবস্থা"
+            }
+        }
+        return SkillMotionManifest(
+            capabilityId = capability.id,
+            capabilityVersion = capability.version,
+            profileClass = profileClassFor(capability.id),
+            states = SkillMotionState.entries.toSet(),
+            events = SkillMotionEvent.entries.toSet(),
+            progressSource = "capability.execution-events;independent-verification-receipt",
+            accessibilityLabels = labels,
+            reducedMotionFallback = MotionIntensity.STATIC,
+            lowResourceProfile = MotionIntensity.REDUCED,
+            testVectors = listOf(
+                SkillMotionTestVector(
+                    listOf(
+                        SkillMotionEvent.START,
+                        SkillMotionEvent.STEP_STARTED,
+                        SkillMotionEvent.VERIFICATION_STARTED,
+                        SkillMotionEvent.VERIFIED
+                    ),
+                    SkillMotionState.SUCCESS
+                ),
+                SkillMotionTestVector(
+                    listOf(SkillMotionEvent.VERIFIED),
+                    SkillMotionState.IDLE
+                ),
+                SkillMotionTestVector(
+                    listOf(SkillMotionEvent.START, SkillMotionEvent.CANCEL),
+                    SkillMotionState.CANCELLED
+                )
+            )
+        )
+    }
+
+    private fun profileClassFor(id: String): MotionProfileClass = when {
+        id.startsWith("voice.") || id.contains("speech") -> MotionProfileClass.VOICE
+        id.startsWith("research.") -> MotionProfileClass.RESEARCH
+        id.startsWith("git.") -> MotionProfileClass.GIT
+        id.startsWith("browser.") -> MotionProfileClass.BROWSER
+        id.startsWith("file.") || id.startsWith("notes.") -> MotionProfileClass.FILE
+        id.startsWith("mcp.") || id.startsWith("connector.") -> MotionProfileClass.CONNECTOR
+        id.startsWith("creator.") || id.startsWith("media.") -> MotionProfileClass.CREATOR
+        id.startsWith("device.") -> MotionProfileClass.DEVICE
+        else -> MotionProfileClass.GENERIC
+    }
+}
