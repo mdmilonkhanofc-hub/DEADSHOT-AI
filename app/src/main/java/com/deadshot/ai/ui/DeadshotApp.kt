@@ -246,6 +246,15 @@ class ChatViewModel(
                         )
                     }
                 }
+                val interruptedSchedules =
+                    ownerTaskScheduler.reconcileInterruptedApprovalExecutions()
+                if (interruptedSchedules > 0) {
+                    chats.add(
+                        "assistant",
+                        "$interruptedSchedulesটি scheduled workflow-এর approval execution process বন্ধ হওয়ার আগে durable outcome পায়নি। সবগুলো NEEDS_REVIEW করা হয়েছে; কোনো action পুনরায় চালানো হয়নি।",
+                        "scheduled-approval-recovery"
+                    )
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
