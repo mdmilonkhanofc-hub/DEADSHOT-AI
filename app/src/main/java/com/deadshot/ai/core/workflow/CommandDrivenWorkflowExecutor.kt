@@ -13,6 +13,7 @@ import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.mcp.McpToolGateway
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
 import com.deadshot.ai.core.skills.SkillReadiness
+import com.deadshot.ai.core.skills.SkillMotionBindingRegistry
 import com.deadshot.ai.core.motion.MotionEvent
 import com.deadshot.ai.core.motion.MotionEventType
 import com.deadshot.ai.core.motion.MotionRuntime
@@ -58,7 +59,8 @@ class CommandDrivenWorkflowExecutor(
     private val skills: SkillRegistry,
     profiles: List<ProfessionalSkillProfile>,
     private val mcpGateway: McpToolGateway? = null,
-    private val motionRuntime: MotionRuntime? = null
+    private val motionRuntime: MotionRuntime? = null,
+    private val skillMotionBindings: SkillMotionBindingRegistry? = null
 ) {
     private val profileById = profiles.associateBy { it.id }
     private val motionSequences = ConcurrentHashMap<String, AtomicLong>()
@@ -305,14 +307,20 @@ class CommandDrivenWorkflowExecutor(
     ): WorkflowExecutionResult {
         val runtime = motionRuntime
         val taskId = "workflow-" + plan.id
-        fun emit(type: MotionEventType) {
+        fun emit(type: MotionEventType, skillId: String) {
             val sequence = motionSequences.computeIfAbsent(taskId) { AtomicLong(0L) }.incrementAndGet()
+            val binding = skillMotionBindings?.find(skillId)
+            val source = if (binding == null) {
+                "command-workflow"
+            } else {
+                "skill:$skillId;motion=${binding.profileClass.name}"
+            }
             runtime?.dispatch(
                 MotionEvent(
                     taskId = taskId,
                     sequence = sequence,
                     type = type,
-                    source = "command-workflow"
+                    source = source
                 )
             )
         }
@@ -325,19 +333,19 @@ class CommandDrivenWorkflowExecutor(
             onStep = { step ->
                 when (step.status) {
                     WorkflowStepStatus.RUNNING -> {
-                        emit(MotionEventType.REQUEST_RECEIVED)
-                        emit(MotionEventType.ACTION_STARTED)
+                        emit(MotionEventType.REQUEST_RECEIVED, step.skillId)
+                        emit(MotionEventType.ACTION_STARTED, step.skillId)
                     }
                     WorkflowStepStatus.NEEDS_APPROVAL -> {
                         emit(MotionEventType.REQUEST_RECEIVED)
-                        emit(MotionEventType.APPROVAL_REQUIRED)
+                        emit(MotionEventType.APPROVAL_REQUIRED, step.skillId)
                     }
                     WorkflowStepStatus.SUCCEEDED -> {
-                        emit(MotionEventType.VERIFICATION_STARTED)
-                        emit(MotionEventType.VERIFICATION_PASSED)
+                        emit(MotionEventType.VERIFICATION_STARTED, step.skillId)
+                        emit(MotionEventType.VERIFICATION_PASSED, step.skillId)
                     }
                     WorkflowStepStatus.FAILED, WorkflowStepStatus.BLOCKED -> {
-                        emit(MotionEventType.FAILED)
+                        emit(MotionEventType.FAILED, step.skillId)
                     }
                     else -> Unit
                 }
