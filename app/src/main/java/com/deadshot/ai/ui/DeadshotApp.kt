@@ -202,6 +202,30 @@ class ChatViewModel(
     private var activeTaskId: String? = null
     val busy = mutableBusy.asStateFlow()
 
+    init {
+        // Restore an approval only from the encrypted, hash-bound checkpoint.
+        // The action is never executed automatically during process recreation.
+        viewModelScope.launch {
+            try {
+                if (commandExecutor.restorePendingApproval()) {
+                    chats.add(
+                        "assistant",
+                        "আগের pending workflow approval encrypted checkpoint থেকে restore হয়েছে। Approve করার আগে workflow, step এবং exact instruction যাচাই করুন। Approval-এর মেয়াদ সীমিত।",
+                        "workflow-approval-restored"
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                chats.add(
+                    "assistant",
+                    "আগের pending approval নিরাপদে restore করা যায়নি; কোনো action স্বয়ংক্রিয়ভাবে চালানো হয়নি। সম্ভাব্য external side effect আলাদাভাবে review করুন।",
+                    "workflow-approval-restore-error"
+                )
+            }
+        }
+    }
+
     /** Stop the active foreground command. Cancellation is reported as cancellation, never success. */
     fun stopCurrentTask() {
         activeSendJob?.cancel(CancellationException("Stopped by the owner."))
@@ -239,13 +263,26 @@ class ChatViewModel(
 
     fun rejectPendingWorkflowAction() {
         val request = pendingApproval.value ?: return
-        if (!commandExecutor.rejectPending(request.requestId)) return
+        if (busy.value) return
         viewModelScope.launch {
-            chats.add(
-                "assistant",
-                "তুমি এই high-risk action প্রত্যাখ্যান করেছ। কোনো external পরিবর্তন করা হয়নি।",
-                "workflow-approval-rejected"
-            )
+            try {
+                if (!commandExecutor.rejectPending(request.requestId)) return@launch
+                chats.add(
+                    "assistant",
+                    "তুমি এই high-risk action প্রত্যাখ্যান করেছ। Encrypted approval checkpoint মুছে ফেলা হয়েছে; কোনো external action execute করা হয়নি।",
+                    "workflow-approval-rejected"
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                chats.add(
+                    "assistant",
+                    "Approval প্রত্যাখ্যানের checkpoint নিরাপদে মুছতে পারিনি: " +
+                        (failure.message ?: failure.javaClass.simpleName) +
+                        ". Pending action approve বা replay করা হয়নি।",
+                    "workflow-approval-reject-error"
+                )
+            }
         }
     }
 
