@@ -18,7 +18,7 @@ class DebateSessionControllerTest {
         controller.start("debate-1", "প্রমাণভিত্তিক প্রশ্ন", participants, listOf("evidence-1"))
         repeat(40) { index ->
             val participant = participants[index % participants.size]
-            controller.appendTurn("debate-1", participant, "Contribution " + index, listOf("evidence-1"))
+            controller.appendTurn("debate-1", participant, "Contribution " + index + " [EVIDENCE:evidence-1]", listOf("evidence-1"))
         }
         assertEquals(40, controller.get("debate-1")?.turns?.size)
         assertEquals(4L, controller.get("debate-1")?.turns?.last()?.round)
@@ -59,6 +59,28 @@ class DebateSessionControllerTest {
         controller.start("good", "topic", listOf("normal", "dark"), listOf("trusted-id"))
         assertThrows(IllegalArgumentException::class.java) {
             controller.appendTurn("good", "normal", "claim", listOf("not-attached"))
+        }
+    }
+
+    @Test fun turnEvidenceMustMatchVisibleCitationMarkersExactly() {
+        val controller = DebateSessionController(CharacterRegistry()) { it == "trusted-id" }
+        controller.start("d", "topic", listOf("normal", "dark"), listOf("trusted-id"))
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.appendTurn("d", "normal", "An uncited claim", listOf("trusted-id"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.appendTurn(
+                "d", "normal",
+                "Duplicate [EVIDENCE:trusted-id] [EVIDENCE:trusted-id]",
+                listOf("trusted-id", "trusted-id")
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.appendTurn(
+                "d", "normal",
+                "Cites an unattached [EVIDENCE:other-id]",
+                listOf("other-id")
+            )
         }
     }
 
