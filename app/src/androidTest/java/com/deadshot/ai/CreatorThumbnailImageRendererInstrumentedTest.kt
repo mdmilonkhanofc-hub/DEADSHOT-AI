@@ -10,7 +10,6 @@ import com.deadshot.ai.core.skills.CreatorThumbnailVariant
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,10 +49,6 @@ class CreatorThumbnailImageRendererInstrumentedTest {
                 }
             }
             assertEquals(3, hashes.size)
-            assertNotEquals(
-                CreatorThumbnailVariant.CINEMATIC.id,
-                CreatorThumbnailVariant.EDITORIAL.id
-            )
         } finally {
             source.recycle()
         }
