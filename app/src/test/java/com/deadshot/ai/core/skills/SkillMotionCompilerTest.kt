@@ -14,7 +14,7 @@ class SkillMotionCompilerTest {
         states = SkillMotionState.entries.toSet(), events = SkillMotionEvent.entries.toSet(),
         progressSource = "executor.step-events;verification.receipt",
         accessibilityLabels = SkillMotionState.entries.associateWith { "কাজের অবস্থা: " + it.name },
-        reducedMotionFallback = MotionIntensity.STATIC, lowResourceProfile = MotionIntensity.REDUCED,
+        reducedMotionFallback = MotionIntensity.REDUCED, lowResourceProfile = MotionIntensity.REDUCED,
         testVectors = listOf(
             SkillMotionTestVector(
                 listOf(SkillMotionEvent.START, SkillMotionEvent.STEP_STARTED,
