@@ -1,52 +1,55 @@
-# DEADSHOT AI — current implementation status
+# DEADSHOT AI — Implementation Status Snapshot
 
-**Repository:** `mdmilonkhanofc-hub/DEADSHOT-AI`  
-**Branch:** `implementation/v3.4-foundation`  
-**Source implementation HEAD (latest code commit):** `5f20cee349010ffa47cb7afee7dca43a675b9a6b`  
-**Acceptance state:** **0/10 phases accepted complete.** This is source-level implementation progress, not a release declaration. An unconfigured install keeps standing non-payment authority OFF; only explicit Settings opt-in may enable it.
+**Active plan:** docs/THREE_PHASE_EXECUTION_PLAN_BN.md  
+**Execution branch:** execution/three-phase-plan  
+**Status document:** source inventory snapshot; not a release report  
+**New-plan phase acceptance:** 0/3
 
-## Ten-phase execution status
+## Verified source inventory
 
-| Phase | Current source implementation | Remaining acceptance boundary |
+Inspection is based on the Android/Kotlin implementation source in the repository's implementation branch. The following is source evidence only; no new build, Gradle test, instrumentation test, APK build or physical-device test was executed while setting up this plan.
+
+| Area | Verified in source | Current limitation |
 |---|---|---|
-| 1. Android foundation and product shell | Compose/Room application; permanent Chat, History and Settings navigation; Browser and Document Studio open contextually from Chat; saved destination state, Back handling and searchable History. | No separate permanent Home or Security destination; lifecycle/rotation, accessibility, full navigation and target-device acceptance remain. |
-| 2. Motion and interaction platform | App-owned frame clock independent of Android animator scale; fixed 1.0 Compose motion scale for Drawer; Orb, page/contextual entrances, message arrival/scroll, state cards, custom spinners/progress and skill motion profiles. | Exact-head build/visual regression, Android scale-zero test, sustained 60 Hz performance, battery/thermal/memory and screen-reader acceptance remain. Full avatar/TTS lip-sync is incomplete. |
-| 3. Bengali voice and perception | Existing ASR/VAD/wake-word/model-pack lifecycle, Android TTS/audio runtime and foreground microphone service; Chat now has permission-gated microphone start/stop. Screen capture and OCR/insight path exists. | No bundled offline model weights; voice quality is device/installed-model dependent. Barge-in, attachment/media intake, long-session reliability and physical-device acceptance remain. |
-| 4. Master Brain and provider gateway | MasterBrain/model routing, local-runtime and free-only provider paths, encrypted provider-key vault and budget/quota safeguards exist in source. | Model installation, provider credential setup, end-to-end routing/failover, real quota and cost telemetry, streaming/cancellation and device benchmarks are unverified. |
-| 5. Memory, RAG and context | Android Keystore AES-GCM memory store; bounded candidate retrieval and local BM25 re-ranking with Bengali Unicode tokenization; context compiler labels memory as untrusted and separates catalogue metadata. | This is not vector/neural RAG. Full document provenance/ingestion, knowledge graph, inspect/correct/export/delete lifecycle and target-device validation remain. |
-| 6. Skills, agents and missions | 21 professional skill profiles; 18 engine-integrated source paths and 3 model-assisted text-only paths; 16 specialist worker-role adapters; bounded orchestration, mission journal and Debate foundations. Chat Stop can cancel active foreground command/approval jobs. | Readiness is not device verification. Durable approval/checkpoint recovery, independent verifier/Boardroom, exact adapter health checks, idempotency and process-death recovery remain. |
-| 7. Connectors, MCP and Git | MCP Streamable HTTP gateway/allowlist; Google Identity OAuth/YouTube paths; Settings-based GitHub fine-grained PAT verify/rotate/refresh/remove, Keystore-backed credential storage, fixed-origin REST adapter for identity/repository/branch/commit listing, branch creation, repository-tree listing, bounded branch comparison, file read/write with SHA, issue creation and PR listing/creation; registered repository skill with owner-approval gates for mutations. | No local Git object database, native clone or merge engine; branch comparison is a bounded REST response. Branch deletion and full Actions management, general OAuth/PKCE centre, connector intake/SBOM/quarantine and external-account acceptance remain. |
-| 8. Browser and Android operator | Sandboxed HTTPS WebView with visible-page inspection, bounded interaction and stop; Android native operator, screen capture/OCR and permission-bound actions exist. | Not full Chrome/Playwright or unrestricted phone control. Secure/protected surfaces, downloads/multiple tabs, complete accessibility-tree coverage and postcondition/device tests remain. |
-| 9. Documents, research and creator/media | Document Studio exports PDF/DOCX/XLSX; bounded SAF import supports DOCX/XLSX/CSV/TXT; formula text is not executed. Research; narration/audio mixing with owner-approved, hash-validated soundtrack stems and sound-design receipts; an encrypted frame-accurate timeline editor with optimistic-lock visual clip move/trim; declarative Motion Code compiled into bounded Canvas primitives; animated timeline/video preview/export; rights/QA; and YouTube private-publish paths exist. Thumbnail skill renders three distinct 1280×720 JPEG compositions from a trust-validated timeline frame with read-back receipts. Structured chart (2–12 claim-linked points) and map (2–24 claim-linked coordinates) data persist in the timeline codec and render as animated bars / equirectangular route plots. Scene planner reads bounded host-ledger excerpts for pending claims; host code verifies every chart value and both map coordinates against the exact supporting excerpt of the same claim before accepting a scene. | PDF import/OCR remains unsupported. Office import is bounded text extraction, not full-fidelity editing; spreadsheet formula/chart calculation, general text-to-image/image-editing, automated licensed media sourcing and LUFS mastering, full editing operations beyond bounded visual clip move/trim (split/reorder/transitions/title editing), vertical re-layout, verified 2K media QA and publish recovery remain. Thumbnail/chart/map and research-evidence tests are source only and unrun. |
-| 10. Security, reliability and release | Security/policy/resource/permission foundations and prior CI history exist. | No exact-HEAD build, complete integrated test matrix, dependency/SBOM/licence audit, physical Android 11 acceptance, signed APK, upgrade/rollback test or release evidence. |
+| Master Brain | One MasterBrain, ModelRouter, local model path and optional provider path | Device model setup, provider failover and target-phone performance require acceptance |
+| Specialist roles | AgentRoleCatalog defines 16 backend roles | Roles are not independent model instances |
+| Specialist workers | AppContainer registers 16 SkillBackedSpecialistWorkerAdapter mappings | Each mapping still depends on its linked skill and required engine readiness |
+| Worker orchestration | Parallel coroutine execution with at most 3 concurrent workers and 12 tasks per dispatch; task scope, timeout and task/output-bound verification receipt checks | End-to-end failure, recovery, cancellation and receipt integrity need targeted acceptance |
+| Professional skills | 21 profiles; 18 engine-integrated source paths and 3 model-assisted text-only paths | Source integration is not proof of production-quality or device-verified behaviour |
+| Characters | 12 CharacterRegistry profiles, including Normal and Dark; unique speaker IDs and per-character voice profile IDs | Character avatar asset IDs are null; ordinary Chat character-mode control is incomplete |
+| TTS | AndroidSpeechOutput selects and locks offline voices by character ID and applies bounded per-character prosody | Actual Bangla offline voice availability is device-dependent; Normal/Dark may share one base voice if only one compatible installed voice exists |
+| Debate | DebateSessionController and DebateRuntime; 2–12 registered characters; unlimited total session rounds, maximum 20 rounds per command; independent verifier gate | Session store is in-memory; Debate session cannot be relied on after process death; Debate turns currently attach no evidence IDs by default |
+| Debate UI | Chat displays a Debate Room card with participant chips, active speaker, recent turns, evidence state and Pause/Resume/Stop controls | Debate is not Board Meeting |
+| Board Meeting | No separate BoardMeeting coordinator, meeting store, chair/agenda workflow or Board Room UI found in the inspected source inventory | Not implemented; planned for Phase 2 |
+| Navigation | Chat, History and Settings are permanent; Debate is contextual in Chat | Board Room should also remain contextual |
+| Android / release | Android app shell, Gradle project, tests and manual CI workflow exist | Current-head build/test, device acceptance, signing and rollback proof are not established |
 
-## Source inventory at audited HEAD
+## Existing test-source coverage
 
-- 164 production Kotlin source files.
-- 56 JVM test source files.
-- 6 Android instrumentation test source files.
-- 21 professional skill profiles: 18 engine-integrated source paths and 3 model-assisted text-only paths.
-- 16 specialist worker-role adapters.
-- Permanent destinations: Chat, History and Settings. Browser and Document Studio are contextual workspaces.
-- Motion contract and GitHub/Office UI wiring are present in source, but have not been proven on hardware.
-- Creator thumbnail rendering emits cinematic, editorial and minimal JPEG options from one validated frame; each file is read back and the skill receipt covers the aggregate three-file manifest.
-- `CreatorThumbnailImageRendererInstrumentedTest` covers 1280×720 decoding and distinct output bytes. `CreatorTimelineStructuredVisualTest` and `CreatorStructuredVisualRendererInstrumentedTest` cover chart/map validation, claim links, codec compatibility, payload limits and Canvas frame progress. These test sources have not been executed; this is not a build or runtime pass.
-- `CreatorResearchContextPolicyTest` covers host-ledger excerpt formatting, bounded context, per-claim exact numeric matching, paired map-coordinate matching and PENDING-only gating. Its source is not an executed Gradle test.
-- Creator timeline chart/map layer now stores structured points in the version-1-compatible timeline JSON codec, blocks missing/out-of-range/unlinked data and renders progressive bar/coordinate-route animation. Coordinates are explicitly shown as a schematic plot rather than a basemap; antimeridian-spanning routes are blocked.
-- `CreatorTimelineStructuredVisualTest` and `CreatorStructuredVisualRendererInstrumentedTest` cover validation, persistence compatibility, bounds and real Canvas frame rendering at source level. Neither has been executed.
+The source tree contains targeted tests for specialist role contracts, skill-backed worker adapters, worker orchestration, character presentation and Debate session rules. Test files are not evidence of a passing test run. The new execution plan requires those tests and missing integration tests to be reviewed and run at the correct gate.
 
-- Creator timeline editor is registered in the professional skill catalogue and wired through the application composition root. It inspects the current timeline SHA-256, requires that exact hash for edits, limits edits to visual clips, enforces project/narration-beat bounds, revalidates trust, writes an encrypted versioned timeline and revokes prior preview approval. It is not yet a full multi-track editor with split/reorder/transition/title operations.
-- Creator Sound Designer now loads owner-approved local MUSIC/AMBIENCE/SOUND_EFFECT WAV stems through path, schema, size, PCM and SHA-256 validation; the mixer creates a sound-design receipt bound to exact input tracks and master output. The Video Editor rejects soundtrack stems without a matching receipt. This does not provide automatic licensed-audio sourcing or legal clearance.
-- Declarative Motion Code is wired from timeline materialization to the Canvas renderer. It permits only bounded rect/circle/line/text primitives, at most eight commands and 2 KB per scene; text must be a verbatim substring of its narration unit. It does not execute generated source code.
-- The Creator Audio/Timeline continuation was fast-forward integrated into this branch from `feat/motion-studio-v4-code-audio` (four commits ahead, zero behind relative to the prior implementation branch head); the integration added the timeline editor, soundtrack loader, sound-design receipt, motion-code compiler, registry/DI wiring and tests.
-- New timeline-editor, soundtrack-loader and sound-design-receipt tests are present in source. They have not been executed.
+## Historical CI evidence
 
-- Creator Timeline Editor now propagates coroutine cancellation rather than converting it into a normal failure result. Timeline revision save and prior preview-approval revocation are grouped in a non-cancellable local commit to avoid a cancelled edit leaving a partially committed approval state. This source change has not been compiled or tested at the exact current head.
+The most recent historical run inspected was Android foundation CI run 52441576864 (run #25), on commit 93f97f8f67fbace402ce0da6ab5751094ca38c60.
 
-## Verification truth
+- JVM unit tests: passed in that run.
+- Debug APK assembly: passed in that run.
+- API 30 Android instrumentation smoke-test compilation: failed because NavigationAccessibilitySmokeTest.kt imported an unresolved assertExists symbol.
+- APK checksum and artifact upload: skipped after the instrumentation compile failure.
+- Subsequent source notes indicate that import was removed in a later source change, but no successful CI result for the latest source head was verified.
 
-GitHub Actions is configured for manual dispatch. The connected GitHub tool surface available in this session exposes repository and file operations but not workflow dispatch. No build, unit-test, instrumentation or APK task was executed for source implementation HEAD `5f20cee349010ffa47cb7afee7dca43a675b9a6b`. Historical run #25 was on an older SHA and failed Android-test compilation on an unresolved `assertExists` import; that import has since been removed and instrumentation coverage expanded, but no new pass is claimed.
+Workflow configuration is manual workflow_dispatch-only. No CI was dispatched while the new plan was created.
 
-No APK has been produced from source implementation HEAD `5f20cee349010ffa47cb7afee7dca43a675b9a6b`.
+## New three-phase execution status
 
-The owner-required animation behavior is recorded in `docs/ANIMATION_ACCEPTANCE.md`. Android's global animation scales must not disable DEADSHOT-owned motion, but actual Android 11 scale-zero behavior, frame pacing, thermal/battery use, TalkBack and microphone operation still require a real-device acceptance pass.
+| Phase | Status | Required outcome |
+|---|---|---|
+| 1. Core Intelligence, Specialist Agents and Dual Character | NOT STARTED | Complete agent/skill wiring and readiness, Normal/Dark chat and voice mode, Debate evidence/runtime reliability and focused checks |
+| 2. Real Agent Board Meeting and Full Capability Integration | BLOCKED BY PHASE 1 | Durable board workflow with real worker roster, evidence, dissent, verifier, recovery, UI and integrated capability inventory |
+| 3. System-wide Hardening, Device Acceptance and Release | BLOCKED BY PHASE 2 | Security/privacy, reliability, target Android 11 device acceptance, one final consolidated CI/clean run, artifact and rollback evidence |
+
+## Completion semantics
+
+A component is Complete only when its real handler, DI wiring, permission boundary, success/failure path, persistence/recovery, user-facing behaviour and verification evidence agree. A profile, adapter registration, UI card, model response or source test fixture alone is not completion.
+
+GitHub Actions CI must remain undispatched until all three new phases are implemented, reviewed and accepted. The final consolidated CI/clean run belongs at the end of Phase 3.
