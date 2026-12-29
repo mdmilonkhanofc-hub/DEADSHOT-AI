@@ -29,6 +29,7 @@ class BoardMeetingVerificationTest {
             evidenceIds = listOf("source-1")
         )
         controller.activate(id)
+        controller.advanceAgenda(id)
         controller.recordWorkerResult(id, "normal_n1", citedWorkerResult())
 
         val beforeVerification = controller.get(id)!!
@@ -148,6 +149,7 @@ class BoardMeetingVerificationTest {
             evidenceIds = listOf("source-1")
         )
         controller.activate(id)
+        controller.advanceAgenda(id)
         return id
     }
 
