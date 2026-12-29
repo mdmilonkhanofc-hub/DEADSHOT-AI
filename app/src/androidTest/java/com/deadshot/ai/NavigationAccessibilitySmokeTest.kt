@@ -35,11 +35,11 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun homeOrbAndNavigationControlExposeAccessibleNames() {
-        compose.onNodeWithContentDescription("DEADSHOT প্রস্তুত").assertExists()
+        compose.onNodeWithContentDescription("DEADSHOT প্রস্তুত").assertIsDisplayed()
         compose.onNodeWithContentDescription("Open navigation")
-            .assertExists()
+            .assertIsDisplayed()
             .assertHasClickAction()
         compose.onNodeWithContentDescription("Send message")
-            .assertExists()
+            .assertIsDisplayed()
     }
 }
