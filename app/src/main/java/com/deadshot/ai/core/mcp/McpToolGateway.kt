@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
+import com.deadshot.ai.core.brain.DataSensitivity
 
 data class McpAvailableTool(
     val serverId: String,
@@ -80,7 +81,8 @@ class McpToolGateway(
         serverId: String,
         toolName: String,
         arguments: JSONObject,
-        ownerApproved: Boolean
+        ownerApproved: Boolean,
+        sensitivity: DataSensitivity = DataSensitivity.PERSONAL
     ): McpToolResult {
         val configuration = requireNotNull(registry.get(serverId)) {
             "MCP server is not configured in the owner's approved allowlist."
@@ -88,6 +90,12 @@ class McpToolGateway(
         require(configuration.enabled) { "The MCP server is disabled." }
         require(toolName in configuration.approvedToolIds) {
             "The requested MCP tool is not owner-approved."
+        }
+        require(sensitivity != DataSensitivity.CONFIDENTIAL) {
+            "Confidential data may never be sent to a remote MCP server."
+        }
+        require(sensitivity != DataSensitivity.PERSONAL || configuration.allowPersonalData) {
+            "Personal-data transfer is disabled for this MCP server. Enable its separate owner consent in Settings."
         }
         val risk = configuration.riskOf(toolName)
         if (risk == McpToolRisk.HIGH_RISK) {
