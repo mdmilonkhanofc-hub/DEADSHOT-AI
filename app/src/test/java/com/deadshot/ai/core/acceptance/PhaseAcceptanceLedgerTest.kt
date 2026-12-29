@@ -58,7 +58,7 @@ class PhaseAcceptanceLedgerTest {
         behaviorVerified = true,
         automatedTestsPassed = true,
         deviceAcceptancePassed = true,
-        securityReviewed = phase == 10,
-        releaseAndRollbackVerified = phase == 10
+        securityReviewed = false,
+        releaseAndRollbackVerified = false
     )
 }

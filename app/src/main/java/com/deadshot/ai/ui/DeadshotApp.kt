@@ -1493,9 +1493,7 @@ private fun SystemDashboardCard(
                                 providers.openRouterChecking -> "Checking free quota"
                                 else -> "No eligible model route"
                             },
-                            when {
-                                else -> DashboardPhaseState.PARTIAL
-                            }
+                            DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
                             "05 · Memory, RAG and knowledge",
