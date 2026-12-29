@@ -75,7 +75,7 @@ class ConversationCharacterModeStore(
         preferenceKey = "conversation.$conversationId.character_mode"
         mutableMode = MutableStateFlow(
             preferences.getString(preferenceKey, AssistantCharacterMode.NORMAL.name)
-                ?.let { saved -> AssistantCharacterMode.entries.firstOrNull { it.name == saved } }
+                ?.let { saved -> AssistantCharacterMode.values().firstOrNull { it.name == saved } }
                 ?: AssistantCharacterMode.NORMAL
         )
     }
