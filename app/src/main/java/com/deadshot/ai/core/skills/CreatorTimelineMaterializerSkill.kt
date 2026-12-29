@@ -56,7 +56,7 @@ private data class CreatorNarrationVisualUnit(
 internal object CreatorResearchContextPolicy {
     const val MAX_CHARS = 4_000
     private val NUMBER_TOKEN = Regex(
-        "(?<![A-Za-z0-9_.])[-+]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][-+]?\\d+)?(?![A-Za-z0-9_.])"
+        "(?<![A-Za-z0-9_])[-+]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][-+]?\\d+)?(?![A-Za-z0-9_]|\\.\\d)"
     )
 
     fun format(records: List<CreatorResearchEvidence>): String = buildString {
