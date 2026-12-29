@@ -706,6 +706,26 @@ class ChatViewModel(
         }
     }
 
+    fun attachBoardEvidence(meetingId: String, evidenceIds: List<String>) {
+        if (evidenceIds.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val updated = boardMeetingController.attachEvidenceIds(meetingId, evidenceIds)
+                chats.add(
+                    "assistant",
+                    "Owner-verified source সংযুক্ত হয়েছে: " + updated.availableEvidenceIds.joinToString(", "),
+                    "board-evidence-attached"
+                )
+            } catch (failure: Exception) {
+                chats.add(
+                    "assistant",
+                    "Source সংযুক্ত হয়নি: " + (failure.message ?: failure.javaClass.simpleName),
+                    "board-evidence-attach-error"
+                )
+            }
+        }
+    }
+
     fun recordBoardNote(meetingId: String, note: String, type: com.deadshot.ai.core.board.BoardNoteType) {
         val cleanNote = note.trim().take(com.deadshot.ai.core.board.BoardMeetingController.MAX_NOTE_CHARS)
         if (cleanNote.isBlank()) return
