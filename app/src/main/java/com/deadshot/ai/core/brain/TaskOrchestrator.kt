@@ -1,6 +1,5 @@
 package com.deadshot.ai.core.brain
 
-import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.security.OwnerAutonomyGrantStore
 import com.deadshot.ai.core.security.OwnerAutonomyPolicy
 import com.deadshot.ai.core.skills.SkillRegistry
@@ -32,16 +31,28 @@ class TaskOrchestrator(
         val skill = skills.find(task.skillId) ?: return true
         val semanticContext = task.skillId + "\\n" + task.instruction
 
-        // Financial operations and unknown actions are never covered by a
-        // standing grant. Every other known action can use the owner's grant.
-        if (OwnerAutonomyPolicy.isFinancialOperation(task.actionKind, semanticContext) ||
-            task.actionKind == com.deadshot.ai.core.domain.ActionKind.UNKNOWN
-        ) return true
-        if (standingAuthority) return false
+        // Intrinsic action risk is never downgraded by standing authority.
+        // Publishing, messaging, account/security, sharing, permissions, payments,
+        // destructive operations and unknown actions retain a fresh per-operation approval.
+        val intrinsicApproval = OwnerAutonomyPolicy.requiresOwnerApproval(
+            task.actionKind,
+            semanticContext,
+            standingAuthorityEnabled = standingAuthority
+        )
+        if (task.requiresApproval || intrinsicApproval) return true
 
-        val semanticRisk = ActionRiskPolicy.decision(task.actionKind, semanticContext).required
-        val dynamicSkillRisk = runCatching { skill.requiresOwnerApproval(task) }.getOrDefault(true)
-        return task.requiresApproval || semanticRisk || dynamicSkillRisk
+        val dynamicSkillRisk = runCatching {
+            skill.requiresOwnerApproval(task)
+        }.getOrDefault(true)
+        if (!dynamicSkillRisk) return false
+
+        // Standing authority may satisfy only an adapter-specific gate for a routine,
+        // reversible action. It cannot satisfy task.requiresApproval or intrinsic risk.
+        return !OwnerAutonomyPolicy.mayUseStandingAuthority(
+            task.actionKind,
+            semanticContext,
+            standingAuthorityEnabled = standingAuthority
+        )
     }
 
     suspend fun execute(task: BrainTask, ownerApproved: Boolean = false): BrainTaskResult {
