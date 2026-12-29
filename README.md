@@ -25,7 +25,7 @@ This is not the complete product. Provider inference, voice, real specialist eng
 
 ## Ten-phase plan and current status
 
-See [docs/EXECUTION_PLAN_V4_0_BN.md](docs/EXECUTION_PLAN_V4_0_BN.md) and [docs/PHASE_EXECUTION_LEDGER.md](docs/PHASE_EXECUTION_LEDGER.md). Phase 1 is in progress. Current build correction: AndroidX dependency metadata requires compile SDK 37; CI previously used 36.
+See [docs/EXECUTION_PLAN_V4_0_BN.md](docs/EXECUTION_PLAN_V4_0_BN.md), [docs/PHASE_EXECUTION_LEDGER.md](docs/PHASE_EXECUTION_LEDGER.md), and [docs/SOURCE_INVENTORY.md](docs/SOURCE_INVENTORY.md) for the audited provenance/dependency/licence inventory. Phase 1 is in progress. Current build correction: AndroidX dependency metadata requires compile SDK 37; CI previously used 36.
 
 ## Build
 
