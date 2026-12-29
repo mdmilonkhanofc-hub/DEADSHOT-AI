@@ -33,7 +33,8 @@ private data class SuspendedWorkflow(
     val plan: WorkflowPlan,
     val sensitivity: DataSensitivity,
     val resumeResults: List<WorkflowStepResult>,
-    val approvedStepId: String
+    val approvedStepId: String,
+    val ownerCommand: String
 )
 
 /**
@@ -157,7 +158,11 @@ class CommandDrivenWorkflowExecutor(
                 "একটি high-risk action এখনো approval-এর অপেক্ষায় আছে। সেটি approve/reject না করা পর্যন্ত নতুন execution শুরু করিনি।"
             )
         }
-        val result = workflows.execute(plan, sensitivity = sensitivity)
+        val result = workflows.execute(
+            plan = plan,
+            sensitivity = sensitivity,
+            ownerCommandContext = command
+        )
         captureApprovalIfNeeded(plan, sensitivity, result)
         val details = result.steps.joinToString("\n") { step ->
             val profile = profileById[step.skillId]
@@ -199,7 +204,8 @@ class CommandDrivenWorkflowExecutor(
             plan = suspended.plan,
             ownerApprovedStepIds = setOf(suspended.approvedStepId),
             sensitivity = suspended.sensitivity,
-            resumeResults = suspended.resumeResults
+            resumeResults = suspended.resumeResults,
+            ownerCommandContext = suspended.ownerCommand
         )
         captureApprovalIfNeeded(suspended.plan, suspended.sensitivity, result)
         val details = result.steps.joinToString("\n") { step ->
@@ -237,7 +243,8 @@ class CommandDrivenWorkflowExecutor(
             plan = plan,
             sensitivity = sensitivity,
             resumeResults = result.steps.filter { it.status == WorkflowStepStatus.SUCCEEDED },
-            approvedStepId = waiting.stepId
+            approvedStepId = waiting.stepId,
+            ownerCommand = suspendedWorkflow?.ownerCommand ?: plan.steps.firstOrNull()?.instruction.orEmpty()
         )
         mutablePendingApproval.value = PendingWorkflowApproval(
             requestId = requestId,
