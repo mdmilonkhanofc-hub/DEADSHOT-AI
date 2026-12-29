@@ -193,7 +193,7 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
                     speakerId = value.getString("speakerId"),
                     roleId = value.optString("roleId").takeIf { it.isNotBlank() && it != "null" },
                     text = value.getString("text"),
-                    evidenceIds = readStrings(value.getJSONArray("evidenceIds"), BoardMeetingController.MAX_EVIDENCE_IDS),
+                    evidenceIds = if (schemaVersion >= 3) readStrings(value.getJSONArray("evidenceIds"), BoardMeetingController.MAX_EVIDENCE_IDS) else emptyList(),
                     createdAtEpochMillis = value.getLong("createdAtEpochMillis"),
                     taskId = value.optString("taskId").takeIf { it.isNotBlank() && it != "null" },
                     executionStatus = value.optString("executionStatus").takeIf { it.isNotBlank() && it != "null" }
