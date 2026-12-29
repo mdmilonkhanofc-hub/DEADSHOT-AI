@@ -13,6 +13,10 @@ import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.mcp.McpToolGateway
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
 import com.deadshot.ai.core.skills.SkillReadiness
+import com.deadshot.ai.core.motion.MotionEvent
+import com.deadshot.ai.core.motion.MotionEventType
+import com.deadshot.ai.core.motion.MotionRuntime
+import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.skills.SkillRegistry
 
 data class CommandDrivenResponse(
@@ -51,7 +55,8 @@ class CommandDrivenWorkflowExecutor(
     private val workflows: WorkflowOrchestrator,
     private val skills: SkillRegistry,
     profiles: List<ProfessionalSkillProfile>,
-    private val mcpGateway: McpToolGateway? = null
+    private val mcpGateway: McpToolGateway? = null,
+    private val motionRuntime: MotionRuntime? = null
 ) {
     private val profileById = profiles.associateBy { it.id }
     private val mutablePendingApproval = MutableStateFlow<PendingWorkflowApproval?>(null)
@@ -203,7 +208,7 @@ class CommandDrivenWorkflowExecutor(
                 "একটি high-risk action এখনো approval-এর অপেক্ষায় আছে। সেটি approve/reject না করা পর্যন্ত নতুন execution শুরু করিনি।"
             )
         }
-        val result = workflows.execute(
+        val result = executeWithMotion(
             plan = plan,
             sensitivity = sensitivity,
             ownerCommandContext = command
@@ -245,7 +250,7 @@ class CommandDrivenWorkflowExecutor(
         }
         // Consume this approval before execution so repeated taps cannot replay it.
         clearPendingApproval()
-        val result = workflows.execute(
+        val result = executeWithMotion(
             plan = suspended.plan,
             ownerApprovedStepIds = setOf(suspended.approvedStepId),
             sensitivity = suspended.sensitivity,
@@ -268,6 +273,68 @@ class CommandDrivenWorkflowExecutor(
         if (!current.requestId.equals(requestId, ignoreCase = true)) return false
         clearPendingApproval()
         return true
+    }
+
+    private fun executeWithMotion(
+        plan: WorkflowPlan,
+        ownerApprovedStepIds: Set<String> = emptySet(),
+        sensitivity: DataSensitivity,
+        resumeResults: List<WorkflowStepResult> = emptyList(),
+        ownerCommandContext: String
+    ): WorkflowExecutionResult {
+        // This helper is intentionally synchronous only for event emission;
+        // actual workflow execution remains in the suspend method below.
+        throw UnsupportedOperationException("Use executeWithMotionSuspending.")
+    }
+
+    private suspend fun executeWithMotion(
+        plan: WorkflowPlan,
+        ownerApprovedStepIds: Set<String> = emptySet(),
+        sensitivity: DataSensitivity,
+        resumeResults: List<WorkflowStepResult> = emptyList(),
+        ownerCommandContext: String
+    ): WorkflowExecutionResult {
+        val runtime = motionRuntime
+        val taskId = "workflow-" + plan.id
+        var sequence = 0L
+        fun emit(type: MotionEventType) {
+            sequence += 1L
+            runtime?.dispatch(
+                MotionEvent(
+                    taskId = taskId,
+                    sequence = sequence,
+                    type = type,
+                    source = "command-workflow"
+                )
+            )
+        }
+        return workflows.execute(
+            plan = plan,
+            ownerApprovedStepIds = ownerApprovedStepIds,
+            sensitivity = sensitivity,
+            resumeResults = resumeResults,
+            ownerCommandContext = ownerCommandContext,
+            onStep = { step ->
+                when (step.status) {
+                    WorkflowStepStatus.RUNNING -> {
+                        emit(MotionEventType.REQUEST_RECEIVED)
+                        emit(MotionEventType.ACTION_STARTED)
+                    }
+                    WorkflowStepStatus.NEEDS_APPROVAL -> {
+                        emit(MotionEventType.REQUEST_RECEIVED)
+                        emit(MotionEventType.APPROVAL_REQUIRED)
+                    }
+                    WorkflowStepStatus.SUCCEEDED -> {
+                        emit(MotionEventType.VERIFICATION_STARTED)
+                        emit(MotionEventType.VERIFICATION_PASSED)
+                    }
+                    WorkflowStepStatus.FAILED, WorkflowStepStatus.BLOCKED -> {
+                        emit(MotionEventType.FAILED)
+                    }
+                    else -> Unit
+                }
+            }
+        )
     }
 
     private fun captureApprovalIfNeeded(
