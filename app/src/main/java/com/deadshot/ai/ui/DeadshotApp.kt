@@ -1249,7 +1249,7 @@ private fun SystemDashboardCard(
     readiness: DashboardReadiness,
     onRefresh: () -> Unit
 ) {
-    var expanded by rememberSaveable { mutableStateOf(true) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val aiColor = if (readiness.aiReady) Color(0xFF68E0BD) else Color(0xFFFFC66D)
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1272,6 +1272,11 @@ private fun SystemDashboardCard(
                         else "AI provider route: unavailable",
                         style = MaterialTheme.typography.bodyMedium,
                         color = aiColor
+                    )
+                    Text(
+                        "Skills ${readiness.registeredSkillAdapters}/${readiness.totalSkillProfiles} · Motion ${readiness.motionBoundSkills}/${readiness.registeredSkillAdapters} · Agents ${readiness.registeredSpecialistAdapters}/${readiness.totalSpecialistRoles}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 TextButton(onClick = onRefresh) { Text("Refresh") }
