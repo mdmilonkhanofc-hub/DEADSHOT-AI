@@ -15,6 +15,7 @@ import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
+import com.deadshot.ai.core.workflow.CommandDrivenWorkflowExecutor
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
@@ -330,12 +331,22 @@ class AppContainer(context: Context) {
         }
     }
 
+    /** Plans directly from each owner command; no fixed YouTube/documentary workflow is selected. */
+    val commandDrivenWorkflowExecutor = CommandDrivenWorkflowExecutor(
+        brain = masterBrain,
+        workflows = workflowOrchestrator,
+        skills = professionalSkillRegistry,
+        profiles = professionalSkillProfiles
+    )
+
     private val execution = ExecutionController(
         LocalCommandParser(), capabilityRegistry, SentinelPolicyGateway(), notes, database.receipts(), missionRuntime,
         executableSkillRegistry,
         DeviceOwnerCommandExecutor(context.applicationContext)
     )
-    val chatFactory = factory { ChatViewModel(chats, execution, masterBrain, connectivityMonitor, motionRuntime) }
+    val chatFactory = factory {
+        ChatViewModel(chats, execution, masterBrain, connectivityMonitor, motionRuntime, commandDrivenWorkflowExecutor)
+    }
     val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
     val audioSettingsFactory = factory {
@@ -349,9 +360,11 @@ class AppContainer(context: Context) {
             val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
             val answer = if (reply.requiresModel) {
                 val screenContext = LiveScreenShareSession.assistantContext()
-                val prompt = if (screenContext.isBlank()) transcription.text
-                    else transcription.text + "\n\n" + screenContext
-                masterBrain.respond(prompt, DataSensitivity.PERSONAL).text
+                commandDrivenWorkflowExecutor.handle(
+                    ownerCommand = transcription.text,
+                    screenContext = screenContext,
+                    sensitivity = DataSensitivity.PERSONAL
+                ).text
             } else reply.text
             chats.add("assistant", answer, "voice-response")
             speechOutput.speak(answer, languageTag = "bn-BD", characterId = "normal")
