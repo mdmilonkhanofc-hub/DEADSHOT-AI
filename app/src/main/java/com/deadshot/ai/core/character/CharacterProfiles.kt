@@ -201,6 +201,10 @@ class DebateSessionController(
         require(characterId in current.participantIds) { "Character is not a participant." }
         require(statement.isNotBlank())
         val attachedEvidenceIds = validateEvidenceIds(evidenceIds)
+        val visibleCitations = EVIDENCE_MARKER.findAll(statement).map { it.groupValues[1] }.toList()
+        require(visibleCitations.distinct().size == visibleCitations.size &&
+            visibleCitations == attachedEvidenceIds
+        ) { "A Debate turn's stored evidence IDs must exactly match its visible host-validated citation markers." }
         require(attachedEvidenceIds.all { it in current.availableEvidenceIds }) {
             "A Debate turn may cite only evidence attached to its session."
         }
@@ -286,6 +290,10 @@ class DebateSessionController(
                 turn.statement.isNotBlank() && turn.statement.length <= MAX_TURN_CHARS
             ) { "Persisted Debate transcript attribution or ordering is invalid." }
             val citations = validateEvidenceIds(turn.evidenceIds)
+            val visibleCitations = EVIDENCE_MARKER.findAll(turn.statement).map { it.groupValues[1] }.toList()
+            require(visibleCitations.distinct().size == visibleCitations.size &&
+                visibleCitations == citations
+            ) { "Persisted Debate turn citations do not match its transcript text." }
             require(citations.all { it in available }) {
                 "Persisted Debate turn cites evidence outside its session."
             }
@@ -351,6 +359,7 @@ class DebateSessionController(
         const val MAX_TURN_CHARS = 3_000
         const val VERIFIER_ID = "verifier"
         private val EVIDENCE_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
+        private val EVIDENCE_MARKER = Regex("\\[EVIDENCE:([A-Za-z0-9_-]{1,64})\\]")
         private val PERSISTED_SESSION_ID = Regex("^debate-[A-Fa-f0-9-]{36}$")
     }
 }
