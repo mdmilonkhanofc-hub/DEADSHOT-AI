@@ -62,6 +62,29 @@ data class GitHubPullRequestReceipt(
     val title: String
 )
 
+data class GitHubTreeEntry(
+    val path: String,
+    val type: String,
+    val sha: String,
+    val sizeBytes: Long?
+)
+
+data class GitHubCompareResult(
+    val status: String,
+    val aheadBy: Int,
+    val behindBy: Int,
+    val files: List<GitHubCompareFile>
+)
+
+data class GitHubCompareFile(
+    val filename: String,
+    val status: String,
+    val additions: Int,
+    val deletions: Int,
+    val patch: String?
+)
+
+
 /**
  * Fixed-origin GitHub REST connector. Credentials are resolved only from the
  * encrypted app vault and are never returned or logged.
@@ -174,6 +197,101 @@ class GitHubRestClient(
             commitSha = commit.getString("sha"),
             htmlUrl = commit.optString("html_url"),
             path = result.getJSONObject("content").getString("path")
+        )
+    }
+
+    suspend fun createBranch(
+        owner: String,
+        repository: String,
+        newBranch: String,
+        sourceBranch: String
+    ): GitHubBranch {
+        validateRepo(owner, repository)
+        validateBranchName(newBranch)
+        require(sourceBranch.isNotBlank() && sourceBranch.length <= 160)
+        val source = requestJson(
+            "GET",
+            "/repos/$owner/$repository/branches/" + Uri.encode(sourceBranch)
+        )
+        val sourceSha = source.getJSONObject("commit").getString("sha")
+        val result = requestJson(
+            "POST",
+            "/repos/$owner/$repository/git/refs",
+            JSONObject()
+                .put("ref", "refs/heads/$newBranch")
+                .put("sha", sourceSha)
+        )
+        return GitHubBranch(
+            name = result.getString("ref").removePrefix("refs/heads/"),
+            commitSha = result.getJSONObject("object").getString("sha")
+        )
+    }
+
+    suspend fun listRepositoryTree(
+        owner: String,
+        repository: String,
+        branch: String,
+        limit: Int = 500
+    ): List<GitHubTreeEntry> {
+        validateRepo(owner, repository)
+        require(branch.isNotBlank() && branch.length <= 160 && limit in 1..500)
+        val branchJson = requestJson(
+            "GET",
+            "/repos/$owner/$repository/branches/" + Uri.encode(branch)
+        )
+        val treeSha = branchJson.getJSONObject("commit").getJSONObject("commit")
+            .getJSONObject("tree").getString("sha")
+        val tree = requestJson("GET", "/repos/$owner/$repository/git/trees/$treeSha?recursive=1")
+        require(!tree.optBoolean("truncated", false)) {
+            "GitHub truncated this repository tree. Narrow the branch or path before relying on the result."
+        }
+        val entries = tree.optJSONArray("tree") ?: JSONArray()
+        require(entries.length() <= MAX_TREE_ENTRIES) {
+            "Repository tree exceeds the 25,000 entry mobile safety limit."
+        }
+        return (0 until entries.length()).asSequence().map { index ->
+            val item = entries.getJSONObject(index)
+            GitHubTreeEntry(
+                path = item.optString("path"),
+                type = item.optString("type"),
+                sha = item.optString("sha"),
+                sizeBytes = if (item.has("size")) item.optLong("size") else null
+            )
+        }.filter { it.path.isNotBlank() }
+            .take(limit)
+            .toList()
+    }
+
+    suspend fun compareBranches(
+        owner: String,
+        repository: String,
+        base: String,
+        head: String
+    ): GitHubCompareResult {
+        validateRepo(owner, repository)
+        require(base.isNotBlank() && base.length <= 160 && head.isNotBlank() && head.length <= 160)
+        val endpoint = "/repos/$owner/$repository/compare/" +
+            Uri.encode(base) + "..." + Uri.encode(head)
+        val result = requestJson("GET", endpoint)
+        val filesJson = result.optJSONArray("files") ?: JSONArray()
+        require(filesJson.length() <= MAX_COMPARE_FILES) {
+            "GitHub returned too many changed files for a mobile diff report."
+        }
+        val files = (0 until filesJson.length()).map { index ->
+            val file = filesJson.getJSONObject(index)
+            GitHubCompareFile(
+                filename = file.optString("filename"),
+                status = file.optString("status"),
+                additions = file.optInt("additions"),
+                deletions = file.optInt("deletions"),
+                patch = file.optString("patch").takeIf { it.isNotBlank() && it != "null" }?.take(MAX_PATCH_CHARS)
+            )
+        }
+        return GitHubCompareResult(
+            status = result.optString("status"),
+            aheadBy = result.optInt("ahead_by"),
+            behindBy = result.optInt("behind_by"),
+            files = files
         )
     }
 
@@ -326,6 +444,15 @@ class GitHubRestClient(
         }
     }
 
+    private fun validateBranchName(value: String) {
+        require(value.isNotBlank() && value.length <= 180 &&
+            value.matches(Regex("[A-Za-z0-9._/-]+")) &&
+            !value.startsWith("/") && !value.endsWith("/") &&
+            !value.contains("..") && !value.contains("//") &&
+            !value.endsWith(".lock", ignoreCase = true)
+        ) { "GitHub branch name is invalid." }
+    }
+
     private fun encodedPath(path: String): String {
         require(path.isNotBlank() && path.length <= 500 && !path.startsWith("/") && !path.contains("..")) {
             "GitHub file path is invalid."
@@ -344,5 +471,8 @@ class GitHubRestClient(
         const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
         const val MAX_FILE_BYTES = 1024 * 1024
         const val MAX_ISSUE_BODY_CHARS = 65_000
+        const val MAX_TREE_ENTRIES = 25_000
+        const val MAX_COMPARE_FILES = 300
+        const val MAX_PATCH_CHARS = 24_000
     }
 }
