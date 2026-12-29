@@ -5,6 +5,10 @@ import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.domain.ActionKind
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.security.MessageDigest
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
 import com.deadshot.ai.core.skills.SkillReadiness
@@ -13,6 +17,23 @@ import com.deadshot.ai.core.skills.SkillRegistry
 data class CommandDrivenResponse(
     val text: String,
     val execution: WorkflowExecutionResult? = null
+)
+
+data class PendingWorkflowApproval(
+    val requestId: String,
+    val workflowTitle: String,
+    val stepId: String,
+    val skillId: String,
+    val actionKind: String,
+    val instruction: String,
+    val expiresAtEpochMillis: Long
+)
+
+private data class SuspendedWorkflow(
+    val plan: WorkflowPlan,
+    val sensitivity: DataSensitivity,
+    val resumeResults: List<WorkflowStepResult>,
+    val approvedStepId: String
 )
 
 /**
@@ -30,6 +51,9 @@ class CommandDrivenWorkflowExecutor(
     profiles: List<ProfessionalSkillProfile>
 ) {
     private val profileById = profiles.associateBy { it.id }
+    private val mutablePendingApproval = MutableStateFlow<PendingWorkflowApproval?>(null)
+    val pendingApproval: StateFlow<PendingWorkflowApproval?> = mutablePendingApproval.asStateFlow()
+    private var suspendedWorkflow: SuspendedWorkflow? = null
 
     suspend fun handle(
         ownerCommand: String,
@@ -128,7 +152,13 @@ class CommandDrivenWorkflowExecutor(
             return CommandDrivenResponse(visible + warning)
         }
 
+        if (mutablePendingApproval.value != null) {
+            return CommandDrivenResponse(
+                "একটি high-risk action এখনো approval-এর অপেক্ষায় আছে। সেটি approve/reject না করা পর্যন্ত নতুন execution শুরু করিনি।"
+            )
+        }
         val result = workflows.execute(plan, sensitivity = sensitivity)
+        captureApprovalIfNeeded(plan, sensitivity, result)
         val details = result.steps.joinToString("\n") { step ->
             val profile = profileById[step.skillId]
             val scope = if (profile?.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY) {
@@ -149,10 +179,108 @@ class CommandDrivenWorkflowExecutor(
         )
     }
 
+
+    /** Resume one exact high-risk step after the owner approves its displayed payload. */
+    suspend fun approvePending(requestId: String): CommandDrivenResponse {
+        val approval = mutablePendingApproval.value
+            ?: return CommandDrivenResponse("কোনো pending workflow approval নেই।")
+        val suspended = suspendedWorkflow
+            ?: return CommandDrivenResponse("Pending approval-এর workflow state পাওয়া যায়নি; নতুন করে command দিন।")
+        if (!approval.requestId.equals(requestId, ignoreCase = true)) {
+            return CommandDrivenResponse("Approval token মেলেনি। কোনো action execute করা হয়নি।")
+        }
+        if (System.currentTimeMillis() !in 1L until approval.expiresAtEpochMillis) {
+            clearPendingApproval()
+            return CommandDrivenResponse("Approval-এর সময়সীমা শেষ। কোনো high-risk action execute হয়নি; নতুন করে command দিন।")
+        }
+        // Consume this approval before execution so repeated taps cannot replay it.
+        clearPendingApproval()
+        val result = workflows.execute(
+            plan = suspended.plan,
+            ownerApprovedStepIds = setOf(suspended.approvedStepId),
+            sensitivity = suspended.sensitivity,
+            resumeResults = suspended.resumeResults
+        )
+        captureApprovalIfNeeded(suspended.plan, suspended.sensitivity, result)
+        val details = result.steps.joinToString("\\n") { step ->
+            "- ${step.stepId} · ${step.status}: ${step.message.take(MAX_STEP_SUMMARY_CHARS)}"
+        }
+        return CommandDrivenResponse(
+            result.summary() + if (details.isBlank()) "" else "\\n\\n" + details,
+            result
+        )
+    }
+
+    /** Reject only the currently displayed approval; no tool is called. */
+    fun rejectPending(requestId: String): Boolean {
+        val current = mutablePendingApproval.value ?: return false
+        if (!current.requestId.equals(requestId, ignoreCase = true)) return false
+        clearPendingApproval()
+        return true
+    }
+
+    private fun captureApprovalIfNeeded(
+        plan: WorkflowPlan,
+        sensitivity: DataSensitivity,
+        result: WorkflowExecutionResult
+    ) {
+        val waiting = result.steps.firstOrNull { it.status == WorkflowStepStatus.NEEDS_APPROVAL }
+        if (waiting == null) {
+            clearPendingApproval()
+            return
+        }
+        val now = System.currentTimeMillis()
+        val expiresAt = now + OWNER_APPROVAL_TTL_MS
+        val requestId = workflowApprovalDigest(plan, waiting.stepId, now, expiresAt)
+        val spec = plan.steps.first { it.id == waiting.stepId }
+        suspendedWorkflow = SuspendedWorkflow(
+            plan = plan,
+            sensitivity = sensitivity,
+            resumeResults = result.steps.filter { it.status == WorkflowStepStatus.SUCCEEDED },
+            approvedStepId = waiting.stepId
+        )
+        mutablePendingApproval.value = PendingWorkflowApproval(
+            requestId = requestId,
+            workflowTitle = plan.title,
+            stepId = waiting.stepId,
+            skillId = waiting.skillId,
+            actionKind = spec.actionKind.name,
+            instruction = spec.instruction,
+            expiresAtEpochMillis = expiresAt
+        )
+    }
+
+    private fun workflowApprovalDigest(
+        plan: WorkflowPlan,
+        stepId: String,
+        createdAt: Long,
+        expiresAt: Long
+    ): String {
+        val canonical = buildString {
+            append(plan.id).append('\\n').append(plan.title).append('\\n')
+            plan.steps.forEach { step ->
+                append(step.id).append('|').append(step.skillId).append('|')
+                    .append(step.actionKind.name).append('|')
+                    .append(step.dependsOn.joinToString(",")).append('|')
+                    .append(step.instruction).append('\\n')
+            }
+            append("APPROVE:").append(stepId).append('|').append(createdAt).append('|').append(expiresAt)
+        }
+        return MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun clearPendingApproval() {
+        suspendedWorkflow = null
+        mutablePendingApproval.value = null
+    }
+
     private companion object {
         const val MAX_COMMAND_CHARS = 8_000
         const val MAX_SCREEN_CONTEXT_CHARS = 4_000
         const val MAX_PROMPT_CHARS = 22_000
         const val MAX_STEP_SUMMARY_CHARS = 1_200
+        const val OWNER_APPROVAL_TTL_MS = 5L * 60L * 1000L
     }
 }
