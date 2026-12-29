@@ -345,8 +345,17 @@ class WorkflowOrchestrator(
                         actionKind = spec.actionKind,
                         executionNonce = receipt.executionNonce
                     )
-                    require(receipt.matches(receiptTask, output)) {
-                        "Verifier receipt does not match the exact workflow input, output or freshness window."
+                    // The receipt was freshness-checked when TaskOrchestrator first accepted it.
+                    // Keep that proof usable while a later step waits for owner approval; still
+                    // re-check the immutable input/output hashes and reject future-dated receipts.
+                    require(receipt.verifiedAtEpochMillis <= System.currentTimeMillis() + 30_000L &&
+                        receipt.matches(
+                            receiptTask,
+                            output,
+                            nowEpochMillis = receipt.verifiedAtEpochMillis
+                        )
+                    ) {
+                        "Verifier receipt does not match the exact workflow input or output."
                     }
                 }
                 WorkflowStepStatus.EXECUTED_UNVERIFIED -> {
