@@ -5,7 +5,6 @@ import com.deadshot.ai.core.capability.CapabilityRegistry
 import com.deadshot.ai.core.capability.OfflineBehavior
 import com.deadshot.ai.core.capability.RiskLevel
 import com.deadshot.ai.core.capability.SentinelPolicyGateway
-import com.deadshot.ai.core.motion.MotionProfileCatalog
 import com.deadshot.ai.core.network.ConnectivityState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
