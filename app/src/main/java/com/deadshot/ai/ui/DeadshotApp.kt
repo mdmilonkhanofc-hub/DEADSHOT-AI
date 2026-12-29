@@ -2947,7 +2947,7 @@ private fun WorkflowRecoveryReviewCard(
             )
             Text(recovery.instruction, style = MaterialTheme.typography.bodySmall)
             Text(
-                if (recovery.actionMayHaveExecuted) {
+                recovery.recoveryMessage ?: if (recovery.actionMayHaveExecuted) {
                     "এই action owner approval-এর পর শুরু হয়েছিল, কিন্তু process বন্ধ হওয়ায় remote result নিশ্চিত করা যায়নি। আগে সংশ্লিষ্ট service/app-এ ফলাফল ও side effect পরীক্ষা করুন। এই card acknowledge করলে কেবল recovery marker মুছবে; action আবার চলবে না।"
                 } else {
                     "এই approval-এর মেয়াদ action শুরু হওয়ার আগেই শেষ হয়েছে। High-risk step execute করা হয়নি। Schedule-টি review state-এ যাবে; নতুন করে owner request না করা পর্যন্ত এটি আবার চলবে না।"
