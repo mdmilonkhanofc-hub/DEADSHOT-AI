@@ -184,7 +184,8 @@ class AndroidSpeechOutput(
     suspend fun speak(
         text: String,
         languageTag: String = "bn-BD",
-        characterId: String = "normal"
+        characterId: String = "normal",
+        onPlaybackStarted: (() -> Unit)? = null
     ): SpeechPlaybackResult = playbackMutex.withLock {
         val normalized = text.trim()
         if (normalized.isBlank()) {
@@ -236,7 +237,10 @@ class AndroidSpeechOutput(
             val utteranceId = "deadshot-" + UUID.randomUUID().toString()
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String) {
-                    if (id == utteranceId) onState(SpeechOutputState.SPEAKING)
+                    if (id == utteranceId) {
+                        onState(SpeechOutputState.SPEAKING)
+                        runCatching { onPlaybackStarted?.invoke() }
+                    }
                 }
                 override fun onDone(id: String) {
                     if (id == utteranceId && !complete.isCompleted) complete.complete(true)
