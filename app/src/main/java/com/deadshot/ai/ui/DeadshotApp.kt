@@ -1282,6 +1282,7 @@ fun DeadshotTheme(content: @Composable () -> Unit) {
 fun DeadshotApp(container: AppContainer) {
     var destination by rememberSaveable { mutableStateOf(Destination.CHAT) }
     var contextualSurface by rememberSaveable { mutableStateOf(ContextualSurface.NONE) }
+    var boardroomExiting by rememberSaveable { mutableStateOf(false) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -1352,6 +1353,7 @@ fun DeadshotApp(container: AppContainer) {
     }
     LaunchedEffect(boardroomRuntimeState.session?.id) {
         if (boardroomRuntimeState.session != null && destination == Destination.CHAT) {
+            boardroomExiting = false
             contextualSurface = ContextualSurface.BOARDROOM
         }
     }
@@ -1363,6 +1365,8 @@ fun DeadshotApp(container: AppContainer) {
             ) && contextualSurface == ContextualSurface.BOARDROOM
         ) {
             kotlinx.coroutines.delay(5_000L)
+            boardroomExiting = true
+            kotlinx.coroutines.delay(360L)
             contextualSurface = ContextualSurface.NONE
         }
     }
@@ -1381,10 +1385,16 @@ fun DeadshotApp(container: AppContainer) {
         if (contextualSurface != ContextualSurface.NONE) {
             when (contextualSurface) {
                 ContextualSurface.AGENT_CONVERSATION -> chat.closeAgentConversation()
-                ContextualSurface.BOARDROOM -> chat.stopPersonalBoardroom()
-                else -> Unit
+                ContextualSurface.BOARDROOM -> {
+                    chat.stopPersonalBoardroom()
+                    boardroomExiting = true
+                    scope.launch {
+                        kotlinx.coroutines.delay(360L)
+                        contextualSurface = ContextualSurface.NONE
+                    }
+                }
+                else -> contextualSurface = ContextualSurface.NONE
             }
-            contextualSurface = ContextualSurface.NONE
         } else {
             destination = Destination.CHAT
         }
@@ -1487,7 +1497,11 @@ fun DeadshotApp(container: AppContainer) {
                                     it.source == "personal-agent:${agent.id}:user" ||
                                         it.source == "personal-agent:${agent.id}:assistant"
                                 }
-                                MotionEntrance(key = "agent-presence-${agent.id}") {
+                                MotionExit(
+                                    key = "agent-presence-${agent.id}",
+                                    exiting = agentPresenceStates[agent.id] == com.deadshot.ai.core.agent.AgentPresenceState.EXITING
+                                ) {
+                                    MotionEntrance(key = "agent-presence-${agent.id}") {
                                     PersonalAgentConversationScreen(
                                         agent = agent,
                                         messages = agentMessages,
@@ -1498,14 +1512,20 @@ fun DeadshotApp(container: AppContainer) {
                                         onSend = { text -> chat.sendToAgent(agent.id, text) },
                                         modifier = Modifier.padding(padding)
                                     )
+                                    }
                                 }
                             }
                         }
-                        ContextualSurface.BOARDROOM -> MotionEntrance(key = "boardroom-presence-${boardroomRuntimeState.session?.id}") {
-                            PersonalAgentBoardroomScreen(
-                                runtime = container.personalAgentBoardroomRuntime,
-                                modifier = Modifier.padding(padding)
-                            )
+                        ContextualSurface.BOARDROOM -> MotionExit(
+                            key = "boardroom-presence-${boardroomRuntimeState.session?.id}",
+                            exiting = boardroomExiting
+                        ) {
+                            MotionEntrance(key = "boardroom-presence-${boardroomRuntimeState.session?.id}") {
+                                PersonalAgentBoardroomScreen(
+                                    runtime = container.personalAgentBoardroomRuntime,
+                                    modifier = Modifier.padding(padding)
+                                )
+                            }
                         }
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
