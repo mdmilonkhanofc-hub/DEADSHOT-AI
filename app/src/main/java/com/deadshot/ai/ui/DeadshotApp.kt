@@ -624,6 +624,9 @@ class ChatViewModel(
         ) return
         activeBoardJob = viewModelScope.launch {
             try {
+                if (boardMeetingController.get(meetingId)?.activeAgendaItemId == null) {
+                    boardMeetingController.reopenAgendaForFollowUp(meetingId)
+                }
                 boardMeetingController.recordOwnerTurn(meetingId, cleanQuestion)
                 executeBoardRound(meetingId, cleanQuestion)
             } catch (cancelled: CancellationException) {
