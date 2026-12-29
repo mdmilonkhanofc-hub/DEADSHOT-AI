@@ -34,8 +34,8 @@ class BoardMeetingVerifier(
             session.completedAgendaItemIds.size == session.agenda.size
         ) { "Complete every Board agenda checkpoint before independent verification." }
         val cleanMinutes = minutesDraft.trim()
-        require(cleanMinutes.isNotBlank() && cleanMinutes.length <= BoardMeetingController.MAX_MINUTES_CHARS) {
-            "Draft minutes are empty or exceed the Board limit."
+        require(cleanMinutes.isNotBlank() && cleanMinutes.length <= MAX_MINUTES_DRAFT_CHARS) {
+            "Draft minutes are empty or exceed the verifier's complete-review limit."
         }
         val minutesComplete = cleanMinutes.length <= MAX_MINUTES_DRAFT_CHARS
 
