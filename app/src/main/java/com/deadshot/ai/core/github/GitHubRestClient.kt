@@ -3,6 +3,7 @@ package com.deadshot.ai.core.github
 import android.net.Uri
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -382,6 +383,11 @@ class GitHubRestClient(
         JSONArray(request(method, path, null))
     }
 
+    /**
+     * Blocking HttpURLConnection work is isolated on IO and made interruptible.
+     * The owning coroutine's cancellation interrupts the worker; finally always
+     * disconnects the socket so Stop does not leave a network operation running.
+     */
     private suspend fun request(
         method: String,
         path: String,
@@ -404,32 +410,45 @@ class GitHubRestClient(
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
         }
-        try {
-            if (payload != null) {
-                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
-            }
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val bytes = stream?.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(8 * 1024)
-                var total = 0
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    require(total <= MAX_RESPONSE_BYTES) { "GitHub API response exceeds the 2 MB mobile limit." }
-                    output.write(buffer, 0, count)
+        return try {
+            withContext(Dispatchers.IO) {
+                runInterruptible {
+                    if (payload != null) {
+                        OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use {
+                            it.write(payload.toString())
+                        }
+                    }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val bytes = stream?.use { input ->
+                        val output = ByteArrayOutputStream()
+                        val buffer = ByteArray(8 * 1024)
+                        var total = 0
+                        while (true) {
+                            if (Thread.currentThread().isInterrupted) {
+                                throw InterruptedException("GitHub request was cancelled.")
+                            }
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= MAX_RESPONSE_BYTES) {
+                                "GitHub API response exceeds the 2 MB mobile limit."
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    } ?: ByteArray(0)
+                    val text = String(bytes, Charsets.UTF_8)
+                    if (status !in 200..299) {
+                        val reason = runCatching { JSONObject(text).optString("message") }.getOrNull()
+                        throw IllegalStateException(
+                            "GitHub API request failed with HTTP $status: " +
+                                reason?.take(300).orEmpty().ifBlank { "No error detail was supplied." }
+                        )
+                    }
+                    text
                 }
-                output.toByteArray()
-            } ?: ByteArray(0)
-            val text = String(bytes, Charsets.UTF_8)
-            if (status !in 200..299) {
-                val reason = runCatching { JSONObject(text).optString("message") }.getOrNull()
-                throw IllegalStateException("GitHub API request failed with HTTP $status: " +
-                    reason?.take(300).orEmpty().ifBlank { "No error detail was supplied." })
             }
-            return text
         } finally {
             connection.disconnect()
         }
