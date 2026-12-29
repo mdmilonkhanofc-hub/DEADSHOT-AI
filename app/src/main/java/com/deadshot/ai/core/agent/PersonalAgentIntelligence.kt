@@ -33,7 +33,12 @@ object PersonalAgentRequestClassifier {
         val bengaliCapabilityQuestion = Regex(
             """(?u)(?:পারবে|পারো|করতে পারবে|করা যাবে কি|সম্ভব হবে)\s*[?।!]*$"""
         ).containsMatchIn(clean) && !bengaliAction.containsMatchIn(clean)
-        if (englishCapabilityQuestion || bengaliCapabilityQuestion) {
+        val bengaliHowQuestion = clean.contains("?") &&
+            Regex("""(?u)(?:কীভাবে|কিভাবে|কেন|কোন কারণে|কোথায়|কোথায়|কবে|কত)""")
+                .containsMatchIn(clean) &&
+            !(Regex("""(?u)(?:পারবে|পারো|দেবে|দিবে)\s*[?।!]*$""").containsMatchIn(clean) &&
+                bengaliAction.containsMatchIn(clean))
+        if (englishCapabilityQuestion || bengaliCapabilityQuestion || bengaliHowQuestion) {
             return AgentRequestIntent.CONVERSATION
         }
         return if (englishAction.containsMatchIn(clean) || bengaliAction.containsMatchIn(clean)) {
