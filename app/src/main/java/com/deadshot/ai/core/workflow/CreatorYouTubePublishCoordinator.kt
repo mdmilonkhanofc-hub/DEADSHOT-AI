@@ -106,7 +106,7 @@ class CreatorYouTubePublishCoordinator(
                 metadataSha256 = metadata.sha256(),
                 visibility = CreatorYouTubeVisibility.PRIVATE
             )
-            saveDraft(job)
+            saveDraftOnIo(job)
         } catch (error: Throwable) {
             temporary.delete()
             destination.delete()
@@ -120,7 +120,7 @@ class CreatorYouTubePublishCoordinator(
     fun listJobs(): List<CreatorYouTubePublishJob> = jobs.list()
 
     /** This method is called only by the explicit owner-review button in Settings. */
-    fun confirmPrivateUpload(jobId: String): CreatorYouTubePublishJob {
+    suspend fun confirmPrivateUpload(jobId: String): CreatorYouTubePublishJob = withContext(Dispatchers.IO) {
         val job = requireNotNull(jobs.get(jobId)) { "YouTube upload draft was not found." }
         val now = System.currentTimeMillis()
         val receipt = CreatorYouTubePublishApproval(
@@ -131,7 +131,7 @@ class CreatorYouTubePublishCoordinator(
             ownerConfirmed = true,
             expiresAtEpochMillis = now + OWNER_APPROVAL_TTL_MS
         )
-        return approvePrivateUpload(jobId, receipt)
+        approvePrivateUploadOnIo(jobId, receipt)
     }
 
     /** Separate explicit owner review for PUBLIC or UNLISTED visibility. */
@@ -156,7 +156,11 @@ class CreatorYouTubePublishCoordinator(
         )
     }
 
-    fun saveDraft(job: CreatorYouTubePublishJob): CreatorYouTubePublishJob {
+    suspend fun saveDraft(job: CreatorYouTubePublishJob): CreatorYouTubePublishJob = withContext(Dispatchers.IO) {
+        saveDraftOnIo(job)
+    }
+
+    private fun saveDraftOnIo(job: CreatorYouTubePublishJob): CreatorYouTubePublishJob {
         val video = resolveApprovedVideo(job.videoPath)
         require(video.isFile && video.canRead()) { "The selected final MP4 is missing or unreadable." }
         require(video.extension.equals("mp4", ignoreCase = true)) { "Only a final MP4 can enter the YouTube upload queue." }
@@ -167,7 +171,11 @@ class CreatorYouTubePublishCoordinator(
     }
 
     /** Called only by a direct owner review/confirmation surface. */
-    fun approvePrivateUpload(jobId: String, receipt: CreatorYouTubePublishApproval): CreatorYouTubePublishJob {
+    suspend fun approvePrivateUpload(jobId: String, receipt: CreatorYouTubePublishApproval): CreatorYouTubePublishJob = withContext(Dispatchers.IO) {
+        approvePrivateUploadOnIo(jobId, receipt)
+    }
+
+    private fun approvePrivateUploadOnIo(jobId: String, receipt: CreatorYouTubePublishApproval): CreatorYouTubePublishJob {
         val job = requireNotNull(jobs.get(jobId)) { "YouTube upload draft was not found." }
         require(job.visibility == CreatorYouTubeVisibility.PRIVATE) {
             "New uploads must remain PRIVATE until the separate visibility review."
@@ -199,7 +207,7 @@ class CreatorYouTubePublishCoordinator(
 
         val video = resolveApprovedVideo(approved.videoPath)
         require(video.isFile && video.extension.equals("mp4", ignoreCase = true))
-        require(fileSha256(video).equals(approved.videoSha256, ignoreCase = true)) {
+        require(withContext(Dispatchers.IO) { fileSha256(video) }.equals(approved.videoSha256, ignoreCase = true)) {
             "The final video changed after owner approval. No upload was started."
         }
         require(approved.metadataSha256.equals(approved.metadata.sha256(), ignoreCase = true)) {
