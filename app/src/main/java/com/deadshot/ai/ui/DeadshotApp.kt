@@ -75,6 +75,7 @@ import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.device.LiveScreenShareSnapshot
+import com.deadshot.ai.core.workflow.CommandDrivenWorkflowExecutor
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelProfile
@@ -107,7 +108,8 @@ class ChatViewModel(
     private val execution: ExecutionController,
     private val masterBrain: MasterBrain,
     connectivityMonitor: ConnectivityMonitor,
-    private val motionRuntime: MotionRuntime
+    private val motionRuntime: MotionRuntime,
+    private val commandExecutor: CommandDrivenWorkflowExecutor
 ) : ViewModel() {
     val messages: StateFlow<List<ChatMessage>> = chats.observeRecent().stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
@@ -131,8 +133,11 @@ class ChatViewModel(
                 val reply = execution.handle(input, connectivity.value)
                 val answer = if (reply.requiresModel) {
                     val screenContext = LiveScreenShareSession.assistantContext()
-                    val prompt = if (screenContext.isBlank()) input else input + "\n\n" + screenContext
-                    masterBrain.respond(prompt, DataSensitivity.PERSONAL).text
+                    commandExecutor.handle(
+                        ownerCommand = input,
+                        screenContext = screenContext,
+                        sensitivity = DataSensitivity.PERSONAL
+                    ).text
                 } else reply.text
                 chats.add(
                     "assistant", answer,
