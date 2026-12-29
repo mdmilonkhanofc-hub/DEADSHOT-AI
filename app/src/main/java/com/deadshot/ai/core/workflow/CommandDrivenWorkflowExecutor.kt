@@ -341,8 +341,9 @@ class CommandDrivenWorkflowExecutor(
                         emit(MotionEventType.APPROVAL_REQUIRED, step.skillId)
                     }
                     WorkflowStepStatus.SUCCEEDED -> {
-                        emit(MotionEventType.VERIFICATION_STARTED, step.skillId)
-                        emit(MotionEventType.VERIFICATION_PASSED, step.skillId)
+                        // Adapter success is not independent verification. Only a
+                        // separate verifier with recorded evidence may emit VERIFIED.
+                        emit(MotionEventType.ACTION_COMPLETED, step.skillId)
                     }
                     WorkflowStepStatus.FAILED, WorkflowStepStatus.BLOCKED -> {
                         emit(MotionEventType.FAILED, step.skillId)
