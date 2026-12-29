@@ -1,83 +1,107 @@
-# DEADSHOT AI — Powerful Six-Agent & Animation Implementation v4.3
+# DEADSHOT AI — শক্তিশালী ছয় এজেন্ট ও অ্যানিমেশন বাস্তবায়ন v4.3
 
-**Revision:** 29 December 2026  
-**Base architecture:** v4.0 + v4.1 Agent Interaction Addendum  
-**Implementation branch:** `implementation/v3.4-foundation`  
-**Scope:** Personal Agents only. Legacy Debate Characters and 16 backend specialist worker adapters remain separate.
+**তারিখ:** ২৯ ডিসেম্বর ২০২৬  
+**ভিত্তি:** v4.0 canonical architecture + v4.1 Agent Interaction addendum  
+**Implementation branch:** `implementation/v3.4-foundation`
 
-## 1. Owner and employee authority
+## ১. মালিক ও এজেন্টের কর্তৃত্ব
 
-DEADSHOT AI serves one owner only. The owner is the sole CEO and final decision-maker. The six core Personal Agents are NEXA, MUSE, PULSE (NORMAL) and FORGE, PHANTOM, ATLAS (DARK). Every Personal Agent has male character-presentation metadata, a unique character identity, voice-profile ID and animation-profile ID.
+DEADSHOT AI একজন মালিকের ব্যক্তিগত সিস্টেম। মালিকই একমাত্র CEO ও চূড়ান্ত সিদ্ধান্তদাতা। ছয়টি মূল Personal Agent:
+- NORMAL: NEXA, MUSE, PULSE
+- DARK: FORGE, PHANTOM, ATLAS
 
-NORMAL agents never inherit DARK-only skills. DARK agents may inherit only the explicit NORMAL agent IDs already registered in their profile. Inherited execution still resolves through the real SkillRegistry; display names and prompt text do not create capabilities.
+প্রত্যেক এজেন্টের male character-presentation metadata, স্বতন্ত্র character identity, voice profile ID এবং animation profile ID আছে। NORMAL agent কখনো DARK-only skill পাবে না। DARK agent কেবল তার profile-এ অনুমোদিত NORMAL skill ID inherit করতে পারে। Prompt-এ কোনো skill-এর নাম থাকলেই সেই capability তৈরি হয় না; execution-এর জন্য বাস্তব SkillRegistry adapter আবশ্যক।
 
-## 2. Powerful role-specific prompt architecture
+Legacy Debate Characters এবং ১৬টি specialist worker adapter আলাদা subsystem হিসেবে থাকবে; Personal Agent-এর সঙ্গে তাদের identity বা memory মিশবে না।
 
-`PersonalAgentIntelligence.kt` contains:
-- A shared owner-only system doctrine: Bengali-first, Asia/Dhaka, accuracy, uncertainty, auditable work, least privilege and owner supremacy.
-- Six role-specific operating doctrines for personal executive operations (NEXA), creative production (MUSE), digital growth (PULSE), software engineering (FORGE), authorized cyber defense (PHANTOM), and systems architecture (ATLAS).
-- A prompt composer for direct conversation, bounded task execution and Boardroom participation.
-- A conservative request classifier: ordinary questions remain direct conversation; recognizable action requests enter the task workflow.
+## ২. শক্তিশালী role-specific prompt
 
-Prompts include the exact SkillRegistry-backed allowlist and indicate declared-but-unconnected skills. Prompt text does not create an adapter, bypass Sentinel, grant permission or prove task completion.
+`PersonalAgentIntelligence.kt`-এ:
+- একটি shared owner-only doctrine: Bengali-first, bn-BD, Asia/Dhaka, factuality, uncertainty, security, least privilege ও auditability।
+- ছয়টি role-specific operating doctrine: NEXA personal executive, MUSE creative production, PULSE digital growth, FORGE software engineering, PHANTOM authorized cyber defense, ATLAS systems architecture।
+- direct conversation, task execution এবং Boardroom-এর জন্য আলাদা prompt composer।
+- conservative bilingual request classifier; সাধারণ প্রশ্ন direct conversation-এ থাকবে, স্পষ্ট action request registered skill workflow-এ যাবে।
+- prompt-এ available skill allowlist এবং unconnected skill status দেখানো হয়।
 
-## 3. Direct conversation and autonomous task execution
+Prompt কোনো adapter, permission, connector বা external access তৈরি করে না। Skill না থাকলে Agent-কে তা স্পষ্টভাবে বলতে হবে।
 
-`PersonalAgentCommandRouter` now has distinct routes:
-- CONVERSATION calls MasterBrain for an ordinary direct reply. It does not require an executable skill.
-- EXECUTION invokes CommandDrivenWorkflowExecutor with only the selected Agent's actual allowed Skill IDs.
+## ৩. Direct Agent conversation ও task execution
 
-The workflow host retains Sentinel, risk classification, owner approval, checkpoints, network policy and postcondition verification. The Agent remains the speaker and accountable employee; Main Brain is a host inference/governance service, not a mandatory conversational mediator. Conversation and task results remain visibly distinct.
+`PersonalAgentCommandRouter`-এ দুটি পৃথক route:
+- CONVERSATION: MasterBrain-এর মাধ্যমে Agent-এর নিজস্ব role prompt ব্যবহার করে সরাসরি উত্তর। এর জন্য executable skill আবশ্যক নয়।
+- EXECUTION: নির্বাচিত Agent-এর প্রকৃত SkillRegistry allowlist দিয়ে CommandDrivenWorkflowExecutor-এ কাজ পাঠায়।
 
-Each Agent has a separate source partition in Chat History and a separate AES-GCM memory file protected by its own Android Keystore key. The context builder reads only the selected Agent's encrypted partition. Each partition is bounded to 32 turns and 4,000 characters per turn. The general Room chat history continues to retain displayable chat records; this change does not claim that the entire chat database is encrypted.
+Workflow host-এর Sentinel, risk classification, owner approval, network allowlist, recovery, checkpoint এবং postcondition verification অক্ষত থাকে। Agent-ই ব্যবহারকারীর কাছে কথা বলে ও মূল কাজের দায়িত্ব রাখে; Main Brain inference/governance host হিসেবে কাজ করে, প্রতিটি সাধারণ conversation-এর মধ্যস্থতাকারী নয়।
 
-## 4. Boardroom
+Chat history-তে প্রতিটি Agent-এর message source আলাদা। Agent-এর private context আবার আলাদা AES-GCM encrypted memory partition-এ থাকে; প্রতিটি Agent-এর নিজস্ব Android Keystore key আছে। প্রতিটি partition-এ সর্বোচ্চ ৩২টি turn এবং প্রতি turn-এ ৪,০০০ character রাখা হয়। Context builder শুধু নির্বাচিত Agent-এর partition পড়ে। গুরুত্বপূর্ণ সীমা: সাধারণ Room Chat History database-কে এই পরিবর্তন encrypted করেনি; encryption দাবিটি Agent internal memory file-এর জন্য।
 
-Modes:
-- `NORMAL_ONLY`: only NEXA, MUSE and PULSE are eligible.
-- `DARK_ONLY`: only FORGE, PHANTOM and ATLAS are eligible.
-- `MIXED`: agents from both tiers are eligible.
+## ৪. Boardroom
 
-Each participant receives their own role prompt and a bounded discussion context. Requests accept 1–6 rounds. The UI tracks one active participant at a time through THINKING and SPEAKING states. Completed minutes distinguish recommendations, disagreement, risks and owner decisions. Boardroom discussion never authorizes external execution.
+তিনটি mode:
+- `NORMAL_ONLY`: NEXA, MUSE, PULSE
+- `DARK_ONLY`: FORGE, PHANTOM, ATLAS
+- `MIXED`: উভয় স্তরের অনুমোদিত Agent
 
-## 5. Animation system
+Boardroom-এ ১–৬টি discussion round, role-specific prompt, পূর্ববর্তী বক্তব্যের ওপর প্রতিক্রিয়া, disagreement, chairperson synthesis, minutes এবং proposed action plan থাকে। UI-তে এক সময়ে একজন active speaker দেখানো হয়। Boardroom আলোচনা বা consensus কোনো external action-এর অনুমোদন নয়। মালিকের পৃথক অনুমোদন এবং Sentinel policy অপরিবর্তিত।
 
-The existing app-owned MotionFrameClock remains the source of time for agent presence motion. The Personal Agent presentation now uses the following host-observed states:
+Chat flow থেকেই `@BOARDROOM NORMAL:`, `@BOARDROOM DARK:` বা `@BOARDROOM MIXED:` command ব্যবহার করা যায়। আলাদা permanent navigation item যোগ করা হয়নি।
 
-`IDLE`, `ENTERING`, `LISTENING`, `THINKING`, `SPEAKING`, `WORKING`, `DELEGATING`, `WAITING`, `REPORTING`, `SUCCESS`, `ERROR`, `EXITING`.
+## ৫. Animation Runtime
 
-Current first-party animation bindings include:
-- Animated male character portrait: breathing/bob, blink, facial mouth movement during actual TTS playback, role-colored reactor and orbital accents.
-- Agent entrance through MotionEntrance.
-- Per-message entrance animation and animated scroll-to-latest.
-- Boardroom active-speaker portrait and speaker-state projection.
-- Agent and Boardroom views remain contextual, not new permanent navigation items.
+বিদ্যমান app-owned `MotionFrameClock` এবং Compose transition runtime ব্যবহার করা হয়েছে। Agent presence state:
+`IDLE`, `ENTERING`, `LISTENING`, `THINKING`, `SPEAKING`, `WORKING`, `DELEGATING`, `WAITING`, `REPORTING`, `SUCCESS`, `ERROR`, `EXITING`।
 
-The avatar is a procedurally drawn animated 2D portrait, not a photorealistic or rigged 3D model. The mouth responds to TTS playback state and is not phoneme-level lip-sync. Animations must never imply task success or approval before matching runtime events.
+বর্তমান UI animation:
+- ছয়টি male procedural 2D portrait-এর আলাদা role insignia ও accent color।
+- idle breathing/bob, blink, orbital rings, listening arc, thinking/work indicator, success/error state।
+- বাস্তব TTS playback state চললে মুখের motion; এটি phoneme-level lip-sync নয়।
+- Agent summon/entrance ও reverse dismissal/exit transition।
+- message arrival, status label এবং Boardroom turn entrance।
+- Boardroom participant row এবং active speaker-এর live animation।
+- Chat, History, Settings navigation অপরিবর্তিত; Agent ও Boardroom contextual surface হিসেবে খোলে ও বন্ধ হয়।
 
-## 6. Voice identity rules
+Avatar এখন procedural animated 2D Compose Canvas portrait; photorealistic/rigged 3D character model নয়। অ্যানিমেশন কখনো বাস্তব task success বা permission approval না ঘটলে তা visual-এ সফল বলে দেখাবে না।
 
-Offline Android TTS voices are locked per Agent to an installed voice name, engine and locale. The selector now refuses to assign an already-used voice name to a second Personal Agent. If the device lacks enough distinct installed offline voices, a later Agent may report voice output unavailable rather than silently sharing a voice identity.
+## ৬. Voice identity
 
-Android's generic TTS Voice metadata does not reliably prove that the underlying voice sounds male. Unique IDs and pitch/rate differences are not evidence of distinct speaker timbres or male identity. The current implementation can enforce unique installed voice-name assignments, but owner audition and approval of six male-sounding Bengali offline voices is still a device-level acceptance requirement. No bundled male Bengali voice pack is claimed.
+Android TTS selector Personal Agent-দের offline voice name আলাদা করে lock করে; এক voice name একাধিক Personal Agent-কে দেওয়া যাবে না। ফোনে ছয়টি আলাদা compatible offline Bengali voice না থাকলে voice unavailable থাকবে, shared voice identity নীরবে ব্যবহার করা হবে না।
 
-## 7. Skill readiness and known implementation boundaries
+Android TTS metadata নির্ভরযোগ্যভাবে speaker gender প্রমাণ করে না। স্বতন্ত্র voice ID, pitch বা speech rate একা male timbre-এর প্রমাণ নয়। তাই ছয়টি আলাদা offline male-sounding Bengali voice-এর owner audition ও approval বাস্তব ফোনে করতে হবে। কোনো bundled male Bengali voice pack উপস্থিত আছে বলে দাবি করা হচ্ছে না।
 
-The six Personal Agent profiles describe broad skill families, but only SkillRegistry entries are executable. Examples of still-unconnected scope include social-media publishing and replies, some phone/call/SMS operations, general local code editing/build/deployment, and dedicated vulnerability-scanner or penetration-testing adapters. The agent UI and prompts must continue to report these as not connected until the real engine is registered and tested.
+## ৭. Performance Intelligence
 
-The current work does not claim that all six agents have unlimited autonomy, that every listed skill is already wired, that dynamic agent creation is complete, or that the final phone build has passed.
+`PersonalAgentPerformanceTracker` এখন per-Agent:
+- requests received, conversation replies ও execution requests;
+- independently verified task count;
+- completed-but-unverified task এবং blocked/approval-needed task;
+- failed request, voice playback success/unavailable;
+- average response latency ও সর্বশেষ response timestamp।
 
-## 8. Required next acceptance
+শুধু workflow-এর independent verification receipt থাকলেই verified task গণনা হয়। এগুলো বর্তমানে process-session counters; app process বন্ধ হলে reset হয়। Encrypted persistent analytics, long-term trend history, owner feedback score ও resource/energy attribution এখনো বাকি।
 
-Before release:
-1. Run the consolidated JVM and Android test suite on the exact final commit; do not use older CI status as evidence.
-2. Verify Android 11 installation and exact feature behavior on the target device.
-3. Install and audition six distinct owner-approved offline male Bengali voices; confirm no two Personal Agents share one voice identity.
-4. Measure frame pacing, memory, battery and thermal impact during idle, voice, task and Boardroom animations.
-5. Verify TalkBack semantics, reduced-intensity behavior and state correctness when app backgrounding or cancellation occurs.
-6. Confirm each skill adapter is actually registered and independently verified before promoting its agent skill status.
-7. Keep default `main` untouched until the full product's ten phase gates are accepted.
+## ৮. এখনো অসম্পূর্ণ capability ও বাস্তব সীমা
 
-## 9. Implementation status semantics
+Profile-এ বর্ণিত সব skill executable নয়। কেবল SkillRegistry-তে বাস্তবে নিবন্ধিত backend ID চালানো যায়। বর্তমানে সীমাবদ্ধতার উদাহরণ:
+- PULSE-এর সাধারণ social media publishing, replies ও DM-এর পূর্ণ connector নেই; YouTube analytics কিছু অংশে যুক্ত।
+- NEXA-এর কিছু calls/SMS/calendar/file workflow-এর dedicated Android adapter নেই।
+- FORGE-এর local source editing, Android build/test/deploy pipeline সম্পূর্ণ connected নয়; GitHub repository skill কিছু কাজ করতে পারে।
+- PHANTOM-এর dedicated pentest/scanner/sandbox adapter নেই; তাই active security test দাবি করা যাবে না।
+- MUSE-এর সব video rendering/export ও creative media production engine প্রতিটি profile skill-এর জন্য connected নয়।
+- ATLAS orchestration ও registered connectors ব্যবহার করতে পারে, কিন্তু arbitrary system privilege পায় না।
 
-Source code written, tests added, tests executed, emulator acceptance, physical-device acceptance and release acceptance are separate states. No phase may be marked complete solely because its prompt, profile, UI component or source adapter exists.
+Dynamic specialist proposal/owner approval-এর পর registry-তে নতুন Agent তৈরি, সর্বোচ্চ ১২টি Agent registry, persisted performance analytics এবং full background employee lifecycle এখনো সম্পূর্ণ বাস্তবায়িত নয়। কোনো Agent নিজে privilege বাড়াতে বা নিজেকে registry-তে যোগ করতে পারবে না।
+
+## ৯. Test ও release acceptance
+
+Source-level validation এবং test code লেখা, actual Gradle test execution, emulator acceptance, Android 11 physical-device acceptance এবং release acceptance আলাদা ধাপ:
+1. Final commit-এ consolidated JVM + Android instrumentation test run।
+2. Target Android 11 device-এ install ও direct text/voice/Boardroom acceptance।
+3. ছয়টি distinct male-sounding offline Bengali voice install, audition, owner approval ও lock।
+4. Idle, speaking, task, background/foreground ও Boardroom animation-এ frame pacing, memory, battery ও thermal measurement।
+5. Reduced-motion/low-resource behavior, TalkBack semantics, cancellation এবং exit-transition race যাচাই।
+6. প্রতিটি skill adapter-কে registered ও independently verified না করা পর্যন্ত connected ঘোষণা নয়।
+7. Ten-phase acceptance gate সম্পূর্ণ না হওয়া পর্যন্ত default `main` branch অক্ষত রাখা।
+
+## ১০. Status semantics
+
+এই branch-এ source change ও test cases যোগ করা হয়েছে। কিন্তু compile/test runner বা target Android device-এ final validation না হওয়া পর্যন্ত কোনো feature-কে build-verified বা device-verified বলা হবে না। UI, prompt বা adapter class থাকা মানেই end-to-end capability complete নয়।
