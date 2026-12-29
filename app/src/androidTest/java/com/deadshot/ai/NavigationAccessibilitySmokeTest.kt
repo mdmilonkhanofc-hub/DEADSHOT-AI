@@ -38,7 +38,7 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun browserAndDocumentStudioAreContextualSurfacesWithBackNavigation() {
-        compose.onNodeWithContentDescription("Open browser")
+        compose.onNodeWithText("Open browser")
             .assertHasClickAction()
             .performClick()
         compose.onNodeWithText("HTTPS address").assertIsDisplayed()
@@ -47,10 +47,10 @@ class NavigationAccessibilitySmokeTest {
             .performClick()
         compose.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
 
-        compose.onNodeWithContentDescription("Open Document Studio")
+        compose.onNodeWithText("Open Document Studio")
             .assertHasClickAction()
             .performClick()
-        compose.onNodeWithText("Document Studio").assertIsDisplayed()
+        compose.onNodeWithText("Output format").assertIsDisplayed()
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
