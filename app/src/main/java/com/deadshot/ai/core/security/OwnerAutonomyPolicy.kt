@@ -1,7 +1,6 @@
 package com.deadshot.ai.core.security
 
 import com.deadshot.ai.core.domain.ActionKind
-import com.deadshot.ai.core.domain.ActionRisk
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 
 /**
@@ -19,12 +18,11 @@ object OwnerAutonomyPolicy {
         semanticContext: String,
         standingAuthorityEnabled: Boolean
     ): Boolean {
+        // The grant is deliberately not consulted here: it cannot downgrade the
+        // action's intrinsic risk. It may only satisfy an adapter-specific gate
+        // after the host has established this action is routine and reversible.
         if (isFinancialOperation(actionKind, semanticContext)) return true
-        val decision = ActionRiskPolicy.decision(actionKind, semanticContext)
-        if (decision.required) return true
-        // A standing grant can never downgrade sensitive, destructive or unknown actions.
-        if (decision.risk != ActionRisk.ROUTINE_REVERSIBLE) return true
-        return !standingAuthorityEnabled && decision.required
+        return ActionRiskPolicy.decision(actionKind, semanticContext).required
     }
 
     fun mayUseStandingAuthority(
