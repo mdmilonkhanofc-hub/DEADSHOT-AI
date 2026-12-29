@@ -171,13 +171,15 @@ class SkillBackedSpecialistWorkerAdapter(
                 "skill:" + skillId,
                 "engine:" + requiredEngineId,
                 "adapter:" + adapterId
-            ) + if (readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY) {
-                listOf("scope:text-artifact-only")
-            } else emptyList() + if (agentReceipt == null) {
-                listOf("verification:missing-independent-receipt")
-            } else {
-                listOf("verification:" + agentReceipt.verifierId)
-            },
+            ) +
+                (if (readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY) {
+                    listOf("scope:text-artifact-only")
+                } else emptyList()) +
+                (if (agentReceipt == null) {
+                    listOf("verification:missing-independent-receipt")
+                } else {
+                    listOf("verification:" + skillReceipt?.verifierId)
+                }),
             verificationReceipt = agentReceipt
         )
     }
