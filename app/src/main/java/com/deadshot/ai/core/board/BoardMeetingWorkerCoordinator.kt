@@ -223,7 +223,11 @@ class BoardMeetingWorkerCoordinator(
         appendLine("When a material claim is directly supported by an attached source, append the exact marker [EVIDENCE:source-id] using that source's ID. Never invent, alter or cite an unattached ID. Claims without a marker remain unverified.")
         appendLine("OWNER_REQUEST:")
         append(request.instruction)
-        }.take(MAX_TASK_INSTRUCTION_CHARS)
+        }.also { instruction ->
+            require(instruction.length <= MAX_TASK_INSTRUCTION_CHARS) {
+                "The complete Board role context and owner request exceed the worker prompt limit; nothing was silently truncated."
+            }
+        }
     }
 
     private fun renderAttachedEvidence(meeting: BoardMeetingSession): String {
