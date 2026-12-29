@@ -497,6 +497,8 @@ class BoardMeetingController(
         val transformed = transform(current)
         val contentChanged = transformed.topic != current.topic ||
             transformed.agenda != current.agenda ||
+            transformed.activeAgendaItemId != current.activeAgendaItemId ||
+            transformed.completedAgendaItemIds != current.completedAgendaItemIds ||
             transformed.turns != current.turns ||
             transformed.decisions != current.decisions ||
             transformed.disagreements != current.disagreements ||
