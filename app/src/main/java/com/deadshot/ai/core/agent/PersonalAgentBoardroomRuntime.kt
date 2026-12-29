@@ -170,11 +170,19 @@ class PersonalAgentBoardroomRuntime(
                             voiceCharacterId = profile.voiceCharacterId,
                             voiceStarted = false
                         ),
-                        activeAgentState = AgentPresenceState.SPEAKING
+                        activeAgentState = AgentPresenceState.THINKING
                     )
                     mutableState.value = AgentBoardroomSessionState(session = session)
                     val voiceStarted = try {
-                        speech.speak(statement, languageTag = "bn-BD", characterId = profile.voiceCharacterId).started
+                        speech.speak(
+                            statement,
+                            languageTag = "bn-BD",
+                            characterId = profile.voiceCharacterId,
+                            onPlaybackStarted = {
+                                session = session.copy(activeAgentState = AgentPresenceState.SPEAKING)
+                                mutableState.value = AgentBoardroomSessionState(session = session)
+                            }
+                        ).started
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
