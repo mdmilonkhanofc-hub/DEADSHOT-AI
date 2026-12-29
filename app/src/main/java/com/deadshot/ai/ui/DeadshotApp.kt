@@ -1277,6 +1277,9 @@ fun DeadshotApp(container: AppContainer) {
         }
     }
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
+    val activePersonalAgentId by chat.activePersonalAgentId.collectAsStateWithLifecycle()
+    val boardroomRuntimeState by chat.personalBoardroomState.collectAsStateWithLifecycle()
+    val chatMessages by chat.messages.collectAsStateWithLifecycle()
     val settings: ProviderSettingsViewModel = viewModel(factory = container.settingsFactory)
     val audioSettings: AudioRuntimeViewModel = viewModel(factory = container.audioSettingsFactory)
     val memorySettings: MemoryRuntimeViewModel = viewModel(factory = container.memoryFactory)
@@ -1322,6 +1325,29 @@ fun DeadshotApp(container: AppContainer) {
             deviceAdapterRegistered = "android_device_operator" in registeredIds
         )
     }
+    LaunchedEffect(activePersonalAgentId) {
+        if (activePersonalAgentId != null) {
+            contextualSurface = ContextualSurface.AGENT_CONVERSATION
+        } else if (contextualSurface == ContextualSurface.AGENT_CONVERSATION) {
+            contextualSurface = ContextualSurface.NONE
+        }
+    }
+    LaunchedEffect(boardroomRuntimeState.session?.id) {
+        if (boardroomRuntimeState.session != null && destination == Destination.CHAT) {
+            contextualSurface = ContextualSurface.BOARDROOM
+        }
+    }
+    LaunchedEffect(boardroomRuntimeState.session?.status) {
+        if (boardroomRuntimeState.session?.status in setOf(
+                com.deadshot.ai.core.agent.AgentBoardroomStatus.COMPLETED,
+                com.deadshot.ai.core.agent.AgentBoardroomStatus.FAILED,
+                com.deadshot.ai.core.agent.AgentBoardroomStatus.STOPPED
+            ) && contextualSurface == ContextualSurface.BOARDROOM
+        ) {
+            kotlinx.coroutines.delay(5_000L)
+            contextualSurface = ContextualSurface.NONE
+        }
+    }
     LaunchedEffect(destination) {
         if (destination == Destination.CHAT) {
             dashboardRefresh += 1
@@ -1335,6 +1361,11 @@ fun DeadshotApp(container: AppContainer) {
     CompositionLocalProvider(LocalMotionFrame provides motionFrames) {
     BackHandler(enabled = destination != Destination.CHAT || contextualSurface != ContextualSurface.NONE) {
         if (contextualSurface != ContextualSurface.NONE) {
+            when (contextualSurface) {
+                ContextualSurface.AGENT_CONVERSATION -> chat.closeAgentConversation()
+                ContextualSurface.BOARDROOM -> chat.stopPersonalBoardroom()
+                else -> Unit
+            }
             contextualSurface = ContextualSurface.NONE
         } else {
             destination = Destination.CHAT
@@ -1378,6 +1409,11 @@ fun DeadshotApp(container: AppContainer) {
                         IconButton(
                             onClick = {
                                 if (destination == Destination.CHAT && contextualSurface != ContextualSurface.NONE) {
+                                    when (contextualSurface) {
+                                        ContextualSurface.AGENT_CONVERSATION -> chat.closeAgentConversation()
+                                        ContextualSurface.BOARDROOM -> chat.stopPersonalBoardroom()
+                                        else -> Unit
+                                    }
                                     contextualSurface = ContextualSurface.NONE
                                 } else {
                                     scope.launch(DeadshotMotionDurationScale) { drawer.open() }
@@ -1411,8 +1447,6 @@ fun DeadshotApp(container: AppContainer) {
                             mcpVm = mcpSettings,
                             onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
                             onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO },
-                            onOpenAgents = { contextualSurface = ContextualSurface.AGENT_CENTER },
-                            onOpenBoardroom = { contextualSurface = ContextualSurface.BOARDROOM },
                             dashboard = dashboard,
                             onRefreshDashboard = {
                                 dashboardRefresh += 1
@@ -1428,26 +1462,31 @@ fun DeadshotApp(container: AppContainer) {
                             Modifier.padding(padding)
                         )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
-                        ContextualSurface.AGENT_CENTER -> PersonalAgentWorkspaceScreen(
-                            directory = container.personalAgentDirectory,
-                            onDirectCommand = { agentId, command ->
-                                chat.sendToAgent(agentId, command)
-                                contextualSurface = ContextualSurface.NONE
-                            },
-                            modifier = Modifier.padding(padding)
-                        )
-                        ContextualSurface.BOARDROOM -> PersonalAgentBoardroomScreen(
-                            runtime = container.personalAgentBoardroomRuntime,
-                            localModelReady = container.masterBrain.health().localModelReady,
-                            onSaveMinutes = { chat.saveBoardroomMinutes(it) },
-                            onStartBoardroom = { topic, participantIds, onFinished ->
-                                scope.launch {
-                                    val meeting = container.personalAgentBoardroomRuntime.convene(topic, participantIds)
-                                    onFinished(meeting.minutes())
+                        ContextualSurface.AGENT_CONVERSATION -> {
+                            val agent = PersonalAgentCatalog.find(activePersonalAgentId ?: "")
+                            if (agent != null) {
+                                val agentMessages = chatMessages.filter {
+                                    it.source == "personal-agent:${agent.id}:user" ||
+                                        it.source == "personal-agent:${agent.id}:assistant"
                                 }
-                            },
-                            modifier = Modifier.padding(padding)
-                        )
+                                MotionEntrance(key = "agent-presence-${agent.id}") {
+                                    PersonalAgentConversationScreen(
+                                        agent = agent,
+                                        messages = agentMessages,
+                                        busy = chat.busy.collectAsStateWithLifecycle().value,
+                                        audioVm = audioSettings,
+                                        onSend = { text -> chat.sendToAgent(agent.id, text) },
+                                        modifier = Modifier.padding(padding)
+                                    )
+                                }
+                            }
+                        }
+                        ContextualSurface.BOARDROOM -> MotionEntrance(key = "boardroom-presence-${boardroomRuntimeState.session?.id}") {
+                            PersonalAgentBoardroomScreen(
+                                runtime = container.personalAgentBoardroomRuntime,
+                                modifier = Modifier.padding(padding)
+                            )
+                        }
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
@@ -2239,8 +2278,6 @@ private fun ChatScreen(
     mcpVm: McpServerSettingsViewModel,
     onOpenBrowser: () -> Unit,
     onOpenStudio: () -> Unit,
-    onOpenAgents: () -> Unit,
-    onOpenBoardroom: () -> Unit,
     dashboard: DashboardReadiness,
     onRefreshDashboard: () -> Unit
 ) {
@@ -2346,14 +2383,6 @@ private fun ChatScreen(
                 workflowRecoveryError = vm.recoveryError.collectAsStateWithLifecycle().value,
                 onRefresh = onRefreshDashboard
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = onOpenAgents) { Text("Agents") }
-                TextButton(onClick = onOpenBoardroom) { Text("AI Boardroom") }
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2483,7 +2512,7 @@ private fun ChatScreen(
                         value = draft,
                         onValueChange = { draft = it },
                         modifier = Modifier.weight(1f),
-                        placeholder = { Text("বাংলায় লিখুন বা ask DEADSHOT…") },
+                        placeholder = { Text("বাংলায় লিখুন · @NEXA: ... · @BOARDROOM NORMAL: ...") },
                         maxLines = 4,
                         shape = RoundedCornerShape(18.dp),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
