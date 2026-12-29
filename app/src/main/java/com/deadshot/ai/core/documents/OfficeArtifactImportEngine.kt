@@ -161,7 +161,7 @@ object OfficeArtifactImportEngine {
             event = parser.next()
         }
         require(rows.isNotEmpty()) { "The workbook's first worksheet is empty." }
-        val csv = rows.joinToString("\n") { row -> row.joinToString(",")(::csvEscape) }
+        val csv = rows.joinToString("\n") { row -> row.joinToString(",") { cell -> csvEscape(cell) } }
         require(csv.length <= OfficeArtifactEngine.MAX_SPREADSHEET_CSV_CHARS) {
             "Imported spreadsheet exceeds the editor size limit."
         }
@@ -199,7 +199,6 @@ object OfficeArtifactImportEngine {
     private fun secureParser(xml: String): XmlPullParser =
         Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
-            setFeature(XmlPullParser.FEATURE_VALIDATION, false)
             setInput(StringReader(xml))
         }
 
