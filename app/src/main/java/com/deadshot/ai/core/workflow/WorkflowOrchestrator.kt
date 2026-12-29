@@ -25,8 +25,8 @@ data class WorkflowPlan(
     val steps: List<WorkflowStepSpec>
 )
 
-enum class WorkflowStepStatus { PENDING, RUNNING, SUCCEEDED, FAILED, BLOCKED, NEEDS_APPROVAL, SKIPPED }
-enum class WorkflowStatus { COMPLETED, COMPLETED_WITH_TEXT_ONLY_STEPS, PAUSED_FOR_APPROVAL, BLOCKED, FAILED }
+enum class WorkflowStepStatus { PENDING, RUNNING, SUCCEEDED, EXECUTED_UNVERIFIED, FAILED, BLOCKED, NEEDS_APPROVAL, SKIPPED }
+enum class WorkflowStatus { COMPLETED, COMPLETED_WITH_UNVERIFIED_STEPS, COMPLETED_WITH_TEXT_ONLY_STEPS, PAUSED_FOR_APPROVAL, BLOCKED, FAILED }
 
 data class WorkflowStepResult(
     val stepId: String,
@@ -42,21 +42,32 @@ data class WorkflowExecutionResult(
     val status: WorkflowStatus,
     val steps: List<WorkflowStepResult>
 ) {
+    val independentlyVerified: Boolean
+        get() = steps.isNotEmpty() && steps.all {
+            it.status == WorkflowStepStatus.SUCCEEDED &&
+                it.taskResult?.status == TaskStatus.SUCCEEDED &&
+                it.taskResult.verificationReceipt != null
+        }
+
     fun summary(): String {
-        val completed = steps.count { it.status == WorkflowStepStatus.SUCCEEDED }
+        val verified = steps.count { it.status == WorkflowStepStatus.SUCCEEDED }
+        val executedUnverified = steps.count { it.status == WorkflowStepStatus.EXECUTED_UNVERIFIED }
         val failed = steps.count { it.status == WorkflowStepStatus.FAILED }
         val blocked = steps.count { it.status == WorkflowStepStatus.BLOCKED }
         val approval = steps.count { it.status == WorkflowStepStatus.NEEDS_APPROVAL }
         val skipped = steps.count { it.status == WorkflowStepStatus.SKIPPED }
         val statusLabel = when (status) {
+            WorkflowStatus.COMPLETED -> "ALL STEPS INDEPENDENTLY VERIFIED"
+            WorkflowStatus.COMPLETED_WITH_UNVERIFIED_STEPS ->
+                "EXECUTION FINISHED · INDEPENDENT VERIFICATION PENDING"
             WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS ->
-                "TEXT/PLANNING STAGES COMPLETE · NOT FINAL MEDIA PRODUCTION"
+                "TEXT/PLANNING OUTPUT ONLY · NOT FINAL MEDIA PRODUCTION"
             else -> status.name.replace('_', ' ')
         }
         return "WORKFLOW $statusLabel · $title · ${steps.size} processed steps: " +
-            "$completed completed, $failed failed, $blocked blocked, " +
-            "$approval awaiting owner approval, $skipped skipped. " +
-            "A text-only workflow result does not mean a documentary video, Shorts or thumbnails were rendered."
+            "$verified independently verified, $executedUnverified executed without independent verification, " +
+            "$failed failed, $blocked blocked, $approval awaiting owner approval, $skipped skipped. " +
+            "A successful adapter response alone is never a verification pass."
     }
 }
 
@@ -89,6 +100,8 @@ class WorkflowOrchestrator(
         plan: WorkflowPlan,
         ownerApprovedStepIds: Set<String> = emptySet(),
         sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
+        // In-memory continuation only: supplied by the same live approval flow.
+        // These values are never a durable/process-death checkpoint or release evidence.
         resumeResults: List<WorkflowStepResult> = emptyList(),
         onStep: suspend (WorkflowStepResult) -> Unit = {},
         ownerCommandContext: String = ""
@@ -124,8 +137,12 @@ class WorkflowOrchestrator(
         var pausedForApproval = false
 
         for (step in order) {
-            // A verified successful checkpoint is reused; only unfinished steps run again.
-            if (results[step.id]?.status == WorkflowStepStatus.SUCCEEDED) continue
+            // Reuse only the exact results from this live, in-memory owner-approval pause.
+            // EXECUTED_UNVERIFIED remains explicitly unverified and is not a durable checkpoint.
+            if (results[step.id]?.status in setOf(
+                    WorkflowStepStatus.SUCCEEDED,
+                    WorkflowStepStatus.EXECUTED_UNVERIFIED
+                )) continue
             if (pausedForApproval) {
                 results[step.id] = WorkflowStepResult(
                     step.id, step.skillId, WorkflowStepStatus.PENDING,
@@ -135,7 +152,12 @@ class WorkflowOrchestrator(
             }
 
             val dependencyResults = step.dependsOn.mapNotNull { results[it] }
-            val failedDependency = dependencyResults.firstOrNull { it.status != WorkflowStepStatus.SUCCEEDED }
+            val failedDependency = dependencyResults.firstOrNull {
+                it.status !in setOf(
+                    WorkflowStepStatus.SUCCEEDED,
+                    WorkflowStepStatus.EXECUTED_UNVERIFIED
+                )
+            }
             if (failedDependency != null) {
                 val skipped = WorkflowStepResult(
                     step.id, step.skillId, WorkflowStepStatus.SKIPPED,
@@ -208,6 +230,7 @@ class WorkflowOrchestrator(
             )
             val status = when (taskResult.status) {
                 TaskStatus.SUCCEEDED -> WorkflowStepStatus.SUCCEEDED
+                TaskStatus.SUCCEEDED_UNVERIFIED -> WorkflowStepStatus.EXECUTED_UNVERIFIED
                 TaskStatus.FAILED -> WorkflowStepStatus.FAILED
                 TaskStatus.BLOCKED -> WorkflowStepStatus.BLOCKED
                 TaskStatus.NEEDS_APPROVAL -> WorkflowStepStatus.NEEDS_APPROVAL
@@ -216,6 +239,8 @@ class WorkflowOrchestrator(
             val message = when {
                 status == WorkflowStepStatus.NEEDS_APPROVAL ->
                     "Paused safely. This step needs explicit owner approval before any external or sensitive action."
+                status == WorkflowStepStatus.EXECUTED_UNVERIFIED ->
+                    "EXECUTED BUT NOT VERIFIED · The adapter returned output, but no independent verifier receipt was provided. Do not treat this as a completed deliverable. Output: ${taskResult.message}"
                 status == WorkflowStepStatus.SUCCEEDED && step.skillId == "research_verification" ->
                     "LIVE OPEN SCHOLARLY METADATA RETRIEVED · Crossref/Europe PMC records were fetched and attached. This is not general-web research or independent verification of every claim. No media was rendered. Output: ${taskResult.message}"
                 status == WorkflowStepStatus.SUCCEEDED &&
@@ -247,12 +272,23 @@ class WorkflowOrchestrator(
                 WorkflowStatus.BLOCKED
             finalSteps.any { it.status == WorkflowStepStatus.PENDING } ->
                 WorkflowStatus.PAUSED_FOR_APPROVAL
-            finalSteps.filter { it.status == WorkflowStepStatus.SUCCEEDED }.let { successful ->
+            finalSteps.filter {
+                it.status in setOf(
+                    WorkflowStepStatus.SUCCEEDED,
+                    WorkflowStepStatus.EXECUTED_UNVERIFIED
+                )
+            }.let { successful ->
                 successful.isNotEmpty() && successful.all {
                     profileById[it.skillId]?.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
                 }
             } -> WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS
-            else -> WorkflowStatus.COMPLETED
+            finalSteps.any { it.status == WorkflowStepStatus.EXECUTED_UNVERIFIED } ->
+                WorkflowStatus.COMPLETED_WITH_UNVERIFIED_STEPS
+            finalSteps.isNotEmpty() && finalSteps.all {
+                it.status == WorkflowStepStatus.SUCCEEDED &&
+                    it.taskResult?.verificationReceipt != null
+            } -> WorkflowStatus.COMPLETED
+            else -> WorkflowStatus.FAILED
         }
         return WorkflowExecutionResult(plan.id, plan.title, workflowStatus, finalSteps)
     }
@@ -267,20 +303,39 @@ class WorkflowOrchestrator(
         val byId = resumeResults.associateBy { it.stepId }
         require(byId.size == resumeResults.size) { "Saved workflow checkpoint contains duplicate step IDs." }
         resumeResults.forEach { result ->
-            require(result.status == WorkflowStepStatus.SUCCEEDED) {
-                "Only verified successful steps can be skipped during resume."
+            require(result.status in setOf(
+                WorkflowStepStatus.SUCCEEDED,
+                WorkflowStepStatus.EXECUTED_UNVERIFIED
+            )) {
+                "Only completed execution results from the live in-memory approval sequence may be reused."
             }
+            require(result.taskResult != null) {
+                "An in-memory continuation must include its original host task result."
+            }
+            require(
+                (result.status == WorkflowStepStatus.SUCCEEDED &&
+                    result.taskResult.status == TaskStatus.SUCCEEDED &&
+                    result.taskResult.verificationReceipt != null) ||
+                (result.status == WorkflowStepStatus.EXECUTED_UNVERIFIED &&
+                    result.taskResult.status == TaskStatus.SUCCEEDED_UNVERIFIED &&
+                    result.taskResult.verificationReceipt == null)
+            ) { "Workflow step state does not match its original verifier receipt." }
             val spec = ordered[result.stepId]
-                ?: throw IllegalArgumentException("Saved checkpoint references unknown step ${result.stepId}.")
-            require(spec.skillId == result.skillId) { "Saved checkpoint specialist does not match step ${result.stepId}." }
+                ?: throw IllegalArgumentException("In-memory continuation references unknown step ${result.stepId}.")
+            require(spec.skillId == result.skillId) { "In-memory continuation specialist does not match step ${result.stepId}." }
             require(result.message.length <= MAX_DEPENDENCY_OUTPUT_CHARS) {
-                "Saved output for step ${result.stepId} exceeds the supported dependency limit."
+                "In-memory output for step ${result.stepId} exceeds the supported dependency limit."
             }
         }
         resumeResults.forEach { result ->
             val spec = ordered.getValue(result.stepId)
-            require(spec.dependsOn.all { it in byId }) {
-                "Saved checkpoint marks ${result.stepId} complete before its dependencies."
+            require(spec.dependsOn.all { dependency ->
+                byId[dependency]?.status in setOf(
+                    WorkflowStepStatus.SUCCEEDED,
+                    WorkflowStepStatus.EXECUTED_UNVERIFIED
+                )
+            }) {
+                "In-memory continuation marks ${result.stepId} complete before its dependencies."
             }
         }
         return byId
