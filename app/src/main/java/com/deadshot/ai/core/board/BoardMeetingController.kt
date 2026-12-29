@@ -65,6 +65,7 @@ data class BoardMeetingSession(
 data class BoardMeetingVerification(
     val verifierId: String,
     val evidenceIds: List<String>,
+    val evidenceSha256: String,
     val passed: Boolean,
     val summary: String,
     val transcriptSha256: String,
@@ -383,6 +384,7 @@ class BoardMeetingController(
             verification = BoardMeetingVerification(
                 verifierId = verifierId,
                 evidenceIds = evidenceIds.toList(),
+                evidenceSha256 = evidenceDigest(evidenceIds),
                 passed = passed,
                 summary = summary.trim(),
                 transcriptSha256 = transcriptSha256,
@@ -409,6 +411,9 @@ class BoardMeetingController(
         check(verification.evidenceIds.isNotEmpty() &&
             verification.evidenceIds.all { it in current.availableEvidenceIds }
         ) { "Final minutes require the verifier's attached host-reviewed evidence." }
+        check(verification.evidenceSha256 == evidenceDigest(verification.evidenceIds)) {
+            "Owner-reviewed evidence changed or is no longer available; run verification again."
+        }
         return update(id) { session ->
             session.copy(
                 status = BoardMeetingStatus.ENDED,
@@ -521,6 +526,7 @@ class BoardMeetingController(
             require(receipt.evidenceIds.isNotEmpty() && receipt.evidenceIds.all {
                 it in session.availableEvidenceIds && it in session.turns.flatMap { turn -> turn.evidenceIds }
             })
+            require(SHA256.matches(receipt.evidenceSha256) && receipt.evidenceSha256 == evidenceDigest(receipt.evidenceIds))
             require(SHA256.matches(receipt.transcriptSha256) && receipt.transcriptSha256 == transcriptDigest(session))
             require(receipt.verifiedAtEpochMillis > 0L)
         }
@@ -562,6 +568,28 @@ class BoardMeetingController(
         }
         resolveAvailableEvidence(found)
         return found
+    }
+
+    internal fun evidenceDigest(ids: List<String>): String {
+        val sources = resolveAvailableEvidence(ids)
+        val canonical = buildString {
+            sources.sortedBy { it.evidenceId }.forEach { source ->
+                listOf(
+                    source.evidenceId,
+                    source.projectId,
+                    source.claimText,
+                    source.sourceTitle,
+                    source.sourceUrl,
+                    source.supportingExcerpt,
+                    source.publishedDate.orEmpty()
+                ).forEach { field ->
+                    append(field.length).append(':').append(field)
+                }
+            }
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(StandardCharsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     internal fun transcriptDigest(session: BoardMeetingSession): String {
