@@ -4294,6 +4294,24 @@ private fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (audioState.banglaOfflineVoices.isNotEmpty()) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Divider()
+                    Text("Six Personal Agent voice identities", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "প্রতিটি Agent-এর জন্য আলাদা installed offline Bengali voice নির্বাচন করুন। একই voice name একাধিক Agent-এ ব্যবহার করা যাবে না। Save & audition চাপলে voice lock সংরক্ষণ করে নমুনা শোনানো হবে। Android voice metadata থেকে male timbre নিশ্চিত করা যায় না—নিজে শুনে অনুমোদন করুন।",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    PersonalAgentCatalog.all.forEach { profile ->
+                        PersonalAgentVoiceAssignmentRow(
+                            profile = profile,
+                            availableVoices = audioState.banglaOfflineVoices,
+                            assignments = audioState.agentVoiceAssignments,
+                            busyAgentId = audioState.voiceSetupBusyAgentId,
+                            onSaveAndAudition = audioVm::saveAndAuditionPersonalAgentVoice
+                        )
+                    }
+                    audioState.message?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall)
+                    }
                     Button(
                         onClick = { audioVm.installRequiredModels() },
                         enabled = !audioState.installing
@@ -4763,6 +4781,100 @@ private fun OrbCanvas(
     }
 }
 
+@Composable
+private fun PersonalAgentVoiceAssignmentRow(
+    profile: com.deadshot.ai.core.agent.PersonalAgentProfile,
+    availableVoices: List<String>,
+    assignments: List<com.deadshot.ai.core.audio.PersonalAgentVoiceAssignment>,
+    busyAgentId: String?,
+    onSaveAndAudition: (characterId: String, voiceName: String) -> Unit
+) {
+    val assignment = assignments.firstOrNull { it.characterId == profile.voiceCharacterId }
+    val reservedByOthers = assignments
+        .filter { it.characterId != profile.voiceCharacterId }
+        .mapNotNull { it.voiceName }
+        .toSet()
+    val selectableVoices = availableVoices.filter { voice ->
+        voice !in reservedByOthers || voice == assignment?.voiceName
+    }
+    var selectedVoice by remember(profile.voiceCharacterId, assignment?.voiceName) {
+        mutableStateOf(assignment?.voiceName.orEmpty())
+    }
+    var menuExpanded by remember(profile.voiceCharacterId) { mutableStateOf(false) }
+    val busy = busyAgentId == profile.voiceCharacterId
+    val statusText = when (assignment?.status) {
+        com.deadshot.ai.core.audio.PersonalAgentVoiceAssignmentStatus.READY ->
+            "LOCKED · " + (assignment.voiceName ?: "voice selected")
+        com.deadshot.ai.core.audio.PersonalAgentVoiceAssignmentStatus.ENGINE_CHANGED ->
+            "REASSIGN · TTS engine or language changed"
+        com.deadshot.ai.core.audio.PersonalAgentVoiceAssignmentStatus.VOICE_MISSING ->
+            "MISSING · previously selected voice is not installed"
+        com.deadshot.ai.core.audio.PersonalAgentVoiceAssignmentStatus.CONFLICT ->
+            "CONFLICT · voice identity is shared"
+        else -> "NOT CONFIGURED"
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(profile.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(statusText, style = MaterialTheme.typography.labelSmall, color =
+                if (assignment?.status == com.deadshot.ai.core.audio.PersonalAgentVoiceAssignmentStatus.READY)
+                    Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = { menuExpanded = true },
+                    enabled = selectableVoices.isNotEmpty() && !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        selectedVoice.ifBlank { "Select offline Bengali voice" },
+                        maxLines = 1
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    selectableVoices.forEach { voiceName ->
+                        DropdownMenuItem(
+                            text = { Text(voiceName, maxLines = 1) },
+                            onClick = {
+                                selectedVoice = voiceName
+                                menuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            Button(
+                onClick = { onSaveAndAudition(profile.voiceCharacterId, selectedVoice) },
+                enabled = !busy && selectedVoice.isNotBlank() && selectedVoice in selectableVoices
+            ) {
+                Text(if (busy) "Playing…" else "Save & audition")
+            }
+        }
+        Text(
+            "Voice profile: " + profile.voiceCharacterId + " · " + profile.personality,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2
+        )
+    }
+}
+
 data class AudioRuntimeUiState(
     val asrInstalled: Boolean = false,
     val wakeWordInstalled: Boolean = false,
@@ -4770,6 +4882,8 @@ data class AudioRuntimeUiState(
     val environmentInstalled: Boolean = false,
     val environmentMonitoringEnabled: Boolean = false,
     val banglaOfflineVoices: List<String> = emptyList(),
+    val agentVoiceAssignments: List<com.deadshot.ai.core.audio.PersonalAgentVoiceAssignment> = emptyList(),
+    val voiceSetupBusyAgentId: String? = null,
     val installing: Boolean = false,
     val message: String? = null
 )
@@ -4798,13 +4912,17 @@ class AudioRuntimeViewModel(
             val sileroReady = runCatchingCancellable { installer.installedSileroVadModelOrNull() != null }.getOrDefault(false)
             val environmentReady = runCatchingCancellable { installer.installedEnvironmentalSoundModelOrNull() != null }.getOrDefault(false)
             val offlineVoices = runCatchingCancellable { speechOutput.availableOfflineVoices("bn-BD").map { it.name } }.getOrDefault(emptyList())
+            val agentVoiceAssignments = runCatchingCancellable {
+                speechOutput.personalAgentVoiceAssignments("bn-BD")
+            }.getOrDefault(emptyList())
             mutableState.value = mutableState.value.copy(
                 asrInstalled = asrReady,
                 wakeWordInstalled = wakeReady,
                 sileroInstalled = sileroReady,
                 environmentInstalled = environmentReady,
                 environmentMonitoringEnabled = AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context),
-                banglaOfflineVoices = offlineVoices
+                banglaOfflineVoices = offlineVoices,
+                agentVoiceAssignments = agentVoiceAssignments
             )
         }
     }
@@ -4905,6 +5023,60 @@ class AudioRuntimeViewModel(
     fun stopListening(context: Context) {
         AudioCaptureController.stop(context)
         setMessage("Microphone capture বন্ধ করার request পাঠানো হয়েছে।")
+    }
+
+    fun saveAndAuditionPersonalAgentVoice(characterId: String, voiceName: String) {
+        if (mutableState.value.voiceSetupBusyAgentId != null) return
+        val agent = PersonalAgentCatalog.all.firstOrNull { it.voiceCharacterId == characterId }
+        if (agent == null) {
+            setMessage("Unknown Personal Agent voice identity.")
+            return
+        }
+        if (voiceName.isBlank()) {
+            setMessage("একটি offline Bengali voice নির্বাচন করুন।")
+            return
+        }
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                voiceSetupBusyAgentId = characterId,
+                message = agent.displayName + " voice assignment সংরক্ষণ করা হচ্ছে…"
+            )
+            try {
+                speechOutput.assignPersonalAgentVoice(characterId, voiceName, "bn-BD")
+                val sample = when (agent.id) {
+                    "nexa" -> "আমি নেক্সা। তোমার ব্যক্তিগত কাজ ও দৈনন্দিন পরিকল্পনায় সহায়তা করছি।"
+                    "muse" -> "আমি মিউজ। নতুন ধারণা, লেখা ও সৃজনশীল নির্মাণে তোমার সহযোগী।"
+                    "pulse" -> "আমি পালস। তোমার ডিজিটাল উপস্থিতি ও audience growth বিশ্লেষণ করছি।"
+                    "forge" -> "আমি ফোর্জ। সফটওয়্যার engineering ও নির্ভুল implementation আমার দায়িত্ব।"
+                    "phantom" -> "আমি ফ্যান্টম। অনুমোদিত সিস্টেমের নিরাপত্তা ও প্রতিরক্ষায় কাজ করি।"
+                    else -> "আমি অ্যাটলাস। জটিল system architecture ও automation সমন্বয় করি।"
+                }
+                val playback = speechOutput.speak(sample, "bn-BD", characterId)
+                val assignments = speechOutput.personalAgentVoiceAssignments("bn-BD")
+                mutableState.value = mutableState.value.copy(
+                    voiceSetupBusyAgentId = null,
+                    agentVoiceAssignments = assignments,
+                    message = if (playback.started) {
+                        agent.displayName + " এর voice lock সংরক্ষিত এবং audition সম্পন্ন হয়েছে। কণ্ঠের timbre/gender মালিককে শুনে অনুমোদন করতে হবে।"
+                    } else {
+                        agent.displayName + " এর voice lock সংরক্ষিত; কিন্তু audition playback সম্পন্ন হয়নি: " +
+                            (playback.reason ?: "TTS playback unavailable.")
+                    }
+                )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    voiceSetupBusyAgentId = null,
+                    message = "Voice assignment/audition বাতিল করা হয়েছে।"
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    voiceSetupBusyAgentId = null,
+                    message = "Voice assignment সংরক্ষণ হয়নি: " +
+                        (failure.message ?: failure.javaClass.simpleName)
+                )
+            }
+        }
     }
 
     fun setMessage(message: String) {
