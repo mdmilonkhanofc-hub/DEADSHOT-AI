@@ -131,6 +131,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     override suspend fun isConnected(): Boolean = scopes.contains(SCOPE_YOUTUBE_READ) && connected
 
     private fun accept(accessToken: String?, grantedScopes: List<String>?) {
+        val requestedForThisFlow = requestedScopes
         val granted = grantedScopes.orEmpty().toSet()
         val received = accessToken?.takeIf(String::isNotBlank)
         if (received == null || SCOPE_YOUTUBE_READ !in granted) {
@@ -151,10 +152,13 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         tokenExpiresAtMillis = System.currentTimeMillis() + TOKEN_LIFETIME_MILLIS
         connectedState.value = true
         connected = true
-        statusState.value = if (requestedScopes.all { it in granted }) {
-            "CONNECTED · " + granted.size + " PERMISSIONS GRANTED"
-        } else {
+        statusState.value = if (
+            requestedForThisFlow.any { it in OPTIONAL_SCOPES } &&
+            !granted.containsAll(requestedForThisFlow)
+        ) {
             "CONNECTED READ-ONLY · OPTIONAL SCOPE NOT GRANTED"
+        } else {
+            "CONNECTED · " + granted.size + " PERMISSIONS GRANTED"
         }
     }
 
