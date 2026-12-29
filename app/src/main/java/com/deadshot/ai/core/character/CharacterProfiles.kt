@@ -139,15 +139,24 @@ class DebateSessionController(
     private val persistence: DebateSessionPersistence? = null
 ) {
     private val sessions = LinkedHashMap<String, DebateSession>()
+    private var persistenceFailure: String? = null
+
+    val recoveryError: String?
+        @Synchronized get() = persistenceFailure
 
     init {
-        val restored = persistence?.loadAll().orEmpty()
-        require(restored.map { it.id }.distinct().size == restored.size) {
-            "Persisted Debate session IDs are duplicated."
-        }
-        restored.forEach { session ->
-            validateRestoredSession(session)
-            sessions[session.id] = session
+        try {
+            val restored = persistence?.loadAll().orEmpty()
+            require(restored.map { it.id }.distinct().size == restored.size) {
+                "Persisted Debate session IDs are duplicated."
+            }
+            restored.forEach { session ->
+                validateRestoredSession(session)
+                sessions[session.id] = session
+            }
+        } catch (failure: Exception) {
+            sessions.clear()
+            persistenceFailure = failure.message ?: failure.javaClass.simpleName
         }
     }
 
@@ -164,6 +173,12 @@ class DebateSessionController(
         require(VERIFIER_ID !in participantIds) { "The independent verifier cannot be a debate participant." }
         val verifiedEvidenceIds = validateEvidenceIds(evidenceIds)
         require(sessions[sessionId] == null) { "Debate session already exists." }
+        require(sessions.values.none { it.state == DebateState.OPEN || it.state == DebateState.PAUSED }) {
+            "An existing Debate session is still active. Resume or stop it before starting another session."
+        }
+        check(persistenceFailure == null) {
+            "Debate session persistence is unavailable; the previous session cannot be safely restored: " + persistenceFailure.orEmpty()
+        }
         val session = DebateSession(
             id = sessionId,
             topic = topic,
@@ -193,7 +208,7 @@ class DebateSessionController(
         val round = (current.turns.size / current.participantIds.size).toLong() + 1L
         val updated = current.copy(
             turns = current.turns + DebateTurn(index, round, profile.characterId, profile.speakerId, statement, attachedEvidenceIds),
-            updatedAtEpochMillis = System.currentTimeMillis()
+            updatedAtEpochMillis = maxOf(current.createdAtEpochMillis, System.currentTimeMillis())
         )
         commit(updated)
         return updated
@@ -294,12 +309,16 @@ class DebateSessionController(
     }
 
     private fun commit(session: DebateSession) {
+        check(persistenceFailure == null) {
+            "Debate session persistence is unavailable: " + persistenceFailure.orEmpty()
+        }
         val previous = sessions[session.id]
         sessions[session.id] = session
         try {
             persistence?.saveAll(sessions.values.toList())
         } catch (failure: Exception) {
             if (previous == null) sessions.remove(session.id) else sessions[session.id] = previous
+            persistenceFailure = failure.message ?: failure.javaClass.simpleName
             throw failure
         }
     }
@@ -315,7 +334,8 @@ class DebateSessionController(
 
     private fun requireSession(id: String) = sessions[id] ?: error("Debate session not found.")
     private inline fun update(id: String, transform: (DebateSession) -> DebateSession): DebateSession {
-        val result = transform(requireSession(id)).copy(updatedAtEpochMillis = System.currentTimeMillis())
+        val current = requireSession(id)
+        val result = transform(current).copy(updatedAtEpochMillis = maxOf(current.createdAtEpochMillis, System.currentTimeMillis()))
         commit(result)
         return result
     }
