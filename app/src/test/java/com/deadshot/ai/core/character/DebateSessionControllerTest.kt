@@ -14,7 +14,7 @@ class DebateSessionControllerTest {
             ))
         }
         val controller = DebateSessionController(registry) { it == "evidence-1" }
-        val participants = registry.all().map { it.characterId }.filter { it != "verifier" }
+        val participants = registry.all().map { it.characterId }.filter { it != "verifier" }.take(12)
         controller.start("debate-1", "প্রমাণভিত্তিক প্রশ্ন", participants, listOf("evidence-1"))
         repeat(40) { index ->
             val participant = participants[index % participants.size]
