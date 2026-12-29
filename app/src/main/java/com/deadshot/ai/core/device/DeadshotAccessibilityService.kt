@@ -276,7 +276,10 @@ class DeadshotAccessibilityService : AccessibilityService() {
         private fun exactLabelMatch(node: AccessibilityNodeInfo, target: String): Boolean {
             val text = node.text?.toString()?.trim().orEmpty()
             val description = node.contentDescription?.toString()?.trim().orEmpty()
-            return text.equals(target, ignoreCase = true) || description.equals(target, ignoreCase = true)
+            val hint = node.hintText?.toString()?.trim().orEmpty()
+            return text.equals(target, ignoreCase = true) ||
+                description.equals(target, ignoreCase = true) ||
+                hint.equals(target, ignoreCase = true)
         }
 
         private fun distinctByBounds(nodes: List<AccessibilityNodeInfo>): List<AccessibilityNodeInfo> {
@@ -284,7 +287,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
             return nodes.filter { node ->
                 val bounds = Rect()
                 runCatching { node.getBoundsInScreen(bounds) }
-                val identity = node.viewIdResourceName.orEmpty() + "|" + bounds.toShortString()
+                val identity = bounds.toShortString()
                 seen.add(identity)
             }
         }
