@@ -6,6 +6,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.security.MessageDigest
+import java.util.UUID
 import kotlinx.coroutines.withTimeoutOrNull
 
 enum class AgentDataClass { PUBLIC, PERSONAL, CONFIDENTIAL, HIGHLY_CONFIDENTIAL }
@@ -84,7 +85,8 @@ data class AgentTask(
     val roleId: String,
     val instruction: String,
     val scope: AgentTaskScope,
-    val timeoutMillis: Long = 30_000L
+    val timeoutMillis: Long = 30_000L,
+    val executionNonce: String = UUID.randomUUID().toString()
 )
 
 data class AgentClaim(val key: String, val value: String, val evidenceReference: String)
@@ -95,6 +97,7 @@ data class AgentClaim(val key: String, val value: String, val evidenceReference:
 data class AgentVerificationReceipt(
     val taskId: String,
     val roleId: String,
+    val executionNonce: String,
     val adapterId: String,
     val adapterVersion: String,
     val artifactId: String,
@@ -107,6 +110,7 @@ data class AgentVerificationReceipt(
     fun matches(task: AgentTask, output: String, adapter: SpecialistWorkerAdapter): Boolean =
         taskId == task.id &&
             roleId == task.roleId &&
+            executionNonce == task.executionNonce &&
             adapterId == adapter.adapterId &&
             adapterVersion == adapter.version &&
             artifactId.isNotBlank() &&
@@ -114,11 +118,12 @@ data class AgentVerificationReceipt(
             evidenceReference.isNotBlank() &&
             inputSha256 == sha256(task.instruction) &&
             outputSha256 == sha256(output) &&
-            verifiedAtEpochMillis > 0L &&
+            verifiedAtEpochMillis >= System.currentTimeMillis() - MAX_RECEIPT_AGE_MILLIS &&
             verifiedAtEpochMillis <= System.currentTimeMillis() + 30_000L
 
     companion object {
         private val SHA256 = Regex("^[a-fA-F0-9]{64}$")
+        private const val MAX_RECEIPT_AGE_MILLIS = 5L * 60L * 1_000L
 
         fun create(
             task: AgentTask,
@@ -132,6 +137,7 @@ data class AgentVerificationReceipt(
         ) = AgentVerificationReceipt(
             taskId = task.id,
             roleId = task.roleId,
+            executionNonce = task.executionNonce,
             adapterId = adapterId,
             adapterVersion = adapterVersion,
             artifactId = artifactId,
