@@ -222,6 +222,7 @@ fun PersonalAgentWorkspaceScreen(
 fun PersonalAgentBoardroomScreen(
     runtime: PersonalAgentBoardroomRuntime,
     onSaveMinutes: (String) -> Unit,
+    onStartBoardroom: (String, List<String>, (String) -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val runtimeState by runtime.state.collectAsState()
@@ -288,8 +289,7 @@ fun PersonalAgentBoardroomScreen(
                 onClick = {
                     if (!running) {
                         running = true
-                        // The caller launches the suspend meeting in its own lifecycle scope.
-                        onStartBoardroom(runtime, topic.trim(), selected.toList()) { minutes ->
+                        onStartBoardroom(topic.trim(), selected.toList()) { minutes ->
                             onSaveMinutes(minutes)
                             running = false
                         }
@@ -364,15 +364,3 @@ private fun AgentAvailabilityLabel(availability: PersonalAgentAvailability) {
     AssistChip(onClick = {}, enabled = false, label = { Text(text, color = tint) })
 }
 
-/**
- * Small lifecycle bridge so a composable does not run suspend inference directly in
- * composition. The screen host supplies a coroutine launcher in the next release path.
- */
-private fun onStartBoardroom(
-    runtime: PersonalAgentBoardroomRuntime,
-    topic: String,
-    participants: List<String>,
-    onFinished: (String) -> Unit
-) {
-    // This is replaced by the lifecycle-aware overload below in the screen call site.
-}
