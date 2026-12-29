@@ -128,7 +128,8 @@ fun AssistantChatScreen(
     initialPrompt: String? = null,
     onInitialPromptConsumed: () -> Unit = {},
     autoStartVoice: Boolean = false,
-    onAutoStartVoiceConsumed: () -> Unit = {}
+    onAutoStartVoiceConsumed: () -> Unit = {},
+    onOpenStudio: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
@@ -927,7 +928,7 @@ fun AssistantChatScreen(
             "QWEN 3.5-2B READY · GEMINI OPTIONAL"
         brainHealth.localModelReady -> "QWEN 3.5-2B READY · OFFLINE"
         brainHealth.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"
-        else -> "QWEN 3.5-2B NOT LOADED · OPEN SECURITY"
+        else -> "QWEN 3.5-2B NOT LOADED · OPEN SETTINGS"
     }
 
     LaunchedEffect(lines.size, busy) {
@@ -1040,6 +1041,11 @@ fun AssistantChatScreen(
                 Text("DEADSHOT", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
                 Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onOpenStudio) {
+                    Text("OPEN CREATOR STUDIO", fontSize = 10.sp, letterSpacing = 0.8.sp)
+                }
+            }
             Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
             if (!qwenRuntime.isModelLoaded) {
                 Text("Qwen engine: $qwenEngineStateName", color = AiMuted, fontSize = 10.sp)
@@ -1048,8 +1054,8 @@ fun AssistantChatScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("Open Security to download Qwen3.5-2B once into private storage and load it, or configure the optional online provider.", color = AiMuted, fontSize = 12.sp)
-                        Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
+                        Text("Open Settings to download Qwen3.5-2B once into private storage and load it, or configure the optional online provider.", color = AiMuted, fontSize = 12.sp)
+                        Button(onClick = onSetup) { Text("OPEN SETTINGS") }
                     }
                 }
             }

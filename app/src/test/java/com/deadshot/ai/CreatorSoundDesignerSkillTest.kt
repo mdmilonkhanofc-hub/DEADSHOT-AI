@@ -88,7 +88,6 @@ class CreatorSoundDesignerSkillTest {
                     .put("max_duration_frames", 48_000)
             ))
         val audioDirectory = File(projectsRoot, "$projectId/generated/audio")
-        soundtrackManifest.writeText(soundtrackManifest.toString(), Charsets.UTF_8)
         File(audioDirectory, "soundtrack-manifest.json").writeText(soundtrackManifest.toString(), Charsets.UTF_8)
         val mixed = skill.execute(
             BrainTask(

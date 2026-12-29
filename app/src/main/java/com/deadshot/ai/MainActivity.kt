@@ -175,15 +175,14 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         )
     }
     val navItems = listOf(
-        Triple("Home", "home", "⌂"),
+        Triple("Chat", "chat", "◉"),
         Triple("History", "history", "▤"),
-        Triple("Studio", "studio", "✦"),
-        Triple("Security", "security", "◇")
+        Triple("Settings", "settings", "⚙")
     )
-    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
+    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
     val selectedRoute = when (currentRoute) {
-        "ai-provider", "offline-model" -> "security"
-        "chat" -> "home"
+        "ai-provider", "offline-model", "security", "settings" -> "settings"
+        "home", "chat" -> "chat"
         else -> currentRoute
     }
 
@@ -233,14 +232,14 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = "home",
+            startDestination = "chat",
             modifier = Modifier.padding(padding)
         ) {
             composable("home") {
                 DeadshotHomeScreen(
                     runtime = runtime,
                     onTalk = { requestVoiceOnChat = true; nav.navigate("chat") },
-                    onSettings = { nav.navigate("security") },
+                    onSettings = { nav.navigate("settings") },
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onModelSettings = { nav.navigate("offline-model") }
                 )
@@ -309,7 +308,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     nav.navigate("chat") { launchSingleTop = true }
                 }
             }
-            composable("security") {
+            composable("settings") {
                 SecurityScreen(
                     runtime = runtime,
                     onProviderSettings = { nav.navigate("ai-provider") },
