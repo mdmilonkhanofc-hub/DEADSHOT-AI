@@ -2,8 +2,9 @@ package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.domain.ActionRisk
+import java.security.MessageDigest
 
-enum class TaskStatus { QUEUED, NEEDS_APPROVAL, RUNNING, SUCCEEDED, FAILED, BLOCKED }
+enum class TaskStatus { QUEUED, NEEDS_APPROVAL, RUNNING, SUCCEEDED, SUCCEEDED_UNVERIFIED, FAILED, BLOCKED }
 
 data class BrainTask(
     val id: String,
@@ -16,10 +17,74 @@ data class BrainTask(
     val ownerApproved: Boolean = false
 )
 
+/**
+ * Host-side evidence that a concrete skill verifier re-opened its artifact and checked
+ * the exact task/output. Hashes bind this receipt to one immutable execution payload.
+ * A model's self-assessment or a plain Result.success() is never a verification receipt.
+ */
+data class SkillVerificationReceipt(
+    val taskId: String,
+    val skillId: String,
+    val verifierId: String,
+    val verifierVersion: String,
+    val artifactId: String,
+    val artifactSha256: String,
+    val evidenceReference: String,
+    val inputSha256: String,
+    val outputSha256: String,
+    val verifiedAtEpochMillis: Long
+) {
+    fun matches(task: BrainTask, output: String, nowEpochMillis: Long = System.currentTimeMillis()): Boolean =
+        taskId == task.id &&
+            skillId == task.skillId &&
+            verifierId.isNotBlank() &&
+            verifierVersion.isNotBlank() &&
+            artifactId.isNotBlank() &&
+            evidenceReference.isNotBlank() &&
+            SHA256.matches(artifactSha256) &&
+            inputSha256 == sha256(task.instruction) &&
+            outputSha256 == sha256(output) &&
+            verifiedAtEpochMillis > 0L &&
+            verifiedAtEpochMillis <= nowEpochMillis + MAX_FUTURE_SKEW_MILLIS
+
+    companion object {
+        private val SHA256 = Regex("^[a-fA-F0-9]{64}$")
+        private const val MAX_FUTURE_SKEW_MILLIS = 30_000L
+
+        fun create(
+            task: BrainTask,
+            output: String,
+            verifierId: String,
+            verifierVersion: String,
+            artifactId: String,
+            artifactSha256: String,
+            evidenceReference: String,
+            verifiedAtEpochMillis: Long = System.currentTimeMillis()
+        ) = SkillVerificationReceipt(
+            taskId = task.id,
+            skillId = task.skillId,
+            verifierId = verifierId,
+            verifierVersion = verifierVersion,
+            artifactId = artifactId,
+            artifactSha256 = artifactSha256,
+            evidenceReference = evidenceReference,
+            inputSha256 = sha256(task.instruction),
+            outputSha256 = sha256(output),
+            verifiedAtEpochMillis = verifiedAtEpochMillis
+        )
+
+        private fun sha256(value: String): String =
+            MessageDigest.getInstance("SHA-256")
+                .digest(value.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+    }
+}
+
 data class BrainTaskResult(
     val taskId: String,
     val status: TaskStatus,
-    val message: String
+    val message: String,
+    val verificationReceipt: SkillVerificationReceipt? = null
 )
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }
