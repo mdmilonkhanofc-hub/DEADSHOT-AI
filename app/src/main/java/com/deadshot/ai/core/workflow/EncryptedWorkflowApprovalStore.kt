@@ -26,7 +26,8 @@ data class WorkflowApprovalCheckpoint(
     val ownerCommand: String,
     val requestId: String,
     val createdAtEpochMillis: Long,
-    val expiresAtEpochMillis: Long
+    val expiresAtEpochMillis: Long,
+    val executionInProgress: Boolean
 )
 
 /**
@@ -87,6 +88,39 @@ class EncryptedWorkflowApprovalStore(context: Context) {
                 .put("request_id", requestId)
                 .put("created_at_epoch_millis", createdAtEpochMillis)
                 .put("expires_at_epoch_millis", expiresAtEpochMillis)
+                .put("execution_in_progress", false)
+            require(document.toString().length <= MAX_DOCUMENT_CHARS) {
+                "Workflow approval checkpoint exceeds the secure storage limit."
+            }
+            writeEncrypted(document.toString())
+        }
+    }
+
+    /**
+     * Durably consumes an owner approval before an external side effect begins.
+     * A process restart will expose a review-only recovery state, never replay it.
+     */
+    suspend fun markExecutionStarted(requestId: String) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            require(file.exists()) { "Saved workflow approval checkpoint was not found." }
+            val document = readEncrypted()
+            require(keys(document) == EXPECTED_KEYS) {
+                "Workflow approval checkpoint contains unsupported fields."
+            }
+            require(document.optInt("schema_version", -1) == SCHEMA_VERSION) {
+                "Workflow approval checkpoint version is not supported."
+            }
+            val storedRequestId = document.getString("request_id")
+            require(storedRequestId.equals(requestId, ignoreCase = true)) {
+                "Approval token does not match the encrypted workflow checkpoint."
+            }
+            require(!document.getBoolean("execution_in_progress")) {
+                "This approval has already been consumed; the action will not be replayed."
+            }
+            require(System.currentTimeMillis() < document.getLong("expires_at_epoch_millis")) {
+                "Workflow approval has expired."
+            }
+            document.put("execution_in_progress", true)
             require(document.toString().length <= MAX_DOCUMENT_CHARS) {
                 "Workflow approval checkpoint exceeds the secure storage limit."
             }
@@ -140,7 +174,8 @@ class EncryptedWorkflowApprovalStore(context: Context) {
                     ownerCommand = ownerCommand,
                     requestId = requestId,
                     createdAtEpochMillis = createdAt,
-                    expiresAtEpochMillis = expiresAt
+                    expiresAtEpochMillis = expiresAt,
+                    executionInProgress = document.getBoolean("execution_in_progress")
                 )
             }
         }
@@ -235,7 +270,7 @@ class EncryptedWorkflowApprovalStore(context: Context) {
     }
 
     private companion object {
-        const val SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = 2
         const val FORMAT_VERSION = 1
         const val KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "deadshot.workflow-approval.v1"
@@ -254,7 +289,8 @@ class EncryptedWorkflowApprovalStore(context: Context) {
             "owner_command",
             "request_id",
             "created_at_epoch_millis",
-            "expires_at_epoch_millis"
+            "expires_at_epoch_millis",
+            "execution_in_progress"
         )
         val AAD = "DEADSHOT_WORKFLOW_APPROVAL_V1".toByteArray(Charsets.UTF_8)
     }
