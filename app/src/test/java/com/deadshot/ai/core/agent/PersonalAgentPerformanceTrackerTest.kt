@@ -3,6 +3,8 @@ package com.deadshot.ai.core.agent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.deadshot.ai.core.workflow.WorkflowExecutionResult
+import com.deadshot.ai.core.workflow.WorkflowStatus
 
 class PersonalAgentPerformanceTrackerTest {
     @Test fun countsOnlyWorkflowVerifiedReceiptsAsVerifiedTasks() {
@@ -51,6 +53,27 @@ class PersonalAgentPerformanceTrackerTest {
         assertEquals(1L, metrics.executionRequests)
         assertEquals(1L, metrics.failedRequests)
         assertEquals(1L, metrics.blockedOrApprovalTasks)
+        assertEquals(0L, metrics.independentlyVerifiedTasks)
+    }
+
+    @Test fun failedWorkflowIsNotMisreportedAsAnApprovalBlock() {
+        val tracker = PersonalAgentPerformanceTracker()
+        tracker.recordCompleted(
+            agentId = "forge",
+            intent = AgentRequestIntent.EXECUTION,
+            execution = WorkflowExecutionResult(
+                workflowId = "workflow-1",
+                title = "Build",
+                status = WorkflowStatus.FAILED,
+                steps = emptyList()
+            ),
+            voiceAttempted = false,
+            voiceCompleted = false,
+            latencyMillis = 900
+        )
+        val metrics = tracker.metrics.value.getValue("forge")
+        assertEquals(1L, metrics.failedRequests)
+        assertEquals(0L, metrics.blockedOrApprovalTasks)
         assertEquals(0L, metrics.independentlyVerifiedTasks)
     }
 
