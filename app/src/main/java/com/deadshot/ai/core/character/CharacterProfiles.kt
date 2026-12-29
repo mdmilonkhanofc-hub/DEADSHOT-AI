@@ -44,24 +44,67 @@ class CharacterRegistry(initial: List<CharacterProfile> = builtIns()) {
     companion object {
         fun builtIns() = listOf(
             CharacterProfile(
-                characterId = "normal",
-                speakerId = "speaker.normal",
-                voiceProfileId = "voice.bn-BD.normal",
-                personaStyle = "সহযোগী, স্বাভাবিক, সংক্ষিপ্ত ও স্পষ্ট",
-                evidenceRole = "প্রধান সহায়ক ও synthesis",
-                avatarAssetId = null
+                "normal", "speaker.normal", "voice.bn-BD.normal",
+                "সহযোগী, স্বাভাবিক, সংক্ষিপ্ত ও স্পষ্ট",
+                "প্রধান সহায়ক ও synthesis", null
             ),
             CharacterProfile(
-                characterId = "dark",
-                speakerId = "speaker.dark",
-                voiceProfileId = "voice.bn-BD.dark",
-                personaStyle = "সমালোচনামূলক, সতর্ক, সরাসরি ও counterargument-কেন্দ্রিক",
-                evidenceRole = "সমালোচক ও counterargument",
-                avatarAssetId = null
+                "dark", "speaker.dark", "voice.bn-BD.dark",
+                "সমালোচনামূলক, সতর্ক, সরাসরি ও counterargument-কেন্দ্রিক",
+                "সমালোচক ও counterargument", null
+            ),
+            CharacterProfile(
+                "researcher", "speaker.researcher", "voice.bn-BD.researcher",
+                "তথ্যনির্ভর, পদ্ধতিগত, source ও uncertainty সচেতন",
+                "গবেষণা, উৎস ও প্রমাণ", null
+            ),
+            CharacterProfile(
+                "historian", "speaker.historian", "voice.bn-BD.historian",
+                "ঐতিহাসিক প্রেক্ষাপট, সময়রেখা ও ধারাবাহিকতার প্রতি মনোযোগী",
+                "ইতিহাস ও প্রেক্ষাপট", null
+            ),
+            CharacterProfile(
+                "technologist", "speaker.technologist", "voice.bn-BD.technologist",
+                "প্রযুক্তিগত, architecture ও implementation-কেন্দ্রিক",
+                "প্রযুক্তি ও engineering", null
+            ),
+            CharacterProfile(
+                "strategist", "speaker.strategist", "voice.bn-BD.strategist",
+                "দীর্ঘমেয়াদি পরিকল্পনা, trade-off ও measurable outcomes-কেন্দ্রিক",
+                "কৌশল ও অগ্রাধিকার", null
+            ),
+            CharacterProfile(
+                "skeptic", "speaker.skeptic", "voice.bn-BD.skeptic",
+                "দাবি যাচাই করে, দুর্বল অনুমান ও counterexample খোঁজে",
+                "সমালোচনামূলক পরীক্ষা", null
+            ),
+            CharacterProfile(
+                "creator", "speaker.creator", "voice.bn-BD.creator",
+                "সৃজনশীল, narrative ও audience experience-কেন্দ্রিক",
+                "সৃজনশীল ধারণা ও storytelling", null
+            ),
+            CharacterProfile(
+                "economist", "speaker.economist", "voice.bn-BD.economist",
+                "খরচ, incentive, efficiency ও resource allocation-কেন্দ্রিক",
+                "অর্থনীতি ও resource analysis", null
+            ),
+            CharacterProfile(
+                "ethicist", "speaker.ethicist", "voice.bn-BD.ethicist",
+                "নৈতিকতা, fairness, privacy ও সামাজিক প্রভাব বিশ্লেষণ করে",
+                "নৈতিকতা ও মানবিক প্রভাব", null
+            ),
+            CharacterProfile(
+                "futurist", "speaker.futurist", "voice.bn-BD.futurist",
+                "ভবিষ্যৎ সম্ভাবনা, scenario ও দ্বিতীয়-ক্রমের প্রভাব নিয়ে চিন্তা করে",
+                "ভবিষ্যৎ scenario ও ঝুঁকি", null
+            ),
+            CharacterProfile(
+                "verifier", "speaker.verifier", "voice.bn-BD.verifier",
+                "স্বতন্ত্র, প্রমাণ-নির্ভর, অস্পষ্টতা ও unresolved claim চিহ্নিত করে",
+                "স্বাধীন evidence convergence review", null
             )
         )
-    }
-}
+    }}
 
 enum class DebateState { OPEN, PAUSED, CONVERGED, STOPPED }
 
