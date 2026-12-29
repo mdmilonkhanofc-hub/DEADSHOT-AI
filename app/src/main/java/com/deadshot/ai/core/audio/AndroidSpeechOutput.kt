@@ -1,0 +1,201 @@
+package com.deadshot.ai.core.audio
+
+import android.content.Context
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.io.Closeable
+import java.util.Locale
+import java.util.UUID
+
+enum class SpeechOutputState { IDLE, SPEAKING, UNAVAILABLE, ERROR }
+
+data class OfflineVoiceDescriptor(
+    val name: String,
+    val languageTag: String,
+    val quality: Int,
+    val latency: Int
+)
+
+data class SpeechPlaybackResult(
+    val started: Boolean,
+    val voiceName: String? = null,
+    val languageTag: String,
+    val reason: String? = null
+)
+
+/** Android platform TTS output that selects installed offline voices only. */
+class AndroidSpeechOutput(
+    context: Context,
+    private val onState: (SpeechOutputState) -> Unit = {}
+) : Closeable {
+    private val appContext = context.applicationContext
+    private val initResult = CompletableDeferred<Int>()
+    private val playbackMutex = Mutex()
+    private val tts = TextToSpeech(appContext) { status ->
+        if (!initResult.isCompleted) initResult.complete(status)
+    }
+    @Volatile private var closed = false
+
+    suspend fun availableOfflineVoices(languageTag: String): List<OfflineVoiceDescriptor> =
+        withContext(Dispatchers.Main.immediate) {
+            if (closed || withTimeout(INIT_TIMEOUT_MS) { initResult.await() } != TextToSpeech.SUCCESS) {
+                return@withContext emptyList()
+            }
+            val language = Locale.forLanguageTag(languageTag)
+            if (language.language.isBlank() || language.language == "und") return@withContext emptyList()
+            tts.voices.orEmpty()
+                .filter { !it.isNetworkConnectionRequired && it.locale.language.equals(language.language, true) }
+                .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency }.thenBy { it.name })
+                .map { OfflineVoiceDescriptor(it.name, it.locale.toLanguageTag(), it.quality, it.latency) }
+        }
+
+    suspend fun speak(
+        text: String,
+        languageTag: String = "bn-BD",
+        characterId: String = "normal"
+    ): SpeechPlaybackResult = playbackMutex.withLock {
+        val normalized = text.trim()
+        if (normalized.isBlank()) {
+            return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Speech text is empty.")
+        }
+        if (normalized.length > MAX_SPEECH_CHARS) {
+            return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Speech text exceeds the safe limit.")
+        }
+        if (!characterId.matches(Regex("[a-z][a-z0-9._-]{1,48}"))) {
+            return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Invalid character voice profile.")
+        }
+        val initStatus = try {
+            withTimeout(INIT_TIMEOUT_MS) { initResult.await() }
+        } catch (_: Exception) {
+            onState(SpeechOutputState.UNAVAILABLE)
+            return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Android TTS did not initialize.")
+        }
+        if (closed || initStatus != TextToSpeech.SUCCESS) {
+            onState(SpeechOutputState.UNAVAILABLE)
+            return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Android TTS is unavailable.")
+        }
+
+        val locale = Locale.forLanguageTag(languageTag)
+        if (locale.language.isBlank() || locale.language == "und") {
+            onState(SpeechOutputState.ERROR)
+            return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Invalid speech language.")
+        }
+
+        val started = withContext(Dispatchers.Main.immediate) {
+            val voices = tts.voices.orEmpty()
+                .filter { !it.isNetworkConnectionRequired && it.locale.language.equals(locale.language, true) }
+                .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency }.thenBy { it.name })
+            if (voices.isEmpty()) {
+                onState(SpeechOutputState.UNAVAILABLE)
+                return@withContext null
+            }
+
+            val selected = selectLockedVoice(voices, characterId, locale)
+            if (selected == null || tts.setVoice(selected) != TextToSpeech.SUCCESS) {
+                onState(SpeechOutputState.UNAVAILABLE)
+                return@withContext null
+            }
+            val complete = CompletableDeferred<Boolean>()
+            val utteranceId = "deadshot-" + UUID.randomUUID().toString()
+            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String) {
+                    if (id == utteranceId) onState(SpeechOutputState.SPEAKING)
+                }
+                override fun onDone(id: String) {
+                    if (id == utteranceId && !complete.isCompleted) complete.complete(true)
+                }
+                @Deprecated("Deprecated by Android; required for API compatibility.")
+                override fun onError(id: String) {
+                    if (id == utteranceId && !complete.isCompleted) complete.complete(false)
+                }
+                override fun onError(id: String, errorCode: Int) {
+                    if (id == utteranceId && !complete.isCompleted) complete.complete(false)
+                }
+                override fun onStop(id: String, interrupted: Boolean) {
+                    if (id == utteranceId && !complete.isCompleted) complete.complete(false)
+                }
+            })
+            if (tts.speak(normalized, TextToSpeech.QUEUE_FLUSH, Bundle(), utteranceId) != TextToSpeech.SUCCESS) {
+                onState(SpeechOutputState.ERROR)
+                return@withContext null
+            }
+            selected to complete
+        }
+
+        if (started == null) {
+            onState(SpeechOutputState.IDLE)
+            return@withLock SpeechPlaybackResult(
+                false,
+                languageTag = languageTag,
+                reason = "কোনো compatible offline $languageTag voice এই ফোনে পাওয়া যায়নি। Android Text-to-Speech settings-এ offline voice install করুন।"
+            )
+        }
+        val (voice, deferred) = started
+        val completed = try {
+            withTimeout(SPEECH_TIMEOUT_MS) { deferred.await() }
+        } catch (_: Exception) {
+            withContext(Dispatchers.Main.immediate) { runCatching { tts.stop() } }
+            false
+        } finally {
+            onState(SpeechOutputState.IDLE)
+        }
+        SpeechPlaybackResult(
+            started = completed,
+            voiceName = voice.name,
+            languageTag = voice.locale.toLanguageTag(),
+            reason = if (completed) null else "Offline TTS playback did not finish successfully."
+        )
+    }
+
+    fun stop() {
+        if (closed) return
+        runCatching { tts.stop() }
+        onState(SpeechOutputState.IDLE)
+    }
+
+    private fun selectLockedVoice(voices: List<Voice>, characterId: String, locale: Locale): Voice? {
+        val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = characterId + ".voice"
+        val engineKey = characterId + ".engine"
+        val localeKey = characterId + ".locale"
+        val engine = tts.defaultEngine.orEmpty()
+        val locked = prefs.getString(key, null)
+        if (locked != null) {
+            if (prefs.getString(engineKey, "") != engine ||
+                !prefs.getString(localeKey, "").equals(locale.toLanguageTag(), true)) return null
+            return voices.firstOrNull { it.name == locked }
+        }
+        val preferredIndex = if (characterId == "dark" && voices.size > 1) 1 else 0
+        val selected = voices[preferredIndex.coerceAtMost(voices.lastIndex)]
+        val saved = prefs.edit()
+            .putString(key, selected.name)
+            .putString(engineKey, engine)
+            .putString(localeKey, locale.toLanguageTag())
+            .commit()
+        return selected.takeIf { saved }
+    }
+
+    override fun close() {
+        if (!closed) {
+            closed = true
+            runCatching { tts.stop() }
+            runCatching { tts.shutdown() }
+            onState(SpeechOutputState.IDLE)
+        }
+    }
+
+    companion object {
+        private const val PREFS = "deadshot_offline_character_voice_locks"
+        private const val INIT_TIMEOUT_MS = 20_000L
+        private const val SPEECH_TIMEOUT_MS = 180_000L
+        private const val MAX_SPEECH_CHARS = 12_000
+    }
+}
