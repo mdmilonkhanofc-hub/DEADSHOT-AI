@@ -726,69 +726,71 @@ class ChatViewModel(
 
     private suspend fun executeBoardRound(meetingId: String, ownerInstruction: String) {
         val meeting = requireNotNull(boardMeetingController.get(meetingId)) { "Board Meeting not found." }
-        // Route only relevant, registered skills. The selector is deliberately
-        // conservative: an unmatched request is recorded as unresolved rather than
-        // dispatching every member's fixed bundle.
-        val matchingSkills = com.deadshot.ai.core.board.BoardTaskFitSelector.select(
-            meeting.teamId,
-            ownerInstruction
-        )
-        if (matchingSkills.isEmpty()) {
+        val turnPlan = com.deadshot.ai.core.board.BoardMeetingTurnScheduler.plan(meeting, ownerInstruction)
+        if (turnPlan.isEmpty) {
             boardMeetingController.addUnresolvedItem(
                 meetingId,
-                "No registered Board role matched this request. No specialist task was dispatched."
+                "No registered Board role matched this request/seat. No specialist task was dispatched."
             )
             chats.add(
                 "assistant",
-                "এই অনুরোধের সঙ্গে মেলে এমন কোনো registered Board skill পাওয়া যায়নি। কোনো agent task চালানো হয়নি; নির্দিষ্ট কাজ/ক্ষেত্র উল্লেখ করুন।",
+                "কোনো registered specialist role-এর সঙ্গে অনুরোধটি মেলেনি। কোনো agent চালানো হয়নি। Owner নির্দেশে N1/N2/N3 বা D1/D2/D3 উল্লেখ করে role/কাজটি নির্দিষ্ট করুন।",
                 "board-task-fit-unmatched"
             )
             return
         }
 
+        val activeAgenda = turnPlan.agendaItem
         val members = boardRosterResolver.resolve(meeting.teamId).members.associateBy { it.profile.characterId }
-        val memberOrder = boardRosterResolver.resolve(meeting.teamId).members
-            .mapIndexed { index, member -> member.profile.characterId to index }
-            .toMap()
-        val bundles: List<Pair<String, List<BoardRoleTaskRequest>>> = matchingSkills
-            .groupBy { it.memberCharacterId }
-            .entries
-            .sortedBy { memberOrder[it.key] ?: Int.MAX_VALUE }
-            .mapNotNull { (memberCharacterId, selections) ->
-                if (members[memberCharacterId] == null) return@mapNotNull null
-                memberCharacterId to selections.map { selection ->
-                    val purpose = com.deadshot.ai.core.agent.AgentRoleCatalog
-                        .find(selection.roleId)?.purpose.orEmpty()
-                    val capabilityPrefix = if (selection.roleId == "security_module_analyst") {
-                        "CAPABILITY: SECURITY_MODULE_BATCH\n"
-                    } else ""
-                    BoardRoleTaskRequest(
-                        roleId = selection.roleId,
-                        instruction = buildString {
-                            appendLine(capabilityPrefix.trimEnd())
-                            appendLine("TASK_FIT_ROLE_PURPOSE: $purpose")
-                            appendLine("TASK_FIT_MATCHED_SIGNALS: ${selection.matchedSignals.joinToString(", ")}")
-                            appendLine("Work only on the responsibility of this registered role. Do not perform unrelated skills.")
-                            appendLine("OWNER_CONTEXT:")
-                            append(ownerInstruction)
-                        }.trim(),
-                        dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
-                    )
-                }
+        val bundles: List<Pair<String, List<BoardRoleTaskRequest>>> = turnPlan.members.mapNotNull { memberPlan ->
+            val memberCharacterId = memberPlan.memberCharacterId
+            if (members[memberCharacterId] == null) return@mapNotNull null
+            memberCharacterId to memberPlan.skills.map { selection ->
+                val purpose = com.deadshot.ai.core.agent.AgentRoleCatalog
+                    .find(selection.roleId)?.purpose.orEmpty()
+                val capabilityPrefix = if (selection.roleId == "security_module_analyst") {
+                    "CAPABILITY: SECURITY_MODULE_BATCH\\n"
+                } else ""
+                BoardRoleTaskRequest(
+                    roleId = selection.roleId,
+                    instruction = buildString {
+                        appendLine(capabilityPrefix.trimEnd())
+                        appendLine("BOARD_AGENDA_CHECKPOINT: ${activeAgenda?.id ?: "owner-follow-up"}")
+                        appendLine("BOARD_AGENDA_TITLE: ${activeAgenda?.title ?: "Owner follow-up"}")
+                        appendLine("BOARD_AGENDA_OBJECTIVE: ${activeAgenda?.objective ?: ownerInstruction}")
+                        appendLine("TASK_FIT_ROLE_PURPOSE: $purpose")
+                        appendLine("TASK_FIT_MATCHED_SIGNALS: ${selection.matchedSignals.joinToString(", ")}")
+                        appendLine("Work only on the responsibility of this registered role. Do not perform unrelated skills.")
+                        appendLine("OWNER_CONTEXT:")
+                        append(ownerInstruction)
+                    }.trim(),
+                    dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
+                )
             }
+        }
 
         chats.add(
             "assistant",
-            "Board task-fit routing: " + matchingSkills.joinToString(" · ") {
-                "${it.memberCharacterId}/${it.roleId}"
-            },
+            "Board chair · ${activeAgenda?.title ?: "Owner follow-up"}\n" +
+                "Turn order: " + turnPlan.members.joinToString(" → ") { it.memberCharacterId } +
+                "\nSelected roles: " + turnPlan.members.flatMap { turn ->
+                    turn.skills.map { "${turn.memberCharacterId}/${it.roleId}" }
+                }.joinToString(" · "),
             "board-task-fit-routing"
         )
 
+        var allMembersCompleted = true
         for ((memberCharacterId, requests) in bundles) {
-            val current = boardMeetingController.get(meetingId) ?: break
-            if (current.status != com.deadshot.ai.core.board.BoardMeetingStatus.ACTIVE) break
-            val member = members[memberCharacterId] ?: continue
+            val current = boardMeetingController.get(meetingId)
+            if (current == null || current.status != com.deadshot.ai.core.board.BoardMeetingStatus.ACTIVE) {
+                allMembersCompleted = false
+                break
+            }
+            val member = members[memberCharacterId]
+            if (member == null) {
+                allMembersCompleted = false
+                continue
+            }
             val report = boardMeetingWorkerCoordinator.executeMemberSkillBundle(
                 meetingId = meetingId,
                 memberCharacterId = memberCharacterId,
@@ -826,6 +828,23 @@ class ChatViewModel(
                     )
                 }
             }
+        }
+        if (allMembersCompleted && boardMeetingController.get(meetingId)?.status == com.deadshot.ai.core.board.BoardMeetingStatus.ACTIVE &&
+            boardMeetingController.get(meetingId)?.activeAgendaItemId != null
+        ) {
+            val updatedAgenda = boardMeetingController.advanceAgenda(meetingId)
+            val nextAgenda = updatedAgenda.activeAgendaItemId?.let { id ->
+                updatedAgenda.agenda.firstOrNull { it.id == id }
+            }
+            chats.add(
+                "assistant",
+                if (nextAgenda == null) {
+                    "এই Board round-এর সব agenda checkpoint সম্পন্ন হয়েছে। নতুন owner follow-up এলে নতুন checkpoint তৈরি হবে।"
+                } else {
+                    "Agenda checkpoint সম্পন্ন: ${activeAgenda?.title ?: "Owner follow-up"}। পরবর্তী ধাপ: ${nextAgenda.title}।"
+                },
+                "board-agenda-advanced"
+            )
         }
     }
 
