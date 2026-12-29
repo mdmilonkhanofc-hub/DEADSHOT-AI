@@ -213,6 +213,7 @@ class ChatViewModel(
     val debateState = debateRuntime.state
     val activePersonalAgentId = personalAgentConversationRuntime.activeAgentId
     val personalAgentPresenceStates = personalAgentConversationRuntime.presenceStates
+    val personalAgentPerformanceMetrics = personalAgentConversationRuntime.performanceMetrics
     val personalBoardroomState = personalAgentBoardroomRuntime.state
     private val mutableBusy = MutableStateFlow(false)
     private val mutableRecoveryReady = MutableStateFlow(false)
@@ -1297,6 +1298,7 @@ fun DeadshotApp(container: AppContainer) {
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
     val activePersonalAgentId by chat.activePersonalAgentId.collectAsStateWithLifecycle()
     val agentPresenceStates by chat.personalAgentPresenceStates.collectAsStateWithLifecycle()
+    val agentPerformanceMetrics by chat.personalAgentPerformanceMetrics.collectAsStateWithLifecycle()
     val boardroomRuntimeState by chat.personalBoardroomState.collectAsStateWithLifecycle()
     val chatMessages by chat.messages.collectAsStateWithLifecycle()
     val settings: ProviderSettingsViewModel = viewModel(factory = container.settingsFactory)
@@ -1537,6 +1539,7 @@ fun DeadshotApp(container: AppContainer) {
                                         busy = chat.busy.collectAsStateWithLifecycle().value,
                                         presence = agentPresenceStates[agent.id]
                                             ?: com.deadshot.ai.core.agent.AgentPresenceState.IDLE,
+                                        performance = agentPerformanceMetrics[agent.id],
                                         audioVm = audioSettings,
                                         onSend = { text -> chat.sendToAgent(agent.id, text) },
                                         modifier = Modifier.padding(padding)
