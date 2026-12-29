@@ -2,9 +2,11 @@ package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.SkillVerificationReceipt
 import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
+import com.deadshot.ai.core.media.CreatorTimelineProjectCodec
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.media.CreatorTimelineValidator
 import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
@@ -12,6 +14,7 @@ import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.media.CreatorAndroidAssetFrameProvider
 import kotlinx.coroutines.CancellationException
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * Real local video-editor adapter. It renders a 960p H.264/AAC review MP4
@@ -86,7 +89,58 @@ class CreatorVideoEditorSkill(
         Result.failure(error)
     }
 
+    /**
+     * Independently reloads the encrypted preview manifest, checks the current timeline hash,
+     * re-hashes the stored MP4 and re-probes its H.264/AAC media facts before issuing a receipt.
+     * This verifies the review preview only; it is not owner approval or final-export QA.
+     */
+    override suspend fun verifyExecution(
+        task: BrainTask,
+        output: String
+    ): SkillVerificationReceipt? {
+        require(task.skillId == id) { "Verification task skill ID mismatch." }
+        val projectId = OUTPUT_PROJECT.find(output)?.groupValues?.get(1)
+            ?: return null
+        val outputPath = OUTPUT_PATH.find(output)?.groupValues?.get(1)?.trim()
+            ?: return null
+        val outputSha = OUTPUT_SHA.find(output)?.groupValues?.get(1)?.lowercase()
+            ?: return null
+        val outputTimelineSha = OUTPUT_TIMELINE_SHA.find(output)?.groupValues?.get(1)?.lowercase()
+            ?: return null
+        val project = timelineStore.load(projectId) ?: return null
+        val currentTimelineSha = sha256(CreatorTimelineProjectCodec.encode(project).toByteArray(Charsets.UTF_8))
+        require(currentTimelineSha == outputTimelineSha) {
+            "Creator timeline changed after the preview was generated."
+        }
+        // load() decrypts the manifest and independently checks path confinement, file digest,
+        // codec, dimensions, duration and 48 kHz stereo audio facts.
+        val persisted = previewArtifactStore.load(projectId, currentTimelineSha) ?: return null
+        require(persisted.file.canonicalPath == File(outputPath).canonicalFile.path) {
+            "Generated preview path does not match the encrypted saved manifest."
+        }
+        require(persisted.sha256.equals(outputSha, ignoreCase = true)) {
+            "Generated preview checksum does not match the encrypted saved manifest."
+        }
+        return SkillVerificationReceipt.create(
+            task = task,
+            output = output,
+            verifierId = "creator.preview-artifact-store-readback",
+            verifierVersion = "1.0.0",
+            artifactId = "$projectId:${persisted.sha256}",
+            artifactSha256 = persisted.sha256,
+            evidenceReference = "encrypted-preview-manifest:$projectId:${persisted.timelineSha256}:${persisted.sha256}"
+        )
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+
     private companion object {
         val WORKFLOW_ID = Regex("(?m)^WORKFLOW:[ \\t]*([A-Za-z0-9._-]{4,64})[ \\t]*$")
+        val OUTPUT_PROJECT = Regex("(?m)^Project: ([A-Za-z0-9._-]{4,64})$")
+        val OUTPUT_PATH = Regex("(?m)^Output: (.+)$")
+        val OUTPUT_SHA = Regex("(?m)^SHA-256: ([a-fA-F0-9]{64})$")
+        val OUTPUT_TIMELINE_SHA = Regex("(?m)^Timeline SHA-256: ([a-fA-F0-9]{64})$")
     }
 }
