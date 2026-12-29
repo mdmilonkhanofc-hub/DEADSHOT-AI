@@ -1,6 +1,11 @@
 name: Android foundation CI
 
 on:
+  push:
+    branches:
+      - implementation/v3.4-foundation
+    paths:
+      - .github/workflows/android-ci.yml
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -9,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-ci
+  group: android-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
