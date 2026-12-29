@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.skills
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -10,6 +11,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.SkillVerificationReceipt
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
@@ -89,7 +91,7 @@ class CreatorThumbnailMetadataSkill(
         }
 
         val hash = sha256(destination)
-        val metadata = runCatching {
+        val metadata = try {
             generate(
                 ModelRequest(
                     prompt = "Create factual Bengali-first YouTube metadata suggestions for project '${project.title}'. " +
@@ -100,7 +102,11 @@ class CreatorThumbnailMetadataSkill(
                     providerMode = ProviderMode.LOCAL_ONLY
                 )
             ).getOrThrow().text.trim().take(MAX_METADATA_CHARS)
-        }.getOrNull().orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            ""
+        }
 
         Result.success(buildString {
             appendLine("[REAL THUMBNAIL IMAGE GENERATED]")
@@ -119,6 +125,51 @@ class CreatorThumbnailMetadataSkill(
         throw cancelled
     } catch (error: Exception) {
         Result.failure(error)
+    }
+
+    /**
+     * Reopens the committed JPEG from private storage, decodes its actual image header,
+     * checks 1280x720 dimensions and re-hashes the bytes before issuing a receipt.
+     * Metadata generation is not part of image verification or publishing approval.
+     */
+    override suspend fun verifyExecution(
+        task: BrainTask,
+        output: String
+    ): SkillVerificationReceipt? {
+        require(task.skillId == id) { "Thumbnail verification task skill ID mismatch." }
+        val projectId = OUTPUT_PROJECT.find(output)?.groupValues?.get(1) ?: return null
+        val rawPath = OUTPUT_PATH.find(output)?.groupValues?.get(1)?.trim() ?: return null
+        val expectedHash = OUTPUT_SHA.find(output)?.groupValues?.get(1)?.lowercase() ?: return null
+        val expectedBytes = OUTPUT_BYTES.find(output)?.groupValues?.get(1)?.toLongOrNull() ?: return null
+        val root = projectsRoot.canonicalFile
+        val file = File(rawPath).canonicalFile
+        require(file.path.startsWith(File(root, "$projectId/thumbnails").canonicalPath + File.separator) ||
+            file.parentFile == File(root, "$projectId/thumbnails").canonicalFile) {
+            "Thumbnail verification path escaped its project directory."
+        }
+        require(file.isFile && file.canRead() && file.length() == expectedBytes &&
+            file.length() in MIN_THUMBNAIL_BYTES..MAX_THUMBNAIL_BYTES) {
+            "Generated thumbnail is missing, changed or outside the allowed size."
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        require(bounds.outWidth == THUMBNAIL_WIDTH && bounds.outHeight == THUMBNAIL_HEIGHT &&
+            bounds.outMimeType.equals("image/jpeg", ignoreCase = true)) {
+            "Generated thumbnail bytes do not decode as the expected 1280x720 JPEG."
+        }
+        val actualHash = sha256(file)
+        require(actualHash.equals(expectedHash, ignoreCase = true)) {
+            "Generated thumbnail checksum changed after the renderer reported success."
+        }
+        return SkillVerificationReceipt.create(
+            task = task,
+            output = output,
+            verifierId = "creator.thumbnail-filesystem-readback",
+            verifierVersion = "1.0.0",
+            artifactId = "$projectId:${file.name}",
+            artifactSha256 = actualHash,
+            evidenceReference = "thumbnail-jpeg-readback:$projectId:${file.name}:$actualHash"
+        )
     }
 
     private fun renderThumbnail(source: Bitmap, title: String): Bitmap {
@@ -198,5 +249,9 @@ class CreatorThumbnailMetadataSkill(
         val PROJECT_ID = Regex("(?im)^PROJECT_ID:\\s*([A-Za-z0-9._-]{4,64})\\s*$")
         val FRAME_INDEX = Regex("(?im)^FRAME_INDEX:\\s*(\\d{1,12})\\s*$")
         val TITLE = Regex("(?im)^THUMBNAIL_TITLE:\\s*(.{1,200})$")
+        val OUTPUT_PROJECT = Regex("(?m)^Project: ([A-Za-z0-9._-]{4,64})$")
+        val OUTPUT_PATH = Regex("(?m)^File: (.+\\.jpg)$")
+        val OUTPUT_BYTES = Regex("(?m)^Bytes: (\\d+)$")
+        val OUTPUT_SHA = Regex("(?m)^SHA-256: ([a-fA-F0-9]{64})$")
     }
 }
