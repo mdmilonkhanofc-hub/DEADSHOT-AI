@@ -5,6 +5,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
 import com.deadshot.ai.core.brain.LocalCommandParser
+import java.io.File
+import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
+import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
+import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
+import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
+import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
+import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
+import com.deadshot.ai.core.media.CreatorTimelineProjectStore
+import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
+import com.deadshot.ai.core.agent.SkillBackedSpecialistWorkerAdapter
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.DataSensitivity
@@ -116,7 +127,44 @@ class AppContainer(context: Context) {
     val debateSessionController = DebateSessionController(characterRegistry)
     private val chats = ChatRepository(database.messages())
     private val notes = LocalNoteRepository(database.notes())
-    val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles()
+    private val integratedProductionSkillIds = setOf(
+        "research_verification",
+        "voice_director",
+        "sound_designer",
+        "creator_timeline_materializer",
+        "professional_video_editor"
+    )
+    private val modelAssistedTextSkillIds = setOf(
+        "documentary_story_architect",
+        "documentary_scriptwriter",
+        "cinematic_storyboard_director",
+        "motion_graphics_typography",
+        "thumbnail_metadata_strategist",
+        "copyright_licensing_auditor",
+        "documentary_quality_controller",
+        "youtube_channel_analyst",
+        "project_memory_archivist",
+        "workflow_orchestrator"
+    )
+    val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles().map { profile ->
+        when {
+            profile.id in integratedProductionSkillIds ->
+                profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
+            profile.id in modelAssistedTextSkillIds ->
+                profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
+            else -> profile.copy(readiness = SkillReadiness.SPECIFIED_ONLY)
+        }
+    }
+    private val creatorProjectsRoot = File(context.applicationContext.filesDir, "creator-projects")
+    private val creatorProjectProtector = AndroidKeystoreCreatorProjectDataProtector(
+        alias = "deadshot.creator.v4.project-store.aes.v1"
+    )
+    private val creatorTimelineProjectStore = CreatorTimelineProjectStore(
+        creatorProjectsRoot, creatorProjectProtector
+    )
+    private val creatorPreviewArtifactStore = CreatorPreviewArtifactStore(
+        creatorProjectsRoot, creatorProjectProtector
+    )
     val professionalSkillRegistry = SkillRegistry()
     val taskOrchestrator = TaskOrchestrator(professionalSkillRegistry)
     val workflowOrchestrator = WorkflowOrchestrator(
@@ -186,37 +234,72 @@ class AppContainer(context: Context) {
             riskLevel = RiskLevel.LOW, requiresOwnerApproval = false
         )
         executableSkillRegistry.register(LocalNoteSkill(notes))
-        val modelAssistedTextIds = setOf(
-            "documentary_story_architect",
-            "documentary_scriptwriter",
-            "cinematic_storyboard_director",
-            "motion_graphics_typography",
-            "thumbnail_metadata_strategist",
-            "copyright_licensing_auditor",
-            "documentary_quality_controller",
-            "youtube_channel_analyst",
-            "project_memory_archivist",
-            "workflow_orchestrator"
-        )
-        val textOnlyProfiles = professionalSkillProfiles.map { profile ->
-            if (profile.id in modelAssistedTextIds) {
-                profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
-            } else profile
+        val profilesById = professionalSkillProfiles.associateBy { it.id }
+        fun profile(id: String) = requireNotNull(profilesById[id]) {
+            "The production skill profile is missing: " + id
         }
+
+        // Real host engines are registered only where the source adapter exists.
+        // These are integrated source paths, not yet target-device verified.
+        professionalSkillRegistry.register(
+            OpenScholarlyResearchSkill(
+                profile("research_verification"),
+                OpenScholarlyResearchRepository(),
+                creatorProjectsRoot,
+                generate = { request -> masterBrain.generate(request) }
+            )
+        )
+        professionalSkillRegistry.register(
+            CreatorVoiceoverSkill(profile("voice_director"), narrationEngine)
+        )
+        professionalSkillRegistry.register(
+            CreatorSoundDesignerSkill(profile("sound_designer"), creatorProjectsRoot)
+        )
+        professionalSkillRegistry.register(
+            CreatorTimelineMaterializerSkill(
+                profile("creator_timeline_materializer"),
+                creatorProjectsRoot,
+                creatorTimelineProjectStore,
+                generate = { request -> masterBrain.generate(request) }
+            )
+        )
+        professionalSkillRegistry.register(
+            CreatorVideoEditorSkill(
+                profile("professional_video_editor"),
+                creatorProjectsRoot,
+                creatorTimelineProjectStore,
+                creatorPreviewArtifactStore
+            )
+        )
+
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = professionalSkillRegistry,
-            profiles = textOnlyProfiles,
+            profiles = professionalSkillProfiles,
             generate = { request -> masterBrain.generate(request) },
-            excludedSkillIds = setOf("android_device_operator")
+            excludedSkillIds = integratedProductionSkillIds + setOf("android_device_operator")
         )
+        val productionAgentSkills = listOf(
+            "research_evidence" to "research_verification",
+            "visual_director" to "creator_timeline_materializer",
+            "voice_director" to "voice_director",
+            "sound_designer" to "sound_designer",
+            "video_editor" to "professional_video_editor"
+        )
+        productionAgentSkills.forEach { (roleId, skillId) ->
+            specialistWorkerRegistry.register(
+                SkillBackedSpecialistWorkerAdapter(
+                    roleId = roleId,
+                    adapterId = "production.$roleId",
+                    skillId = skillId,
+                    skills = professionalSkillRegistry
+                )
+            )
+        }
+
         val textOnlyAgentRoles = setOf(
             "documentary_architect",
             "documentary_scriptwriter",
-            "visual_director",
             "motion_graphics",
-            "voice_director",
-            "sound_designer",
-            "video_editor",
             "thumbnail_metadata",
             "copyright_auditor",
             "independent_qa",
