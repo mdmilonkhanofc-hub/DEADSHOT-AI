@@ -38,15 +38,13 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         require(job.metadataSha256.equals(job.metadata.sha256(), true)) { "Metadata digest does not match snapshot." }
         require(job.metadata.validate().isEmpty()) { job.metadata.validate().joinToString(" ") }
         val existing = get(job.id)
-        if (existing != null && existing.state in setOf(
-                CreatorYouTubeJobState.UPLOAD_PENDING,
-                CreatorYouTubeJobState.UPLOADED_PRIVATE,
-                CreatorYouTubeJobState.PUBLISHED,
-                CreatorYouTubeJobState.FAILED
-            )) {
+        if (existing != null && existing.state != CreatorYouTubeJobState.DRAFT) {
             throw IllegalStateException(
-                "This job has already started or finished. Re-approve/retry a failed job, or create a new job ID; never reset it to a fresh draft."
+                "This job has already been approved, started or finished. Create a new job ID; do not reset an approval or a remote upload."
             )
+        }
+        require(job.visibility == CreatorYouTubeVisibility.PRIVATE) {
+            "Every new upload draft must begin as PRIVATE."
         }
         val saved = job.copy(approval = null, state = CreatorYouTubeJobState.DRAFT,
             youtubeVideoId = null, attempts = 0, lastError = null, updatedAtEpochMillis = System.currentTimeMillis())
@@ -55,8 +53,8 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
 
     @Synchronized fun approve(id: String, receipt: CreatorYouTubePublishApproval): CreatorYouTubePublishJob {
         val job = get(id) ?: throw IOException("Publish job not found.")
-        require(job.state == CreatorYouTubeJobState.DRAFT || job.state == CreatorYouTubeJobState.FAILED) {
-            "Only a draft or failed job can receive upload approval; use a separate visibility approval after private upload."
+        require(job.state == CreatorYouTubeJobState.DRAFT) {
+            "Only a new draft can receive upload approval; failed or uncertain upload outcomes require reconciliation before another job is created."
         }
         require(job.visibility == CreatorYouTubeVisibility.PRIVATE) {
             "New video uploads must be staged as PRIVATE. Public visibility is a separate approval after upload."
