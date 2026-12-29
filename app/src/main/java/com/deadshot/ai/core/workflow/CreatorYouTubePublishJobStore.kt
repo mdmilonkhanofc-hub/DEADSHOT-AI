@@ -92,7 +92,23 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             visibility = CreatorYouTubeVisibility.PRIVATE, updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
 
-    /** Public/unlisted transition requires a fresh approval bound to the exact uploaded media and metadata. */
+    /**
+     * Persists an ambiguous upload result without making the job retryable.
+     * The remote API may have accepted the bytes even if the client lost its response.
+     */
+    @Synchronized fun recordUploadUncertain(id: String, reason: String): CreatorYouTubePublishJob {
+        require(reason.isNotBlank())
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING) {
+            "Only an in-progress upload can record an uncertain outcome."
+        }
+        return job.copy(
+            lastError = reason.take(1_000),
+            updatedAtEpochMillis = System.currentTimeMillis()
+        ).also(::write)
+    }
+
+        /** Public/unlisted transition requires a fresh approval bound to the exact uploaded media and metadata. */
     @Synchronized fun approveVisibilityChange(id: String, receipt: CreatorYouTubePublishApproval): CreatorYouTubePublishJob {
         val job = get(id) ?: throw IOException("Publish job not found.")
         require(job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE)
