@@ -207,7 +207,7 @@ class DebateSessionController(
         require(statement.isNotBlank() && statement.length <= MAX_TURN_CHARS) {
             "A Debate turn must contain 1–$MAX_TURN_CHARS characters."
         }
-        val attachedEvidenceIds = validateEvidenceIds(evidenceIds)
+        val attachedEvidenceIds = validateEvidenceIdSyntax(evidenceIds)
         val visibleCitations = EVIDENCE_MARKER.findAll(statement).map { it.groupValues[1] }.toList()
         require(visibleCitations.distinct().size == visibleCitations.size &&
             visibleCitations == attachedEvidenceIds
@@ -296,7 +296,7 @@ class DebateSessionController(
                 turn.round == (index / session.participantIds.size).toLong() + 1L &&
                 turn.statement.isNotBlank() && turn.statement.length <= MAX_TURN_CHARS
             ) { "Persisted Debate transcript attribution or ordering is invalid." }
-            val citations = validateEvidenceIds(turn.evidenceIds)
+            val citations = validateEvidenceIdSyntax(turn.evidenceIds)
             val visibleCitations = EVIDENCE_MARKER.findAll(turn.statement).map { it.groupValues[1] }.toList()
             require(visibleCitations.distinct().size == visibleCitations.size &&
                 visibleCitations == citations
@@ -309,7 +309,7 @@ class DebateSessionController(
             require(session.verifierId == VERIFIER_ID && characters.find(VERIFIER_ID) != null &&
                 VERIFIER_ID !in session.participantIds
             ) { "Persisted Debate verifier identity is invalid." }
-            val verifierEvidence = validateEvidenceIds(session.verifierEvidenceIds)
+            val verifierEvidence = validateEvidenceIdSyntax(session.verifierEvidenceIds)
             require(verifierEvidence.isNotEmpty() && verifierEvidence.all { it in available }) {
                 "Persisted Debate verifier evidence is invalid."
             }
@@ -341,13 +341,21 @@ class DebateSessionController(
         }
     }
 
-    private fun validateEvidenceIds(ids: List<String>): List<String> {
-        require(ids.size <= MAX_EVIDENCE_IDS) { "A Debate may attach at most $MAX_EVIDENCE_IDS source records." }
+    private fun validateEvidenceIdSyntax(ids: List<String>): List<String> {
+        require(ids.size <= MAX_EVIDENCE_IDS) {
+            "A Debate may attach at most $MAX_EVIDENCE_IDS source records."
+        }
         require(ids.distinct().size == ids.size) { "Duplicate Debate evidence ID." }
-        require(ids.all { id ->
-            id.matches(EVIDENCE_ID) && runCatching { evidenceExists(id) }.getOrDefault(false)
-        }) { "Every Debate evidence ID must resolve to an owner-verified source record." }
+        require(ids.all { it.matches(EVIDENCE_ID) }) { "A Debate evidence ID is malformed." }
         return ids.toList()
+    }
+
+    private fun validateEvidenceIds(ids: List<String>): List<String> {
+        val normalized = validateEvidenceIdSyntax(ids)
+        require(normalized.all { id -> runCatching { evidenceExists(id) }.getOrDefault(false) }) {
+            "Every Debate evidence ID must resolve to an owner-verified source record."
+        }
+        return normalized
     }
 
     private fun requireSession(id: String) = sessions[id] ?: error("Debate session not found.")
