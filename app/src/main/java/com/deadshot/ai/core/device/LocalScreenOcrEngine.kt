@@ -31,11 +31,12 @@ data class LocalScreenOcrResult(
  * values, and kept in app-private storage. Raw frames and decoded bitmaps are
  * memory-only and are cleared/recycled after recognition.
  */
-class LocalScreenOcrEngine(context: Context) {
+class LocalScreenOcrEngine(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
     private val operationMutex = Mutex()
     private val dataRoot = File(appContext.filesDir, "screen-ocr")
     private val tessData = File(dataRoot, "tessdata")
+    private var tessApi: TessBaseAPI? = null
 
     suspend fun recognize(jpegBytes: ByteArray): LocalScreenOcrResult = withContext(Dispatchers.IO) {
         require(jpegBytes.isNotEmpty() && jpegBytes.size <= MAX_JPEG_BYTES) {
@@ -44,12 +45,8 @@ class LocalScreenOcrEngine(context: Context) {
         operationMutex.withLock {
             installVerifiedModels()
             val bitmap = decodeBoundedBitmap(jpegBytes)
-            val api = TessBaseAPI()
+            val api = getOrCreateApi()
             try {
-                check(api.init(dataRoot.absolutePath + File.separator, LANGUAGES, TessBaseAPI.OEM_LSTM_ONLY)) {
-                    "Bengali/English OCR model initialization failed."
-                }
-                api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
                 api.setImage(bitmap)
                 val text = api.getUTF8Text().orEmpty()
                     .replace('\u0000', ' ')
@@ -65,10 +62,27 @@ class LocalScreenOcrEngine(context: Context) {
                 )
             } finally {
                 runCatching { api.clear() }
-                api.recycle()
                 bitmap.recycle()
             }
         }
+    }
+
+    private fun getOrCreateApi(): TessBaseAPI {
+        tessApi?.let { return it }
+        val created = TessBaseAPI()
+        if (!created.init(dataRoot.absolutePath + File.separator, LANGUAGES, TessBaseAPI.OEM_LSTM_ONLY)) {
+            created.recycle()
+            throw IllegalStateException("Bengali/English OCR model initialization failed.")
+        }
+        created.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
+        tessApi = created
+        return created
+    }
+
+    override fun close() {
+        runCatching { tessApi?.clear() }
+        runCatching { tessApi?.recycle() }
+        tessApi = null
     }
 
     private fun decodeBoundedBitmap(bytes: ByteArray): Bitmap {
@@ -117,7 +131,7 @@ class LocalScreenOcrEngine(context: Context) {
             file.length() in 1..model.maximumBytes &&
             sha256(file).equals(model.sha256, ignoreCase = true)
 
-    private suspend fun downloadVerifiedModel(model: OcrModel, destination: File) {
+    private suspend fun downloadVerifiedModel(model: ScreenOcrModelSpec, destination: File) {
         val temporary = File(tessData, model.fileName + ".part")
         if (temporary.exists() && !temporary.delete()) {
             throw IllegalStateException("Could not clear an incomplete " + model.language + " OCR download.")
