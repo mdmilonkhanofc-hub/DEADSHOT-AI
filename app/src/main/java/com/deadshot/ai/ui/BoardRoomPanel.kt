@@ -363,12 +363,22 @@ internal fun BoardRoomPanel(
                         onClick = { vm.verifyAndFinishBoardMeeting(current.id, minutesDraft) },
                         enabled = minutesDraft.isNotBlank() &&
                             current.availableEvidenceIds.isNotEmpty() &&
-                            current.turns.any { it.evidenceIds.isNotEmpty() },
+                            current.turns.any { it.evidenceIds.isNotEmpty() } &&
+                            current.activeAgendaItemId == null &&
+                            current.completedAgendaItemIds.size == current.agenda.size,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Verify evidence & finalize minutes") }
                     if (current.availableEvidenceIds.isEmpty() || current.turns.none { it.evidenceIds.isNotEmpty() }) {
                         Text(
                             "Finalization locked: attach owner-verified evidence and ensure member turns cite those exact IDs.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else if (current.activeAgendaItemId != null ||
+                        current.completedAgendaItemIds.size != current.agenda.size
+                    ) {
+                        Text(
+                            "Finalization locked: complete each agenda checkpoint through an owner-directed Board round.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
                         )
