@@ -23,7 +23,7 @@ class AndroidDeviceOperatorSkill(
             ?: throw IllegalArgumentException("Original owner-authored command is missing.")
         require(ownerCommand.length <= MAX_OWNER_COMMAND_CHARS) { "Owner command is too large." }
 
-        val result = executor.execute(ownerCommand)
+        val result = executor.execute(ownerCommand, ownerApproved = task.ownerApproved)
             ?: throw IllegalArgumentException(
                 "No exact allowlisted Android command matched the owner's original text. No device action was performed."
             )
