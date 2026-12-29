@@ -16,6 +16,9 @@ import androidx.work.workDataOf
 import com.deadshot.ai.DeadshotApplication
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.workflow.WorkflowStatus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -60,8 +63,11 @@ class OwnerTaskScheduler(
         store.put(task)
         try {
             enqueue(task)
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) { runCatching { store.remove(task.id) } }
+            throw cancelled
         } catch (failure: Exception) {
-            runCatching { store.remove(task.id) }
+            withContext(NonCancellable) { runCatching { store.remove(task.id) } }
             throw failure
         }
         return task
@@ -137,33 +143,77 @@ class OwnerScheduledTaskWorker(
         val scheduleId = inputData.getString(OwnerTaskScheduler.KEY_SCHEDULE_ID)
             ?: return Result.failure()
         val application = applicationContext as? DeadshotApplication ?: return Result.failure()
-        val container = runCatching { application.container }.getOrNull() ?: return Result.failure()
+        val container = try {
+            application.container
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return Result.failure()
+        }
         val store = container.ownerScheduledTaskStore
-        val record = runCatching { store.find(scheduleId) }.getOrNull() ?: return Result.failure()
+        val record = try {
+            store.find(scheduleId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return Result.failure()
+        } ?: return Result.failure()
         if (!record.enabled) return Result.success()
 
-        runCatching {
+        try {
             store.update(scheduleId) {
                 it.copy(status = OwnerScheduleStatus.RUNNING, lastResult = null)
             }
-        }.getOrElse { return Result.failure() }
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                runCatching {
+                    store.update(scheduleId) {
+                        it.copy(
+                            status = OwnerScheduleStatus.CANCELLED,
+                            enabled = false,
+                            lastResult = "Cancelled before command execution began."
+                        )
+                    }
+                }
+            }
+            throw cancelled
+        } catch (_: Exception) {
+            return Result.failure()
+        }
 
         val execution = try {
             container.commandDrivenWorkflowExecutor.handle(
                 ownerCommand = record.command,
                 sensitivity = DataSensitivity.PERSONAL
             )
-        } catch (failure: kotlinx.coroutines.CancellationException) {
-            throw failure
+        } catch (cancelled: CancellationException) {
+            // Scheduled commands may contain external side effects. Never silently
+            // retry a cancelled run; persist a terminal state requiring reconciliation.
+            withContext(NonCancellable) {
+                runCatching {
+                    store.update(scheduleId) {
+                        it.copy(
+                            status = OwnerScheduleStatus.CANCELLED,
+                            enabled = false,
+                            lastRunAtEpochMillis = System.currentTimeMillis(),
+                            lastResult = "Cancelled by owner or WorkManager. Check external side effects before scheduling again."
+                        )
+                    }
+                }
+            }
+            throw cancelled
         } catch (failure: Exception) {
             val message = failure.message ?: failure.javaClass.simpleName
-            runCatching {
-                store.update(scheduleId) {
-                    it.copy(
-                        status = OwnerScheduleStatus.FAILED,
-                        lastRunAtEpochMillis = System.currentTimeMillis(),
-                        lastResult = "Execution failed; no automatic retry was made: $message"
-                    )
+            withContext(NonCancellable) {
+                runCatching {
+                    store.update(scheduleId) {
+                        it.copy(
+                            status = OwnerScheduleStatus.FAILED,
+                            enabled = false,
+                            lastRunAtEpochMillis = System.currentTimeMillis(),
+                            lastResult = "Execution failed; no automatic retry was made: $message"
+                        )
+                    }
                 }
             }
             // No automatic retries: the command may have reached an external system
@@ -184,7 +234,7 @@ class OwnerScheduledTaskWorker(
         val continuePeriodic = record.intervalMillis != null &&
             record.enabled &&
             status == OwnerScheduleStatus.COMPLETED
-        runCatching {
+        try {
             store.update(scheduleId) {
                 it.copy(
                     status = if (continuePeriodic) OwnerScheduleStatus.SCHEDULED else status,
@@ -196,7 +246,24 @@ class OwnerScheduledTaskWorker(
                     lastResult = message
                 )
             }
-        }.getOrElse { return Result.failure() }
+        } catch (cancelled: CancellationException) {
+            // Execution may already have completed. Mark it for review, not retry.
+            withContext(NonCancellable) {
+                runCatching {
+                    store.update(scheduleId) {
+                        it.copy(
+                            status = OwnerScheduleStatus.NEEDS_REVIEW,
+                            enabled = false,
+                            lastRunAtEpochMillis = completedAt,
+                            lastResult = "Execution result was produced but the schedule receipt commit was cancelled. Verify side effects before retrying."
+                        )
+                    }
+                }
+            }
+            throw cancelled
+        } catch (_: Exception) {
+            return Result.failure()
+        }
 
         // A periodic schedule continues only after a successful, completed run.
         // Approval, review, failure or blocked outcomes terminate periodic work;
