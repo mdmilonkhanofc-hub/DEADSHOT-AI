@@ -10,6 +10,7 @@ import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalyticsSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.skills.CreatorThumbnailMetadataSkill
+import com.deadshot.ai.core.skills.CreatorTextArtifactSkill
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.skills.CreatorProjectHistorySkill
 import com.deadshot.ai.core.skills.CreatorRightsAuditSkill
@@ -155,12 +156,12 @@ class AppContainer(context: Context) {
         "copyright_licensing_auditor",
         "documentary_quality_controller",
         "project_memory_archivist",
-        "thumbnail_metadata_strategist"
-    )
-    private val modelAssistedTextSkillIds = setOf(
+        "thumbnail_metadata_strategist",
         "documentary_story_architect",
         "documentary_scriptwriter",
-        "cinematic_storyboard_director",
+        "cinematic_storyboard_director"
+    )
+    private val modelAssistedTextSkillIds = setOf(
         "workflow_orchestrator"
     )
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles().map { profile ->
@@ -324,6 +325,20 @@ class AppContainer(context: Context) {
                 generate = { request -> masterBrain.generate(request) }
             )
         )
+
+        listOf(
+            "documentary_story_architect",
+            "documentary_scriptwriter",
+            "cinematic_storyboard_director"
+        ).forEach { skillId ->
+            professionalSkillRegistry.register(
+                CreatorTextArtifactSkill(
+                    profile(skillId),
+                    creatorProjectHistoryStore,
+                    generate = { request -> masterBrain.generate(request) }
+                )
+            )
+        }
         professionalSkillRegistry.register(
             CreatorMediaQualitySkill(
                 profile("documentary_quality_controller"),
@@ -368,7 +383,10 @@ class AppContainer(context: Context) {
             "copyright_auditor" to "copyright_licensing_auditor",
             "independent_qa" to "documentary_quality_controller",
             "project_archivist" to "project_memory_archivist",
-            "thumbnail_metadata" to "thumbnail_metadata_strategist"
+            "thumbnail_metadata" to "thumbnail_metadata_strategist",
+            "documentary_architect" to "documentary_story_architect",
+            "documentary_scriptwriter" to "documentary_scriptwriter",
+            "storyboard_director" to "cinematic_storyboard_director"
         )
         productionAgentSkills.forEach { (roleId, skillId) ->
             specialistWorkerRegistry.register(
@@ -382,8 +400,6 @@ class AppContainer(context: Context) {
         }
 
         val textOnlyAgentRoles = setOf(
-            "documentary_architect",
-            "documentary_scriptwriter",
             "workflow_orchestrator"
         )
         textOnlyAgentRoles.forEach { roleId ->
