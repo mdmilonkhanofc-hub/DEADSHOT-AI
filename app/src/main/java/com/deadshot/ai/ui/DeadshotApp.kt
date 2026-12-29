@@ -66,6 +66,7 @@ import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.character.DebateRuntime
 import com.deadshot.ai.core.character.DebateRuntimeState
 import com.deadshot.ai.core.character.DebateState
+import com.deadshot.ai.core.character.CharacterPresentationCatalog
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.motion.MotionEvent
 import com.deadshot.ai.core.motion.MotionEventType
@@ -707,7 +708,7 @@ private fun DebateSessionCard(
     ) {
         Column(
             Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("DEBATE ROOM", style = MaterialTheme.typography.labelMedium)
@@ -719,6 +720,24 @@ private fun DebateSessionCard(
                 )
             }
             Text(session.topic, style = MaterialTheme.typography.titleSmall)
+
+            Text("অংশগ্রহণকারী চরিত্র", style = MaterialTheme.typography.labelMedium)
+            session.participantIds.chunked(2).forEach { rowIds ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowIds.forEach { characterId ->
+                        CharacterIdentityChip(
+                            characterId = characterId,
+                            active = state.speakingCharacterId == characterId,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (rowIds.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 if (state.speakingCharacterId != null) {
                     Surface(
@@ -726,29 +745,38 @@ private fun DebateSessionCard(
                         shape = RoundedCornerShape(50),
                         color = Color(0xFF68E0BD).copy(alpha = glow)
                     ) {}
-                    Text(
-                        "Speaking: " + state.speakingCharacterId,
-                        style = MaterialTheme.typography.labelMedium
-                    )
+                    val active = CharacterPresentationCatalog.forId(state.speakingCharacterId)
+                    Text("এখন বলছে: " + active.displayNameBn, style = MaterialTheme.typography.labelMedium)
                 } else {
-                    Text("Participants: " + session.participantIds.joinToString(" · "), style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        if (state.busy) "চরিত্রের বক্তব্য তৈরি হচ্ছে" else "কোনো চরিত্র এখন বলছে না",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             Text(
-                "Rounds: " + (session.turns.lastOrNull()?.round ?: 0L) +
-                    " · Turns: " + session.turns.size +
-                    " · Participants: " + session.participantIds.size,
+                "রাউন্ড: " + (session.turns.lastOrNull()?.round ?: 0L) +
+                    " · বক্তব্য: " + session.turns.size +
+                    " · চরিত্র: " + session.participantIds.size,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            session.turns.lastOrNull()?.let { last ->
-                Text(last.statement, style = MaterialTheme.typography.bodySmall, maxLines = 4)
-                Text(
-                    last.characterId + " · " + last.speakerId,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+
+            if (session.turns.isNotEmpty()) {
+                Text("সাম্প্রতিক বক্তব্য", style = MaterialTheme.typography.labelMedium)
+                session.turns.takeLast(MAX_VISIBLE_DEBATE_TURNS).forEach { turn ->
+                    DebateTurnCard(turn = turn)
+                }
+                if (session.turns.size > MAX_VISIBLE_DEBATE_TURNS) {
+                    Text(
+                        "সর্বশেষ " + MAX_VISIBLE_DEBATE_TURNS + "টি বক্তব্য দেখানো হচ্ছে (" + session.turns.size + "টি মোট)।",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
+
             state.lastVoiceMessage?.let {
                 Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -756,7 +784,7 @@ private fun DebateSessionCard(
                 Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF7B83))
             }
             Text(
-                "Convergence requires an independent verifier and source-backed evidence. Session rounds have no lifetime cap.",
+                "সম্মতি ঘোষণা করতে স্বাধীন verifier এবং source-backed evidence আবশ্যক। Debate session-এর মোট round-এর কোনো নির্দিষ্ট সীমা নেই।",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -774,6 +802,110 @@ private fun DebateSessionCard(
         }
     }
 }
+
+@Composable
+private fun CharacterIdentityChip(
+    characterId: String,
+    active: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val presentation = CharacterPresentationCatalog.forId(characterId)
+    val accent = Color(presentation.accentArgb)
+    Surface(
+        modifier = modifier,
+        color = accent.copy(alpha = if (active) 0.22f else 0.10f),
+        shape = RoundedCornerShape(13.dp)
+    ) {
+        Row(
+            Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(27.dp),
+                color = accent.copy(alpha = if (active) 0.95f else 0.72f),
+                shape = RoundedCornerShape(50)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        presentation.monogram,
+                        color = Color(0xFF09111C),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    presentation.displayNameBn,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1
+                )
+                Text(
+                    presentation.roleBn,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 2
+                )
+            }
+            if (active) {
+                Text("LIVE", color = accent, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DebateTurnCard(turn: com.deadshot.ai.core.character.DebateTurn) {
+    val presentation = CharacterPresentationCatalog.forId(turn.characterId)
+    val accent = Color(presentation.accentArgb)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = accent.copy(alpha = 0.085f),
+        shape = RoundedCornerShape(13.dp)
+    ) {
+        Column(
+            Modifier.padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.size(25.dp),
+                    color = accent.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            presentation.monogram,
+                            color = Color(0xFF09111C),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+                Column(Modifier.padding(start = 7.dp)) {
+                    Text(presentation.displayNameBn, style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        presentation.roleBn + " · " + turn.speakerId,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Text("R" + turn.round + " · #" + turn.index, style = MaterialTheme.typography.labelSmall, color = accent)
+            }
+            Text(turn.statement, style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (turn.evidenceIds.isEmpty()) "প্রমাণ: এই বক্তব্যে স্বাধীন source সংযুক্ত নেই"
+                else "প্রমাণ ID: " + turn.evidenceIds.joinToString(", "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private const val MAX_VISIBLE_DEBATE_TURNS = 6
 
 @Composable
 private fun WorkflowApprovalCard(
