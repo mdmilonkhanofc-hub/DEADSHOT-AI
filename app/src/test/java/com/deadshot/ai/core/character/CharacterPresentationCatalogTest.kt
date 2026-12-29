@@ -23,6 +23,14 @@ class CharacterPresentationCatalogTest {
         assertTrue(dark.monogram.isNotBlank())
     }
 
+    @Test fun builtInCharacterSpeakerAndVoiceProfileIdsAreStableAndUnique() {
+        val profiles = CharacterRegistry().all()
+        assertEquals(profiles.size, profiles.map { it.speakerId }.distinct().size)
+        assertEquals(profiles.size, profiles.map { it.voiceProfileId }.distinct().size)
+        assertEquals("speaker.normal", requireNotNull(profiles.firstOrNull { it.characterId == "normal" }).speakerId)
+        assertEquals("speaker.dark", requireNotNull(profiles.firstOrNull { it.characterId == "dark" }).speakerId)
+    }
+
     @Test fun customRegisteredCharactersReceiveSafeFallbackPresentation() {
         val custom = CharacterPresentationCatalog.forId("specialist.audit")
         assertEquals("বিশেষজ্ঞ", custom.displayNameBn)
