@@ -25,6 +25,7 @@ import com.deadshot.ai.core.documents.OfficeArtifactFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collectLatest
 import java.security.MessageDigest
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -1911,8 +1912,12 @@ private fun SystemDashboardCard(
                             "Interrupted external execution",
                             workflowRecoveryReview?.let {
                                 it.workflowTitle + " · " + it.stepId + " · manual review"
-                            } ?: "No interrupted approved action detected.",
-                            workflowRecoveryReview == null
+                            } ?: if (workflowRecoveryReady) {
+                                "No interrupted approved action detected."
+                            } else {
+                                "Unavailable until startup recovery completes."
+                            },
+                            workflowRecoveryReady && workflowRecoveryReview == null
                         )
                         Divider(color = Color(0xFF29384C))
                         Text(
@@ -1964,13 +1969,14 @@ private fun SystemDashboardCard(
                             "06 · Skills, agents and missions",
                             "Skill adapters: ${readiness.registeredSkillAdapters}/${readiness.totalSkillProfiles} · Specialist adapters: ${readiness.registeredSpecialistAdapters}/${readiness.totalSpecialistRoles} · Debate: ${if (debateActive) "active" else "idle"} · Executable capabilities: ${readiness.executableCapabilities} · Workflow: " +
                                 when {
+                                            workflowRecoveryError != null -> "startup recovery blocked"
                                     !workflowRecoveryReady -> "startup recovery not complete"
-                                    workflowRecoveryError != null -> "startup recovery blocked"
                                     workflowRecoveryReview != null -> "interrupted result needs owner review"
                                     pendingWorkflowApproval != null -> "exact owner approval pending"
                                     else -> "no pending approval or interrupted approval"
                                 },
                             when {
+                                workflowRecoveryError != null -> "Startup recovery blocked"
                                 !workflowRecoveryReady -> "Startup recovery must complete"
                                 workflowRecoveryReview != null -> "Manual recovery review required"
                                 pendingWorkflowApproval != null -> "Owner approval pending"
