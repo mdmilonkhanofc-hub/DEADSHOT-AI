@@ -36,6 +36,8 @@ data class PersonalAgentProfile(
     val voiceCharacterId: String,
     val inheritedAgentIds: List<String> = emptyList(),
     val skillGroups: List<PersonalAgentSkillGroup>,
+    /** Exact parent backend SkillRegistry IDs permitted to cross the NORMAL → DARK boundary. */
+    val inheritedBackendSkillIds: Set<String> = emptySet(),
     val genderPresentation: AgentGenderPresentation = AgentGenderPresentation.MALE,
     val characterIdentityId: String = "personal-agent.$id",
     val animationProfileId: String = "agent-motion.$id"
@@ -174,6 +176,10 @@ object PersonalAgentCatalog {
             avatarArchetype = "অবসিডিয়ান-বেগুনি industrial engineering hologram",
             voiceCharacterId = "agent.forge",
             inheritedAgentIds = normalAgentIds,
+            inheritedBackendSkillIds = setOf(
+                "android_device_operator", "workflow_orchestrator", "project_memory_archivist",
+                "mcp_tool_gateway", "github_repository", "browser_automation", "research_verification"
+            ),
             skillGroups = listOf(
                 group("engineering", "Software Engineering", "Advanced engineering work; engine availability is checked independently.",
                     skill("coding", "Full-Stack Coding", "Create, refactor and review application code; local code-edit/build engine is not yet registered.", null),
@@ -204,6 +210,10 @@ object PersonalAgentCatalog {
             avatarArchetype = "কালো-ক্রিমসন defensive cyber guardian avatar",
             voiceCharacterId = "agent.phantom",
             inheritedAgentIds = normalAgentIds,
+            inheritedBackendSkillIds = setOf(
+                "research_verification", "browser_automation", "github_repository",
+                "project_memory_archivist", "mcp_tool_gateway"
+            ),
             skillGroups = listOf(
                 group("assessment", "Authorized Security Assessment", "Security testing is restricted to owned or explicitly authorized targets.",
                     skill("ethical-testing", "Ethical Hacking & Penetration Testing", "Permission-bound testing; dedicated pentest engine is not yet registered.", null),
@@ -230,6 +240,11 @@ object PersonalAgentCatalog {
             avatarArchetype = "টিল-সিলভার orbital systems architect hologram",
             voiceCharacterId = "agent.atlas",
             inheritedAgentIds = normalAgentIds,
+            inheritedBackendSkillIds = setOf(
+                "android_device_operator", "workflow_orchestrator", "project_memory_archivist",
+                "mcp_tool_gateway", "github_repository", "browser_automation", "research_verification",
+                "youtube_channel_analyst"
+            ),
             skillGroups = listOf(
                 group("orchestration", "Complex Workflow & Multi-Agent Orchestration", "Coordinate dependencies and bounded execution.",
                     skill("workflow", "Complex Workflow Automation", "Dependency-aware workflows, approvals and checkpoints.", "workflow_orchestrator"),
@@ -262,6 +277,22 @@ object PersonalAgentCatalog {
         require(all.map { it.characterIdentityId }.distinct().size == all.size)
         require(all.map { it.animationProfileId }.distinct().size == all.size)
         require(all.map { it.voiceCharacterId }.distinct().size == all.size)
+        val normalProfiles = all.filter { it.mode == PersonalAgentMode.NORMAL }
+        val darkProfiles = all.filter { it.mode == PersonalAgentMode.DARK }
+        require(normalProfiles.all { it.inheritedAgentIds.isEmpty() && it.inheritedBackendSkillIds.isEmpty() }) {
+            "NORMAL Agents must never inherit capabilities."
+        }
+        val normalBackendIds = normalProfiles.flatMap { profile ->
+            profile.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }
+        }.toSet()
+        darkProfiles.forEach { profile ->
+            require(profile.inheritedAgentIds.all { parentId ->
+                byId[parentId]?.mode == PersonalAgentMode.NORMAL
+            }) { "DARK Agents may inherit only NORMAL Agent identities." }
+            require(profile.inheritedBackendSkillIds.all { it in normalBackendIds }) {
+                "A DARK Agent inherited a skill not declared by a NORMAL Agent."
+            }
+        }
     }
 
     fun find(id: String): PersonalAgentProfile? = byId[id]
@@ -299,7 +330,10 @@ object PersonalAgentCatalog {
             if (!visited.add(profile.id)) return emptyList()
             val own = profile.skillGroups.flatMap { it.skills }
             val inherited = profile.inheritedAgentIds.flatMap { parentId ->
-                PersonalAgentCatalog.find(parentId)?.let { resolveSkills(it, visited) }.orEmpty()
+                PersonalAgentCatalog.find(parentId)
+                    ?.let { resolveSkills(it, visited) }
+                    .orEmpty()
+                    .filter { skill -> skill.backendSkillId in profile.inheritedBackendSkillIds }
             }
             return own + inherited
         }
