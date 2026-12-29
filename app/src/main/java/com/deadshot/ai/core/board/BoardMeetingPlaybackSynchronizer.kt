@@ -13,20 +13,13 @@ class BoardMeetingPlaybackSynchronizer(
     fun onPlaybackEvent(meetingId: String, event: SpeechPlaybackEvent): BoardMeetingSession? {
         val session = controller.get(meetingId) ?: return null
         if (event.characterId !in session.participantIds) return null
-        val teamMember = event.characterId
-        val member = when (session.teamId) {
-            BoardTeamId.NORMAL, BoardTeamId.DARK -> teamMember
-        }
-        val isSpeakerIdentityValid = when (member) {
-            "normal_n1" -> event.speakerId == "speaker.normal.n1"
-            "normal_n2" -> event.speakerId == "speaker.normal.n2"
-            "normal_n3" -> event.speakerId == "speaker.normal.n3"
-            "dark_d1" -> event.speakerId == "speaker.dark.d1"
-            "dark_d2" -> event.speakerId == "speaker.dark.d2"
-            "dark_d3" -> event.speakerId == "speaker.dark.d3"
-            else -> false
-        }
-        if (!isSpeakerIdentityValid) return null
+        if (!controller.matchesPlaybackIdentity(
+                meetingId,
+                event.characterId,
+                event.speakerId,
+                event.voiceProfileId
+            )
+        ) return null
 
         return when (event.phase) {
             SpeechPlaybackPhase.STARTED -> {

@@ -126,5 +126,16 @@ class BoardRosterResolver(
 
     fun resolveAll(): List<ResolvedBoardTeam> = BoardTeamId.values().map(::resolve)
 
+    fun matchesPlaybackIdentity(
+        teamId: BoardTeamId,
+        characterId: String,
+        speakerId: String,
+        voiceProfileId: String
+    ): Boolean = resolve(teamId).members.any { member ->
+        member.profile.characterId == characterId &&
+            member.profile.speakerId == speakerId &&
+            member.profile.voiceProfileId == voiceProfileId
+    }
+
     companion object { const val REQUIRED_MEMBER_COUNT = 3 }
 }
