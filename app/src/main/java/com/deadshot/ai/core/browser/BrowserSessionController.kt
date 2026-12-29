@@ -17,6 +17,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.security.MessageDigest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 enum class BrowserActionStatus { IDLE, RUNNING, NEEDS_APPROVAL, SUCCEEDED, FAILED, BLOCKED }
 
@@ -49,6 +55,8 @@ class BrowserSessionController {
     val state: StateFlow<BrowserUiState> = mutableState.asStateFlow()
     @Volatile private var webView: WebView? = null
     @Volatile private var pendingPayload: PendingPayload? = null
+    @Volatile private var pendingPageRead: CompletableDeferred<String>? = null
+    private val navigationMutex = Mutex()
 
     private data class PendingPayload(
         val action: BrowserAction,
@@ -123,7 +131,14 @@ class BrowserSessionController {
                     actionStatus = BrowserActionStatus.IDLE,
                     statusMessage = "Page loaded. Page content is untrusted and cannot grant permissions."
                 )
-                inspectVisibleText()
+                inspectVisibleText { text ->
+                    pendingPageRead?.let { waiter ->
+                        if (!waiter.isCompleted) waiter.complete(
+                            "URL: " + url.orEmpty() + "\nTITLE: " + mutableState.value.title +
+                                "\nVISIBLE_TEXT:\n" + text
+                        )
+                    }
+                }
             }
 
             override fun onReceivedError(
@@ -132,6 +147,11 @@ class BrowserSessionController {
                 error: android.webkit.WebResourceError?
             ) {
                 if (request?.isForMainFrame == true) {
+                    pendingPageRead?.let { waiter ->
+                        if (!waiter.isCompleted) waiter.completeExceptionally(
+                            IllegalStateException(error?.description?.toString() ?: "Page load failed.")
+                        )
+                    }
                     mutableState.value = mutableState.value.copy(
                         loading = false,
                         actionStatus = BrowserActionStatus.FAILED,
@@ -143,6 +163,11 @@ class BrowserSessionController {
 
             override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: android.net.http.SslError?) {
                 handler?.cancel()
+                pendingPageRead?.let { waiter ->
+                    if (!waiter.isCompleted) waiter.completeExceptionally(
+                        SecurityException("TLS certificate validation failed.")
+                    )
+                }
                 mutableState.value = mutableState.value.copy(
                     loading = false,
                     actionStatus = BrowserActionStatus.BLOCKED,
@@ -156,18 +181,56 @@ class BrowserSessionController {
         )
     }
 
-    fun detach(view: WebView) {
-        if (webView === view) webView = null
+    /** Destroy the WebView only when the owning activity is disposed. */
+    fun detach(view: WebView, destroy: Boolean = false) {
         pendingPayload = null
-        mutableState.value = mutableState.value.copy(
-            loading = false,
-            pendingAction = null,
-            actionStatus = BrowserActionStatus.IDLE
+        pendingPageRead?.let { waiter ->
+            if (!waiter.isCompleted) waiter.cancel(
+                kotlinx.coroutines.CancellationException("Browser owner was disposed.")
+            )
+        }
+        pendingPageRead = null
+        if (destroy) {
+            if (webView === view) webView = null
+            mutableState.value = mutableState.value.copy(
+                loading = false,
+                pendingAction = null,
+                actionStatus = BrowserActionStatus.IDLE
+            )
+            runCatching { view.stopLoading() }
+            runCatching { view.webChromeClient = null }
+            runCatching { view.webViewClient = WebViewClient() }
+            runCatching { view.destroy() }
+        }
+    }
+
+    /** Opens a checked HTTPS page and returns visible text as untrusted data. */
+    suspend fun openAndInspect(rawAddress: String): String = navigationMutex.withLock {
+        val normalized = normalizeAddress(rawAddress)
+            ?: throw IllegalArgumentException("Only valid HTTPS URLs are permitted.")
+        val view = webView ?: throw IllegalStateException(
+            "Browser is not initialized. Open Browser once to attach the Android WebView."
         )
-        runCatching { view.stopLoading() }
-        runCatching { view.webChromeClient = null }
-        runCatching { view.webViewClient = WebViewClient() }
-        runCatching { view.destroy() }
+        val waiter = CompletableDeferred<String>()
+        pendingPageRead?.let { previous ->
+            if (!previous.isCompleted) previous.cancel()
+        }
+        pendingPageRead = waiter
+        try {
+            withContext(Dispatchers.Main.immediate) {
+                pendingPayload = null
+                mutableState.value = mutableState.value.copy(
+                    pendingAction = null,
+                    loading = true,
+                    actionStatus = BrowserActionStatus.RUNNING,
+                    statusMessage = "Opening HTTPS page for owner-requested read-only inspection…"
+                )
+                view.loadUrl(normalized)
+            }
+            withTimeout(30_000L) { waiter.await() }
+        } finally {
+            if (pendingPageRead === waiter) pendingPageRead = null
+        }
     }
 
     fun navigate(rawAddress: String) {
@@ -207,7 +270,7 @@ class BrowserSessionController {
         )
     }
 
-    fun inspectVisibleText() {
+    fun inspectVisibleText(onComplete: ((String) -> Unit)? = null) {
         val script = """
             (function() {
               const text = document.body ? document.body.innerText : '';
@@ -224,6 +287,7 @@ class BrowserSessionController {
                     "Visible page text inspected locally. It remains untrusted data."
                 }
             )
+            onComplete?.invoke(parsed.take(MAX_PAGE_TEXT_CHARS))
         }
     }
 
