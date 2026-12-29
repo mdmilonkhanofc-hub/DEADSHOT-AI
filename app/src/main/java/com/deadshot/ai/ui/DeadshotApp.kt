@@ -3173,6 +3173,16 @@ private fun SettingsScreen(
                                 if (githubState.busy) MotionSpinner(Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
                                 Text("Verify & connect")
                             }
+                            if (githubState.hasStoredToken) {
+                                OutlinedButton(
+                                    enabled = !githubState.busy,
+                                    onClick = {
+                                        githubVm.disconnect()
+                                        githubTokenDraft = ""
+                                        editingGithubToken = false
+                                    }
+                                ) { Text("Remove saved token") }
+                            }
                             if (githubState.connected && editingGithubToken) {
                                 TextButton(
                                     enabled = !githubState.busy,
