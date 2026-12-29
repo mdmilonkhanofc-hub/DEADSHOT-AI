@@ -2,6 +2,7 @@ package com.deadshot.ai.core.agent
 
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.MasterBrain
+import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.workflow.CommandDrivenResponse
 import com.deadshot.ai.core.workflow.CommandDrivenWorkflowExecutor
 
@@ -35,10 +36,30 @@ class PersonalAgentCommandRouter(
                     priorContext = priorContext,
                     ownerMessage = ownerMessage
                 )
-                val response = brain.respond(
+                // Private Agent memory is used only with a local model.
+                val localResponse = brain.respond(
                     prompt = prompt,
-                    sensitivity = DataSensitivity.PERSONAL
+                    sensitivity = DataSensitivity.PERSONAL,
+                    providerMode = ProviderMode.LOCAL_ONLY
                 )
+                val response = if (localResponse.failureReason == null) {
+                    localResponse
+                } else {
+                    // Cloud-safe fallback contains the current owner turn and role only, never prior Agent memory.
+                    val cloudSafePrompt = PersonalAgentPromptComposer.conversation(
+                        profile = profile,
+                        availableSkillIds = allowedSkillIds,
+                        priorContext = "",
+                        ownerMessage = ownerMessage
+                    )
+                    brain.respond(
+                        prompt = cloudSafePrompt,
+                        sensitivity = DataSensitivity.PERSONAL,
+                        providerMode = ProviderMode.AUTO
+                    ).let { fallback ->
+                        if (fallback.failureReason == null) fallback else localResponse
+                    }
+                }
                 CommandDrivenResponse(text = response.text, execution = null)
             }
             AgentRequestIntent.EXECUTION -> {
@@ -51,7 +72,8 @@ class PersonalAgentCommandRouter(
                 val instruction = PersonalAgentPromptComposer.execution(
                     profile = profile,
                     availableSkillIds = allowedSkillIds,
-                    priorContext = priorContext,
+                    // Do not place private Agent memory into the AUTO cloud-capable task planner.
+                    priorContext = "",
                     ownerMessage = ownerMessage
                 )
                 workflowExecutor.handle(
