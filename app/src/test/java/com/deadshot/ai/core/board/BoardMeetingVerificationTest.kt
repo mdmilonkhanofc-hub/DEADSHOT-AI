@@ -232,7 +232,9 @@ class BoardMeetingVerificationTest {
                 sourceTitle = "Owner-reviewed source",
                 sourceUrl = "https://example.com/source",
                 supportingExcerpt = "The exact source excerpt supports the sample claim.",
-                publishedDate = "2026-12-01"
+                publishedDate = "2026-12-01",
+                reviewedBy = "owner",
+                reviewedAtEpochMillis = 1_798_200_000_000L
             )
             "source-2" -> DebateEvidenceSource(
                 evidenceId = "source-2",
@@ -241,7 +243,9 @@ class BoardMeetingVerificationTest {
                 sourceTitle = "Second owner-reviewed source",
                 sourceUrl = "https://example.com/source-2",
                 supportingExcerpt = "A second exact source excerpt.",
-                publishedDate = "2026-12-02"
+                publishedDate = "2026-12-02",
+                reviewedBy = "owner",
+                reviewedAtEpochMillis = 1_798_286_400_000L
             )
             else -> null
         }
