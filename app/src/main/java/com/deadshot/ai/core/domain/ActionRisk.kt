@@ -44,12 +44,13 @@ object ActionRiskPolicy {
         if (declared.required) return declared
 
         val normalized = semanticContext.lowercase()
-        if (NEGATED_INTENT.containsMatchIn(normalized) ||
-            BENGALI_NEGATED_INTENT.containsMatchIn(normalized)
-        ) return declared
-
-        val destructive = DESTRUCTIVE_INTENT.containsMatchIn(normalized)
-        val sensitive = SENSITIVE_INTENT.containsMatchIn(normalized)
+        // Remove only the specifically negated operation. A separate positive
+        // publish/delete action elsewhere in the same command must still be gated.
+        val activeIntent = normalized
+            .replace(NEGATED_INTENT, " ")
+            .replace(BENGALI_NEGATED_INTENT, " ")
+        val destructive = DESTRUCTIVE_INTENT.containsMatchIn(activeIntent)
+        val sensitive = SENSITIVE_INTENT.containsMatchIn(activeIntent)
         if (!destructive && !sensitive) return declared
 
         return if (destructive) {
