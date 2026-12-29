@@ -3,6 +3,9 @@ package com.deadshot.ai.core.board
 import com.deadshot.ai.core.agent.AgentExecutionStatus
 import com.deadshot.ai.core.agent.AgentVerificationReceipt
 import com.deadshot.ai.core.agent.AgentWorkerResult
+import com.deadshot.ai.core.character.DebateEvidenceResolver
+import java.security.MessageDigest
+import java.nio.charset.StandardCharsets
 import java.util.LinkedHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,9 +55,20 @@ data class BoardMeetingSession(
     val decisions: List<String> = emptyList(),
     val disagreements: List<String> = emptyList(),
     val unresolvedItems: List<String> = emptyList(),
+    val availableEvidenceIds: List<String> = emptyList(),
+    val verification: BoardMeetingVerification? = null,
     val minutes: String? = null,
     val createdAtEpochMillis: Long = System.currentTimeMillis(),
     val updatedAtEpochMillis: Long = createdAtEpochMillis
+)
+
+data class BoardMeetingVerification(
+    val verifierId: String,
+    val evidenceIds: List<String>,
+    val passed: Boolean,
+    val summary: String,
+    val transcriptSha256: String,
+    val verifiedAtEpochMillis: Long
 )
 
 interface BoardMeetingPersistence {
@@ -68,7 +82,8 @@ interface BoardMeetingPersistence {
  */
 class BoardMeetingController(
     private val roster: BoardRosterResolver,
-    private val persistence: BoardMeetingPersistence? = null
+    private val persistence: BoardMeetingPersistence? = null,
+    private val evidenceResolver: DebateEvidenceResolver? = null
 ) {
     private val sessions = LinkedHashMap<String, BoardMeetingSession>()
     private val mutableSessionSnapshots = MutableStateFlow<List<BoardMeetingSession>>(emptyList())
@@ -103,11 +118,18 @@ class BoardMeetingController(
     }
 
     @Synchronized
-    fun create(id: String, team: BoardTeamId, topic: String, agenda: List<BoardAgendaItem>): BoardMeetingSession {
+    fun create(
+        id: String,
+        team: BoardTeamId,
+        topic: String,
+        agenda: List<BoardAgendaItem>,
+        evidenceIds: List<String> = emptyList()
+    ): BoardMeetingSession {
         require(id.matches(Regex("board-[A-Fa-f0-9-]{36}")))
         require(topic.isNotBlank() && topic.length <= MAX_TOPIC_CHARS)
         require(agenda.isNotEmpty() && agenda.size <= MAX_AGENDA_ITEMS)
         require(agenda.map { it.id }.distinct().size == agenda.size)
+        val verifiedEvidenceIds = resolveAvailableEvidence(evidenceIds).map { it.evidenceId }
         check(persistenceFailure == null) { "Board Meeting persistence is unavailable: ${persistenceFailure.orEmpty()}" }
         require(sessions[id] == null) { "Board Meeting already exists." }
         require(sessions.values.none { it.status in ACTIVE_STATUSES }) {
@@ -118,6 +140,7 @@ class BoardMeetingController(
         val session = BoardMeetingSession(
             id, team, topic, members.map { it.profile.characterId }, agenda.toList(),
             memberStates = members.associate { it.profile.characterId to BoardMemberState.IDLE },
+            availableEvidenceIds = verifiedEvidenceIds,
             createdAtEpochMillis = now, updatedAtEpochMillis = now
         )
         commit(session)
@@ -168,6 +191,10 @@ class BoardMeetingController(
             }
             require(text.isNotBlank() && text.length <= MAX_TURN_CHARS)
             validateEvidenceIds(evidenceIds)
+            require(evidenceIds.all { it in current.availableEvidenceIds }) {
+                "Member turns may cite only owner-reviewed evidence attached to this meeting."
+            }
+            resolveAvailableEvidence(evidenceIds)
             current.copy(turns = current.turns + BoardMeetingTurn(
                 current.turns.size.toLong() + 1L, BoardTurnKind.MEMBER, characterId,
                 member.profile.speakerId, roleId, text, evidenceIds.toList(), System.currentTimeMillis()
@@ -266,7 +293,7 @@ class BoardMeetingController(
                 speakerId = member.profile.speakerId,
                 roleId = result.roleId,
                 text = result.output,
-                evidenceIds = emptyList(),
+                evidenceIds = extractAndValidateEvidenceIds(result.output, current.availableEvidenceIds),
                 createdAtEpochMillis = System.currentTimeMillis(),
                 taskId = result.taskId,
                 executionStatus = result.status,
@@ -323,19 +350,73 @@ class BoardMeetingController(
     }
 
     /**
-     * Final minutes are blocked until host-verified source evidence and an
-     * independent non-participant Board verifier are wired. A transcript alone
-     * must never be promoted to a verified Board decision.
+     * Records a verifier result only for the exact persisted transcript snapshot.
+     * A later owner/member turn or working-note change invalidates this result.
      */
+    @Synchronized
+    fun recordVerification(
+        id: String,
+        verifierId: String,
+        evidenceIds: List<String>,
+        passed: Boolean,
+        summary: String,
+        transcriptSha256: String,
+        verifiedAtEpochMillis: Long = System.currentTimeMillis()
+    ): BoardMeetingSession = update(id) { current ->
+        require(current.status == BoardMeetingStatus.ACTIVE || current.status == BoardMeetingStatus.PAUSED)
+        require(current.activeSpeakerId == null) { "Stop current speaker playback before verification." }
+        require(verifierId == INDEPENDENT_VERIFIER_ID && verifierId !in current.participantIds) {
+            "Only the registered non-participant Board verifier may record a verification result."
+        }
+        require(summary.isNotBlank() && summary.length <= MAX_VERIFIER_SUMMARY_CHARS)
+        validateEvidenceIds(evidenceIds)
+        val citedIds = current.turns.flatMap { it.evidenceIds }.distinct()
+        require(evidenceIds.isNotEmpty() && evidenceIds.all { it in citedIds && it in current.availableEvidenceIds }) {
+            "Board verification may use only attached evidence cited by a member turn."
+        }
+        resolveAvailableEvidence(evidenceIds)
+        require(SHA256.matches(transcriptSha256) && transcriptSha256 == transcriptDigest(current)) {
+            "Verifier result does not match the exact current Board transcript."
+        }
+        require(verifiedAtEpochMillis > 0L && verifiedAtEpochMillis <= System.currentTimeMillis() + 30_000L)
+        current.copy(
+            verification = BoardMeetingVerification(
+                verifierId = verifierId,
+                evidenceIds = evidenceIds.toList(),
+                passed = passed,
+                summary = summary.trim(),
+                transcriptSha256 = transcriptSha256,
+                verifiedAtEpochMillis = verifiedAtEpochMillis
+            )
+        )
+    }
+
     @Synchronized
     fun finish(id: String, minutes: String): BoardMeetingSession {
         val current = requireNotNull(sessions[id]) { "Board Meeting does not exist." }
         require(current.status == BoardMeetingStatus.ACTIVE || current.status == BoardMeetingStatus.PAUSED)
         require(current.activeSpeakerId == null) { "Stop current speaker playback before finalizing minutes." }
         require(minutes.isNotBlank() && minutes.length <= MAX_MINUTES_CHARS)
-        throw IllegalStateException(
-            "Board finalization is blocked until trusted evidence resolution and independent verifier approval are implemented."
-        )
+        val verification = requireNotNull(current.verification) {
+            "Board minutes cannot be finalized before independent verification."
+        }
+        require(verification.passed && verification.verifierId == INDEPENDENT_VERIFIER_ID) {
+            "Board verifier did not approve the current transcript."
+        }
+        require(verification.transcriptSha256 == transcriptDigest(current)) {
+            "Board transcript changed after verification; run verification again."
+        }
+        require(verification.evidenceIds.isNotEmpty() &&
+            verification.evidenceIds.all { it in current.availableEvidenceIds }
+        ) { "Final minutes require the verifier's attached host-reviewed evidence." }
+        return update(id) { session ->
+            session.copy(
+                status = BoardMeetingStatus.ENDED,
+                minutes = minutes.trim(),
+                activeSpeakerId = null,
+                memberStates = session.participantIds.associateWith { BoardMemberState.IDLE }
+            )
+        }
     }
 
     @Synchronized
@@ -362,7 +443,17 @@ class BoardMeetingController(
 
     private fun update(id: String, transform: (BoardMeetingSession) -> BoardMeetingSession): BoardMeetingSession {
         val current = requireNotNull(sessions[id]) { "Board Meeting not found." }
-        val next = transform(current).copy(updatedAtEpochMillis = maxOf(current.createdAtEpochMillis, System.currentTimeMillis()))
+        val transformed = transform(current)
+        val contentChanged = transformed.topic != current.topic ||
+            transformed.agenda != current.agenda ||
+            transformed.turns != current.turns ||
+            transformed.decisions != current.decisions ||
+            transformed.disagreements != current.disagreements ||
+            transformed.unresolvedItems != current.unresolvedItems
+        val next = transformed.copy(
+            updatedAtEpochMillis = maxOf(current.createdAtEpochMillis, System.currentTimeMillis()),
+            verification = if (contentChanged) null else transformed.verification
+        )
         commit(next)
         return next
     }
@@ -387,6 +478,7 @@ class BoardMeetingController(
         val canonical = roster.resolve(session.teamId).members
         require(session.participantIds == canonical.map { it.profile.characterId })
         require(session.agenda.isNotEmpty() && session.agenda.size <= MAX_AGENDA_ITEMS)
+        require(resolveAvailableEvidence(session.availableEvidenceIds).map { it.evidenceId } == session.availableEvidenceIds)
         require(session.turns.size <= MAX_TURNS)
         session.turns.forEachIndexed { index, turn ->
             require(turn.index == index.toLong() + 1L && turn.text.isNotBlank() && turn.text.length <= MAX_TURN_CHARS)
@@ -418,6 +510,19 @@ class BoardMeetingController(
                 } else require(turn.verificationReceipt == null)
             }
             validateEvidenceIds(turn.evidenceIds)
+            require(turn.evidenceIds.all { it in session.availableEvidenceIds }) {
+                "Persisted Board turn cites evidence that is not attached to its session."
+            }
+        }
+        session.verification?.let { receipt ->
+            require(receipt.verifierId == INDEPENDENT_VERIFIER_ID && receipt.verifierId !in session.participantIds)
+            require(receipt.passed || receipt.summary.isNotBlank())
+            require(receipt.summary.isNotBlank() && receipt.summary.length <= MAX_VERIFIER_SUMMARY_CHARS)
+            require(receipt.evidenceIds.isNotEmpty() && receipt.evidenceIds.all {
+                it in session.availableEvidenceIds && it in session.turns.flatMap { turn -> turn.evidenceIds }
+            })
+            require(SHA256.matches(receipt.transcriptSha256) && receipt.transcriptSha256 == transcriptDigest(session))
+            require(receipt.verifiedAtEpochMillis > 0L)
         }
         require(session.memberStates.keys == session.participantIds.toSet())
         require(session.activeSpeakerId == null || canonical.any { it.profile.speakerId == session.activeSpeakerId }) {
@@ -434,6 +539,51 @@ class BoardMeetingController(
         require(ids.all { it.matches(Regex("[A-Za-z0-9_-]{1,64}")) })
     }
 
+    private fun resolveAvailableEvidence(ids: List<String>): List<com.deadshot.ai.core.character.DebateEvidenceSource> {
+        validateEvidenceIds(ids)
+        if (ids.isEmpty()) return emptyList()
+        val resolver = requireNotNull(evidenceResolver) {
+            "A Board evidence resolver is not configured; source IDs cannot be trusted."
+        }
+        val resolved = ids.map { id ->
+            requireNotNull(resolver.resolve(id)) { "Board evidence ID is not an owner-reviewed VERIFIED record: $id" }
+        }
+        require(resolved.map { it.evidenceId } == ids) {
+            "Board evidence resolution was ambiguous or returned a different source identity."
+        }
+        return resolved
+    }
+
+    private fun extractAndValidateEvidenceIds(output: String, availableIds: List<String>): List<String> {
+        val found = EVIDENCE_MARKER.findAll(output).map { it.groupValues[1] }.toList()
+        require(found.distinct().size == found.size) { "A Board skill output repeated an evidence citation." }
+        require(found.size <= MAX_EVIDENCE_IDS && found.all { it in availableIds }) {
+            "A Board skill output cited evidence that was not attached and host-verified."
+        }
+        resolveAvailableEvidence(found)
+        return found
+    }
+
+    internal fun transcriptDigest(session: BoardMeetingSession): String {
+        val canonical = buildString {
+            appendLine(session.topic)
+            session.agenda.forEach { item ->
+                appendLine("AGENDA:${item.id}:${item.title}:${item.objective}")
+            }
+            session.turns.forEach { turn ->
+                appendLine("TURN:${turn.index}:${turn.kind}:${turn.characterId}:${turn.speakerId}:${turn.roleId.orEmpty()}")
+                appendLine(turn.text)
+                appendLine("EVIDENCE:${turn.evidenceIds.sorted().joinToString(",")}")
+            }
+            session.decisions.forEach { appendLine("DECISION:$it") }
+            session.disagreements.forEach { appendLine("DISSENT:$it") }
+            session.unresolvedItems.forEach { appendLine("OPEN:$it") }
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(StandardCharsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     companion object {
         const val OWNER_SPEAKER_ID = "speaker.owner"
         const val MAX_TOPIC_CHARS = 500
@@ -444,6 +594,9 @@ class BoardMeetingController(
         const val MAX_NOTE_CHARS = 800
         const val MAX_NOTES = 100
         const val MAX_MINUTES_CHARS = 20_000
+        const val MAX_VERIFIER_SUMMARY_CHARS = 1_200
+        const val INDEPENDENT_VERIFIER_ID = "verifier"
+        private val EVIDENCE_MARKER = Regex("\\\\[EVIDENCE:([A-Za-z0-9_-]{1,64})\\\\]")
         private val SHA256 = Regex("^[a-fA-F0-9]{64}$")
         private val ACTIVE_STATUSES = setOf(BoardMeetingStatus.CREATED, BoardMeetingStatus.ACTIVE, BoardMeetingStatus.PAUSED)
     }
