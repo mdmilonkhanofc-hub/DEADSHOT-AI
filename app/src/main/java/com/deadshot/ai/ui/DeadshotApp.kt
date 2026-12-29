@@ -1444,10 +1444,16 @@ fun DeadshotApp(container: AppContainer) {
                                 if (destination == Destination.CHAT && contextualSurface != ContextualSurface.NONE) {
                                     when (contextualSurface) {
                                         ContextualSurface.AGENT_CONVERSATION -> chat.closeAgentConversation()
-                                        ContextualSurface.BOARDROOM -> chat.stopPersonalBoardroom()
-                                        else -> Unit
+                                        ContextualSurface.BOARDROOM -> {
+                                            chat.stopPersonalBoardroom()
+                                            boardroomExiting = true
+                                            scope.launch {
+                                                kotlinx.coroutines.delay(360L)
+                                                contextualSurface = ContextualSurface.NONE
+                                            }
+                                        }
+                                        else -> contextualSurface = ContextualSurface.NONE
                                     }
-                                    contextualSurface = ContextualSurface.NONE
                                 } else {
                                     scope.launch(DeadshotMotionDurationScale) { drawer.open() }
                                 }
