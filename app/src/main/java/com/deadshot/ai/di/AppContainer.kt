@@ -7,6 +7,7 @@ import androidx.room.Room
 import com.deadshot.ai.core.brain.LocalCommandParser
 import java.io.File
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
+import com.deadshot.ai.core.skills.YouTubeChannelAnalyticsSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
@@ -139,7 +140,8 @@ class AppContainer(context: Context) {
         "voice_director",
         "sound_designer",
         "creator_timeline_materializer",
-        "professional_video_editor"
+        "professional_video_editor",
+        "youtube_channel_analyst"
     )
     private val modelAssistedTextSkillIds = setOf(
         "documentary_story_architect",
@@ -149,7 +151,6 @@ class AppContainer(context: Context) {
         "thumbnail_metadata_strategist",
         "copyright_licensing_auditor",
         "documentary_quality_controller",
-        "youtube_channel_analyst",
         "project_memory_archivist",
         "workflow_orchestrator"
     )
@@ -285,6 +286,14 @@ class AppContainer(context: Context) {
             )
         )
 
+        professionalSkillRegistry.register(
+            YouTubeChannelAnalyticsSkill(
+                profile("youtube_channel_analyst"),
+                youtubeApiClient,
+                generate = { request -> masterBrain.generate(request) }
+            )
+        )
+
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = professionalSkillRegistry,
             profiles = professionalSkillProfiles,
@@ -296,7 +305,8 @@ class AppContainer(context: Context) {
             "visual_director" to "creator_timeline_materializer",
             "voice_director" to "voice_director",
             "sound_designer" to "sound_designer",
-            "video_editor" to "professional_video_editor"
+            "video_editor" to "professional_video_editor",
+            "youtube_strategist" to "youtube_channel_analyst"
         )
         productionAgentSkills.forEach { (roleId, skillId) ->
             specialistWorkerRegistry.register(
@@ -316,7 +326,6 @@ class AppContainer(context: Context) {
             "thumbnail_metadata",
             "copyright_auditor",
             "independent_qa",
-            "youtube_strategist",
             "project_archivist",
             "workflow_orchestrator"
         )
