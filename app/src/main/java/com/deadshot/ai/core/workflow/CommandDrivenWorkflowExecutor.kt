@@ -343,7 +343,7 @@ class CommandDrivenWorkflowExecutor(
         }
         val timeValid = saved.createdAtEpochMillis <= now + MAX_APPROVAL_FUTURE_SKEW_MILLIS &&
             now < saved.expiresAtEpochMillis
-        if (spec == null || !requestMatches || !timeValid) {
+        if (!timeValid) {
             workflowApprovalStore.clear()
             return false
         }
@@ -600,6 +600,24 @@ class CommandDrivenWorkflowExecutor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            if (consumedApproval != null) {
+                // Keep the already-consumed marker. The preceding external action
+                // may have succeeded; require reconciliation rather than losing it.
+                val previousSpec = consumedApproval.plan.steps.first {
+                    it.id == consumedApproval.approvedStepId
+                }
+                mutableRecoveryReview.value = PendingWorkflowRecovery(
+                    requestId = consumedApproval.requestId,
+                    workflowTitle = consumedApproval.plan.title,
+                    stepId = previousSpec.id,
+                    skillId = previousSpec.skillId,
+                    actionKind = previousSpec.actionKind.name,
+                    instruction = previousSpec.instruction,
+                    approvalCreatedAtEpochMillis = consumedApproval.createdAtEpochMillis
+                )
+                clearPendingApproval()
+                return false
+            }
             try {
                 workflowApprovalStore.clear()
             } catch (cancelled: CancellationException) {
