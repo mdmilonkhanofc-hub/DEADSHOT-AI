@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.audio
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.Closeable
@@ -45,6 +46,8 @@ class DeadshotAudioSessionFactory(
                 try {
                     val response = onTranscript(transcription)
                     AudioUiStateStore.response(id, response)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (failure: Exception) {
                     AudioUiStateStore.error(
                         "Voice request failed: " + (failure.message ?: failure.javaClass.simpleName)
@@ -156,7 +159,9 @@ class SharedStreamCommandTranscriber(
             try {
                 val result = asr.transcribeSamples(audio)
                 if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
-            } catch (failure: Exception) {
+            } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
                 if (!closed.get()) onError(failure)
             } finally {
                 synchronized(lock) { resetLocked() }
@@ -240,6 +245,8 @@ class SileroVadCommandTranscriber(
                 try {
                     val result = asr.transcribeSamples(owned)
                     if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (failure: Exception) {
                     if (!closed.get()) onError(failure)
                 } finally {
