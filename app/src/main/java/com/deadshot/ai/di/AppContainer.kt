@@ -538,7 +538,8 @@ class AppContainer(context: Context) {
                 speechOutput.speak(
                     confirmation,
                     languageTag = "bn-BD",
-                    characterId = requestedMode.characterId
+                    characterId = requestedMode.characterId,
+                    voiceProfileId = requireNotNull(characterRegistry.find(requestedMode.characterId)).voiceProfileId
                 )
                 confirmation
             } else {
@@ -554,7 +555,12 @@ class AppContainer(context: Context) {
                     ).text
                 } else reply.text
                 chats.add("assistant", answer, "voice-response")
-                speechOutput.speak(answer, languageTag = "bn-BD", characterId = activeMode.characterId)
+                speechOutput.speak(
+                    answer,
+                    languageTag = "bn-BD",
+                    characterId = activeMode.characterId,
+                    voiceProfileId = requireNotNull(characterRegistry.find(activeMode.characterId)).voiceProfileId
+                )
                 answer
             }
         }
