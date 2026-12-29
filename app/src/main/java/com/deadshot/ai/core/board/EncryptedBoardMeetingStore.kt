@@ -138,6 +138,8 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
                 put("topic", session.topic)
                 put("participantIds", strings(session.participantIds))
                 put("agenda", agenda)
+                put("activeAgendaItemId", session.activeAgendaItemId ?: JSONObject.NULL)
+                put("completedAgendaItemIds", strings(session.completedAgendaItemIds))
                 put("turns", turns)
                 put("status", session.status.name)
                 put("activeSpeakerId", session.activeSpeakerId ?: JSONObject.NULL)
@@ -228,14 +230,26 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
             }
             val activeSpeaker = item.optString("activeSpeakerId")
                 .takeIf { it.isNotBlank() && it != "null" }
+            val restoredStatus = BoardMeetingStatus.valueOf(item.getString("status"))
+            val legacyAgendaActive = agenda.firstOrNull()?.id.takeIf {
+                schemaVersion < 4 && restoredStatus in setOf(
+                    BoardMeetingStatus.CREATED, BoardMeetingStatus.ACTIVE, BoardMeetingStatus.PAUSED
+                )
+            }
             BoardMeetingSession(
                 id = item.getString("id"),
                 teamId = BoardTeamId.valueOf(item.getString("teamId")),
                 topic = item.getString("topic"),
                 participantIds = readStrings(item.getJSONArray("participantIds"), BoardRosterResolver.REQUIRED_MEMBER_COUNT),
                 agenda = agenda,
+                activeAgendaItemId = if (schemaVersion >= 4) {
+                    item.optString("activeAgendaItemId").takeIf { it.isNotBlank() && it != "null" }
+                } else legacyAgendaActive,
+                completedAgendaItemIds = if (schemaVersion >= 4) {
+                    readStrings(item.optJSONArray("completedAgendaItemIds") ?: JSONArray(), BoardMeetingController.MAX_AGENDA_ITEMS)
+                } else emptyList(),
                 turns = turns,
-                status = BoardMeetingStatus.valueOf(item.getString("status")),
+                status = restoredStatus,
                 activeSpeakerId = activeSpeaker,
                 memberStates = states,
                 decisions = readStrings(item.getJSONArray("decisions"), BoardMeetingController.MAX_NOTES),
@@ -297,7 +311,7 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "deadshot.board.meetings.v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val SCHEMA_VERSION = 3
+        private const val SCHEMA_VERSION = 4
         private const val MIN_SUPPORTED_SCHEMA_VERSION = 2
         private const val MAX_SESSIONS = 20
         private const val MAX_STORE_BYTES = 16 * 1024 * 1024
