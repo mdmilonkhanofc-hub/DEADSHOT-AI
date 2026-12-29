@@ -165,6 +165,9 @@ class OwnerTaskScheduler(
     /** Record a rejected or interrupted scheduled workflow without replaying it. */
     suspend fun markApprovalNeedsReview(id: String, message: String): Boolean {
         if (store.find(id) == null) return false
+        // A stale or periodic WorkManager request must not wake up and replay
+        // a task after the owner has rejected/reconciled its approval.
+        workManager.cancelUniqueWork(uniqueName(id)).await()
         store.update(id) {
             it.copy(
                 enabled = false,
