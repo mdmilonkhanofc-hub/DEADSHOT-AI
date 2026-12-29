@@ -129,12 +129,12 @@ class PersonalAgentConversationRuntime(
                 var voiceReason: String? = null
                 if (speakReply) {
                     voiceAttempted = true
-                    updatePresence(agentId, AgentPresenceState.SPEAKING)
                     try {
                         val voice = speech.speak(
                             response,
                             languageTag = "bn-BD",
-                            characterId = profile.voiceCharacterId
+                            characterId = profile.voiceCharacterId,
+                            onPlaybackStarted = { updatePresence(agentId, AgentPresenceState.SPEAKING) }
                         )
                         voiceCompleted = voice.started
                         voiceReason = voice.reason
