@@ -11,6 +11,7 @@ This overrides the earlier product-design preference to follow Android's global 
 - `MotionFrameClock.kt` produces time from `withFrameNanos`, not from `ValueAnimator` or Compose's animator-duration scale.
 - `MotionEntrance` and `MotionFrame.entranceProgress` derive transition progress from elapsed display-frame time.
 - `MotionSpinner` and `MotionProgressTrack` render loading and progress cues from the same frame state.
+- Drawer open/close passes a dedicated `MotionDurationScale` coroutine-context element with a fixed 1.0 factor, so Compose's built-in drawer transition does not collapse when Android's animator scale is 0.
 - The Orb, message arrival, page/contextual surface changes, approvals, Browser, Studio, settings panels, debate/status cards and skill renderers consume the shared motion frame or event state.
 - Voice/listening motion must follow actual microphone capture and audio state; speaker motion must follow actual TTS playback. Never animate a task as running, approved, completed or successful without the matching runtime event/evidence.
 - `SkillMotionCompiler` rejects STATIC as the reduced-motion or low-resource fallback. A new skill must receive a versioned declarative motion profile and pass event-sequence test vectors before registration.
