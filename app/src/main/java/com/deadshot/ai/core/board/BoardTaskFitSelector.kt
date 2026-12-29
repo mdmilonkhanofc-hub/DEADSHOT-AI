@@ -133,7 +133,7 @@ object BoardTaskFitSelector {
         return team.members.sortedBy { it.seatOrder }.flatMap { member ->
             member.roleIds.mapNotNull { roleId ->
                 if (roleId == "dark_code_engineer") return@mapNotNull null
-                val signals = roleSignals[roleId].orEmpty()
+                val signals = listOf(roleId) + roleSignals[roleId].orEmpty()
                 val matched = signals.filter { signal ->
                     containsPhrase(requestTokens, normalize(signal).split(' ').filter(String::isNotBlank))
                 }.distinct()
