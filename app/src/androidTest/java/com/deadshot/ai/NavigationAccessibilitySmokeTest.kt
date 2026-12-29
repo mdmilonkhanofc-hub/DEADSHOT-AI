@@ -29,6 +29,7 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithText("Studio").assertDoesNotExist()
         compose.onNodeWithText("History").assertIsDisplayed().performClick()
         compose.onNodeWithText("History").assertIsDisplayed()
+        compose.onNodeWithText("Search chat history").assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Open navigation").performClick()
         compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
