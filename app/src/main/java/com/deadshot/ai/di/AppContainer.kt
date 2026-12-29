@@ -472,7 +472,8 @@ class AppContainer(context: Context) {
                     skillId = skillId,
                     skills = professionalSkillRegistry,
                     mcpGateway = mcpToolGateway,
-                    readiness = profile(skillId).readiness
+                    readiness = profile(skillId).readiness,
+                    requiredEngineId = binding.requiredEngineId
                 )
             )
         }
