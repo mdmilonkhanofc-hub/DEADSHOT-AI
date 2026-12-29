@@ -254,18 +254,30 @@ class BrowserSessionController(context: Context) {
     fun approvePendingAction() {
         val payload = pendingPayload ?: return
         val displayed = mutableState.value.pendingAction ?: return
-        if (displayed.payloadHash != payload.digest || digest(payload.action) != payload.digest) {
+        if (displayed.payloadHash != payload.digest) {
             pendingPayload = null
-            updateStatus(BrowserActionStatus.BLOCKED, "Approval payload changed. No browser action was performed.")
+            updateStatus(BrowserActionStatus.BLOCKED, "Displayed approval does not match the pending browser action.")
             return
         }
-        pendingPayload = null
-        mutableState.value = mutableState.value.copy(
-            pendingAction = null,
-            actionStatus = BrowserActionStatus.RUNNING,
-            statusMessage = "Executing the exact owner-approved browser action…"
-        )
-        execute(payload.action, ownerApproved = true)
+        inspectPageContext { context ->
+            val currentDigest = context?.let { digest(payload.action, it) }
+            if (context == null || currentDigest != payload.digest) {
+                pendingPayload = null
+                mutableState.value = mutableState.value.copy(
+                    pendingAction = null,
+                    actionStatus = BrowserActionStatus.BLOCKED,
+                    statusMessage = "The page changed or could not be inspected after approval. No action was performed; review and approve the new page state."
+                )
+                return@inspectPageContext
+            }
+            pendingPayload = null
+            mutableState.value = mutableState.value.copy(
+                pendingAction = null,
+                actionStatus = BrowserActionStatus.RUNNING,
+                statusMessage = "Page and action snapshot match. Executing the exact owner-approved browser action…"
+            )
+            execute(payload.action, ownerApproved = true, pageContext = context)
+        }
     }
 
     fun rejectPendingAction() {
@@ -278,35 +290,35 @@ class BrowserSessionController(context: Context) {
     }
 
     private fun requestAction(action: BrowserAction, description: String) {
-        val pageContext = mutableState.value.pageText.take(MAX_PAGE_TEXT_CHARS)
-        val actionContext = description + "\n" + pageContext
-        val financial = ActionRiskPolicy.isFinancialOperation(ActionKind.NAVIGATE_UI, actionContext) ||
-            ActionRiskPolicy.isFinancialOperation(ActionKind.EDIT_LOCAL_DRAFT, actionContext)
-        if (financial) {
-            val hash = digest(action)
-            pendingPayload = PendingPayload(action, hash)
-            mutableState.value = mutableState.value.copy(
-                pendingAction = BrowserPendingAction(
-                    id = hash.take(16),
-                    description = description,
-                    payloadHash = hash
-                ),
-                actionStatus = BrowserActionStatus.NEEDS_APPROVAL,
-                statusMessage = "This page action appears payment-related. Review the exact action and approve it explicitly."
-            )
-            return
+        inspectPageContext { pageContext ->
+            if (pageContext == null) {
+                updateStatus(
+                    BrowserActionStatus.BLOCKED,
+                    "The current page could not be inspected. Browser actions fail closed until visible page context is available."
+                )
+                return@inspectPageContext
+            }
+            val financial = isFinancialAction(action, pageContext)
+            if (financial) {
+                val hash = digest(action, pageContext)
+                pendingPayload = PendingPayload(action, hash)
+                mutableState.value = mutableState.value.copy(
+                    pendingAction = BrowserPendingAction(
+                        id = hash.take(16),
+                        description = description,
+                        payloadHash = hash
+                    ),
+                    actionStatus = BrowserActionStatus.NEEDS_APPROVAL,
+                    statusMessage = "The current page and requested action appear payment-related. Approval is bound to this page snapshot."
+                )
+                return@inspectPageContext
+            }
+            execute(action, ownerApproved = false, pageContext = pageContext)
         }
-        execute(action, ownerApproved = false)
     }
 
-    private fun execute(action: BrowserAction, ownerApproved: Boolean) {
-        val pageContext = mutableState.value.pageText.take(MAX_PAGE_TEXT_CHARS)
-        val combined = when (action) {
-            is BrowserAction.Tap -> action.label + "\n" + pageContext
-            is BrowserAction.Fill -> action.label + "\n" + action.value + "\n" + pageContext
-        }
-        val financial = ActionRiskPolicy.isFinancialOperation(ActionKind.NAVIGATE_UI, combined) ||
-            ActionRiskPolicy.isFinancialOperation(ActionKind.EDIT_LOCAL_DRAFT, combined)
+    private fun execute(action: BrowserAction, ownerApproved: Boolean, pageContext: String) {
+        val financial = isFinancialAction(action, pageContext)
         if (financial && !ownerApproved) {
             requestAction(action, "Payment-related page action")
             return
@@ -369,6 +381,40 @@ class BrowserSessionController(context: Context) {
         if (accepted) inspectVisibleText()
     }
 
+    private fun isFinancialAction(action: BrowserAction, pageContext: String): Boolean {
+        val actionText = when (action) {
+            is BrowserAction.Tap -> action.label
+            is BrowserAction.Fill -> action.label + "\\n" + action.value
+        }
+        val combined = actionText + "\\n" + pageContext.take(MAX_PAGE_TEXT_CHARS)
+        return ActionRiskPolicy.isFinancialOperation(ActionKind.NAVIGATE_UI, combined) ||
+            ActionRiskPolicy.isFinancialOperation(ActionKind.EDIT_LOCAL_DRAFT, combined)
+    }
+
+    private fun inspectPageContext(callback: (String?) -> Unit) {
+        val script = """
+            (function() {
+              return JSON.stringify({
+                url: location.href || '',
+                title: document.title || '',
+                text: document.body ? document.body.innerText.slice(0, 12000) : ''
+              });
+            })();
+        """.trimIndent()
+        evaluate(script) { raw ->
+            val decoded = decodeJavascriptString(raw)
+            val json = decoded?.let { runCatching { JSONObject(it) }.getOrNull() }
+            val url = json?.optString("url").orEmpty()
+            val title = json?.optString("title").orEmpty()
+            val pageText = json?.optString("text").orEmpty().take(MAX_PAGE_TEXT_CHARS)
+            if (json == null || !isAllowedHttpsUrl(url) || (title.isBlank() && pageText.isBlank())) {
+                callback(null)
+            } else {
+                callback(url + "\\n" + title + "\\n" + pageText)
+            }
+        }
+    }
+
     private fun evaluate(script: String, callback: (String?) -> Unit) {
         val view = webView
         if (view == null) {
@@ -406,11 +452,11 @@ class BrowserSessionController(context: Context) {
             uri.userInfo == null
     }
 
-    private fun digest(action: BrowserAction): String {
+    private fun digest(action: BrowserAction, pageContext: String): String {
         val material = when (action) {
-            is BrowserAction.Tap -> "tap\n" + action.label
-            is BrowserAction.Fill -> "fill\n" + action.label + "\n" + action.value
-        }
+            is BrowserAction.Tap -> "tap\\n" + action.label
+            is BrowserAction.Fill -> "fill\\n" + action.label + "\\n" + action.value
+        } + "\\nPAGE\\n" + pageContext
         return MessageDigest.getInstance("SHA-256")
             .digest(material.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
