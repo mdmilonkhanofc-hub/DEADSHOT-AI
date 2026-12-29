@@ -99,9 +99,13 @@ class EncryptedPersonalAgentMemoryPartition internal constructor(
 
     private fun readAll(): List<PersonalAgentMemoryTurn> {
         if (!file.exists()) return emptyList()
-        val bytes = file.readBytes()
-        require(bytes.size > HEADER.size + 1 + 12 + 16 && bytes.size <= MAX_FILE_BYTES) {
+        val declaredLength = file.length()
+        require(declaredLength > HEADER.size + 1 + 12 + 16 && declaredLength <= MAX_FILE_BYTES) {
             "Agent memory file size is invalid."
+        }
+        val bytes = file.readBytes()
+        require(bytes.size.toLong() == declaredLength) {
+            "Agent memory file changed while being read."
         }
         require(bytes.copyOfRange(0, HEADER.size).contentEquals(HEADER)) {
             "Agent memory file header is invalid."
