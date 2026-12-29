@@ -1081,6 +1081,13 @@ private fun SettingsScreen(
                                 }
                             ) { Text("Publish publicly") }
                         }
+                        if (job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_PENDING) {
+                            Text(
+                                "Visibility-change outcome is uncertain. Do not retry. Re-read the YouTube channel and reconcile the actual visibility before taking another action.",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                         if (job.state == CreatorYouTubeJobState.PUBLISHED) {
                             Text(
                                 "YouTube visibility update completed: " + job.visibility.name,
