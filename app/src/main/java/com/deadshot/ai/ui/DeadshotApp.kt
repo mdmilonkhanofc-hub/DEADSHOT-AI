@@ -604,7 +604,15 @@ fun DeadshotApp(container: AppContainer) {
     var contextualSurface by rememberSaveable { mutableStateOf(ContextualSurface.NONE) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val sharedBrowserView = remember(container) { WebView(context) }
     val motionFrames = rememberMotionFrameClock()
+    DisposableEffect(container.browserSessionController, sharedBrowserView) {
+        container.browserSessionController.attach(sharedBrowserView)
+        onDispose {
+            container.browserSessionController.detach(sharedBrowserView, destroy = true)
+        }
+    }
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
     val settings: ProviderSettingsViewModel = viewModel(factory = container.settingsFactory)
     val audioSettings: AudioRuntimeViewModel = viewModel(factory = container.audioSettingsFactory)
@@ -690,6 +698,7 @@ fun DeadshotApp(container: AppContainer) {
                         )
                         ContextualSurface.BROWSER -> BrowserScreen(
                             container.browserSessionController,
+                            sharedBrowserView,
                             Modifier.padding(padding)
                         )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
@@ -953,24 +962,17 @@ private fun StudioScreen(modifier: Modifier) {
 @Composable
 private fun BrowserScreen(
     controller: BrowserSessionController,
+    browserView: WebView,
     modifier: Modifier
 ) {
-    val context = LocalContext.current
     val state by controller.state.collectAsStateWithLifecycle()
     var address by remember { mutableStateOf(state.address) }
     var targetLabel by remember { mutableStateOf("") }
     var fieldLabel by remember { mutableStateOf("") }
     var fieldValue by remember { mutableStateOf("") }
-    val browserView = remember(context) { WebView(context) }
-
     LaunchedEffect(state.address) {
         if (state.address.isNotBlank()) address = state.address
     }
-    DisposableEffect(browserView, controller) {
-        controller.attach(browserView)
-        onDispose { controller.detach(browserView) }
-    }
-
     Column(
         modifier.fillMaxSize().background(Color(0xFF080E18)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)
