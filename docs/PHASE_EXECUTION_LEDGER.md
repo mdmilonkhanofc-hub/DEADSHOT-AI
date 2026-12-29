@@ -1,24 +1,35 @@
 # Phase execution ledger
 
-**Plan:** Unified Master Architecture v4.0 (10 phases)  
-**Branch:** \`implementation/v3.4-foundation\`  
-**Rule:** status changes require evidence from the exact current commit.
+Plan: Unified Master Architecture v4.0 — exactly 10 phases  
+Branch: implementation/v3.4-foundation  
+Audited HEAD before this ledger update: ee0a9bd4058ea4da8e334d1371e24b0a1d04f339  
+Execution rule: finish implementation, migrations, adapters, engines, UI and motion wiring across all ten phases first; perform integrated test/CI verification afterwards.
 
-
-| Phase | Status | Current checkpoint | Exit evidence |
+| Phase | Implementation status | Existing source foundation | Remaining implementation work |
 |---|---|---|---|
-| 1. Repository Truth, Android Foundation & Product Shell | IN PROGRESS | Base audited; Compose shell and persistence exist. SDK 37 correction is active. CI #23 on source commit `21ff79e20b5c0cfce8b6cd1bdcf600a6e5fb2603` passed `:app:testDebugUnitTest` and `:app:assembleDebug`, generated SHA-256 and uploaded debug artifact ID `18111295675` (16,636,754 bytes; expires 2027-01-12), SHA-256 `eb4dbaefedabcf3ee401073cddd97afebff947b67f31e3c3ed39f0d1a0f33f7b`. CI #24 at `35140ba14f313b1bb08b7bef740be212881290c7` passed unit tests and APK assembly but failed Android 11 instrumentation-test compilation because `assertExists` was unresolved. That API was replaced with `assertIsDisplayed` in commit `93f97f8f67fbace402ce0da6ab5751094ca38c60`. CI #25 attempt 1 then failed before project configuration because the remote Kotlin Compose Gradle plugin marker could not be resolved; the same plugin/version succeeded in CI #23. Only the failed job was retried (attempt 2) to distinguish a transient repository-resolution failure. API 30 runtime smoke tests have not yet run. The APK is debug-only, not a production release. | Unit-test and debug-APK tasks pass on CI #23; pending API 30 emulator navigation/accessibility smoke tests and their exact-head CI run; CI #24 failed at instrumentation-test compilation, not app/unit-test compilation. |
-| 2. Motion, Interaction & Frontend Presentation Platform | NOT STARTED | Early shared reducer/compiler and animated Orb exist; feature templates, visual fidelity and auto-onboarding acceptance are incomplete. | Pending sample-skill auto-provisioning, stale-event/reduced-motion/accessibility/visual tests and device jank evidence. |
-| 3. Bengali Voice, Audio Runtime & Realtime Multimodal Perception | NOT STARTED | No production voice or multimodal input adapter in target branch. | Pending fresh-install offline Bangla voice, consent and multimodal tests. |
-| 4. Master Brain, Fast Decision Engine & Provider Gateway | NOT STARTED | API-key storage only; no connected model provider or routing path. | Pending provider routing, free-quota, zero-paid-fallback and privacy tests. |
-| 5. Encrypted Memory, RAG, Knowledge Graph & Context Intelligence | NOT STARTED | Room chat/notes plus encrypted mission journal; no full personal memory/RAG/knowledge graph. | Pending encrypted memory, source-grounded retrieval and owner controls. |
-| 6. Unified Skills, Specialist Agents, Mission Execution & Characters | NOT STARTED | Note skill executable; specialist profiles are design-only; no registered specialist workers; mission/debate domains are foundations. | Pending real adapters, durable recovery, approval/verifier, character voice/UI and skill DoD. |
-| 7. MCP, OAuth, Connectors, Git & Power Library | NOT STARTED | No live connector, MCP server, OAuth token lifecycle or Git engine. | Pending scoped live account tests, Git/SBOM/provenance and quarantine. |
-| 8. Browser Automation, Native Android Operator & Screen Intelligence | NOT STARTED | No operational browser/device/screen adapter. | Pending offline phone matrix, permission, capture and postcondition tests. |
-| 9. Research, Documents, Productivity, Creator & Media | NOT STARTED | No integrated production artifact pipeline in target branch. | Pending real documents/media, independent QA, rights and upload recovery. |
-| 10. Security, Reliability, Performance, Device Acceptance & Release | NOT STARTED | No signed APK or physical device acceptance. | Pending threat/security tests, benchmark, Android 11 device run, signing and rollback. |
+| 1. Repository Truth, Android Foundation & Product Shell | IN PROGRESS | Repository/source baseline, SDK 37 build setup, Compose shell, Room, DI, local note path, theme, Chat/History/Settings. | Complete source/dependency/license audit, app lifecycle/persistence, final Home/History/Studio/Security frontend, navigation and product design system. |
+| 2. Motion, Interaction & Frontend Presentation Platform | IN PROGRESS | Shared reducer/runtime, stale-event protection, Skill Motion Manifest compiler, one note profile, animated Orb. | Full renderer and domain templates, message/task/approval/voice/avatar/Git/MCP/browser/screen/media animations, auto-provisioning for all skills, reduced-motion/low-resource/accessibility states, final approved home visual. |
+| 3. Bengali Voice, Audio Runtime & Realtime Multimodal Perception | NOT STARTED | Bengali UI and deterministic Bengali/English parser. | Offline wake/VAD/ASR/BN-BD TTS, voice packs/identity, playback/barge-in, microphone consent, file/audio/video ingestion, screen capture and changed-frame stream. |
+| 4. Master Brain, Fast Decision Engine & Provider Gateway | NOT STARTED | Key vault and connectivity monitor only. | Deterministic intent/router, provider adapters, local/cloud model contracts, quota/budget/free-tier guard, privacy routing, streaming/cancel/failover and paid-spend kill switch. |
+| 5. Encrypted Memory, RAG, Knowledge Graph & Context Intelligence | NOT STARTED | Room chat/notes and encrypted mission journal. | Encrypted personal memory, RAG, knowledge graph, context compiler, provenance, inspect/correct/export/delete and isolation. |
+| 6. Unified Skills, Specialist Agents, Mission Execution & Characters | IN PROGRESS | One executable note skill; 16 professional profiles; 15 agent role blueprints; worker orchestration; encrypted mission DAG; Normal/Dark and Debate domain. | Real production handlers for agreed skills; specialist worker adapters; unified approval/verifier; durable scheduling/parallel/recovery; Boardroom and TTS/avatar/debate execution. |
+| 7. MCP, OAuth, Connectors, Git & Power Library | NOT STARTED | No live connector engine. | OAuth/PKCE, MCP transports, connector center, YouTube/Google/GitHub, Git objects/history/diff/branch/PR, source intake, provenance/SBOM/license/security scan/quarantine/rollback. |
+| 8. Browser Automation, Native Android Operator & Screen Intelligence | NOT STARTED | Connectivity classification only. | Isolated browser, DOM/AX grounding, browser action receipts, native offline phone control, app intents/share, protected-setting system handoff, permission broker, screen capture/change detection. |
+| 9. Research, Documents, Productivity, Creator & Media Delivery | NOT STARTED | No integrated production artifact pipeline. | Research/evidence, PDF/docs/spreadsheets, routines, photo/audio/video/2K editor/shorts/thumbnail, rights/QA, artifact history, delivery pack and resumable publish. |
+| 10. Security, Reliability, Performance, Device Acceptance & Release | NOT STARTED | Basic manifest security and encrypted vault/journal. | Complete threat/security/privacy review, resource governor, benchmark, 200-task evaluation, integrated CI/test matrix, API 30 physical phone acceptance, signed release, checksum and rollback. |
 
-## Evidence update log
+## Deferred verification register
 
-- 2026-12-29: audited implementation branch head \`af3aa9ddf2fd5fb8af5cc16712b699160c53074d\`; main branch remains at bootstrap \`73e05eec837cd7dcd0d9a35323977840a6764801\`.
-- 2026-12-29: GitHub Actions run #22 (\`52439191038\`) failed at AAR metadata validation. Exact blocker: Compose 1.12.1 and Lifecycle 2.11.0 artifacts require compile SDK 37; app and workflow installed SDK 36. No APK/checksum artifact was uploaded.
+| Item | Existing evidence | Treatment |
+|---|---|---|
+| JVM unit tests / debug APK | Run #23 passed on older SHA 21ff79e20b5c0cfce8b6cd1bdcf600a6e5fb2603 | Re-run once on integrated final SHA. |
+| Android 11 emulator instrumentation | Run #24 and #25 failed | Do not inspect/rerun now; triage both logs together after all ten implementations are complete. |
+| Source-level issues | Known integration and test risks | Record now; fix in one coordinated review where safe. |
+| Physical device | No test evidence | Perform after final integrated suite, with explicit API 30/Infinix HOT 11S acceptance checklist. |
+
+## Execution notes
+
+- Keep all changes on implementation/v3.4-foundation. Main remains untouched.
+- CI workflow has been changed to manual-dispatch only during the implementation window.
+- No new CI, emulator, Gradle, APK or test run during the implementation window.
+- Keep all discovered build/test issues in the defect register for the final coordinated repair cycle.
