@@ -11,6 +11,8 @@ import com.deadshot.ai.core.skills.YouTubeChannelAnalyticsSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.skills.CreatorThumbnailMetadataSkill
 import com.deadshot.ai.core.skills.CreatorTextArtifactSkill
+import com.deadshot.ai.core.skills.AndroidDeviceOperatorSkill
+import com.deadshot.ai.core.skills.WorkflowExecutionSkill
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.skills.CreatorProjectHistorySkill
 import com.deadshot.ai.core.skills.CreatorRightsAuditSkill
@@ -159,10 +161,11 @@ class AppContainer(context: Context) {
         "thumbnail_metadata_strategist",
         "documentary_story_architect",
         "documentary_scriptwriter",
-        "cinematic_storyboard_director"
+        "cinematic_storyboard_director",
+        "workflow_orchestrator",
+        "android_device_operator"
     )
     private val modelAssistedTextSkillIds = setOf(
-        "workflow_orchestrator"
     )
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles().map { profile ->
         when {
@@ -366,6 +369,21 @@ class AppContainer(context: Context) {
             )
         )
 
+        professionalSkillRegistry.register(
+            WorkflowExecutionSkill(
+                profile("workflow_orchestrator"),
+                workflowOrchestrator,
+                professionalSkillRegistry
+            )
+        )
+        val deviceOwnerCommandExecutor = DeviceOwnerCommandExecutor(context.applicationContext)
+        professionalSkillRegistry.register(
+            AndroidDeviceOperatorSkill(
+                profile("android_device_operator"),
+                deviceOwnerCommandExecutor
+            )
+        )
+
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = professionalSkillRegistry,
             profiles = professionalSkillProfiles,
@@ -386,7 +404,9 @@ class AppContainer(context: Context) {
             "thumbnail_metadata" to "thumbnail_metadata_strategist",
             "documentary_architect" to "documentary_story_architect",
             "documentary_scriptwriter" to "documentary_scriptwriter",
-            "storyboard_director" to "cinematic_storyboard_director"
+            "storyboard_director" to "cinematic_storyboard_director",
+            "workflow_orchestrator" to "workflow_orchestrator",
+            "android_device_operator" to "android_device_operator"
         )
         productionAgentSkills.forEach { (roleId, skillId) ->
             specialistWorkerRegistry.register(
@@ -399,9 +419,7 @@ class AppContainer(context: Context) {
             )
         }
 
-        val textOnlyAgentRoles = setOf(
-            "workflow_orchestrator"
-        )
+        val textOnlyAgentRoles = emptySet<String>()
         textOnlyAgentRoles.forEach { roleId ->
             specialistWorkerRegistry.register(
                 ModelAssistedSpecialistWorkerAdapter(
@@ -424,7 +442,7 @@ class AppContainer(context: Context) {
     private val execution = ExecutionController(
         LocalCommandParser(), capabilityRegistry, SentinelPolicyGateway(), notes, database.receipts(), missionRuntime,
         executableSkillRegistry,
-        DeviceOwnerCommandExecutor(context.applicationContext)
+        deviceOwnerCommandExecutor
     )
     val chatFactory = factory {
         ChatViewModel(
