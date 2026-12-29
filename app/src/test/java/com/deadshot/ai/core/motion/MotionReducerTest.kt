@@ -16,6 +16,17 @@ class MotionReducerTest {
         runtime.dispatch(MotionEvent("task-1", 2, MotionEventType.FAILED))
         assertEquals(MotionState.EXECUTING, runtime.state.value)
     }
+    @Test fun cancellingTheActiveTaskReleasesTheRuntimeForNextRequest() {
+        val runtime = MotionRuntime()
+        runtime.dispatch(MotionEvent("task-1", 1, MotionEventType.REQUEST_RECEIVED))
+        runtime.dispatch(MotionEvent("task-1", 2, MotionEventType.ACTION_STARTED))
+        runtime.dispatch(MotionEvent("task-1", 3, MotionEventType.CANCELLED))
+        assertEquals(MotionState.CANCELLED, runtime.state.value)
+
+        runtime.dispatch(MotionEvent("task-2", 1, MotionEventType.REQUEST_RECEIVED))
+        assertEquals(MotionState.THINKING, runtime.state.value)
+    }
+
     @Test fun anotherTaskCannotOverwriteActiveTask() {
         val runtime = MotionRuntime()
         runtime.dispatch(MotionEvent("task-1", 1, MotionEventType.REQUEST_RECEIVED))
