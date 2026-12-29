@@ -19,6 +19,55 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class OwnerScheduleApprovalFlowInstrumentedTest {
     @Test
+    fun cancelPendingApprovalClearsRunnableScheduleButCannotLieAboutExecutingAction() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = EncryptedOwnerScheduleStore(context)
+        val scheduler = OwnerTaskScheduler(context, store)
+        val now = System.currentTimeMillis()
+
+        val pendingId = UUID.randomUUID().toString()
+        store.put(
+            OwnerScheduledTask(
+                id = pendingId,
+                command = "Wait for owner approval before publishing.",
+                runAtEpochMillis = now + 60_000L,
+                intervalMillis = null,
+                requiresNetwork = true,
+                enabled = false,
+                status = OwnerScheduleStatus.AWAITING_APPROVAL,
+                createdAtEpochMillis = now
+            )
+        )
+        val executingId = UUID.randomUUID().toString()
+        store.put(
+            OwnerScheduledTask(
+                id = executingId,
+                command = "Execute the already-approved remote update.",
+                runAtEpochMillis = now + 60_000L,
+                intervalMillis = null,
+                requiresNetwork = true,
+                enabled = false,
+                status = OwnerScheduleStatus.APPROVAL_EXECUTING,
+                createdAtEpochMillis = now
+            )
+        )
+        try {
+            assertTrue(scheduler.cancel(pendingId))
+            assertEquals(OwnerScheduleStatus.CANCELLED, store.find(pendingId)?.status)
+            assertNull(scheduler.claimApprovalExecution(pendingId))
+
+            assertFalse(scheduler.cancel(executingId))
+            assertEquals(
+                OwnerScheduleStatus.APPROVAL_EXECUTING,
+                store.find(executingId)?.status
+            )
+        } finally {
+            store.remove(pendingId)
+            store.remove(executingId)
+        }
+    }
+
+    @Test
     fun processDeathDuringClaimIsRecoveredWithoutReplayingWork() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = EncryptedOwnerScheduleStore(context)
