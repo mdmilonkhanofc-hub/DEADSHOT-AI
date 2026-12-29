@@ -38,16 +38,8 @@ class GitHubConnectorViewModel(
         mutableState.value = mutableState.value.copy(busy = true, message = null)
         viewModelScope.launch {
             try {
-                val hasKey = try {
-                    withContext(Dispatchers.IO) { vault.getForAdapter(GITHUB_PROVIDER_ID) != null }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    mutableState.value = GitHubConnectionUiState(
-                        message = "The encrypted GitHub credential could not be read: " +
-                            (failure.message ?: "Android Keystore access failed.")
-                    )
-                    return@launch
+                val hasKey = withContext(Dispatchers.IO) {
+                    vault.getForAdapter(GITHUB_PROVIDER_ID) != null
                 }
                 if (!hasKey) {
                     mutableState.value = GitHubConnectionUiState(message = "GitHub is not connected.")
@@ -56,10 +48,18 @@ class GitHubConnectorViewModel(
                 verifySavedToken()
             } catch (cancelled: CancellationException) {
                 mutableState.value = mutableState.value.copy(
-                    connected = false, busy = false,
+                    connected = false,
+                    busy = false,
                     message = "GitHub connection refresh cancelled; refresh again to confirm the saved credential."
                 )
                 throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = GitHubConnectionUiState(
+                    connected = false,
+                    busy = false,
+                    message = "The encrypted GitHub credential could not be checked: " +
+                        (failure.message ?: "Android Keystore access failed.")
+                )
             } finally {
                 mutableState.value = mutableState.value.copy(busy = false)
             }
@@ -76,64 +76,78 @@ class GitHubConnectorViewModel(
         }
         if (mutableState.value.busy) return
         val previousUiState = mutableState.value
-        mutableState.value = previousUiState.copy(busy = true, message = "Saving token securely and verifying GitHub identity…")
+        mutableState.value = previousUiState.copy(
+            busy = true,
+            message = "Saving token securely and verifying GitHub identity…"
+        )
         viewModelScope.launch {
-            var preservedConnection: GitHubConnectionUiState? = null
-            val result = try {
-                val previousToken = withContext(Dispatchers.IO) {
+            var previousToken: String? = null
+            var previousTokenRead = false
+            var newTokenWritten = false
+
+            suspend fun restorePreviousToken(): Result<Unit> {
+                if (!previousTokenRead || !newTokenWritten) return Result.success(Unit)
+                return withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching {
+                        if (previousToken == null) vault.remove(GITHUB_PROVIDER_ID)
+                        else vault.put(GITHUB_PROVIDER_ID, previousToken!!)
+                    }
+                }
+            }
+
+            try {
+                previousToken = withContext(Dispatchers.IO) {
                     vault.getForAdapter(GITHUB_PROVIDER_ID)
                 }
+                previousTokenRead = true
                 withContext(Dispatchers.IO) { vault.put(GITHUB_PROVIDER_ID, value) }
-                val identity = try {
-                    client.verifyIdentity()
-                } catch (failure: Exception) {
-                    val restore = withContext(NonCancellable + Dispatchers.IO) {
-                        runCatching {
-                            if (previousToken == null) {
-                                vault.remove(GITHUB_PROVIDER_ID)
-                            } else {
-                                vault.put(GITHUB_PROVIDER_ID, previousToken)
-                            }
-                        }
-                    }
-                    if (restore.isFailure) {
-                        throw IllegalStateException(
-                            "GitHub identity verification failed and the previous encrypted credential could not be restored.",
-                            failure
-                        )
-                    }
-                    if (restore.isSuccess && previousToken != null && previousUiState.hasStoredToken) {
-                        preservedConnection = previousUiState
-                    }
-                    throw failure
-                }
-                Result.success(identity)
+                newTokenWritten = true
+
+                val identity = client.verifyIdentity()
+                mutableState.value = GitHubConnectionUiState(
+                    connected = true,
+                    hasStoredToken = true,
+                    login = identity.login,
+                    message = "Connected as ${identity.login}. Token remains encrypted in Android Keystore-backed storage."
+                )
             } catch (cancelled: CancellationException) {
+                val restored = restorePreviousToken()
+                mutableState.value = when {
+                    restored.isFailure -> GitHubConnectionUiState(
+                        connected = false,
+                        hasStoredToken = true,
+                        message = "Connection cancelled and the previous encrypted token could not be restored. Refresh the connection and rotate/revoke the token as needed."
+                    )
+                    previousTokenRead && previousToken != null && previousUiState.hasStoredToken ->
+                        previousUiState.copy(
+                            connected = false,
+                            message = "New token verification was cancelled; previous encrypted token was restored. Refresh to verify its identity."
+                        )
+                    else -> GitHubConnectionUiState(
+                        connected = false,
+                        message = "GitHub connection cancelled. No unverified token was retained."
+                    )
+                }
                 throw cancelled
             } catch (failure: Exception) {
-                Result.failure(failure)
-            }
-            try {
-                mutableState.value = result.fold(
-                    onSuccess = { identity ->
-                        GitHubConnectionUiState(
-                            connected = true,
-                            hasStoredToken = true,
-                            login = identity.login,
-                            message = "Connected as ${identity.login}. Token remains encrypted in Android Keystore-backed storage."
-                        )
-                    },
-                    onFailure = { failure ->
-                        preservedConnection?.copy(
-                            busy = false,
+                val restored = restorePreviousToken()
+                mutableState.value = when {
+                    restored.isFailure -> GitHubConnectionUiState(
+                        connected = false,
+                        hasStoredToken = true,
+                        message = "GitHub identity verification failed and the previous encrypted token could not be restored. Refresh connection state before further use."
+                    )
+                    previousTokenRead && previousToken != null && previousUiState.hasStoredToken ->
+                        previousUiState.copy(
+                            connected = false,
                             message = "New token was rejected; previous encrypted connection was restored. " +
                                 (failure.message ?: "GitHub identity verification failed.")
-                        ) ?: GitHubConnectionUiState(
-                            connected = false,
-                            message = failure.message ?: "GitHub identity verification failed. Check token scopes and network."
                         )
-                    }
-                )
+                    else -> GitHubConnectionUiState(
+                        connected = false,
+                        message = failure.message ?: "GitHub identity verification failed. Check token scopes and network."
+                    )
+                }
             } finally {
                 mutableState.value = mutableState.value.copy(busy = false)
             }
@@ -142,27 +156,24 @@ class GitHubConnectorViewModel(
 
     fun disconnect() {
         if (mutableState.value.busy) return
-        mutableState.value = mutableState.value.copy(busy = true, message = "Removing local GitHub token…")
+        val previous = mutableState.value
+        mutableState.value = previous.copy(busy = true, message = "Removing local GitHub token…")
         viewModelScope.launch {
-            val result = try {
+            try {
                 withContext(Dispatchers.IO) { vault.remove(GITHUB_PROVIDER_ID) }
-                Result.success(Unit)
+                mutableState.value = GitHubConnectionUiState(
+                    message = "Local GitHub token removed. Any remote PAT must be revoked separately in GitHub settings."
+                )
             } catch (cancelled: CancellationException) {
+                mutableState.value = previous.copy(
+                    connected = false,
+                    message = "Local token removal was cancelled or interrupted. Refresh before using GitHub again."
+                )
                 throw cancelled
             } catch (failure: Exception) {
-                Result.failure(failure)
-            }
-            try {
-                mutableState.value = result.fold(
-                    onSuccess = {
-                        GitHubConnectionUiState(message = "Local GitHub token removed. Any remote PAT must be revoked separately in GitHub settings.")
-                    },
-                    onFailure = {
-                        GitHubConnectionUiState(
-                            connected = false,
-                            message = it.message ?: "The local GitHub token could not be removed."
-                        )
-                    }
+                mutableState.value = previous.copy(
+                    connected = false,
+                    message = failure.message ?: "The local GitHub token could not be removed."
                 )
             } finally {
                 mutableState.value = mutableState.value.copy(busy = false)
@@ -171,29 +182,12 @@ class GitHubConnectorViewModel(
     }
 
     private suspend fun verifySavedToken() {
-        val result = try {
-            Result.success(client.verifyIdentity())
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            Result.failure(failure)
-        }
-        mutableState.value = result.fold(
-            onSuccess = { identity ->
-                GitHubConnectionUiState(
-                    connected = true,
-                    hasStoredToken = true,
-                    login = identity.login,
-                    message = "Connected as ${identity.login}."
-                )
-            },
-            onFailure = {
-                GitHubConnectionUiState(
-                    connected = false,
-                    hasStoredToken = true,
-                    message = it.message ?: "Saved GitHub token could not be verified."
-                )
-            }
+        val identity = client.verifyIdentity()
+        mutableState.value = GitHubConnectionUiState(
+            connected = true,
+            hasStoredToken = true,
+            login = identity.login,
+            message = "Connected as ${identity.login}."
         )
     }
 
