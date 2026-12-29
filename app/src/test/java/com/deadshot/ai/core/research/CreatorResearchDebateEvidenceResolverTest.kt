@@ -48,6 +48,24 @@ class CreatorResearchDebateEvidenceResolverTest {
         assertEquals(verified.supportingExcerpt, resolved.supportingExcerpt)
     }
 
+    @Test fun duplicateClaimIdsAcrossProjectsAreRejectedAsAmbiguous() {
+        val root = temporary.newFolder("ambiguous-projects")
+        listOf("project_1234", "project_5678").forEach { projectId ->
+            val project = java.io.File(root, projectId).apply { mkdirs() }
+            val ledger = CreatorResearchEvidenceLedger(project)
+            val claim = ledger.savePending(
+                claimId = "shared_claim",
+                claimText = "A claim with a project-local duplicate ID.",
+                sourceTitle = "Source for " + projectId,
+                sourceUrl = "https://example.org/" + projectId,
+                excerpt = "An exact source excerpt stored in " + projectId + "."
+            )
+            ledger.review(claim.claimId, CreatorClaimReviewStatus.VERIFIED, "owner", 1_700_000_000_000L)
+        }
+        val resolver = CreatorResearchDebateEvidenceResolver(root)
+        assertNull(resolver.resolve("shared_claim"))
+    }
+
     @Test fun missingMalformedOrUnreviewedIdsNeverResolve() {
         val root = temporary.newFolder("empty-projects")
         val project = java.io.File(root, "project_5678").apply { mkdirs() }
