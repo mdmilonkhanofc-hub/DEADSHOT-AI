@@ -2181,6 +2181,7 @@ private fun SettingsScreen(
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     // Deliberately not saveable: a PAT must not enter Android saved-instance state.
     var githubTokenDraft by remember { mutableStateOf("") }
+    var editingGithubToken by remember { mutableStateOf(false) }
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
     val youtubeConnected by youtubeOAuthSession.connectedState
     val youtubeStatus by youtubeOAuthSession.statusState
@@ -3102,11 +3103,11 @@ private fun SettingsScreen(
                         if (githubState.connected) {
                             "Authenticated as ${githubState.login.orEmpty()}."
                         } else {
-                            "Connect a GitHub fine-grained personal access token. The token is not displayed or placed in UI state."
+                            "Connect a GitHub fine-grained personal access token. It is password-masked, cleared after submission, and never saved to Android instance state."
                         },
                         style = MaterialTheme.typography.bodySmall
                     )
-                    if (!githubState.connected) {
+                    if (!githubState.connected || editingGithubToken) {
                         OutlinedTextField(
                             value = githubTokenDraft,
                             onValueChange = { githubTokenDraft = it.take(8_192) },
@@ -3126,7 +3127,11 @@ private fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (githubState.connected) {
+                        if (githubState.connected && !editingGithubToken) {
+                            OutlinedButton(
+                                enabled = !githubState.busy,
+                                onClick = { editingGithubToken = true }
+                            ) { Text("Change token") }
                             OutlinedButton(
                                 enabled = !githubState.busy,
                                 onClick = { githubVm.disconnect() }
@@ -3137,11 +3142,21 @@ private fun SettingsScreen(
                                 onClick = {
                                     val candidate = githubTokenDraft
                                     githubTokenDraft = ""
+                                    editingGithubToken = false
                                     githubVm.connect(candidate)
                                 }
                             ) {
                                 if (githubState.busy) MotionSpinner(Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
                                 Text("Verify & connect")
+                            }
+                            if (githubState.connected && editingGithubToken) {
+                                TextButton(
+                                    enabled = !githubState.busy,
+                                    onClick = {
+                                        githubTokenDraft = ""
+                                        editingGithubToken = false
+                                    }
+                                ) { Text("Cancel") }
                             }
                         }
                         TextButton(
