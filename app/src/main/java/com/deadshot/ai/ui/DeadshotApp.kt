@@ -76,6 +76,9 @@ import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.device.LiveScreenShareSnapshot
 import com.deadshot.ai.core.workflow.CommandDrivenWorkflowExecutor
+import com.deadshot.ai.core.scheduling.OwnerTaskScheduler
+import com.deadshot.ai.core.scheduling.ScheduledCommandParser
+import com.deadshot.ai.core.scheduling.OwnerScheduleStatus
 import com.deadshot.ai.core.workflow.PendingWorkflowApproval
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
@@ -112,7 +115,8 @@ class ChatViewModel(
     connectivityMonitor: ConnectivityMonitor,
     private val motionRuntime: MotionRuntime,
     private val commandExecutor: CommandDrivenWorkflowExecutor,
-    private val debateRuntime: DebateRuntime
+    private val debateRuntime: DebateRuntime,
+    private val ownerTaskScheduler: OwnerTaskScheduler
 ) : ViewModel() {
     val messages: StateFlow<List<ChatMessage>> = chats.observeRecent().stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
@@ -184,6 +188,63 @@ class ChatViewModel(
             try {
                 chats.add("user", input, "chat")
                 motionRuntime.dispatch(MotionEvent(taskId, 1, MotionEventType.REQUEST_RECEIVED))
+
+                // Deterministic scheduling syntax is intercepted before the
+                // normal command planner so no future task runs immediately.
+                val scheduleIntent = ScheduledCommandParser.parse(input)
+                if (scheduleIntent != null) {
+                    val scheduled = ownerTaskScheduler.schedule(
+                        command = scheduleIntent.command,
+                        runAtEpochMillis = scheduleIntent.runAtEpochMillis,
+                        intervalMillis = scheduleIntent.intervalMillis,
+                        requiresNetwork = scheduleIntent.requiresNetwork
+                    )
+                    val dateText = java.text.DateFormat.getDateTimeInstance().format(
+                        java.util.Date(scheduled.runAtEpochMillis)
+                    )
+                    val cadence = scheduled.intervalMillis?.let { " · repeats every " + it / 60_000L + " minutes" }.orEmpty()
+                    chats.add(
+                        "assistant",
+                        "কাজটি Android WorkManager-এ স্থায়ীভাবে schedule করা হয়েছে।\n" +
+                            "Task ID: " + scheduled.id + "\n" +
+                            "পরবর্তী run: " + dateText + cadence + "\n" +
+                            "কমান্ডটি encrypted local storage-এ রাখা হয়েছে। Android battery/Doze বা network constraint-এর কারণে নির্ধারিত সময়ের পরে চালাতে পারে। Payment/transfer হলে সেটি automatic execute হবে না; owner approval না পাওয়া পর্যন্ত থামবে।",
+                        "scheduled-task-created"
+                    )
+                    motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
+                    return@launch
+                }
+
+                val cancelId = Regex(
+                    """(?i)^(?:cancel|delete)\s+(?:scheduled task|schedule)\s+([A-Za-z0-9._-]{8,80})$|^(?:শিডিউল বাতিল|শিডিউল মুছে ফেল)\s+([A-Za-z0-9._-]{8,80})$"""
+                ).find(input)?.let { it.groupValues[1].ifBlank { it.groupValues[2] } }
+                if (cancelId != null) {
+                    val cancelled = ownerTaskScheduler.cancel(cancelId)
+                    chats.add(
+                        "assistant",
+                        if (cancelled) "Scheduled task বন্ধ করা হয়েছে: " + cancelId
+                        else "এই Task ID-তে কোনো active schedule পাওয়া যায়নি।",
+                        "scheduled-task-cancelled"
+                    )
+                    motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
+                    return@launch
+                }
+
+                if (input.equals("show my schedules", true) || input.equals("আমার শিডিউল দেখাও", true)) {
+                    val scheduled = ownerTaskScheduler.list()
+                    val summary = if (scheduled.isEmpty()) {
+                        "কোনো scheduled task নেই।"
+                    } else scheduled.joinToString("\n\n") { item ->
+                        item.id + " · " + item.status.name + "\n" +
+                            java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.runAtEpochMillis)) +
+                            (item.lastRunAtEpochMillis?.let { "\nসর্বশেষ run: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) }.orEmpty()) +
+                            (item.lastResult?.let { "\nফল: " + it.take(700) }.orEmpty())
+                    }
+                    chats.add("assistant", summary, "scheduled-task-list")
+                    motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
+                    return@launch
+                }
+
                 motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.ACTION_STARTED))
                 val reply = execution.handle(input, connectivity.value)
                 val answer = if (reply.requiresModel) {
