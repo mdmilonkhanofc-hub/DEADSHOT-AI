@@ -3,6 +3,8 @@
 #include <iomanip>
 #include <cmath>
 #include <algorithm>
+#include <cstring>
+#include <atomic>
 #include <vector>
 #include <exception>
 #include <string>
@@ -31,8 +33,14 @@ constexpr int   N_THREADS_MIN           = 2;
 constexpr int   N_THREADS_MAX           = 4;
 constexpr int   N_THREADS_HEADROOM      = 2;
 
-constexpr int   DEFAULT_CONTEXT_SIZE    = 2048;
 constexpr int   OVERFLOW_HEADROOM       = 4;
+static int      g_context_size           = 0;
+static std::atomic<float> g_model_load_progress{0.0f};
+
+static bool model_load_progress_callback(float progress, void *) {
+    g_model_load_progress.store(std::clamp(progress, 0.0f, 1.0f), std::memory_order_relaxed);
+    return true;
+}
 constexpr int   BATCH_SIZE              = 64;
 constexpr float DEFAULT_SAMPLER_TEMP    = 0.3f;
 
@@ -61,14 +69,36 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstring jmodel_path) {
+Java_com_arm_aichat_internal_InferenceEngineImpl_load(
+        JNIEnv *env, jobject, jstring jmodel_path, jint context_length_override) {
     llama_model_params model_params = llama_model_default_params();
     // Keep model weights file-backed and reclaimable under Android memory pressure.
     // The pinned llama.cpp API replaced use_mmap/use_mlock with load_mode/lazy_mode.
     model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
     model_params.lazy_mode = LLAMA_LAZY_MODE_AUTO;
-
+    // This override is supplied only for the pinned Qwen2.5-1.5B-Instruct
+    // artifact. Other imported GGUF models keep their own metadata untouched.
     const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
+    if (model_path == nullptr) return 1;
+
+    llama_model_kv_override context_overrides[2]{};
+    if (context_length_override > 0) {
+        if (context_length_override != 32_768) {
+            env->ReleaseStringUTFChars(jmodel_path, model_path);
+            return 2;
+        }
+        context_overrides[0].tag = LLAMA_KV_OVERRIDE_TYPE_INT;
+        std::strncpy(
+            context_overrides[0].key,
+            "qwen2.context_length",
+            sizeof(context_overrides[0].key) - 1
+        );
+        context_overrides[0].val_i64 = context_length_override;
+        model_params.kv_overrides = context_overrides;
+    }
+    model_params.progress_callback = model_load_progress_callback;
+    model_params.progress_callback_user_data = nullptr;
+    g_model_load_progress.store(0.0f, std::memory_order_relaxed);
     LOGd("%s: Loading model from: \n%s\n", __func__, model_path);
 
     auto *model = llama_model_load_from_file(model_path, model_params);
@@ -77,10 +107,33 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstr
         return 1;
     }
     g_model = model;
+    g_context_size = llama_model_n_ctx_train(g_model);
+    if (context_length_override > 0 && g_context_size != context_length_override) {
+        LOGe("Qwen context metadata override was not applied (expected %d, got %d).",
+             context_length_override, g_context_size);
+        llama_model_free(g_model);
+        g_model = nullptr;
+        g_context_size = 0;
+        return 3;
+    }
+    if (g_context_size <= OVERFLOW_HEADROOM + 64) {
+        llama_model_free(g_model);
+        g_model = nullptr;
+        g_context_size = 0;
+        return 2;
+    }
+    g_model_load_progress.store(1.0f, std::memory_order_relaxed);
+    LOGi("Model metadata advertises a %d-token context window.", g_context_size);
     return 0;
 }
 
-static llama_context *init_context(llama_model *model, const int n_ctx = DEFAULT_CONTEXT_SIZE) {
+extern "C"
+JNIEXPORT jfloat JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_getLoadProgress(JNIEnv *, jobject) {
+    return g_model_load_progress.load(std::memory_order_relaxed);
+}
+
+static llama_context *init_context(llama_model *model, const int n_ctx = 0) {
     if (!model) {
         LOGe("%s: model cannot be null", __func__);
         return nullptr;
@@ -95,11 +148,15 @@ static llama_context *init_context(llama_model *model, const int n_ctx = DEFAULT
     // Context parameters setup
     llama_context_params ctx_params = llama_context_default_params();
     const int trained_context_size = llama_model_n_ctx_train(model);
-    if (n_ctx > trained_context_size) {
-        LOGw("%s: Model was trained with only %d context size! Enforcing %d context size...",
-             __func__, trained_context_size, n_ctx);
+    const int requested_context_size = n_ctx > 0 ? n_ctx : trained_context_size;
+    if (requested_context_size > trained_context_size) {
+        LOGw("%s: Requested context %d exceeds model metadata %d; using model metadata.",
+             __func__, requested_context_size, trained_context_size);
     }
-    ctx_params.n_ctx = n_ctx;
+    ctx_params.n_ctx = std::min(requested_context_size, trained_context_size);
+    // Quantized K/V cache reduces context memory while retaining the full model context.
+    ctx_params.type_k = GGML_TYPE_Q8_0;
+    ctx_params.type_v = GGML_TYPE_Q8_0;
     ctx_params.n_batch = BATCH_SIZE;
     ctx_params.n_ubatch = BATCH_SIZE;
     ctx_params.n_threads = n_threads;
@@ -120,7 +177,11 @@ static common_sampler *new_sampler(float temp) {
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_prepare(JNIEnv * /*env*/, jobject /*unused*/) {
-    auto *context = init_context(g_model);
+    if (g_context_size <= OVERFLOW_HEADROOM + 64) {
+        LOGe("Model context metadata is unavailable.");
+        return 1;
+    }
+    auto *context = init_context(g_model, g_context_size);
     if (!context) { return 1; }
     g_context = context;
     g_batch = common_batch(context);
@@ -266,6 +327,7 @@ constexpr const char *ROLE_ASSISTANT    = "assistant";
 static std::vector<common_chat_msg> chat_msgs;
 static llama_pos system_prompt_position;
 static llama_pos current_position;
+static llama_pos stop_generation_position;
 
 static void reset_long_term_states(const bool clear_kv_cache = true) {
     chat_msgs.clear();
@@ -286,10 +348,17 @@ static void reset_long_term_states(const bool clear_kv_cache = true) {
  */
 static void shift_context() {
     const int n_discard = (current_position - system_prompt_position) / 2;
+    if (n_discard <= 0) return;
     LOGi("%s: Discarding %d tokens", __func__, n_discard);
     llama_memory_seq_rm(llama_get_memory(g_context), 0, system_prompt_position, system_prompt_position + n_discard);
     llama_memory_seq_add(llama_get_memory(g_context), 0, system_prompt_position + n_discard, current_position, -n_discard);
     current_position -= n_discard;
+    if (stop_generation_position > system_prompt_position) {
+        stop_generation_position = std::max(
+            system_prompt_position,
+            stop_generation_position - n_discard
+        );
+    }
     LOGi("%s: Context shifting done! Current position: %d", __func__, current_position);
 }
 
@@ -319,7 +388,6 @@ static std::string chat_add_and_format(const std::string &role, const std::strin
  * - token chars caching
  * - current assistant message being generated
  */
-static llama_pos stop_generation_position;
 static std::string cached_token_chars;
 static std::ostringstream assistant_ss;
 
@@ -343,7 +411,7 @@ static int decode_tokens_in_batches(
         LOGv("%s: Preparing a batch size of %d starting at: %d", __func__, cur_batch_size, i);
 
         // Shift context if current batch cannot fit into the context
-        if (start_pos + i + cur_batch_size >= DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM) {
+        if (start_pos + i + cur_batch_size >= g_context_size - OVERFLOW_HEADROOM) {
             LOGw("%s: Current batch won't fit into context! Shifting...", __func__);
             shift_context();
         }
@@ -397,7 +465,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(
     }
 
     // Handle context overflow
-    const int max_batch_size = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM;
+    const int max_batch_size = g_context_size - OVERFLOW_HEADROOM;
     if ((int) system_tokens.size() > max_batch_size) {
         LOGe("%s: System prompt too long for context! %d tokens, max: %d",
              __func__, (int) system_tokens.size(), max_batch_size);
@@ -443,7 +511,16 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
     // Reserve room for the system prompt, this user message, and the requested
     // response. Reject oversized input rather than silently truncating private context.
     const int user_prompt_size = (int) user_tokens.size();
-    const int remaining_context = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM - current_position - n_predict;
+    int remaining_context = g_context_size - OVERFLOW_HEADROOM - current_position - n_predict;
+    // Evict older dialogue tokens before rejecting a request; there is no
+    // application-specific character/token cap above the model's own context.
+    while (user_prompt_size > remaining_context &&
+           current_position > system_prompt_position + 1) {
+        const llama_pos previous_position = current_position;
+        shift_context();
+        if (current_position >= previous_position) break;
+        remaining_context = g_context_size - OVERFLOW_HEADROOM - current_position - n_predict;
+    }
     if (remaining_context <= 0 || user_prompt_size > remaining_context) {
         LOGe("%s: Prompt exceeds available context (input=%d, remaining=%d, output=%d)",
              __func__, user_prompt_size, remaining_context, n_predict);
@@ -503,7 +580,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_generateNextToken(
         jobject /*unused*/
 ) {
     // Infinite text generation via context shifting
-    if (current_position >= DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM) {
+    if (current_position >= g_context_size - OVERFLOW_HEADROOM) {
         LOGw("%s: Context full! Shifting...", __func__);
         shift_context();
     }

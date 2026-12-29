@@ -16,8 +16,8 @@ data class ConversationContextEntry(
 object ConversationContextBuilder {
     fun build(
         entries: List<ConversationContextEntry>,
-        maxItems: Int = 8,
-        maxCharacters: Int = 1_200
+        maxItems: Int = Int.MAX_VALUE,
+        maxCharacters: Int = Int.MAX_VALUE
     ): String {
         require(maxItems >= 0) { "Conversation context item limit cannot be negative." }
         require(maxCharacters >= 0) { "Conversation context character limit cannot be negative." }

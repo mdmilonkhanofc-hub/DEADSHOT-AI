@@ -19,6 +19,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -83,7 +86,10 @@ internal class InferenceEngineImpl private constructor(
     private external fun init(nativeLibDir: String)
 
     @FastNative
-    private external fun load(modelPath: String): Int
+    private external fun load(modelPath: String, contextLengthOverride: Int): Int
+
+    @FastNative
+    private external fun getLoadProgress(): Float
 
     @FastNative
     private external fun prepare(): Int
@@ -112,6 +118,8 @@ internal class InferenceEngineImpl private constructor(
     private val _state =
         MutableStateFlow<InferenceEngine.State>(InferenceEngine.State.Uninitialized)
     override val state: StateFlow<InferenceEngine.State> = _state.asStateFlow()
+    private val _loadProgress = MutableStateFlow(0f)
+    override val loadProgress: StateFlow<Float> = _loadProgress.asStateFlow()
 
     private var _readyForSystemPrompt = false
     @Volatile
@@ -150,7 +158,7 @@ internal class InferenceEngineImpl private constructor(
     /**
      * Load the LLM
      */
-    override suspend fun loadModel(pathToModel: String) =
+    override suspend fun loadModel(pathToModel: String, contextLengthOverride: Int) =
         withContext(llamaDispatcher) {
             check(_state.value is InferenceEngine.State.Initialized) {
                 "Cannot load model in ${_state.value.javaClass.simpleName}!"
@@ -166,19 +174,39 @@ internal class InferenceEngineImpl private constructor(
 
                 Log.i(TAG, "Loading model... \n$pathToModel")
                 _readyForSystemPrompt = false
+                _loadProgress.value = 0f
                 _state.value = InferenceEngine.State.LoadingModel
-                load(pathToModel).let {
-                    // TODO-han.yin: find a better way to pass other error codes
-                    if (it != 0) throw UnsupportedArchitectureException()
+                val progressPoller = CoroutineScope(Dispatchers.Default).launch {
+                    while (isActive) {
+                        _loadProgress.value = getLoadProgress().coerceIn(0f, 1f) * 0.90f
+                        delay(100L)
+                    }
                 }
-                prepare().let {
-                    if (it != 0) throw IOException("Failed to prepare resources")
+                try {
+                    require(contextLengthOverride >= 0) { "Context length override cannot be negative." }
+                    val loadResult = load(pathToModel, contextLengthOverride)
+                    when (loadResult) {
+                        0 -> Unit
+                        2 -> throw IllegalArgumentException("Unsupported local model context override.")
+                        3 -> throw IOException(
+                            "The pinned Qwen2.5 32K context override was not accepted by llama.cpp. " +
+                                "The model was not loaded with a reduced context."
+                        )
+                        else -> throw UnsupportedArchitectureException()
+                    }
+                    progressPoller.cancelAndJoin()
+                    _loadProgress.value = 0.93f
+                    prepare().let {
+                        if (it != 0) throw IOException("Failed to prepare resources")
+                    }
+                    _loadProgress.value = 0.97f
+                    Log.i(TAG, "Model weights and context loaded.")
+                    _readyForSystemPrompt = true
+                    _cancelGeneration = false
+                    _state.value = InferenceEngine.State.ModelReady
+                } finally {
+                    progressPoller.cancel()
                 }
-                Log.i(TAG, "Model loaded!")
-                _readyForSystemPrompt = true
-
-                _cancelGeneration = false
-                _state.value = InferenceEngine.State.ModelReady
             } catch (e: Exception) {
                 Log.e(TAG, (e.message ?: "Error loading model") + "\n" + pathToModel, e)
                 _state.value = InferenceEngine.State.Error(e)
@@ -212,6 +240,7 @@ internal class InferenceEngineImpl private constructor(
             }
             Log.i(TAG, "System prompt processed! Awaiting user prompt...")
             _state.value = InferenceEngine.State.ModelReady
+            _loadProgress.value = 1f
         }
 
     /**
@@ -300,6 +329,7 @@ internal class InferenceEngineImpl private constructor(
                     unload()
 
                     _state.value = InferenceEngine.State.Initialized
+                    _loadProgress.value = 0f
                     Log.i(TAG, "Model unloaded!")
                     Unit
                 }

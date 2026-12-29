@@ -14,11 +14,11 @@ class LocalLlamaProvider(
     override val supportsPersonalData: Boolean = true
     override val supportsImages: Boolean = false
     override val isReady: Boolean
-        get() = runtime.isQwen35Loaded
+        get() = runtime.isQwen25Loaded
 
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
         return try {
-            require(isReady) { "Load Qwen3.5-2B before using the local Master Brain." }
+            require(isReady) { "Load Qwen2.5-1.5B-Instruct before using the local Master Brain." }
             require(request.image == null) {
                 "The on-device Qwen Master Brain is text-only. Use the separately approved image-analysis route."
             }
