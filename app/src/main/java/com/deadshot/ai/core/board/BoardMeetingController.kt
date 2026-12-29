@@ -418,6 +418,9 @@ class BoardMeetingController(
     ): BoardMeetingSession = update(id) { current ->
         require(current.status == BoardMeetingStatus.ACTIVE || current.status == BoardMeetingStatus.PAUSED)
         require(current.activeSpeakerId == null) { "Stop current speaker playback before verification." }
+        require(current.activeAgendaItemId == null &&
+            current.completedAgendaItemIds.size == current.agenda.size
+        ) { "Every Board agenda checkpoint must be completed before independent verification." }
         require(verifierId == INDEPENDENT_VERIFIER_ID && verifierId !in current.participantIds) {
             "Only the registered non-participant Board verifier may record a verification result."
         }
@@ -453,6 +456,9 @@ class BoardMeetingController(
         require(current.status == BoardMeetingStatus.ACTIVE || current.status == BoardMeetingStatus.PAUSED)
         require(current.activeSpeakerId == null) { "Stop current speaker playback before finalizing minutes." }
         require(minutes.isNotBlank() && minutes.length <= MAX_MINUTES_CHARS)
+        check(current.activeAgendaItemId == null &&
+            current.completedAgendaItemIds.size == current.agenda.size
+        ) { "Complete every Board agenda checkpoint before finalizing minutes." }
         val verification = checkNotNull(current.verification) {
             "Board minutes cannot be finalized before independent verification."
         }
