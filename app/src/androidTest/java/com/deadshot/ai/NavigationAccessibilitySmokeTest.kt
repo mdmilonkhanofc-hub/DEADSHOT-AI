@@ -62,6 +62,9 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithContentDescription("Open navigation")
             .assertIsDisplayed()
             .assertHasClickAction()
+        compose.onNodeWithContentDescription("Start voice listening")
+            .assertIsDisplayed()
+            .assertHasClickAction()
         compose.onNodeWithContentDescription("Send message")
             .assertIsDisplayed()
     }
