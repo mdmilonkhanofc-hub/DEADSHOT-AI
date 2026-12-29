@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.SkillVerificationReceipt
 
 interface DeadshotSkill {
     val id: String
@@ -10,6 +11,13 @@ interface DeadshotSkill {
     fun requiresOwnerApproval(task: BrainTask): Boolean = false
 
     suspend fun execute(task: BrainTask): Result<String>
+
+    /**
+     * Must independently re-open/check the real artifact or external postcondition.
+     * Return null when the adapter cannot prove that the requested result exists.
+     * Model self-review and a successful execute() call are not verification.
+     */
+    suspend fun verifyExecution(task: BrainTask, output: String): SkillVerificationReceipt? = null
 }
 
 class SkillRegistry {
