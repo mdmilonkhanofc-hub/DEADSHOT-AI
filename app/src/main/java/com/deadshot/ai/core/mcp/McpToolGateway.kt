@@ -1,0 +1,164 @@
+package com.deadshot.ai.core.mcp
+
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import org.json.JSONObject
+
+data class McpAvailableTool(
+    val serverId: String,
+    val name: String,
+    val description: String,
+    val risk: McpToolRisk,
+    val inputSchema: JSONObject
+)
+
+/**
+ * Stateful host MCP gateway. It loads only owner-approved configurations, keeps
+ * remote tool descriptions as untrusted metadata, validates every argument
+ * against the discovered schema and applies host-configured risk before a call.
+ */
+class McpToolGateway(
+    private val registry: McpServerRegistry,
+    private val secretProvider: McpSecretProvider
+) {
+    private data class Runtime(
+        val client: McpStreamableHttpClient,
+        val toolsByName: Map<String, McpToolDescriptor>
+    )
+
+    private val runtimes = ConcurrentHashMap<String, Runtime>()
+
+    suspend fun connect(serverId: String): List<McpAvailableTool> {
+        val configuration = requireNotNull(registry.get(serverId)) {
+            "The MCP server is not configured in the owner's encrypted allowlist."
+        }
+        require(configuration.enabled) { "The MCP server is disabled." }
+        runtimes[serverId]?.let { runtime ->
+            return listAvailable(configuration, runtime)
+        }
+
+        val client = McpStreamableHttpClient(configuration, secretProvider)
+        try {
+            client.initialize()
+            val descriptors = client.listTools()
+                .filter { it.name in configuration.approvedToolIds }
+                .associateBy { it.name }
+            require(descriptors.isNotEmpty()) {
+                "The connected MCP server exposes no tools from the owner's approved allowlist."
+            }
+            val runtime = Runtime(client, descriptors)
+            val previous = runtimes.putIfAbsent(serverId, runtime)
+            if (previous != null) {
+                runCatching { client.closeSession() }
+                return listAvailable(configuration, previous)
+            }
+            return listAvailable(configuration, runtime)
+        } catch (failure: Exception) {
+            runCatching { client.closeSession() }
+            throw failure
+        }
+    }
+
+    fun availableTools(): List<McpAvailableTool> =
+        runtimes.entries.flatMap { (serverId, runtime) ->
+            val configuration = registry.get(serverId) ?: return@flatMap emptyList()
+            if (!configuration.enabled) return@flatMap emptyList()
+            listAvailable(configuration, runtime)
+        }.sortedWith(compareBy<McpAvailableTool> { it.serverId }.thenBy { it.name })
+
+    fun requiresOwnerApproval(serverId: String, toolName: String): Boolean {
+        val configuration = registry.get(serverId) ?: return true
+        if (!configuration.enabled) return true
+        return runCatching { configuration.requiresOwnerApproval(toolName) }.getOrDefault(true)
+    }
+
+    fun riskOf(serverId: String, toolName: String): McpToolRisk =
+        requireNotNull(registry.get(serverId)) { "MCP server is not approved." }.riskOf(toolName)
+
+    suspend fun callTool(
+        serverId: String,
+        toolName: String,
+        arguments: JSONObject,
+        ownerApproved: Boolean
+    ): McpToolResult {
+        val configuration = requireNotNull(registry.get(serverId)) {
+            "MCP server is not configured in the owner's approved allowlist."
+        }
+        require(configuration.enabled) { "The MCP server is disabled." }
+        require(toolName in configuration.approvedToolIds) {
+            "The requested MCP tool is not owner-approved."
+        }
+        val risk = configuration.riskOf(toolName)
+        if (risk == McpToolRisk.HIGH_RISK) {
+            require(ownerApproved) {
+                "This high-risk MCP tool requires the top-level workflow's exact owner approval before execution."
+            }
+        }
+
+        val runtime = runtimes[serverId]
+            ?: throw IllegalStateException("MCP handshake has not completed. Connect the server first.")
+        val descriptor = runtime.toolsByName[toolName]
+            ?: throw IllegalArgumentException("The requested tool was not discovered in the connected MCP server.")
+        McpToolSchemaValidator.validate(descriptor.inputSchema, arguments)
+
+        val now = System.currentTimeMillis()
+        val approval = if (risk == McpToolRisk.HIGH_RISK) {
+            val hash = payloadHash(serverId, toolName, arguments)
+            McpToolActionApproval(
+                serverId = serverId,
+                toolName = toolName,
+                payloadSha256 = hash,
+                approvedAtEpochMillis = now,
+                expiresAtEpochMillis = now + OWNER_APPROVAL_TTL_MS,
+                ownerConfirmed = ownerApproved
+            )
+        } else null
+
+        val result = runtime.client.callTool(toolName, arguments, approval)
+        require(!result.isError) {
+            "The MCP server reported a tool error. Its output is untrusted and no success is claimed."
+        }
+        return result
+    }
+
+    suspend fun disconnect(serverId: String) {
+        val runtime = runtimes.remove(serverId) ?: return
+        runCatching { runtime.client.closeSession() }
+    }
+
+    suspend fun disconnectAll() {
+        val ids = runtimes.keys.toList()
+        ids.forEach { disconnect(it) }
+    }
+
+    suspend fun removeServer(serverId: String): Boolean {
+        disconnect(serverId)
+        return registry.remove(serverId)
+    }
+
+    private fun listAvailable(
+        configuration: McpServerConfiguration,
+        runtime: Runtime
+    ): List<McpAvailableTool> = runtime.toolsByName.values.mapNotNull { tool ->
+        if (tool.name !in configuration.approvedToolIds) return@mapNotNull null
+        McpAvailableTool(
+            serverId = configuration.serverId,
+            name = tool.name,
+            description = tool.description,
+            risk = configuration.riskOf(tool.name),
+            inputSchema = tool.inputSchema
+        )
+    }
+
+    private fun payloadHash(serverId: String, toolName: String, arguments: JSONObject): String {
+        val canonical = serverId + "\\n" + toolName + "\\n" + arguments.toString()
+        return MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    private companion object {
+        const val OWNER_APPROVAL_TTL_MS = 5L * 60L * 1000L
+    }
+}
