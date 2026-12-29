@@ -54,6 +54,7 @@ import com.deadshot.ai.core.agent.PersonalAgentBoardroomRuntime
 import com.deadshot.ai.core.agent.PersonalAgentCatalog
 import com.deadshot.ai.core.agent.PersonalAgentMode
 import com.deadshot.ai.core.agent.AgentPresenceState
+import com.deadshot.ai.core.agent.PersonalAgentPerformanceMetrics
 
 @Composable
 fun PersonalAgentWorkspaceScreen(
@@ -368,6 +369,7 @@ fun PersonalAgentConversationScreen(
     busy: Boolean,
     presence: AgentPresenceState = AgentPresenceState.IDLE,
     audioVm: AudioRuntimeViewModel,
+    performance: PersonalAgentPerformanceMetrics? = null,
     onSend: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -405,6 +407,19 @@ fun PersonalAgentConversationScreen(
             }
         }
         Text(agent.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        performance?.let { metrics ->
+            MotionEntrance(key = "agent-performance-" + agent.id, durationMillis = 240L) {
+                Text(
+                    "এই সেশনের মেট্রিক্স · অনুরোধ " + metrics.requestsReceived +
+                        " · যাচাইকৃত কাজ " + metrics.independentlyVerifiedTasks +
+                        " · যাচাই অপেক্ষমাণ/blocked " + metrics.blockedOrApprovalTasks +
+                        " · ব্যর্থ " + metrics.failedRequests +
+                        " · গড় সময় " + metrics.averageResponseLatencyMillis + " ms",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         androidx.compose.foundation.lazy.LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
