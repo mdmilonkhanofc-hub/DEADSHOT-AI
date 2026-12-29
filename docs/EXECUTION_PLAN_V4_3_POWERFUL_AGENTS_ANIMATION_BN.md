@@ -59,7 +59,7 @@ Chat flow থেকেই `@BOARDROOM NORMAL:`, `@BOARDROOM DARK:` বা `@BOAR
 - shaded face/armor gradient, eye socket highlight, expressive brow, gaze, blink এবং role-specific insignia।
 - বাস্তব Agent presence state অনুযায়ী breathing, speaking-reactive mouth cadence, listening, working, success ও error motion।
 - App-owned frame clock-চালিত summon/entrance এবং EXITING fade/scale/translation path।
-- message arrival, status label, Boardroom participant spotlight ও turn entrance।
+- message arrival, status label, Boardroom participant row ও turn entrance; active speaker-এর জন্য 104dp animated holographic stage এবং direct conversation-এ 96dp avatar focus।
 - JVM test source-এ ছয়টি unique effect, profile bounds, male Agent mapping ও fallback যাচাই।
 - Chat, History, Settings navigation অপরিবর্তিত; Agent ও Boardroom contextual surface হিসেবে খোলে ও বন্ধ হয়।
 
