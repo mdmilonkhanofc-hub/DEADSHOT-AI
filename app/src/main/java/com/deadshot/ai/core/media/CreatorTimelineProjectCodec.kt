@@ -8,7 +8,7 @@ import org.json.JSONObject
  * It contains IDs and timing, never arbitrary file paths or executable content.
  */
 object CreatorTimelineProjectCodec {
-    const val SCHEMA_VERSION = 1
+    const val SCHEMA_VERSION = 2
     const val MAX_JSON_CHARS = 240_000
     private const val MAX_BEATS = 20_000
     private const val MAX_ASSETS = 10_000
@@ -74,6 +74,7 @@ object CreatorTimelineProjectCodec {
                 .put("attribution", clip.attribution ?: JSONObject.NULL)
                 .put("headline_text", clip.headlineText ?: JSONObject.NULL)
                 .put("supporting_text", clip.supportingText ?: JSONObject.NULL)
+                .put("motion_code", clip.motionCode ?: JSONObject.NULL)
                 .put("chart_data", clip.chartData?.let { chart ->
                     JSONObject()
                         .put("title", chart.title)
@@ -124,7 +125,8 @@ object CreatorTimelineProjectCodec {
             "Timeline JSON is empty or exceeds the encrypted 240 KB project limit."
         }
         val root = JSONObject(source)
-        require(root.getInt("schema_version") == SCHEMA_VERSION) {
+        val schemaVersion = root.getInt("schema_version")
+        require(schemaVersion in 1..SCHEMA_VERSION) {
             "Unsupported timeline schema version."
         }
 
@@ -184,6 +186,7 @@ object CreatorTimelineProjectCodec {
                 attribution = item.nullableString("attribution"),
                 headlineText = item.nullableString("headline_text"),
                 supportingText = item.nullableString("supporting_text"),
+                motionCode = if (schemaVersion >= 2) item.nullableString("motion_code") else null,
                 chartData = item.optJSONObject("chart_data")?.let { chart ->
                     val pointJson = chart.getJSONArray("points")
                     require(pointJson.length() in 2..12) { "Stored chart payload is outside the 2–12 point limit." }

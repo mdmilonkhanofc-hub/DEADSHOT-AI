@@ -2,6 +2,7 @@ package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
+import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
 import com.deadshot.ai.core.media.CreatorPcmPeakMaster
 import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
@@ -36,6 +37,11 @@ class CreatorSoundDesignerSkill(
             "A complete SHA-256 verified offline narration WAV manifest is required before sound design."
         )
         require(manifest.chunks.isNotEmpty()) { "The narration manifest contains no audio tracks." }
+        val soundtrackStems = CreatorSoundtrackManifestLoader.loadOwnerApprovedStems(
+            projectsRoot = projectsRootDirectory,
+            projectId = projectId,
+            outputSampleRate = OUTPUT_SAMPLE_RATE
+        )
 
         val outputDirectory = File(projectsRootDirectory, "$projectId/generated/audio").canonicalFile
         val projectRoot = projectsRootDirectory.canonicalFile
@@ -47,7 +53,7 @@ class CreatorSoundDesignerSkill(
         }
         val output = File(outputDirectory, "narration-mix.wav")
         val result = mixer.mixToWav(
-            tracks = manifest.chunks,
+            tracks = manifest.chunks + soundtrackStems,
             destination = output,
             outputSampleRate = OUTPUT_SAMPLE_RATE,
             outputChannels = OUTPUT_CHANNELS
@@ -82,8 +88,11 @@ class CreatorSoundDesignerSkill(
                 appendLine("SHA-256: $digest")
                 appendLine("Verified narration chunks mixed: ${manifest.chunks.size}")
                 appendLine("Voice: ${manifest.voiceName}")
-                appendLine("Music / ambience / SFX: not attached; no licensed stems were supplied to this run.")
-                appendLine("Rights status: not self-certified; any external stem requires trusted provenance and licence review.")
+                appendLine("Owner-approved soundtrack stems mixed: ${soundtrackStems.size}")
+                val stemSummary = soundtrackStems.groupingBy { it.role.name }.eachCount().entries.sortedBy { it.key }
+                    .joinToString(", ") { "${it.key}=${it.value}" }
+                appendLine(if (soundtrackStems.isEmpty()) "Music / ambience / SFX: no owner-approved stems were supplied." else "Music / ambience / SFX: $stemSummary")
+                appendLine("Stem file hashes and supplied provenance references were checked locally; provenance is not legal clearance and final rights review remains mandatory.")
                 append("This is a peak-mastered narration stem, not LUFS mastering or a claim that the full cinematic soundtrack is complete.")
             }
         )

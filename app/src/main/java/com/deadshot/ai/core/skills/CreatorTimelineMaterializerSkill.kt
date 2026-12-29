@@ -19,6 +19,7 @@ import com.deadshot.ai.core.media.CreatorChartPoint
 import com.deadshot.ai.core.media.CreatorMapData
 import com.deadshot.ai.core.media.CreatorMapPoint
 import com.deadshot.ai.core.media.CreatorTimelineClip
+import com.deadshot.ai.core.media.CreatorMotionCodeCompiler
 import com.deadshot.ai.core.media.CreatorTimelineProject
 import com.deadshot.ai.core.media.CreatorTimelineProjectCodec
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
@@ -190,7 +191,10 @@ class CreatorTimelineMaterializerSkill(
                 appendLine("You are DEADSHOT's deterministic documentary scene-plan compiler.")
                 appendLine("Return ONLY one valid JSON object; no markdown, preamble, extra keys or comments.")
                 appendLine("Create exactly ${batch.size} scenes, one for EACH sentence/phrase-level narration unit. Do not combine separate units into one scene.")
-                appendLine("Each scene schema: {\"unit_index\":1,\"visual_treatment\":\"ANIMATED_GRAPHIC\",\"headline\":\"verbatim words from this unit\",\"supporting_text\":\"optional verbatim words from this unit\",\"motion_description\":\"specific animation direction\",\"claim_ids\":[\"host-pending-claim-id\"],\"asset_id\":\"optional exact trusted video asset ID\",\"chart_data\":null,\"map_data\":null}.")
+                appendLine("Each scene schema: {\"unit_index\":1,\"visual_treatment\":\"ANIMATED_GRAPHIC\",\"headline\":\"verbatim words from this unit\",\"supporting_text\":\"optional verbatim words from this unit\",\"motion_description\":\"specific animation direction\",\"motion_code\":{\"schema_version\":1,\"commands\":[...]},\"claim_ids\":[\"host-pending-claim-id\"],\"asset_id\":\"optional exact trusted video asset ID\",\"chart_data\":null,\"map_data\":null}.")
+                appendLine("MOTION CODE IS REQUIRED FOR EVERY SCENE. It is a versioned declarative JSON drawing language, NOT Kotlin, JavaScript, a shader or executable source code.")
+                appendLine("Use 1-8 commands per scene; allowed op values are rect, circle, line and text. Every command uses x,y normalized 0..1 and color as #RRGGBB. rect needs width/height; circle needs radius; line uses width/height as endpoint deltas; text uses text and size and optional align left/center/right. Optional fields: stroke_color, stroke_width, start_fraction 0..1, duration_fraction 0..1, enter none/fade/scale/slide_up/slide_left, easing linear/ease_out/ease_in_out.")
+                appendLine("Text drawing must be a verbatim substring of the exact spoken narration unit. No invented numbers, facts or labels. No paths, URLs, imports, scripts, loops, functions, shaders, eval or external resources.")
                 appendLine("Allowed visual_treatment values: MOVING_FOOTAGE only with an exact listed asset_id; otherwise ANIMATED_GRAPHIC, ANIMATED_CHART, ANIMATED_MAP, SCIENTIFIC_SIMULATION, KINETIC_TYPOGRAPHY or SPLIT_SCREEN_COMPARISON.")
                 appendLine("For ANIMATED_CHART, chart_data must be {title,unit_label,x_axis_title,y_axis_title,points:[{id,label,value,claim_id}]}; include 2–12 points and link every exact value to a claim_id also present in claim_ids. For ANIMATED_MAP, map_data must be {title,points:[{id,label,latitude,longitude,claim_id}]}; include 2–24 points and link every exact coordinate to a claim_id also present in claim_ids.")
                 appendLine("Only create chart values or map coordinates when exact source data are explicitly present in the owner-provided research/storyboard context. Never infer, estimate or fabricate values or coordinates. If exact data are unavailable, use a non-data procedural visual instead. A map is rendered as a coordinate plot, not a street map.")
@@ -300,6 +304,9 @@ class CreatorTimelineMaterializerSkill(
                 val headline = item.getString("headline").trim()
                 val supporting = item.optString("supporting_text", "").trim()
                 val motionDescription = item.getString("motion_description").trim()
+                val motionCodeJson = item.optJSONObject("motion_code")
+                    ?: throw IllegalArgumentException("Scene ${unit.index} is missing its required Motion Code program.")
+                val motionCode = CreatorMotionCodeCompiler.compile(motionCodeJson.toString(), unit.text)
                 val claimArray = item.optJSONArray("claim_ids")
                 val claimIds = if (claimArray == null) emptyList() else
                     (0 until claimArray.length()).map { claimArray.getString(it).trim() }
@@ -434,7 +441,8 @@ class CreatorTimelineMaterializerSkill(
                     headlineText = headline,
                     supportingText = supporting.takeIf { it.isNotBlank() },
                     chartData = chartData,
-                    mapData = mapData
+                    mapData = mapData,
+                    motionCode = motionCode
                 )
                 consumedSamples = nextSamples
                 consumedCharacters += unit.text.length
@@ -572,7 +580,7 @@ class CreatorTimelineMaterializerSkill(
         const val MAX_RESEARCH_CONTEXT_CHARS = 4_000
         const val MAX_DEPENDENCY_CHARS = 6_000
         const val MAX_MODEL_PROMPT_CHARS = 20_000
-        const val MAX_MODEL_OUTPUT_CHARS = 10_000
+        const val MAX_MODEL_OUTPUT_CHARS = 20_000
         const val MAX_CLAIM_IDS_PER_SCENE = 4
         const val MAX_PENDING_CLAIM_IDS = 64
         const val MAX_ASSET_ALLOWLIST = 24

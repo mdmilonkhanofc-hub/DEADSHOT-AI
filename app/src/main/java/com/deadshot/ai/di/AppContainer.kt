@@ -21,11 +21,13 @@ import com.deadshot.ai.core.skills.CreatorProjectHistorySkill
 import com.deadshot.ai.core.skills.CreatorRightsAuditSkill
 import com.deadshot.ai.core.skills.CreatorMediaQualitySkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
+import com.deadshot.ai.core.skills.CreatorTimelineEditorSkill
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.CommandDrivenWorkflowExecutor
 import com.deadshot.ai.core.workflow.EncryptedWorkflowApprovalStore
@@ -196,6 +198,7 @@ class AppContainer(context: Context) {
         "voice_director",
         "sound_designer",
         "creator_timeline_materializer",
+        "creator_timeline_editor",
         "professional_video_editor",
         "youtube_channel_analyst",
         "debate_session",
@@ -235,6 +238,9 @@ class AppContainer(context: Context) {
         creatorProjectsRoot, creatorProjectProtector
     )
     private val creatorPreviewArtifactStore = CreatorPreviewArtifactStore(
+        creatorProjectsRoot, creatorProjectProtector
+    )
+    private val creatorPreviewApprovalStore = CreatorPreviewApprovalStore(
         creatorProjectsRoot, creatorProjectProtector
     )
     val youtubePublishJobStore = CreatorYouTubePublishJobStore(
@@ -336,6 +342,14 @@ class AppContainer(context: Context) {
         )
         professionalSkillRegistry.register(
             CreatorSoundDesignerSkill(profile("sound_designer"), creatorProjectsRoot)
+        )
+        professionalSkillRegistry.register(
+            CreatorTimelineEditorSkill(
+                profile("creator_timeline_editor"),
+                creatorProjectsRoot,
+                creatorTimelineProjectStore,
+                creatorPreviewApprovalStore
+            )
         )
         professionalSkillRegistry.register(
             CreatorTimelineMaterializerSkill(
@@ -473,6 +487,7 @@ class AppContainer(context: Context) {
             "voice_director" to "voice_director",
             "sound_designer" to "sound_designer",
             "video_editor" to "professional_video_editor",
+            "timeline_editor" to "creator_timeline_editor",
             "thumbnail_metadata" to "thumbnail_metadata_strategist",
             "copyright_auditor" to "copyright_licensing_auditor",
             "independent_qa" to "documentary_quality_controller",

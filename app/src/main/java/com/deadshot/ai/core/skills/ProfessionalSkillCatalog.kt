@@ -203,9 +203,9 @@ object ProfessionalSkillCatalog {
             )
         ),
         ProfessionalSkillProfile(
-            "sound_designer", "Narration Audio Mixer (Sound Design Foundation)",
-            "Build and verify a narration-only PCM mix from real WAV chunks, with timeline offsets, fades, peak mastering and measured RMS/clipping. Licensed music, ambience, SFX sourcing, LUFS mastering and noise repair are not yet implemented.",
-            listOf("pcm_wav_mixer", "narration_peak_master", "streaming_pcm_audio_analyzer"),
+            "sound_designer", "Multitrack PCM Sound Designer",
+            "Mix hash-verified narration with owner-approved MUSIC, AMBIENCE and SOUND_EFFECT WAV stems using timeline offsets, gain, fades and narration-aware ducking. Peak mastering and streaming PCM peak/RMS/clipping analysis are integrated; LUFS mastering, noise repair and automatic licensed-audio sourcing remain incomplete.",
+            listOf("pcm_wav_mixer", "soundtrack_stem_manifest_loader", "narration_ducking", "narration_peak_master", "streaming_pcm_audio_analyzer"),
             listOf("narration master WAV", "measured peak/RMS/clipping report"),
             listOf(
                 g("narration_integrity", "Every narration chunk is present, ordered and hash-verified."),
@@ -227,6 +227,19 @@ object ProfessionalSkillCatalog {
                 g("preview_approval", "The exact preview and timeline hashes are approved by the owner before final export."),
                 g("export_profile", "Output remains within the 2K ceiling and matches the export receipt."),
                 g("media_integrity", "The committed MP4 is reopened and independently checked for H.264/AAC tracks, dimensions, duration, frame rate and audio metrics.")
+            )
+        ),
+        ProfessionalSkillProfile(
+            "creator_timeline_editor", "Frame-Accurate Creator Timeline Editor",
+            "Inspect and revise visual clip timing in the encrypted Motion Studio timeline. Apply optimistic concurrency checks, narration-beat bounds, full timeline validation and preview-approval revocation before producing a new immutable revision.",
+            listOf("encrypted_timeline_store", "timeline_frame_math", "timeline_validator", "preview_approval_store", "timeline_revision_hash"),
+            listOf("timeline inspection report", "versioned timeline revision", "new timeline SHA-256", "approval invalidation receipt"),
+            listOf(
+                g("optimistic_lock", "An edit applies only to the exact timeline SHA-256 the owner reviewed."),
+                g("visual_clip_scope", "Only explicitly identified visual clips are time-adjusted; audio and narration are not silently shifted."),
+                g("beat_bounds", "Edited visual clips remain inside their linked narration beat intervals."),
+                g("timeline_validation", "The complete updated timeline is revalidated and blockers prevent saving."),
+                g("approval_revocation", "Any prior owner preview approval is revoked and the new revision hash invalidates stale previews.")
             )
         ),
         ProfessionalSkillProfile(

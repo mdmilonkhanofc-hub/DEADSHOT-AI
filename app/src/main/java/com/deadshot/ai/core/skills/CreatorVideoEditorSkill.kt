@@ -1,6 +1,10 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
+import com.deadshot.ai.core.media.CreatorAudioMixTrack
+import com.deadshot.ai.core.media.CreatorAudioRole
+import com.deadshot.ai.core.media.CreatorPcmWavReader
+import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.SkillVerificationReceipt
 import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
@@ -59,7 +63,26 @@ class CreatorVideoEditorSkill(
             previewPipeline.renderPreview(
                 project = project,
                 trust = trust,
-                audioTracks = narration.chunks,
+                audioTracks = run {
+                    val root = projectsRootDirectory.canonicalFile
+                    val master = File(root, "$projectId/generated/audio/narration-master.wav").canonicalFile
+                    require(master.toPath().startsWith(root.toPath())) {
+                        "Sound-design master escaped app-private project storage."
+                    }
+                    val stems = CreatorSoundtrackManifestLoader.loadOwnerApprovedStems(root, projectId)
+                    if (stems.isNotEmpty()) {
+                        require(master.isFile) {
+                            "Owner-approved soundtrack stems exist but have not been mixed. Run the sound_designer skill before video preview."
+                        }
+                    }
+                    if (master.isFile) {
+                        val format = CreatorPcmWavReader.inspect(master)
+                        require(format.sampleRate == 48_000 && format.channels == 2 && format.bitsPerSample == 16) {
+                            "Sound-design master must be 48 kHz stereo 16-bit PCM before AAC encoding."
+                        }
+                        listOf(CreatorAudioMixTrack(master, CreatorAudioRole.NARRATION))
+                    } else narration.chunks
+                },
                 destination = destination,
                 assetFrameProvider = assetFrameProvider
             )

@@ -41,6 +41,8 @@ object AgentRoleCatalog {
             "Mix licensed dialogue, music, ambience and effects.", "audio-graph", "stems", "loudness-report", "rights-record"),
         role("video_editor", "Professional Video Editor", AgentDomain.CREATOR,
             "Compose, preview and validate an editable video timeline.", "timeline-engine", "preview-mp4", "media-qa"),
+        role("timeline_editor", "Frame-Accurate Timeline Editor", AgentDomain.CREATOR,
+            "Inspect and revise visual scene timing without altering verified narration.", "encrypted-timeline", "revision-hash", "approval-revocation"),
         role("thumbnail_metadata", "Thumbnail, Title & Metadata Strategist", AgentDomain.CREATOR,
             "Create truthful packaging and metadata variants.", "image-renderer", "thumbnail-files", "metadata-draft"),
         role("copyright_auditor", "Copyright & Asset Licensing Auditor", AgentDomain.SECURITY,

@@ -53,6 +53,7 @@ class CreatorRenderedFrame(
 class CreatorTimelineCanvasRenderer(
     private val assetFrameProvider: CreatorTimelineAssetFrameProvider? = null
 ) {
+    private val motionCodeRenderer = CreatorMotionCodeRenderer()
     fun renderFrame(
         project: CreatorTimelineProject,
         frameIndex: Long,
@@ -91,6 +92,7 @@ class CreatorTimelineCanvasRenderer(
             drawBackground(canvas, project)
             active.forEach { state ->
                 drawVisualClip(canvas, project, state, frameIndex, warnings)
+                motionCodeRenderer.draw(canvas, state.clip, frameIndex)
             }
             return CreatorRenderedFrame(
                 bitmap = bitmap,
@@ -696,7 +698,7 @@ class CreatorTimelineCanvasRenderer(
     }
 
     companion object {
-        const val VERSION = "0.2.0-orbital-motion"
+        const val VERSION = "0.3.0-motion-code-dsl"
         private const val MAX_LONG_EDGE = 2_560
         private const val MAX_SHORT_EDGE = 1_440
         private const val MAX_PREVIEW_PIXELS = 3_686_400L

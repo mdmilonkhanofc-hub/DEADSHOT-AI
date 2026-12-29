@@ -102,7 +102,9 @@ data class CreatorTimelineClip(
     val headlineText: String? = null,
     val supportingText: String? = null,
     val chartData: CreatorChartData? = null,
-    val mapData: CreatorMapData? = null
+    val mapData: CreatorMapData? = null,
+    /** Validated declarative Motion Code JSON; never executable source code. */
+    val motionCode: String? = null
 )
 
 data class CreatorTimelineProject(
@@ -278,6 +280,10 @@ object CreatorTimelineValidator {
                 )
             }
             if (clip.track.isVisual) {
+                if (!clip.motionCode.isNullOrBlank()) {
+                    runCatching { CreatorMotionCodeCompiler.decode(clip.motionCode) }
+                        .onFailure { blocker("MOTION_CODE_INVALID", clip.id, "Motion Code failed validation: ${it.message ?: "invalid command"}") }
+                }
                 if (clip.visualTreatment == null) {
                     blocker("VISUAL_TREATMENT_MISSING", clip.id, "Visual clips require an explicit visual treatment.")
                 }
@@ -341,7 +347,7 @@ object CreatorTimelineValidator {
                     }
                 }
             } else if (clip.visualTreatment != null || !clip.motionDescription.isNullOrBlank() ||
-                clip.chartData != null || clip.mapData != null
+                clip.chartData != null || clip.mapData != null || !clip.motionCode.isNullOrBlank()
             ) {
                 blocker("AUDIO_CLIP_HAS_VISUAL_FIELDS", clip.id, "Audio-only tracks cannot contain visual treatment fields.")
             }
