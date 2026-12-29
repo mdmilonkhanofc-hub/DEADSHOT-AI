@@ -7,6 +7,10 @@ import androidx.room.Room
 import com.deadshot.ai.core.brain.LocalCommandParser
 import java.io.File
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
+import com.deadshot.ai.core.skills.DefensiveThreatIntelligenceSkill
+import com.deadshot.ai.core.skills.StaticSecurityReviewSkill
+import com.deadshot.ai.core.skills.DarkSecurityModuleSkill
+import com.deadshot.ai.core.skills.IncidentEvidenceTriageSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalyticsSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.skills.CreatorThumbnailMetadataSkill
@@ -410,6 +414,11 @@ class AppContainer(context: Context) {
                 creatorProjectHistoryStore
             )
         )
+
+        professionalSkillRegistry.register(DefensiveThreatIntelligenceSkill())
+        professionalSkillRegistry.register(StaticSecurityReviewSkill())
+        professionalSkillRegistry.register(DarkSecurityModuleSkill())
+        professionalSkillRegistry.register(IncidentEvidenceTriageSkill())
 
         professionalSkillRegistry.register(
             DebateExecutionSkill(

@@ -29,8 +29,7 @@ object CharacterPresentationCatalog {
         CharacterPresentation("economist", "অর্থনীতিবিদ", "Economist", "খরচ ও সম্পদ বণ্টন", "E", 0xFF9BCB78.toInt()),
         CharacterPresentation("ethicist", "নীতিবিদ", "Ethicist", "নৈতিকতা ও গোপনীয়তা", "É", 0xFF8ECBD0.toInt()),
         CharacterPresentation("futurist", "ভবিষ্যৎ বিশ্লেষক", "Futurist", "সম্ভাব্য ভবিষ্যৎ ও scenario", "F", 0xFFB49BEE.toInt()),
-        CharacterPresentation("verifier", "যাচাইকারী", "Verifier", "স্বাধীন প্রমাণ যাচাই", "V", 0xFFB8C7D8.toInt())
-,
+        CharacterPresentation("verifier", "যাচাইকারী", "Verifier", "স্বাধীন প্রমাণ যাচাই", "V", 0xFFB8C7D8.toInt()),
         CharacterPresentation("normal_n1", "ইন্টেলিজেন্স ও অপারেশনস", "N1 · Intelligence & Operations", "গবেষণা, প্রমাণ ও পরিকল্পনা", "N1", 0xFF73C9EA.toInt()),
         CharacterPresentation("normal_n2", "ইঞ্জিনিয়ারিং ও প্রোডাকশন", "N2 · Engineering & Production", "কোডিং ও প্রোডাকশন", "N2", 0xFF5FA8E8.toInt()),
         CharacterPresentation("normal_n3", "কমিউনিকেশন ও পাবলিশিং", "N3 · Communications & Publishing", "যোগাযোগ ও প্রকাশনা", "N3", 0xFF8DB7E8.toInt()),

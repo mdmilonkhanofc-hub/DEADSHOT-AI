@@ -105,8 +105,8 @@ class CharacterRegistry(initial: List<CharacterProfile> = builtIns()) {
             CharacterProfile(
                 "verifier", "speaker.verifier", "voice.bn-BD.verifier",
                 "স্বতন্ত্র, প্রমাণ-নির্ভর, অস্পষ্টতা ও unresolved claim চিহ্নিত করে",
-                "স্বাধীন evidence convergence review", null,
-
+                "স্বাধীন evidence convergence review", null
+            ),
             CharacterProfile(
                 "normal_n1", "speaker.normal.n1", "voice.bn-BD.normal.n1",
                 "Normal N1 Intelligence & Operations: warm, methodical, evidence-first and patient. Explains sources, facts, assumptions and plans in a structured, collaborative style.",

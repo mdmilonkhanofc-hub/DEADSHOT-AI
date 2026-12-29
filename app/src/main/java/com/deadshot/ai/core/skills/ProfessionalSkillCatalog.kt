@@ -390,6 +390,55 @@ object ProfessionalSkillCatalog {
             )
         ),
         ProfessionalSkillProfile(
+            "defensive_threat_intelligence", "Dark Board D1 — Defensive Threat Intelligence",
+            "Extract and triage indicators from owner-supplied advisories, reports and logs. No network reputation lookup, attribution or scanning.",
+            listOf("offline-defensive-threat-intelligence"),
+            listOf("CVE/IP/domain/URL/hash indicators", "evidence offsets", "confidence and limitations"),
+            listOf(
+                g("input_provenance", "Only owner-supplied text is inspected."),
+                g("indicator_bound", "Supported indicators are extracted with evidence offsets."),
+                g("no_attribution", "No actor attribution or unsupported reputation verdict is inferred."),
+                g("no_network", "No network request or target scan occurs.")
+            )
+        ),
+        ProfessionalSkillProfile(
+            "defensive_static_security_review", "Dark Board D2 — Static Security Engineering",
+            "Run bounded local heuristic checks on supplied source/configuration text and return line-specific defensive findings. This is triage, not full SAST or penetration testing.",
+            listOf("offline-static-security-review"),
+            listOf("line-specific findings", "severity context", "remediation guidance", "limitations"),
+            listOf(
+                g("input_scope", "Only explicitly supplied source/configuration text is inspected."),
+                g("line_evidence", "Every reported match identifies the supplied line."),
+                g("bounded_review", "Input, line count and findings have fixed upper bounds."),
+                g("no_execution", "Source text is never compiled, executed, sent or modified.")
+            )
+        ),
+        ProfessionalSkillProfile(
+            "dark_security_modules", "Dark Board D2 — 19-Module Offline Security Analysis",
+            "Select one of 19 bounded offline defensive analyzers, or run a bounded batch, against one owner-supplied text artifact. Findings are heuristic triage and require human validation.",
+            listOf("dark-security-module-engine"),
+            listOf("module-specific findings", "source-line evidence", "remediation", "limitations"),
+            listOf(
+                g("module_allowlist", "Only a registered module ID can be selected."),
+                g("input_bound", "The supplied text is limited to 64 KiB and 2,000 inspected lines."),
+                g("finding_bound", "Findings have a fixed upper bound and retain exact text evidence."),
+                g("offline_only", "No sockets, shell, binary execution, target contact or mutation occur."),
+                g("truthful_result", "No matching rule is not represented as proof of security.")
+            )
+        ),
+        ProfessionalSkillProfile(
+            "defensive_incident_evidence_triage", "Dark Board D3 — Forensics & Incident Evidence Triage",
+            "Triage owner-supplied incident logs and evidence manifests, identify suspicious patterns and preserve timeline/chain-of-custody limitations. No live endpoint collection or binary analysis occurs.",
+            listOf("offline-incident-evidence-triage"),
+            listOf("indicator list", "chronological excerpts", "chain-of-custody warnings", "defensive response options"),
+            listOf(
+                g("owner_supplied", "Only user-supplied logs and text evidence are read."),
+                g("evidence_context", "Matching excerpts retain positions/timestamps when supplied."),
+                g("custody_limit", "Missing acquisition/custodian metadata is highlighted, never fabricated."),
+                g("no_live_collection", "No endpoint, cloud account, disk or network is accessed.")
+            )
+        ),
+        ProfessionalSkillProfile(
             "browser_automation", "Browser Automation & Page Intelligence",
             "Open owner-requested HTTPS pages in the app-owned sandboxed WebView and return visible page text as untrusted read-only data. It does not submit forms, click controls, download files or change accounts.",
             listOf("android_webview_engine", "https_url_policy", "visible_dom_inspector", "page_load_receipt"),
@@ -442,7 +491,11 @@ object ProfessionalSkillReadinessPolicy {
         "android_device_operator",
         "mcp_tool_gateway",
         "browser_automation",
-        "github_repository"
+        "github_repository",
+        "defensive_threat_intelligence",
+        "defensive_static_security_review",
+        "dark_security_modules",
+        "defensive_incident_evidence_triage"
     )
 
     val modelAssistedTextOnlyIds: Set<String> = setOf(
