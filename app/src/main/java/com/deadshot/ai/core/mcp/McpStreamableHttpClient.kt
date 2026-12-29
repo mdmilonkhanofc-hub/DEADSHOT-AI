@@ -353,23 +353,62 @@ class McpStreamableHttpClient(
     }
 }
 
-class McpServerRegistry {
+interface McpServerConfigurationPersistence {
+    fun load(): List<McpServerConfiguration>
+    fun save(configurations: List<McpServerConfiguration>)
+}
+
+/** Persistent owner-approved allowlist; metadata is encrypted by its supplied persistence adapter. */
+class McpServerRegistry(
+    private val persistence: McpServerConfigurationPersistence? = null
+) {
+    private val lock = Any()
     private val servers = LinkedHashMap<String, McpServerConfiguration>()
 
-    @Synchronized fun approve(configuration: McpServerConfiguration) {
+    init {
+        persistence?.load()?.forEach { configuration ->
+            require(configuration.serverId !in servers) { "Duplicate persisted MCP server ID." }
+            servers[configuration.serverId] = configuration
+        }
+    }
+
+    fun approve(configuration: McpServerConfiguration) {
         require(configuration.enabled && configuration.approvedToolIds.isNotEmpty()) {
             "An enabled MCP server requires an explicit tool allowlist."
         }
         require(configuration.ownerApprovedAtEpochMs <= System.currentTimeMillis()) {
             "Owner approval timestamp cannot be in the future."
         }
-        servers[configuration.serverId] = configuration
+        synchronized(lock) {
+            val next = LinkedHashMap(servers)
+            next[configuration.serverId] = configuration
+            persistence?.save(next.values.toList())
+            servers.clear()
+            servers.putAll(next)
+        }
     }
 
-    @Synchronized fun disable(serverId: String) {
-        servers[serverId]?.let { servers[serverId] = it.copy(enabled = false) }
+    fun disable(serverId: String) {
+        synchronized(lock) {
+            val current = servers[serverId] ?: return
+            val next = LinkedHashMap(servers)
+            next[serverId] = current.copy(enabled = false)
+            persistence?.save(next.values.toList())
+            servers.clear()
+            servers.putAll(next)
+        }
     }
 
-    @Synchronized fun get(serverId: String): McpServerConfiguration? = servers[serverId]
-    @Synchronized fun all(): List<McpServerConfiguration> = servers.values.toList()
+    fun remove(serverId: String): Boolean = synchronized(lock) {
+        if (!servers.containsKey(serverId)) return@synchronized false
+        val next = LinkedHashMap(servers)
+        next.remove(serverId)
+        persistence?.save(next.values.toList())
+        servers.clear()
+        servers.putAll(next)
+        true
+    }
+
+    fun get(serverId: String): McpServerConfiguration? = synchronized(lock) { servers[serverId] }
+    fun all(): List<McpServerConfiguration> = synchronized(lock) { servers.values.toList() }
 }
