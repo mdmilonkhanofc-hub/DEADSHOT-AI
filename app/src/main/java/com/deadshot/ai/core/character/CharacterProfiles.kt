@@ -214,7 +214,7 @@ class DebateSessionController(
             normalizedSummary.length <= MAX_VERIFIER_SUMMARY_CHARS
         ) { "Verifier summary is empty or too large." }
         current.copy(
-            state = if (passed) DebateState.CONVERGED else DebateState.OPEN,
+            state = if (passed) DebateState.CONVERGED else current.state,
             verifierId = verifierId,
             verifierEvidenceIds = verifiedEvidenceIds,
             verifierSummary = normalizedSummary
