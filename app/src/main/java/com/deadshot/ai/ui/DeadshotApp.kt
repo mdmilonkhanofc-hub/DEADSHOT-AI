@@ -426,6 +426,7 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
     val motion by vm.motion.collectAsStateWithLifecycle()
     val audioState by vm.audioState.collectAsStateWithLifecycle()
     val network by vm.connectivity.collectAsStateWithLifecycle()
+    val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
 
@@ -484,7 +485,9 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
+            ScreenIntelligenceCard(screenState)
+            Spacer(Modifier.height(8.dp))
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -554,6 +557,42 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
 }
 
 @Composable
+private fun ScreenIntelligenceCard(state: LiveScreenShareSnapshot) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF111F2E))
+    ) {
+        Column(
+            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("SCREEN INTELLIGENCE", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (state.active) "LIVE" else "OFF",
+                    color = if (state.active) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+            Text(
+                "Frames " + state.sampledFrameCount + " · Changes " + state.changedFrameCount +
+                    " · OCR " + state.analyzedFrameCount,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (state.latestInsight.isNotBlank()) {
+                Text(state.latestInsight, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+            } else if (state.lastOcrText.isNotBlank()) {
+                Text(state.lastOcrText, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+            } else {
+                Text(state.status, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+            }
+        }
+    }
+}
+
+@Composable
 private fun MessageBubble(message: ChatMessage) {
     val user = message.role == "user"
     Row(
@@ -610,6 +649,20 @@ private fun SettingsScreen(
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
+    val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
+    val screenCaptureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val permissionData = result.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && permissionData != null) {
+            val serviceIntent = Intent(context, LiveScreenShareService::class.java).apply {
+                action = LiveScreenShareService.ACTION_START
+                putExtra(LiveScreenShareService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(LiveScreenShareService.EXTRA_RESULT_DATA, permissionData)
+            }
+            runCatching { context.startForegroundService(serviceIntent) }
+        }
+    }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -630,6 +683,60 @@ private fun SettingsScreen(
                     ConnectivityState.OFFLINE_LOCAL -> "Offline: only tested local-capable features may run."
                 }
             )
+        }
+        item {
+            Text("Live Screen Intelligence", style = MaterialTheme.typography.titleLarge)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Continuous on-device monitoring. A low-cost 32×18 pixel signature is sampled up to 10 times per second; unchanged frames are discarded before JPEG/OCR. Meaningful changes use a bounded latest-only Bengali/English OCR worker. No screen pixels or OCR text are sent to cloud models.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(screenState.status, style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        "Sampled: " + screenState.sampledFrameCount +
+                            " · Changed: " + screenState.changedFrameCount +
+                            " · OCR: " + screenState.analyzedFrameCount,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (screenState.latestInsight.isNotBlank()) {
+                        Text("Local understanding", style = MaterialTheme.typography.labelMedium)
+                        Text(screenState.latestInsight, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (screenState.lastOcrText.isNotBlank()) {
+                        Text("Latest screen text", style = MaterialTheme.typography.labelMedium)
+                        Text(screenState.lastOcrText.take(1_200), style = MaterialTheme.typography.bodySmall, maxLines = 8)
+                        Text(
+                            "OCR confidence: " + (screenState.lastOcrConfidencePercent ?: 0) + "%",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    if (!screenState.error.isNullOrBlank()) {
+                        Text(screenState.error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (screenState.active) {
+                            Button(onClick = {
+                                context.startService(Intent(context, LiveScreenShareService::class.java).apply {
+                                    action = LiveScreenShareService.ACTION_STOP
+                                })
+                            }) { Text("Stop monitoring") }
+                        } else {
+                            Button(onClick = {
+                                val manager = context.getSystemService(MediaProjectionManager::class.java)
+                                screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
+                            }) {
+                                Text("Start screen intelligence")
+                            }
+                        }
+                    }
+                    Text(
+                        "Android-এর OS consent দিয়ে session শুরু হয়। Session active থাকা পর্যন্ত আলাদা frame permission লাগে না; notification বা Stop button দিয়ে যেকোনো সময় বন্ধ করা যায়.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
         item {
             Text("AI model providers", style = MaterialTheme.typography.titleLarge)
