@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -2259,7 +2260,7 @@ private fun SettingsScreen(
         else audioVm.setMessage("মাইক্রোফোন অনুমতি না থাকায় voice listening শুরু হয়নি।")
     }
     LazyColumn(
-        modifier.fillMaxSize(),
+        modifier.fillMaxSize().testTag("settings-scroll"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
