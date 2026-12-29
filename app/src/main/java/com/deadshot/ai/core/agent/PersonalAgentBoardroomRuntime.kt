@@ -249,7 +249,11 @@ class PersonalAgentBoardroomRuntime(
         stopRequested = true
         speech.stop()
         mutableState.value = mutableState.value.copy(
-            session = mutableState.value.session?.copy(status = AgentBoardroomStatus.STOPPED),
+            session = mutableState.value.session?.copy(
+                status = AgentBoardroomStatus.STOPPED,
+                activeAgentId = null,
+                activeAgentState = null
+            ),
             message = "Boardroom stop requested."
         )
     }
