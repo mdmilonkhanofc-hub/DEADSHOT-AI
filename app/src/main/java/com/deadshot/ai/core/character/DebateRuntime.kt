@@ -36,7 +36,16 @@ class DebateRuntime(
     private val evidenceResolver: DebateEvidenceResolver = DebateEvidenceResolver { null }
 ) {
     private val lock = Mutex()
-    private val mutableState = MutableStateFlow(DebateRuntimeState())
+    private val restoredSession = sessions.latestResumableSession()
+    private val mutableState = MutableStateFlow(
+        DebateRuntimeState(
+            session = restoredSession,
+            lastVoiceMessage = restoredSession?.let {
+                "Saved Debate session restored after app restart. Interrupted audio was not replayed; the transcript is ready to continue."
+            },
+            lastError = sessions.recoveryError
+        )
+    )
     val state: StateFlow<DebateRuntimeState> = mutableState.asStateFlow()
 
     fun start(
