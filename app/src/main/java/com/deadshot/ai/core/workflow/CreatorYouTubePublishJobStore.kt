@@ -154,7 +154,21 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
 
-    /** A failed visibility update leaves the uploaded video private and retryable only after fresh approval. */
+    /**
+     * A visibility response may be lost after YouTube has applied the requested change.
+     * Retain VISIBILITY_CHANGE_PENDING until a fresh channel read reconciles the remote state.
+     */
+    @Synchronized fun recordVisibilityUncertain(id: String, reason: String): CreatorYouTubePublishJob {
+        require(reason.isNotBlank())
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_PENDING)
+        return job.copy(
+            lastError = reason.take(1_000),
+            updatedAtEpochMillis = System.currentTimeMillis()
+        ).also(::write)
+    }
+
+        /** A failed visibility update leaves the uploaded video private and retryable only after fresh approval. */
     @Synchronized fun markVisibilityFailed(id: String, reason: String): CreatorYouTubePublishJob {
         require(reason.isNotBlank())
         val job = get(id) ?: throw IOException("Publish job not found.")
