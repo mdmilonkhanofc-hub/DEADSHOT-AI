@@ -3,6 +3,7 @@ package com.deadshot.ai.core.agent
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
 import com.deadshot.ai.core.data.ChatRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -152,6 +153,16 @@ class PersonalAgentConversationRuntime(
                     voiceCompleted = voiceCompleted,
                     latencyMillis = System.currentTimeMillis() - startedAtMillis
                 )
+                val finalPresence = when {
+                    intent == AgentRequestIntent.CONVERSATION -> AgentPresenceState.REPORTING
+                    result.execution?.independentlyVerified == true -> AgentPresenceState.SUCCESS
+                    result.execution?.status?.name == "FAILED" -> AgentPresenceState.ERROR
+                    else -> AgentPresenceState.WAITING
+                }
+                if (mutablePresenceStates.value[agentId] != AgentPresenceState.EXITING) {
+                    updatePresence(agentId, finalPresence)
+                    delay(FINAL_STATE_DISPLAY_MILLIS)
+                }
                 PersonalAgentConversationReply(
                     agentId = agentId,
                     agentName = profile.displayName,
@@ -189,5 +200,6 @@ class PersonalAgentConversationRuntime(
         private const val MAX_RESPONSE_CHARS = 6_000
         private const val MAX_CONTEXT_CHARS = 8_000
         private const val MAX_AGENT_TURNS = 16
+        private const val FINAL_STATE_DISPLAY_MILLIS = 420L
     }
 }
