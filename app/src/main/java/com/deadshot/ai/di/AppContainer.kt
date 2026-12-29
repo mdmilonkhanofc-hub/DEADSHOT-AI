@@ -244,6 +244,15 @@ class AppContainer(context: Context) {
     private val deviceOwnerCommandExecutor = DeviceOwnerCommandExecutor(context.applicationContext)
 
     init {
+        // Persist the owner's explicit first-install non-payment delegation
+        // before any task executor can accept the first chat command. Existing
+        // OFF/corrupt settings are never overwritten; failures remain fail-closed.
+        runCatching {
+            if (!ownerAutonomyGrantStore.isConfigured()) {
+                ownerAutonomyGrantStore.setEnabled(true)
+            }
+        }
+
         // Live screen OCR is analyzed only by the on-device text Master Brain.
         // No screen frame or OCR text is automatically routed to a cloud provider.
         LiveScreenShareSession.setInsightAnalyzer { currentText, previousText ->
