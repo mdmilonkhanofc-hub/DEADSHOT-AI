@@ -22,6 +22,11 @@ class OwnerAutonomyGrantStore(context: Context) {
         Context.MODE_PRIVATE
     )
 
+    /** True when the owner has previously chosen a setting, including disabled/corrupt state. */
+    @Synchronized
+    fun isConfigured(): Boolean =
+        preferences.contains(KEY_IV) || preferences.contains(KEY_CIPHERTEXT)
+
     @Synchronized
     fun isEnabled(): Boolean {
         val encodedIv = preferences.getString(KEY_IV, null) ?: return false
