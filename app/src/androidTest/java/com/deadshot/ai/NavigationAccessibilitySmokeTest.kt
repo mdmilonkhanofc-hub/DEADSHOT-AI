@@ -66,6 +66,7 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         compose.onNodeWithText("Output format").assertIsDisplayed()
+        compose.onNodeWithText("Import DOCX, XLSX, CSV or TXT").assertIsDisplayed()
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
@@ -85,7 +86,7 @@ class NavigationAccessibilitySmokeTest {
         )
         assertEquals("quarterly-report", imported.title)
         assertEquals(OfficeArtifactFormat.DOCX, imported.suggestedFormat)
-        assertEquals("Quarterly report\\nSecond paragraph", imported.body)
+        assertEquals("Quarterly report\nSecond paragraph", imported.body)
     }
 
     @Test
