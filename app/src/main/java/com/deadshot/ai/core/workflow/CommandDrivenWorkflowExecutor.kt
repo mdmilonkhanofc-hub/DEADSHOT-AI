@@ -48,7 +48,8 @@ data class PendingWorkflowRecovery(
     val instruction: String,
     val approvalCreatedAtEpochMillis: Long,
     val actionMayHaveExecuted: Boolean = true,
-    val scheduleId: String? = null
+    val scheduleId: String? = null,
+    val recoveryMessage: String? = null
 )
 
 private data class SuspendedWorkflow(
@@ -308,14 +309,25 @@ class CommandDrivenWorkflowExecutor(
             workflowApprovalStore.load(workflows.knownSkillIds())
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            try {
-                workflowApprovalStore.clear()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // A damaged encrypted record remains unusable; no action is resumed.
-            }
+        } catch (failure: Exception) {
+            // Do not erase an unreadable approval record silently. It may contain
+            // an already-consumed external action marker; block new work until the
+            // owner performs an explicit recovery review.
+            val now = System.currentTimeMillis()
+            mutableRecoveryReview.value = PendingWorkflowRecovery(
+                requestId = "checkpoint-integrity-review-$now",
+                workflowTitle = "Saved workflow approval could not be validated",
+                stepId = "unknown",
+                skillId = "unknown",
+                actionKind = "MANUAL_REVIEW",
+                instruction = "The encrypted workflow approval checkpoint could not be authenticated or decoded. Inspect the remote service and prior workflow side effects before repeating any action.",
+                approvalCreatedAtEpochMillis = now,
+                actionMayHaveExecuted = true,
+                recoveryMessage = "Encrypted approval checkpoint integrity/decoding failed: " +
+                    (failure.message ?: failure.javaClass.simpleName) +
+                    ". It has not been deleted and no action was replayed."
+            )
+            clearPendingApproval()
             return false
         } ?: return false
 
@@ -335,7 +347,20 @@ class CommandDrivenWorkflowExecutor(
             saved.requestId.toByteArray(Charsets.US_ASCII)
         )
         if (spec == null || !requestMatches) {
-            workflowApprovalStore.clear()
+            mutableRecoveryReview.value = PendingWorkflowRecovery(
+                requestId = saved.requestId,
+                workflowTitle = saved.checkpoint.plan.title,
+                stepId = spec?.id ?: saved.approvedStepId,
+                skillId = spec?.skillId ?: "unknown",
+                actionKind = spec?.actionKind?.name ?: "MANUAL_REVIEW",
+                instruction = spec?.instruction
+                    ?: "The approval step is no longer bound to a valid workflow instruction. Review remote side effects before retrying.",
+                approvalCreatedAtEpochMillis = saved.createdAtEpochMillis,
+                actionMayHaveExecuted = saved.executionInProgress,
+                scheduleId = saved.scheduleId,
+                recoveryMessage = "The immutable approval digest does not match the stored plan, owner command, sensitivity or originating schedule. The action was not resumed."
+            )
+            clearPendingApproval()
             return false
         }
         if (saved.executionInProgress) {
