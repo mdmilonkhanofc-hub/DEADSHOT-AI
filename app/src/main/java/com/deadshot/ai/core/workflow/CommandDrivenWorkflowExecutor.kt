@@ -35,7 +35,8 @@ data class PendingWorkflowApproval(
     val skillId: String,
     val actionKind: String,
     val instruction: String,
-    val expiresAtEpochMillis: Long
+    val expiresAtEpochMillis: Long,
+    val scheduleId: String? = null
 )
 
 data class PendingWorkflowRecovery(
@@ -45,7 +46,8 @@ data class PendingWorkflowRecovery(
     val skillId: String,
     val actionKind: String,
     val instruction: String,
-    val approvalCreatedAtEpochMillis: Long
+    val approvalCreatedAtEpochMillis: Long,
+    val scheduleId: String? = null
 )
 
 private data class SuspendedWorkflow(
@@ -56,7 +58,8 @@ private data class SuspendedWorkflow(
     val ownerCommand: String,
     val requestId: String,
     val createdAtEpochMillis: Long,
-    val expiresAtEpochMillis: Long
+    val expiresAtEpochMillis: Long,
+    val scheduleId: String? = null
 )
 
 /**
@@ -88,11 +91,17 @@ class CommandDrivenWorkflowExecutor(
     suspend fun handle(
         ownerCommand: String,
         screenContext: String = "",
-        sensitivity: DataSensitivity = DataSensitivity.PERSONAL
+        sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
+        originatingScheduleId: String? = null
     ): CommandDrivenResponse {
         val command = ownerCommand.trim()
         require(command.isNotBlank() && command.length <= MAX_COMMAND_CHARS) {
             "Command is empty or exceeds the mobile task limit."
+        }
+        require(originatingScheduleId == null ||
+            originatingScheduleId.matches(Regex("[A-Za-z0-9._-]{8,80}"))
+        ) {
+            "Originating scheduled task ID is invalid."
         }
         if (mutableRecoveryReview.value != null) {
             return CommandDrivenResponse(
@@ -257,7 +266,9 @@ class CommandDrivenWorkflowExecutor(
             sensitivity = sensitivity,
             ownerCommandContext = command
         )
-        val approvalCheckpointSaved = captureApprovalIfNeeded(plan, sensitivity, result, command)
+        val approvalCheckpointSaved = captureApprovalIfNeeded(
+            plan, sensitivity, result, command, originatingScheduleId = originatingScheduleId
+        )
         val details = result.steps.joinToString("\n") { step ->
             val profile = profileById[step.skillId]
             val scope = if (profile?.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY) {
@@ -315,7 +326,8 @@ class CommandDrivenWorkflowExecutor(
             saved.createdAtEpochMillis,
             saved.expiresAtEpochMillis,
             saved.ownerCommand,
-            saved.sensitivity
+            saved.sensitivity,
+            saved.scheduleId
         )
         val requestMatches = MessageDigest.isEqual(
             expectedRequestId.toByteArray(Charsets.US_ASCII),
@@ -336,7 +348,8 @@ class CommandDrivenWorkflowExecutor(
                 skillId = spec.skillId,
                 actionKind = spec.actionKind.name,
                 instruction = spec.instruction,
-                approvalCreatedAtEpochMillis = saved.createdAtEpochMillis
+                approvalCreatedAtEpochMillis = saved.createdAtEpochMillis,
+                scheduleId = saved.scheduleId
             )
             clearPendingApproval()
             return false
@@ -356,7 +369,8 @@ class CommandDrivenWorkflowExecutor(
             ownerCommand = saved.ownerCommand,
             requestId = saved.requestId,
             createdAtEpochMillis = saved.createdAtEpochMillis,
-            expiresAtEpochMillis = saved.expiresAtEpochMillis
+            expiresAtEpochMillis = saved.expiresAtEpochMillis,
+            scheduleId = saved.scheduleId
         )
         mutablePendingApproval.value = PendingWorkflowApproval(
             requestId = saved.requestId,
@@ -365,7 +379,8 @@ class CommandDrivenWorkflowExecutor(
             skillId = spec.skillId,
             actionKind = spec.actionKind.name,
             instruction = spec.instruction,
-            expiresAtEpochMillis = saved.expiresAtEpochMillis
+            expiresAtEpochMillis = saved.expiresAtEpochMillis,
+            scheduleId = saved.scheduleId
         )
         return true
     }
@@ -406,7 +421,8 @@ class CommandDrivenWorkflowExecutor(
             suspended.sensitivity,
             result,
             suspended.ownerCommand,
-            consumedApproval = suspended
+            consumedApproval = suspended,
+            originatingScheduleId = suspended.scheduleId
         )
         val details = result.steps.joinToString("\n") { step ->
             "- ${step.stepId} · ${step.status}: ${step.message.take(MAX_STEP_SUMMARY_CHARS)}"
@@ -544,7 +560,8 @@ class CommandDrivenWorkflowExecutor(
         sensitivity: DataSensitivity,
         result: WorkflowExecutionResult,
         ownerCommand: String,
-        consumedApproval: SuspendedWorkflow? = null
+        consumedApproval: SuspendedWorkflow? = null,
+        originatingScheduleId: String? = consumedApproval?.scheduleId
     ): Boolean {
         val waiting = result.steps.firstOrNull { it.status == WorkflowStepStatus.NEEDS_APPROVAL }
         if (waiting == null) {
@@ -559,7 +576,8 @@ class CommandDrivenWorkflowExecutor(
                     skillId = spec.skillId,
                     actionKind = spec.actionKind.name,
                     instruction = spec.instruction,
-                    approvalCreatedAtEpochMillis = consumedApproval.createdAtEpochMillis
+                    approvalCreatedAtEpochMillis = consumedApproval.createdAtEpochMillis,
+                    scheduleId = consumedApproval.scheduleId
                 )
                 clearPendingApproval()
                 return true
@@ -577,7 +595,8 @@ class CommandDrivenWorkflowExecutor(
             now,
             expiresAt,
             ownerCommand,
-            sensitivity
+            sensitivity,
+            originatingScheduleId
         )
         val spec = plan.steps.first { it.id == waiting.stepId }
         val resumeResults = result.steps.filter {
@@ -595,7 +614,8 @@ class CommandDrivenWorkflowExecutor(
                 ownerCommand = ownerCommand,
                 requestId = requestId,
                 createdAtEpochMillis = now,
-                expiresAtEpochMillis = expiresAt
+                expiresAtEpochMillis = expiresAt,
+                scheduleId = originatingScheduleId
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -613,7 +633,8 @@ class CommandDrivenWorkflowExecutor(
                     skillId = previousSpec.skillId,
                     actionKind = previousSpec.actionKind.name,
                     instruction = previousSpec.instruction,
-                    approvalCreatedAtEpochMillis = consumedApproval.createdAtEpochMillis
+                    approvalCreatedAtEpochMillis = consumedApproval.createdAtEpochMillis,
+                    scheduleId = consumedApproval.scheduleId
                 )
                 clearPendingApproval()
                 return false
@@ -638,7 +659,8 @@ class CommandDrivenWorkflowExecutor(
             ownerCommand = ownerCommand,
             requestId = requestId,
             createdAtEpochMillis = now,
-            expiresAtEpochMillis = expiresAt
+            expiresAtEpochMillis = expiresAt,
+            scheduleId = originatingScheduleId
         )
         mutablePendingApproval.value = PendingWorkflowApproval(
             requestId = requestId,
@@ -647,7 +669,8 @@ class CommandDrivenWorkflowExecutor(
             skillId = waiting.skillId,
             actionKind = spec.actionKind.name,
             instruction = spec.instruction,
-            expiresAtEpochMillis = expiresAt
+            expiresAtEpochMillis = expiresAt,
+            scheduleId = originatingScheduleId
         )
         return true
     }
@@ -658,7 +681,8 @@ class CommandDrivenWorkflowExecutor(
         createdAt: Long,
         expiresAt: Long,
         ownerCommand: String,
-        sensitivity: DataSensitivity
+        sensitivity: DataSensitivity,
+        scheduleId: String?
     ): String {
         val canonical = buildString {
             append(plan.id).append('\n').append(plan.title).append('\n')
@@ -672,6 +696,7 @@ class CommandDrivenWorkflowExecutor(
             append("APPROVE:").append(stepId).append('|').append(createdAt).append('|').append(expiresAt)
             append("\nSENSITIVITY:").append(sensitivity.name)
             append("\nOWNER_COMMAND:").append(ownerCommand.length).append(':').append(ownerCommand)
+            append("\nSCHEDULE_ID:").append(scheduleId ?: "-")
         }
         return MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
