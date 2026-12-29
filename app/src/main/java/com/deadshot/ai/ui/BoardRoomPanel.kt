@@ -58,6 +58,7 @@ internal fun BoardRoomPanel(
     }
     var topic by rememberSaveable { mutableStateOf("") }
     var evidenceIdsText by rememberSaveable { mutableStateOf("") }
+    var additionalEvidenceIdsText by rememberSaveable { mutableStateOf("") }
     var ownerQuestion by rememberSaveable { mutableStateOf("") }
     var minutesDraft by rememberSaveable { mutableStateOf("") }
     var noteDraft by rememberSaveable { mutableStateOf("") }
@@ -167,6 +168,27 @@ internal fun BoardRoomPanel(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (current.status == BoardMeetingStatus.ACTIVE || current.status == BoardMeetingStatus.PAUSED) {
+                    OutlinedTextField(
+                        value = additionalEvidenceIdsText,
+                        onValueChange = { additionalEvidenceIdsText = it.take(800) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Attach more verified source IDs") },
+                        placeholder = { Text("Creator Research VERIFIED claim IDs") },
+                        singleLine = true
+                    )
+                    TextButton(
+                        enabled = additionalEvidenceIdsText.isNotBlank(),
+                        onClick = {
+                            val evidenceIds = additionalEvidenceIdsText.split(Regex("[,\\s]+"))
+                                .map { it.trim() }
+                                .filter { it.isNotBlank() }
+                                .distinct()
+                            vm.attachBoardEvidence(current.id, evidenceIds)
+                            additionalEvidenceIdsText = ""
+                        }
+                    ) { Text("Attach owner-verified sources") }
+                }
                 current.verification?.let { receipt ->
                     Text(
                         (if (receipt.passed) "INDEPENDENT VERIFIER · PASSED" else "INDEPENDENT VERIFIER · NOT PASSED") +
