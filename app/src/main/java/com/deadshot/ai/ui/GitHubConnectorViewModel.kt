@@ -83,10 +83,10 @@ class GitHubConnectorViewModel(
         viewModelScope.launch {
             var previousToken: String? = null
             var previousTokenRead = false
-            var newTokenWritten = false
+            var newTokenWriteAttempted = false
 
             suspend fun restorePreviousToken(): Result<Unit> {
-                if (!previousTokenRead || !newTokenWritten) return Result.success(Unit)
+                if (!previousTokenRead || !newTokenWriteAttempted) return Result.success(Unit)
                 return withContext(NonCancellable + Dispatchers.IO) {
                     runCatching {
                         if (previousToken == null) vault.remove(GITHUB_PROVIDER_ID)
@@ -100,8 +100,8 @@ class GitHubConnectorViewModel(
                     vault.getForAdapter(GITHUB_PROVIDER_ID)
                 }
                 previousTokenRead = true
+                newTokenWriteAttempted = true
                 withContext(Dispatchers.IO) { vault.put(GITHUB_PROVIDER_ID, value) }
-                newTokenWritten = true
 
                 val identity = client.verifyIdentity()
                 mutableState.value = GitHubConnectionUiState(
