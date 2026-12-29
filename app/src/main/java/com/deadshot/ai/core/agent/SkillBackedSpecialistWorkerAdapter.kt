@@ -34,6 +34,12 @@ class SkillBackedSpecialistWorkerAdapter(
             "Required engine is outside this task's allowlist."
         }
         require(task.scope.maxOutputChars in 1..32_000)
+        if (readiness == SkillReadiness.SPECIFIED_ONLY ||
+            readiness == SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS ||
+            readiness == SkillReadiness.DISABLED
+        ) {
+            return blocked(task, "The mapped skill is not executable at its declared readiness: " + readiness.name)
+        }
         val skill = skills.find(skillId)
             ?: return blocked(task, "The production skill is not registered: " + skillId)
 
