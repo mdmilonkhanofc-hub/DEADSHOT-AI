@@ -26,7 +26,7 @@ Accepted phases: **0/3**.
 ## Phase 1 implementation record
 
 **Implementation state:** Landed source changes; validation and acceptance remain open.  
-**Latest reviewed implementation commit:** `9a93f80f64f12d99aa80048c1610e49b5005ff53`  
+**Latest reviewed implementation commit:** `add81a3398fd1f13c351c1bcfec5abe9b156764d`  
 **Subsequent voice-policy compatibility/test commit:** `dedc7e3e532ec268969b04222a997f1aeeb16193`  
 **Acceptance:** NOT ACCEPTED.
 
@@ -37,7 +37,7 @@ Accepted phases: **0/3**.
 - 21 professional skill profiles have explicit readiness: 18 `INTEGRATED_NOT_DEVICE_VERIFIED`, 3 `MODEL_ASSISTED_TEXT_ONLY`; none are presented as target-device verified.
 - Conversation-scoped Normal/Dark mode is connected to Chat text and voice paths, with explicit Bengali/English owner commands, persisted mode selection and equal tool/permission authority.
 - Character identities have stable unique speaker and voice-profile IDs. Android TTS uses offline-only installed voices, per-profile voice locks and bounded persona prosody; when the installed inventory has only one compatible voice, the characters share it rather than claiming different timbres.
-- Debate supports 2–12 registered participants, exact host-resolved owner-reviewed evidence IDs, transcript citation matching, independent local-only verification, and bounded evidence/transcript context. A truncated/incomplete verifier transcript cannot converge.
+- Debate supports 2–12 registered participants, exact host-resolved owner-reviewed evidence IDs, transcript citation matching, independent local-only verification, and bounded evidence/transcript context. A truncated/incomplete verifier transcript cannot converge. Restored-session evidence identifiers are syntax-checked separately from runtime owner-source resolution.
 - Debate persistence uses Android Keystore AES-GCM with restoration validation and fail-closed handling for corrupt, unauthenticated or no-longer-verified evidence. Pause/stop guards prevent stale verifier results and queued audio from taking effect.
 - Chat contains the contextual Debate surface and speaker/evidence state; Debate remains distinct from the not-yet-implemented Board Meeting.
 

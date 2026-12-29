@@ -2,7 +2,7 @@
 
 **কার্যকর পরিকল্পনা:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **কার্যকর শাখা:** `execution/three-phase-plan`  
-**সর্বশেষ পর্যালোচিত implementation snapshot:** `9a93f80f64f12d99aa80048c1610e49b5005ff53`
+**সর্বশেষ পর্যালোচিত implementation snapshot:** `add81a3398fd1f13c351c1bcfec5abe9b156764d`
 
 ## সামগ্রিক অবস্থা
 
@@ -34,7 +34,7 @@
 ## Phase 1 — implementation record (29 Dec 2026)
 
 **State:** `IN_PROGRESS` · **Acceptance:** `NOT_ACCEPTED`  
-**Latest reviewed source commit:** `9a93f80f64f12d99aa80048c1610e49b5005ff53`  
+**Latest reviewed source commit:** `add81a3398fd1f13c351c1bcfec5abe9b156764d`  
 **Latest voice-policy compatibility/test commit:** `dedc7e3e532ec268969b04222a997f1aeeb16193`
 
 ### বাস্তবায়িত ও wired

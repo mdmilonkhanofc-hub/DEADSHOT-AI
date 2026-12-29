@@ -2,7 +2,7 @@
 
 **Active execution plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Execution branch:** `execution/three-phase-plan`  
-**Implementation snapshot reviewed:** `9a93f80f64f12d99aa80048c1610e49b5005ff53`  
+**Implementation snapshot reviewed:** `add81a3398fd1f13c351c1bcfec5abe9b156764d`  
 **Phase acceptance:** **0/3** — Phase 1 is in progress, not accepted.
 
 ## Current source inventory
@@ -17,7 +17,7 @@ The implementation source is in the active execution branch. The table records c
 | Professional skills | 21 profiles: 18 engine-integrated source paths marked `INTEGRATED_NOT_DEVICE_VERIFIED`, and 3 model-assisted text-only profiles | No skill is marked verified on a target device; the three text-only profiles are not full execution engines |
 | Normal/Dark | 12 registered character profiles; conversation-scoped persisted Normal/Dark mode; Bengali/English text and voice commands; mode directives passed to model-backed Chat; identical permissions | Physical-device regression and voice behavior still need acceptance; avatar image assets are not present, with presentation/monogram fallback |
 | TTS | Stable speaker/voice-profile IDs; Android TTS filters network-required voices, locks installed offline voice by profile and applies bounded character prosody | Actual offline Bangla voice inventory and audible distinction are device-dependent and not verified |
-| Debate | 2–12 participants; verified research-ledger evidence; exact citation-marker validation; local-only independent verifier; bounded evidence/transcript context; incomplete transcript cannot converge | Must execute tests and verify encrypted Keystore recovery plus playback interruption on device |
+| Debate | 2–12 participants; verified research-ledger evidence; exact citation-marker validation; bounded source validation/resolution; local-only independent verifier; bounded evidence/transcript context; incomplete transcript cannot converge | Must execute tests and verify encrypted Keystore recovery plus playback interruption on device |
 | Debate persistence | Android Keystore AES-GCM encrypted session store, validated restore, bounded file/session handling and fail-closed recovery | Source-level wiring exists; physical process-death/Keystore recovery test remains open |
 | Debate UI | Contextual Chat Debate surface with participants, active speaker, transcript/evidence and Pause/Resume/Stop/Verify controls | Debate is not Board Meeting |
 | Board Meeting | No separate coordinator, durable board store/minutes, chair/agenda workflow or Board Room UI found in the current implementation snapshot | Not implemented; planned for Phase 2 after Phase 1 acceptance |
