@@ -425,7 +425,7 @@ class BoardMeetingController(
             "Only the registered non-participant Board verifier may record a verification result."
         }
         require(summary.isNotBlank() && summary.length <= MAX_VERIFIER_SUMMARY_CHARS)
-        require(minutesDraft.isNotBlank() && minutesDraft.length <= MAX_MINUTES_CHARS)
+        require(minutesDraft.isNotBlank() && minutesDraft.length <= MAX_VERIFIER_MINUTES_CHARS)
         validateEvidenceIds(evidenceIds)
         val citedIds = current.turns.flatMap { it.evidenceIds }.distinct()
         require(evidenceIds.isNotEmpty() && evidenceIds.all { it in citedIds && it in current.availableEvidenceIds }) {
