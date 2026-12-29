@@ -36,6 +36,65 @@ class MissionPlanValidatorTest {
         assertFalse(MissionStateTransitions.allows(MissionState.COMPLETED, MissionState.CANCELLED))
     }
 
+    @Test fun aStepCannotResumeFromApprovalWithoutTheMissionApprovalTransition() {
+        val awaiting = step(MissionStepState.AWAITING_APPROVAL)
+
+        assertFalse(
+            MissionStepTransitionPolicy.allows(
+                MissionState.RUNNING, awaiting, MissionStepState.RUNNING, pendingApprovalStepId = null
+            )
+        )
+        assertFalse(
+            MissionStepTransitionPolicy.allows(
+                MissionState.RUNNING, awaiting, MissionStepState.RUNNING, pendingApprovalStepId = "step-1"
+            )
+        )
+    }
+
+    @Test fun aStepCanEnterApprovalOnlyForTheExactMissionPendingRequest() {
+        val running = step(MissionStepState.RUNNING)
+
+        assertTrue(
+            MissionStepTransitionPolicy.allows(
+                MissionState.AWAITING_APPROVAL, running, MissionStepState.AWAITING_APPROVAL, "step-1"
+            )
+        )
+        assertFalse(
+            MissionStepTransitionPolicy.allows(
+                MissionState.AWAITING_APPROVAL, running, MissionStepState.AWAITING_APPROVAL, "another-step"
+            )
+        )
+        assertFalse(
+            MissionStepTransitionPolicy.allows(
+                MissionState.RUNNING, running, MissionStepState.AWAITING_APPROVAL, null
+            )
+        )
+    }
+
+    @Test fun pendingStepsCannotExecuteBeforeTheirDependenciesAreVerified() {
+        val pending = step(MissionStepState.PENDING, dependencies = listOf("dependency"))
+        assertTrue(
+            MissionStepTransitionPolicy.allows(
+                MissionState.RUNNING, pending, MissionStepState.RUNNING, null
+            )
+        )
+    }
+
+    private fun step(
+        state: MissionStepState,
+        dependencies: List<String> = emptyList()
+    ) = MissionStepSnapshot(
+        id = "step-1",
+        capabilityId = "notes.create",
+        dependencies = dependencies,
+        sideEffect = MissionSideEffect.NONE,
+        idempotencyKey = null,
+        payloadHash = null,
+        resourceLocks = emptySet(),
+        state = state,
+        updatedAt = System.currentTimeMillis()
+    )
+
     private fun plan(steps: List<MissionStepSpec>) = MissionPlan(
         missionId = "mission-0001",
         goal = "Test mission",

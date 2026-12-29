@@ -153,6 +153,42 @@ object MissionStateTransitions {
     fun allows(from: MissionState, to: MissionState): Boolean = to in allowed[from].orEmpty()
 }
 
+/**
+ * Centralizes step-state transitions so a step cannot resume from approval without
+ * the mission-level owner grant being verified first.
+ */
+object MissionStepTransitionPolicy {
+    private val allowed = mapOf(
+        MissionStepState.PENDING to setOf(MissionStepState.RUNNING, MissionStepState.BLOCKED, MissionStepState.CANCELLED),
+        MissionStepState.RUNNING to setOf(MissionStepState.VERIFIED, MissionStepState.FAILED, MissionStepState.BLOCKED, MissionStepState.CANCELLED),
+        MissionStepState.AWAITING_APPROVAL to setOf(MissionStepState.BLOCKED, MissionStepState.CANCELLED),
+        MissionStepState.VERIFIED to emptySet(),
+        MissionStepState.FAILED to emptySet(),
+        MissionStepState.BLOCKED to emptySet(),
+        MissionStepState.CANCELLED to emptySet()
+    )
+
+    fun allows(
+        missionState: MissionState,
+        step: MissionStepSnapshot,
+        next: MissionStepState,
+        pendingApprovalStepId: String?
+    ): Boolean {
+        if (next == MissionStepState.AWAITING_APPROVAL) {
+            return missionState == MissionState.AWAITING_APPROVAL &&
+                pendingApprovalStepId == step.id &&
+                step.state in setOf(MissionStepState.PENDING, MissionStepState.RUNNING)
+        }
+        // Resumption is performed atomically by MissionRuntime.transition only after
+        // the exact owner grant has passed MissionApprovalVerifier.
+        if (step.state == MissionStepState.AWAITING_APPROVAL && next == MissionStepState.RUNNING) {
+            return false
+        }
+        return missionState in setOf(MissionState.RUNNING, MissionState.VERIFYING) &&
+            next in allowed[step.state].orEmpty()
+    }
+}
+
 class EncryptedMissionJournal(context: Context) {
     private val file = File(context.applicationContext.filesDir, "secure/missions.v1")
     private val alias = "deadshot.mission-journal.v1"
@@ -385,6 +421,7 @@ class MissionRuntime(
             }
             var pending = current.pendingApproval
             var approvalIds = current.approvalIds
+            var steps = current.steps
             if (next == MissionState.AWAITING_APPROVAL) {
                 val request = approvalRequest ?: error("An exact approval request is required.")
                 require(request.approvalId.isNotBlank() && request.stepId in current.steps.map { it.id })
@@ -394,12 +431,28 @@ class MissionRuntime(
                 require(request.permissionScope.isNotBlank() && request.expiresAt > now && request.expiresAt <= current.expiresAt) {
                     "Approval scope or expiry is invalid."
                 }
+                require(request.approvalId !in approvalIds) { "Approval IDs cannot be reused." }
+                val targetStep = current.steps.first { it.id == request.stepId }
+                require(targetStep.state in setOf(MissionStepState.PENDING, MissionStepState.RUNNING)) {
+                    "Approval can only be requested for a pending or running step."
+                }
+                require(targetStep.dependencies.all { dependency ->
+                    current.steps.first { it.id == dependency }.state == MissionStepState.VERIFIED
+                }) { "Approval cannot bypass unverified step dependencies." }
                 pending = request
-                if (request.approvalId !in approvalIds) approvalIds = approvalIds + request.approvalId
+                approvalIds = approvalIds + request.approvalId
             }
             if (current.state == MissionState.AWAITING_APPROVAL && next == MissionState.RUNNING) {
                 val request = current.pendingApproval ?: error("No pending approval request exists.")
                 val grant = approvalGrant ?: error("An owner approval grant is required.")
+                val targetStep = current.steps.firstOrNull { it.id == request.stepId }
+                    ?: error("The approved mission step no longer exists.")
+                require(targetStep.state == MissionStepState.AWAITING_APPROVAL) {
+                    "The exact pending step must be awaiting approval before it can resume."
+                }
+                require(targetStep.dependencies.all { dependency ->
+                    current.steps.first { it.id == dependency }.state == MissionStepState.VERIFIED
+                }) { "Approved step dependencies are no longer verified." }
                 require(grant.ownerConfirmed && grant.approvalId == request.approvalId &&
                     grant.missionId == current.missionId && grant.stepId == request.stepId &&
                     grant.payloadHash == request.payloadHash && grant.permissionScope == request.permissionScope &&
@@ -407,10 +460,26 @@ class MissionRuntime(
                     "Owner approval does not match the exact pending action."
                 }
                 require(approvalVerifier.verifies(grant)) { "Owner approval proof was not verified." }
+                steps = current.steps.map { step ->
+                    if (step.id == request.stepId) step.copy(state = MissionStepState.RUNNING, updatedAt = now) else step
+                }
                 pending = null
+            }
+            if (next in setOf(MissionState.BLOCKED, MissionState.CANCELLED, MissionState.FAILED)) {
+                pending = null
+                steps = steps.map { step ->
+                    val terminalStepState = when {
+                        step.state !in setOf(MissionStepState.PENDING, MissionStepState.RUNNING, MissionStepState.AWAITING_APPROVAL) -> null
+                        next == MissionState.CANCELLED -> MissionStepState.CANCELLED
+                        next == MissionState.FAILED && step.state == MissionStepState.RUNNING -> MissionStepState.FAILED
+                        else -> MissionStepState.BLOCKED
+                    }
+                    if (terminalStepState == null) step else step.copy(state = terminalStepState, updatedAt = now)
+                }
             }
             current.copy(
                 state = next,
+                steps = steps,
                 sequence = current.sequence + 1L,
                 approvalIds = approvalIds,
                 pendingApproval = pending,
@@ -428,32 +497,26 @@ class MissionRuntime(
         evidenceReference: String? = null
     ): MissionRecord {
         return journal.mutate(missionId, expectedSequence) { current ->
-            require(current.state == MissionState.RUNNING || current.state == MissionState.VERIFYING) {
-                "Mission is not executing."
-            }
             val step = current.steps.firstOrNull { it.id == stepId } ?: error("Mission step not found.")
-            val allowedStepTransitions = mapOf(
-                MissionStepState.PENDING to setOf(MissionStepState.RUNNING, MissionStepState.BLOCKED, MissionStepState.CANCELLED),
-                MissionStepState.RUNNING to setOf(MissionStepState.AWAITING_APPROVAL, MissionStepState.VERIFIED, MissionStepState.FAILED, MissionStepState.BLOCKED, MissionStepState.CANCELLED),
-                MissionStepState.AWAITING_APPROVAL to setOf(MissionStepState.RUNNING, MissionStepState.BLOCKED, MissionStepState.CANCELLED),
-                MissionStepState.VERIFIED to emptySet(),
-                MissionStepState.FAILED to emptySet(),
-                MissionStepState.BLOCKED to emptySet(),
-                MissionStepState.CANCELLED to emptySet()
-            )
-            require(next in allowedStepTransitions[step.state].orEmpty()) {
-                "Illegal step transition from " + step.state + " to " + next + "."
+            require(
+                MissionStepTransitionPolicy.allows(
+                    missionState = current.state,
+                    step = step,
+                    next = next,
+                    pendingApprovalStepId = current.pendingApproval?.stepId
+                )
+            ) {
+                "Illegal or unapproved step transition from " + step.state + " to " + next + "."
             }
-            if (next == MissionStepState.RUNNING) {
+            if (next == MissionStepState.RUNNING || next == MissionStepState.VERIFIED ||
+                next == MissionStepState.AWAITING_APPROVAL
+            ) {
                 require(step.dependencies.all { dependency ->
                     current.steps.first { it.id == dependency }.state == MissionStepState.VERIFIED
                 }) { "Step dependencies are not verified." }
             }
             if (next == MissionStepState.VERIFIED) {
                 require(!evidenceReference.isNullOrBlank()) { "Verified steps require an evidence reference." }
-                require(step.dependencies.all { dependency ->
-                    current.steps.first { it.id == dependency }.state == MissionStepState.VERIFIED
-                }) { "Step dependencies are not verified." }
             }
             val now = System.currentTimeMillis()
             current.copy(
