@@ -22,9 +22,9 @@
 
 ## Source inventory at audited HEAD
 
-- 165 production Kotlin source files.
-- 57 JVM test source files.
-- 6 Android instrumentation test source files.
+- 173 production Kotlin source files.
+- 61 JVM test source files.
+- 7 Android instrumentation test source files.
 - 21 professional skill profiles: 18 engine-integrated source paths and 3 model-assisted text-only paths.
 - 16 specialist worker-role adapters.
 - Permanent destinations: Chat, History and Settings. Browser and Document Studio are contextual workspaces.
