@@ -16,6 +16,29 @@ class DeviceOwnerCommandExecutor(context: Context) {
 
     fun execute(ownerAuthoredInput: String): DeviceOwnerCommandResult? {
         val command = DeviceOwnerCommandParser.parse(ownerAuthoredInput) ?: return null
+        if (command == DeviceOwnerCommand.INSPECT_SCREEN) {
+            // MediaProjection is independent of the optional accessibility operator.
+            val liveContext = LiveScreenShareSession.assistantContext()
+            if (liveContext.isNotBlank()) {
+                return DeviceOwnerCommandResult(liveContext.take(MAX_INSPECT_CHARS), true)
+            }
+            if (!DeadshotAccessibilityService.isConnected(appContext)) {
+                return DeviceOwnerCommandResult(
+                    "Live Screen Intelligence is not active. Start the Android-approved screen session to inspect frames, or explicitly enable DEADSHOT Accessibility for foreground text inspection.",
+                    false
+                )
+            }
+            val observedText = DeadshotAccessibilityService.inspectVisibleScreenText(appContext).orEmpty()
+            return DeviceOwnerCommandResult(
+                if (observedText.isBlank()) {
+                    "Android did not expose readable text from the current screen."
+                } else {
+                    observedText.take(MAX_INSPECT_CHARS)
+                },
+                observedText.isNotBlank()
+            )
+        }
+
         if (!DeadshotAccessibilityService.isInstalled(appContext)) {
             return DeviceOwnerCommandResult(
                 "Android device control is not configured. Install the DEADSHOT accessibility service in Android Accessibility settings first.",
@@ -26,23 +49,6 @@ class DeviceOwnerCommandExecutor(context: Context) {
             return DeviceOwnerCommandResult(
                 "Android device control is not enabled. Open Android Accessibility settings and explicitly enable DEADSHOT. No action was performed.",
                 false
-            )
-        }
-
-        if (command == DeviceOwnerCommand.INSPECT_SCREEN) {
-            val liveContext = LiveScreenShareSession.assistantContext()
-            val observedText = if (liveContext.isNotBlank()) {
-                liveContext
-            } else {
-                DeadshotAccessibilityService.inspectVisibleScreenText(appContext).orEmpty()
-            }
-            return DeviceOwnerCommandResult(
-                if (observedText.isBlank()) {
-                    "Android did not expose readable text from the current screen."
-                } else {
-                    observedText.take(MAX_INSPECT_CHARS)
-                },
-                observedText.isNotBlank()
             )
         }
 
