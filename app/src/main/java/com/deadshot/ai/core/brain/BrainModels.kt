@@ -11,7 +11,9 @@ data class BrainTask(
     val skillId: String,
     val actionKind: ActionKind = ActionKind.UNKNOWN,
     val requiresApproval: Boolean = false,
-    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL
+    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
+    /** Set only by the host after the owner approves the exact task payload. */
+    val ownerApproved: Boolean = false
 )
 
 data class BrainTaskResult(
