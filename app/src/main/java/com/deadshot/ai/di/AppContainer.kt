@@ -147,7 +147,7 @@ class AppContainer(context: Context) {
     val ownerAutonomyGrantStore = OwnerAutonomyGrantStore(context.applicationContext)
     val ownerScheduledTaskStore = EncryptedOwnerScheduleStore(context.applicationContext)
     val ownerTaskScheduler = OwnerTaskScheduler(context.applicationContext, ownerScheduledTaskStore)
-    val browserSessionController = BrowserSessionController()
+    val browserSessionController = BrowserSessionController(context.applicationContext)
     val mcpServerRegistry = McpServerRegistry(
         EncryptedMcpServerConfigurationStore(context.applicationContext)
     )
