@@ -858,7 +858,7 @@ class ChatViewModel(
             "board-task-fit-routing"
         )
 
-        var allMembersCompleted = true
+        var allMembersCompleted = bundles.isNotEmpty() && bundles.size == turnPlan.members.size
         for ((memberCharacterId, requests) in bundles) {
             val current = boardMeetingController.get(meetingId)
             if (current == null || current.status != com.deadshot.ai.core.board.BoardMeetingStatus.ACTIVE) {
@@ -877,6 +877,34 @@ class ChatViewModel(
             )
             val statusSummary = report.results.joinToString(separator = "\n") {
                 "• ${it.skillId}: ${it.workerResult.status.name}"
+            }
+            val failedTasks = report.results.filter { result ->
+                result.workerResult.status in setOf(
+                    com.deadshot.ai.core.agent.AgentExecutionStatus.FAILED,
+                    com.deadshot.ai.core.agent.AgentExecutionStatus.BLOCKED,
+                    com.deadshot.ai.core.agent.AgentExecutionStatus.TIMED_OUT
+                )
+            }
+            if (report.results.size != requests.size || failedTasks.isNotEmpty()) {
+                allMembersCompleted = false
+                boardMeetingController.addUnresolvedItem(
+                    meetingId,
+                    "${member.profile.characterId} did not complete every assigned skill: " +
+                        (failedTasks.joinToString { "${it.skillId}=${it.workerResult.status.name}" }
+                            .ifBlank { "result count ${report.results.size}/${requests.size}" })
+                )
+            }
+            if (report.aggregation.conflicts.isNotEmpty()) {
+                boardMeetingController.addDisagreement(
+                    meetingId,
+                    "${member.profile.characterId} surfaced ${report.aggregation.conflicts.size} conflicting claim(s); owner review is required."
+                )
+            }
+            if (report.aggregation.unresolvedEvidence.isNotEmpty()) {
+                boardMeetingController.addUnresolvedItem(
+                    meetingId,
+                    "${member.profile.characterId} reported ${report.aggregation.unresolvedEvidence.size} claim(s) without attached evidence."
+                )
             }
             chats.add(
                 "assistant",
