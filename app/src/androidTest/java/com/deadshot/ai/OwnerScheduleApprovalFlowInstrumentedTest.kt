@@ -19,6 +19,43 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class OwnerScheduleApprovalFlowInstrumentedTest {
     @Test
+    fun processDeathDuringClaimIsRecoveredWithoutReplayingWork() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = EncryptedOwnerScheduleStore(context)
+        val scheduler = OwnerTaskScheduler(context, store)
+        val now = System.currentTimeMillis()
+        val id = UUID.randomUUID().toString()
+        val task = OwnerScheduledTask(
+            id = id,
+            command = "Apply a one-time external update.",
+            runAtEpochMillis = now + 60_000L,
+            intervalMillis = null,
+            requiresNetwork = true,
+            enabled = true,
+            status = OwnerScheduleStatus.SCHEDULED,
+            createdAtEpochMillis = now
+        )
+        store.put(task)
+        try {
+            store.update(id) {
+                it.copy(status = OwnerScheduleStatus.AWAITING_APPROVAL, enabled = false)
+            }
+            assertNotNull(scheduler.claimApprovalExecution(id))
+            assertEquals(OwnerScheduleStatus.APPROVAL_EXECUTING, store.find(id)?.status)
+
+            // Simulate a fresh app process after the approved side effect might have started.
+            val restartedScheduler = OwnerTaskScheduler(context, EncryptedOwnerScheduleStore(context))
+            assertEquals(1, restartedScheduler.reconcileInterruptedApprovalExecutions())
+            val recovered = requireNotNull(store.find(id))
+            assertEquals(OwnerScheduleStatus.NEEDS_REVIEW, recovered.status)
+            assertFalse(recovered.enabled)
+            assertEquals(0, restartedScheduler.reconcileInterruptedApprovalExecutions())
+        } finally {
+            store.remove(id)
+        }
+    }
+
+    @Test
     fun scheduledApprovalCanBeClaimedOnlyOnceAndAmbiguousResultStops() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = EncryptedOwnerScheduleStore(context)
