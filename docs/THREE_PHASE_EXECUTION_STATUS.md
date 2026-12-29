@@ -45,7 +45,7 @@
 - **Normal/Dark:** conversation-scoped persisted mode; Chat text/voice controls ও বাংলা/ইংরেজি explicit owner command; model-backed Chat request-এ persona directive। Tool, privacy ও approval authority সমান।
 - **Character voice:** stable unique speaker/voice profile; offline-only Android TTS, per-profile installed voice lock, bounded persona prosody; একটিমাত্র compatible offline voice থাকলে shared timbre-কে সেভাবেই report করতে হবে।
 - **Debate evidence:** কেবল owner-reviewed VERIFIED research ledger থেকে resolve হওয়া exact evidence ID; transcript citation marker ও stored evidence ID হুবহু মেলা বাধ্যতামূলক; project-জুড়ে ambiguous ID reject।
-- **Independent verifier:** registered non-participant verifier persona; local-only model call; untrusted/malformed/stale/interrupted result convergence ঘটাতে পারে না।
+- **Independent verifier:** registered non-participant verifier persona; local-only model call; host-checked session-bound evidence IDs, structured affirmative verdict এবং complete transcript ছাড়া convergence হয় না। Truncated transcript, malformed/unknown-ID/stale/interrupted result block হয়। Semantic source-support assessment model-generated; এটি cryptographic proof of truth নয়।
 - **Debate context bounds:** evidence field, aggregate evidence context ও verifier transcript context bounded; complete transcript review window-তে না ধরলে verifier pass করতে পারে না।
 - **Debate recovery:** Android Keystore AES-GCM encrypted session storage; restored participant, speaker, timestamp, evidence ও verifier state revalidate; tampered/unauthenticated/unverified record fail-closed; interrupted audio replay হয় না।
 - **Pause/stop:** playback generation guard queued TTS এবং stale verifier result discard করে।
