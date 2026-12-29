@@ -111,8 +111,8 @@ class SkillBackedSpecialistWorkerAdapter(
         roleId = roleId,
         status = AgentExecutionStatus.BLOCKED,
         output = reason,
-        adapterId = null,
-        adapterVersion = null
+        adapterId = adapterId,
+        adapterVersion = version
     )
 
     private companion object {
