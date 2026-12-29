@@ -37,6 +37,7 @@ class LocalScreenOcrEngine(context: Context) : AutoCloseable {
     private val dataRoot = File(appContext.filesDir, "screen-ocr")
     private val tessData = File(dataRoot, "tessdata")
     private var tessApi: TessBaseAPI? = null
+    private var modelsVerified = false
 
     suspend fun recognize(jpegBytes: ByteArray): LocalScreenOcrResult = withContext(Dispatchers.IO) {
         require(jpegBytes.isNotEmpty() && jpegBytes.size <= MAX_JPEG_BYTES) {
@@ -112,6 +113,7 @@ class LocalScreenOcrEngine(context: Context) : AutoCloseable {
     }
 
     private suspend fun installVerifiedModels() {
+        if (modelsVerified) return
         if (!tessData.isDirectory && !tessData.mkdirs()) {
             throw IllegalStateException("Could not prepare private screen OCR model storage.")
         }
@@ -124,6 +126,7 @@ class LocalScreenOcrEngine(context: Context) : AutoCloseable {
             }
             downloadVerifiedModel(model, destination)
         }
+        modelsVerified = true
     }
 
     private fun isVerified(file: File, model: ScreenOcrModelSpec): Boolean =
