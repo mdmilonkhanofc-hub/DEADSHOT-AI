@@ -68,6 +68,7 @@ import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.security.OwnerAutonomyGrantStore
 import com.deadshot.ai.core.scheduling.EncryptedOwnerScheduleStore
 import com.deadshot.ai.core.scheduling.OwnerTaskScheduler
+import com.deadshot.ai.core.browser.BrowserSessionController
 import com.deadshot.ai.core.mcp.EncryptedMcpServerConfigurationStore
 import com.deadshot.ai.core.mcp.McpServerRegistry
 import com.deadshot.ai.core.mcp.McpServerManager
@@ -139,6 +140,7 @@ class AppContainer(context: Context) {
     val ownerAutonomyGrantStore = OwnerAutonomyGrantStore(context.applicationContext)
     val ownerScheduledTaskStore = EncryptedOwnerScheduleStore(context.applicationContext)
     val ownerTaskScheduler = OwnerTaskScheduler(context.applicationContext, ownerScheduledTaskStore)
+    val browserSessionController = BrowserSessionController(context.applicationContext)
     val mcpServerRegistry = McpServerRegistry(
         EncryptedMcpServerConfigurationStore(context.applicationContext)
     )
