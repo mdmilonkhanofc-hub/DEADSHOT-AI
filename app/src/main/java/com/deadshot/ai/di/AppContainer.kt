@@ -31,6 +31,9 @@ import com.deadshot.ai.core.mission.EncryptedMissionJournal
 import com.deadshot.ai.core.mission.MissionRuntime
 import com.deadshot.ai.core.agent.SpecialistWorkerRegistry
 import com.deadshot.ai.core.agent.SpecialistWorkerOrchestrator
+import com.deadshot.ai.core.agent.AgentRoleCatalog
+import com.deadshot.ai.core.agent.ModelAssistedSpecialistWorkerAdapter
+import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.providers.OpenRouterFreeConfiguration
@@ -100,7 +103,7 @@ class AppContainer(context: Context) {
     val masterBrain = MasterBrain(
         modelRouter,
         connectivity = { connectivityMonitor.state.value },
-        registeredSkillCount = { executableSkillRegistry.activeSkillIds().size },
+        registeredSkillCount = { executableSkillRegistry.activeSkillIds().size + professionalSkillRegistry.all().size },
         memoryContextCompiler = localMemoryContextCompiler
     )
     val motionProfiles = MotionProfileCatalog()
@@ -111,6 +114,9 @@ class AppContainer(context: Context) {
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles()
     val professionalSkillRegistry = SkillRegistry()
     val taskOrchestrator = TaskOrchestrator(professionalSkillRegistry)
+    val workflowOrchestrator = WorkflowOrchestrator(
+        taskOrchestrator, professionalSkillRegistry, professionalSkillProfiles
+    )
     val capabilityRegistry = CapabilityRegistry(emptyList())
     val executableSkillRegistry = ExecutableSkillRegistry(capabilityRegistry, motionProfiles, SentinelPolicyGateway())
     private val skillRegistration = SkillRegistrationService(SkillMotionCompiler(), motionProfiles, capabilityRegistry)
@@ -172,6 +178,30 @@ class AppContainer(context: Context) {
             generate = { request -> masterBrain.generate(request) },
             excludedSkillIds = setOf("android_device_operator")
         )
+        val textOnlyAgentRoles = setOf(
+            "documentary_architect",
+            "documentary_scriptwriter",
+            "visual_director",
+            "motion_graphics",
+            "voice_director",
+            "sound_designer",
+            "video_editor",
+            "thumbnail_metadata",
+            "copyright_auditor",
+            "independent_qa",
+            "youtube_strategist",
+            "project_archivist",
+            "workflow_orchestrator"
+        )
+        textOnlyAgentRoles.forEach { roleId ->
+            specialistWorkerRegistry.register(
+                ModelAssistedSpecialistWorkerAdapter(
+                    roleId = roleId,
+                    adapterId = "text-only.$roleId",
+                    brain = masterBrain
+                )
+            )
+        }
     }
 
     private val execution = ExecutionController(
