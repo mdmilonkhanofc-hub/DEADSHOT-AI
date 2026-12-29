@@ -12,11 +12,13 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 - The dashboard reads ProviderSettingsViewModel, AudioRuntimeViewModel, MemoryRuntimeViewModel and McpServerSettingsViewModel state alongside capability, professional-skill, motion-binding and specialist-worker registries.
 - Cancellation/side-effect hardening added after the prior ledger snapshot: executable skill cancellation propagation; mission cancellation transitions and NonCancellable journal persistence; workflow terminal motion events; provider, voice, memory, MCP, GitHub and owner-authority view-model cancellation handling; cancellable Google OAuth token refresh; MCP secret rollback; cancellation-safe memory context retrieval; WorkManager schedule cancellation and NEEDS_REVIEW receipt handling.
 - Added three JVM test cases: two skill cancellation propagation cases and one mission cancellation-transition case. They are source additions only until an exact-head test run succeeds.
-- Current repository inventory: 157 production Kotlin files, 48 JVM test Kotlin files and 2 Android instrumentation Kotlin files.
+- Current repository inventory: 158 production Kotlin files, 49 JVM test Kotlin files and 2 Android instrumentation Kotlin files.
 - These changes improve source-level reliability but do not change the accepted phase count. **Accepted complete remains 0/10** until integrated feature/motion tests, exact-head build, Android 11 acceptance and required release evidence pass.
 
 - Dashboard completion semantics were hardened: a phase cannot display as accepted from runtime activity, model availability or adapter registration. The new `PhaseAcceptanceLedger` requires feature implementation, integration, motion, real behavior, passing automated tests and target-device acceptance for every phase; Phase 10 additionally requires security review and release/rollback evidence. Initial accepted count remains 0/10 because no complete evidence bundle exists.
 - Shared `MotionRuntime` task-sequence history is capped at 256 retained task IDs to prevent unbounded growth during long-running sessions while preserving the active task. New tests cover the retention bound and stale-event protection. These test sources have not been run by the Gradle suite.
+
+- Mission safety hardening now blocks direct step resumption from `AWAITING_APPROVAL`; the exact owner grant is verified at mission transition and atomically resumes only the bound step. Pending approval remains enforced when a mission is paused and later resumed. Approval IDs cannot be reused, requested steps must have verified dependencies, and a mission cannot enter `COMPLETED` until every step is `VERIFIED` with a nonblank evidence reference. New policy tests cover these gates; Gradle execution remains deferred.
 
 ## Current phase assessment
 
