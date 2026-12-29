@@ -1,11 +1,10 @@
 package com.deadshot.ai.core.browser
 
 import android.annotation.SuppressLint
-import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
+import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -46,8 +45,7 @@ data class BrowserUiState(
  * There is no JavaScript bridge, file/content access, mixed content, or
  * automatic form submission. Financial DOM actions require a separate approval.
  */
-class BrowserSessionController(context: Context) {
-    private val appContext = context.applicationContext
+class BrowserSessionController {
     private val mutableState = MutableStateFlow(BrowserUiState())
     val state: StateFlow<BrowserUiState> = mutableState.asStateFlow()
     @Volatile private var webView: WebView? = null
@@ -66,6 +64,11 @@ class BrowserSessionController(context: Context) {
     @SuppressLint("SetJavaScriptEnabled")
     fun attach(view: WebView) {
         webView = view
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
+        view.setDownloadListener { _, _, _, _, _ ->
+            updateStatus(BrowserActionStatus.BLOCKED, "Downloads are disabled in this browser session. Use a separate, owner-reviewed file import flow.")
+        }
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -343,7 +346,7 @@ class BrowserSessionController(context: Context) {
                 val script = """
                     (function(label, value) {
                       const visible = el => !!(el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
-                      const controls = Array.from(document.querySelectorAll('input:not([type="password"]):not([type="hidden"]),textarea,[contenteditable="true"]'))
+                      const controls = Array.from(document.querySelectorAll('input:not([type]):not([disabled]),input[type="text"],input[type="search"],input[type="email"],input[type="tel"],input[type="url"],input[type="number"],textarea'))
                         .filter(el => visible(el) && !el.disabled && !el.readOnly);
                       const matches = controls.filter(el => {
                         const id = el.id || '';
