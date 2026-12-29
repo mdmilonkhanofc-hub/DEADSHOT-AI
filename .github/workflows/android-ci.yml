@@ -1,7 +1,7 @@
 name: Android foundation CI
 
-# Manual-only during the ten-phase implementation window.
-# Dispatch after all phase implementations and wiring have converged.
+# Manual-only gate: dispatch once all three phases are fully implemented,
+# reviewed and accepted. Never dispatch at individual phase boundaries.
 on:
   workflow_dispatch:
 
