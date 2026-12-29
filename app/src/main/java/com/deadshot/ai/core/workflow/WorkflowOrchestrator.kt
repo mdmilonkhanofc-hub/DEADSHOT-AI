@@ -61,7 +61,7 @@ data class WorkflowExecutionResult(
             WorkflowStatus.COMPLETED_WITH_UNVERIFIED_STEPS ->
                 "EXECUTION FINISHED · INDEPENDENT VERIFICATION PENDING"
             WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS ->
-                "TEXT/PLANNING OUTPUT ONLY · NOT FINAL MEDIA PRODUCTION"
+                "TEXT/PLANNING OUTPUT ONLY · INDEPENDENT VERIFICATION PENDING · NOT FINAL MEDIA PRODUCTION"
             else -> status.name.replace('_', ' ')
         }
         return "WORKFLOW $statusLabel · $title · ${steps.size} processed steps: " +
