@@ -9,9 +9,16 @@ class LocalMemoryContextCompiler(
 ) {
     suspend fun compile(query: String): String {
         if (query.isBlank()) return ""
-        val memories = runCatching {
-            memoryStore.searchRelevant(query, limit = 5, maxCharacters = 3_000)
+        val retrievedMemories = runCatching {
+            memoryStore.searchRelevant(query, limit = 20, maxCharacters = 8_000)
         }.getOrDefault(emptyList())
+        // The encrypted store supplies the candidate set; BM25 re-ranks those
+        // owner-approved local memories without claiming neural/vector semantics.
+        val memories = LocalBm25Retriever.rank(
+            candidates = retrievedMemories,
+            query = query,
+            limit = 5
+        ) { entry -> entry.category + " " + entry.text }
         val knowledge = runCatching { knowledgeProvider.contextFor(query) }.getOrDefault("")
         if (memories.isEmpty() && knowledge.isBlank()) return ""
         return buildString {
