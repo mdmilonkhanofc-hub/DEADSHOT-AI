@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OwnerAutonomyPolicyTest {
-    @Test fun standingGrantAllowsKnownNonPaymentPublishing() {
+    @Test fun standingGrantNeverAuthorizesPublishingWithoutPerOperationApproval() {
         assertFalse(
             OwnerAutonomyPolicy.requiresOwnerApproval(
                 ActionKind.PUBLISH_CONTENT,
@@ -14,6 +14,41 @@ class OwnerAutonomyPolicyTest {
                 standingAuthorityEnabled = true
             )
         )
+    }
+
+    @Test fun standingGrantOnlyDelegatesRoutineReversibleActions() {
+        assertTrue(
+            OwnerAutonomyPolicy.mayUseStandingAuthority(
+                ActionKind.CREATE_LOCAL_DRAFT,
+                "Create a local draft in the private notes folder.",
+                standingAuthorityEnabled = true
+            )
+        )
+        listOf(
+            ActionKind.PUBLISH_CONTENT,
+            ActionKind.SEND_MESSAGE,
+            ActionKind.CHANGE_ACCOUNT_SECURITY,
+            ActionKind.SHARE_PRIVATE_DATA,
+            ActionKind.DELETE_OR_OVERWRITE_DATA,
+            ActionKind.GRANT_PERMISSION
+        ).forEach { kind ->
+            assertFalse(
+                "Standing authority must not cover $kind",
+                OwnerAutonomyPolicy.mayUseStandingAuthority(
+                    kind,
+                    "Perform the requested operation.",
+                    standingAuthorityEnabled = true
+                )
+            )
+            assertTrue(
+                "Explicit owner approval must be retained for $kind",
+                OwnerAutonomyPolicy.requiresOwnerApproval(
+                    kind,
+                    "Perform the requested operation.",
+                    standingAuthorityEnabled = true
+                )
+            )
+        }
     }
 
     @Test fun paymentAlwaysRequiresApprovalEvenWhenStandingGrantIsEnabled() {
