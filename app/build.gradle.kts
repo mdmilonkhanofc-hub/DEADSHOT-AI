@@ -77,6 +77,8 @@ dependencies {
     implementation("com.github.k2-fsa:sherpa-onnx:1.13.5") {
         exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
     }
+    // On-demand Bengali/English Tesseract OCR; language data are SHA-256 verified and downloaded only when requested.
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     // Bounded TAR/BZip2 model-pack extraction; never extract untrusted paths.
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.json:json:20250517")
