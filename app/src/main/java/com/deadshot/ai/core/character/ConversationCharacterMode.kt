@@ -31,7 +31,7 @@ enum class AssistantCharacterMode(
 object AssistantCharacterModeCommand {
     fun parse(input: String): AssistantCharacterMode? {
         var command = input.trim().lowercase(Locale.ROOT)
-            .replace(Regex("[.!?。！؟]+$"), "")
+            .replace(Regex("[.!?。！؟।]+$"), "")
             .trim()
         command = command.removePrefix("deadshot ").removePrefix("ডেডশট ").trim()
         return when (command) {
