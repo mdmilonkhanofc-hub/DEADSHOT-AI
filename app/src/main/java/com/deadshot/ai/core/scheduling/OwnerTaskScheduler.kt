@@ -184,7 +184,8 @@ class OwnerScheduledTaskWorker(
         val execution = try {
             container.commandDrivenWorkflowExecutor.handle(
                 ownerCommand = record.command,
-                sensitivity = DataSensitivity.PERSONAL
+                sensitivity = DataSensitivity.PERSONAL,
+                originatingScheduleId = record.id
             )
         } catch (cancelled: CancellationException) {
             // Scheduled commands may contain external side effects. Never silently
