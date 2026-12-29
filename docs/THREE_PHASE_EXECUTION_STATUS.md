@@ -19,13 +19,13 @@
 | Component | Code-level evidence | Gap / acceptance needed |
 |---|---|---|
 | Master Brain | DI-তে একটি MasterBrain, ModelRouter ও local/optional provider | target device setup, runtime failover ও resource test |
-| Agent roles | AgentRoleCatalog-এ ১৬টি role | role definition একা executable behaviour নয় |
-| Worker adapters | AppContainer-এ ১৬টি SkillBackedSpecialistWorkerAdapter registration | linked skill readiness ও real engine execution যাচাই |
-| Worker execution | সর্বোচ্চ ৩ concurrent worker; প্রতি dispatch-এ সর্বোচ্চ ১২ task | failure, timeout, cancellation, receipt ও data-scope integration |
-| Professional skills | ২১ profile; ১৮ engine-integrated source path, ৩ model-assisted text-only | production/device acceptance অসম্পূর্ণ |
-| Characters | ১২ registered profile; Normal/Dark-সহ | avatarAssetId অনুপস্থিত; main chat character-mode control নেই |
-| TTS | character ID অনুযায়ী offline voice lock, Normal/Dark voice index selection এবং prosody | installed Bangla voice availability ও perceptual voice separation phone-এ যাচাই হয়নি |
-| Debate | বাস্তব DebateRuntime, ২–১২ participant, UI card, Pause/Resume/Stop, independent verifier gate | session in-memory; app restart restore নেই; Debate turn evidence integration incomplete |
+| Agent roles | AgentRoleCatalog + AgentRoleSkillBindings-এ ১৬টি role-এর unique skill এবং role-engine mapping | mapping tests লেখা হয়েছে; test execution ও per-task engine acceptance বাকি |
+| Worker adapters | AppContainer canonical mapping থেকে ১৬টি SkillBacked adapter register করে; non-executable readiness fail-closed | real engine/device execution ও targeted test result যাচাই বাকি |
+| Worker execution | সর্বোচ্চ ৩ concurrent worker; প্রতি dispatch-এ সর্বোচ্চ ১২ task; receipt পূর্ণ task scope/hash/nonce-এ bound | targeted timeout, cancellation, receipt ও data-scope tests চালানো বাকি |
+| Professional skills | ২১ profile; ১৮ `INTEGRATED_NOT_DEVICE_VERIFIED`, ৩ `MODEL_ASSISTED_TEXT_ONLY` | readiness/device gates explicit; target-device acceptance বাকি |
+| Characters | ১২ registered profile; unique speaker/voice-profile IDs; Chat UI + Bengali/English text/voice Normal/Dark controls | visual avatar assets এখনও নেই; mode/device regression tests চালানো বাকি |
+| TTS | voiceProfileId-ভিত্তিক offline voice lock, Normal/Dark bounded prosody এবং pause/stop playback guard | installed Bangla voice inventory ও audible voice separation phone-এ যাচাই হয়নি |
+| Debate | ২–১২ participant; verified-ledger evidence/citation, local-only independent verifier, AES-GCM persistence/recovery, Pause/Resume/Stop | Android Keystore recovery এবং device/audio interruption acceptance বাকি |
 | Board Meeting | আলাদা BoardMeeting coordinator/store/meeting UI source পাওয়া যায়নি | Phase 2-তে build করতে হবে |
 | Permanent navigation | Chat, History, Settings | Board Room Chat থেকে contextual থাকবে |
 
