@@ -35,5 +35,17 @@ class GitHubRepositorySkillTest {
 
     @Test fun connectorDoesNotTreatRemoteReadAsAnApprovalBearingPayment() {
         assertFalse(skill().requiresOwnerApproval(task("GITHUB_ACTION: READ_FILE")))
+        assertFalse(skill().requiresOwnerApproval(task("GITHUB_ACTION: LIST_TREE")))
+        assertFalse(skill().requiresOwnerApproval(task("GITHUB_ACTION: COMPARE_BRANCHES")))
+    }
+
+    @Test fun branchCreationRequiresOwnerApproval() {
+        assertTrue(skill().requiresOwnerApproval(task("GITHUB_ACTION: CREATE_BRANCH")))
+    }
+
+    @Test fun repositoryMutationsRequireOwnerApprovalWithoutStandingAuthority() {
+        assertTrue(skill().requiresOwnerApproval(task("GITHUB_ACTION: WRITE_FILE")))
+        assertTrue(skill().requiresOwnerApproval(task("GITHUB_ACTION: CREATE_ISSUE")))
+        assertTrue(skill().requiresOwnerApproval(task("GITHUB_ACTION: CREATE_PULL_REQUEST")))
     }
 }
