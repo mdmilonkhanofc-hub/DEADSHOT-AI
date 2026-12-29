@@ -72,8 +72,6 @@ class PersonalAgentCommandRouter(
                 val instruction = PersonalAgentPromptComposer.execution(
                     profile = profile,
                     availableSkillIds = allowedSkillIds,
-                    // Do not place private Agent memory into the AUTO cloud-capable task planner.
-                    priorContext = "",
                     ownerMessage = ownerMessage
                 )
                 workflowExecutor.handle(
