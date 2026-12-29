@@ -3,6 +3,7 @@ package com.deadshot.ai.core.media
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.json.JSONObject
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -94,6 +95,29 @@ class CreatorTimelineStructuredVisualTest {
     }
 
     @Test
+    fun identicalMapCoordinatesCannotPretendToBeARoute() {
+        val report = CreatorTimelineValidator.validate(
+            projectWith(
+                CreatorTimelineClip(
+                    id = "map-static", track = CreatorTimelineTrack.GRAPHICS,
+                    startFrame = 0, durationFrames = 60,
+                    visualTreatment = CreatorVisualTreatment.ANIMATED_MAP,
+                    motionDescription = "A route line is progressively revealed.",
+                    claimIds = listOf("claim-a", "claim-b"),
+                    mapData = CreatorMapData(
+                        "Identical locations",
+                        listOf(
+                            CreatorMapPoint("a", "Point A", 23.0, 90.0, "claim-a"),
+                            CreatorMapPoint("b", "Point B", 23.0, 90.0, "claim-b")
+                        )
+                    )
+                )
+            ), CreatorTimelineTrustContext()
+        )
+        assertTrue(report.blockers.any { it.code == "MAP_COORDINATES_NOT_DISTINCT" })
+    }
+
+    @Test
     fun outOfRangeMapCoordinatesAreBlocked() {
         val report = CreatorTimelineValidator.validate(
             projectWith(
@@ -117,10 +141,24 @@ class CreatorTimelineStructuredVisualTest {
     }
 
     @Test
-    fun timelinesWithoutChartOrMapFieldsRemainReadable() {
-        val decoded = CreatorTimelineProjectCodec.decode(CreatorTimelineProjectCodec.encode(projectWith()))
-        assertNull(decoded.clips.firstOrNull()?.chartData)
-        assertNull(decoded.clips.firstOrNull()?.mapData)
+    fun olderTimelineJsonWithoutOptionalChartMapKeysRemainsReadable() {
+        val legacyProject = projectWith(
+            CreatorTimelineClip(
+                id = "legacy-graphic", track = CreatorTimelineTrack.GRAPHICS,
+                startFrame = 0, durationFrames = 60,
+                visualTreatment = CreatorVisualTreatment.ANIMATED_GRAPHIC,
+                motionDescription = "A legacy animated graphic fades in.",
+                headlineText = "Legacy scene"
+            )
+        )
+        val json = JSONObject(CreatorTimelineProjectCodec.encode(legacyProject))
+        val clip = json.getJSONArray("clips").getJSONObject(0)
+        clip.remove("chart_data")
+        clip.remove("map_data")
+        val decoded = CreatorTimelineProjectCodec.decode(json.toString())
+        assertEquals(legacyProject, decoded)
+        assertNull(decoded.clips.single().chartData)
+        assertNull(decoded.clips.single().mapData)
     }
 
     private fun projectWith(vararg clips: CreatorTimelineClip) = CreatorTimelineProject(

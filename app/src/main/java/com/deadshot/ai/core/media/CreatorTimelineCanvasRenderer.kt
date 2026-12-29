@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -493,7 +494,7 @@ class CreatorTimelineCanvasRenderer(
         val points = map.points.map { point ->
             val x = ((point.longitude - minLon) / lonSpan).toFloat()
             val y = ((maxLat - point.latitude) / latSpan).toFloat()
-            Offset(originX + x * innerWidth, originY + y * innerHeight)
+            PointF(originX + x * innerWidth, originY + y * innerHeight)
         }
         val route = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(81, 193, 255)
@@ -527,25 +528,6 @@ class CreatorTimelineCanvasRenderer(
         marker.clearShadowLayer()
         val notePaint = textPaint(min(width, height) * 0.017f, Color.rgb(168, 192, 219))
         canvas.drawText("COORDINATE PLOT · NOT A STREET MAP", width * 0.14f, height * 0.86f, notePaint)
-    }
-
-    private fun drawDataRequiredPanel(canvas: Canvas, message: String) {
-        val width = canvas.width.toFloat()
-        val height = canvas.height.toFloat()
-        val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(35, 145, 190, 235)
-            strokeWidth = 1f
-        }
-        for (i in 1..5) {
-            val y = height * i / 6f
-            canvas.drawLine(width * 0.12f, y, width * 0.88f, y, grid)
-        }
-        for (i in 1..7) {
-            val x = width * i / 8f
-            canvas.drawLine(x, height * 0.18f, x, height * 0.78f, grid)
-        }
-        val paint = textPaint(min(width, height) * 0.035f, Color.rgb(255, 209, 130), bold = true)
-        canvas.drawText(message, width * 0.08f, height * 0.48f, paint)
     }
 
     private fun drawKineticTypography(

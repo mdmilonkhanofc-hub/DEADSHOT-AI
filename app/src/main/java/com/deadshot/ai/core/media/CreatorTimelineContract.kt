@@ -316,6 +316,14 @@ object CreatorTimelineValidator {
                         if (map != null) {
                             if (map.title.isBlank() || map.title.length > 120) blocker("MAP_TITLE_INVALID", clip.id, "Map title must contain 1–120 characters.")
                             if (map.points.size !in 2..24) blocker("MAP_POINT_COUNT_INVALID", clip.id, "Coordinate plots require 2–24 points.")
+                            if (map.points.map { it.latitude to it.longitude }.distinct().size < 2) {
+                                blocker("MAP_COORDINATES_NOT_DISTINCT", clip.id, "A route requires at least two distinct coordinates.")
+                            }
+                            val longitudeSpan = map.points.maxOfOrNull { it.longitude }!! -
+                                map.points.minOfOrNull { it.longitude }!!
+                            if (longitudeSpan > 180.0) {
+                                blocker("MAP_DATELINE_SPAN_UNSUPPORTED", clip.id, "Routes crossing the antimeridian require an explicit split and cannot be plotted as one straight coordinate path.")
+                            }
                             val ids = map.points.map { it.id }
                             if (ids.any { !it.matches(Regex("[A-Za-z0-9._-]{1,40}")) } || ids.distinct().size != ids.size ||
                                 map.points.any { it.label.isBlank() || it.label.length > 48 }
