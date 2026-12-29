@@ -233,6 +233,12 @@ class LiveScreenShareService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_START -> {
+                // One MediaProjection token is consumed by one service lifecycle.
+                // A stopped instance must be destroyed and recreated before a new OS token is used.
+                if (resourcesReleased.get()) {
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
                 // Do not stop an already-running service when a duplicate start arrives.
                 if (projection != null || !stopped.compareAndSet(true, false)) {
                     return START_NOT_STICKY
