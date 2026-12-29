@@ -291,6 +291,26 @@ class BrowserSessionController {
         }
     }
 
+    /** Inspect the currently loaded page without navigating or taking any action. */
+    suspend fun inspectCurrentPage(): String {
+        val view = webView ?: throw IllegalStateException("Browser is not initialized.")
+        require(mutableState.value.address.startsWith("https://", ignoreCase = true)) {
+            "No HTTPS page is currently loaded."
+        }
+        val waiter = CompletableDeferred<String>()
+        withContext(Dispatchers.Main.immediate) {
+            if (webView !== view) throw IllegalStateException("Browser session changed.")
+            inspectVisibleText { text ->
+                waiter.complete(
+                    "URL: " + mutableState.value.address +
+                        "\nTITLE: " + mutableState.value.title +
+                        "\nVISIBLE_TEXT:\n" + text
+                )
+            }
+        }
+        return withTimeout(10_000L) { waiter.await() }
+    }
+
     fun requestTapExactText(label: String) {
         val normalized = label.trim()
         if (normalized.isBlank() || normalized.length > MAX_LABEL_CHARS) {
