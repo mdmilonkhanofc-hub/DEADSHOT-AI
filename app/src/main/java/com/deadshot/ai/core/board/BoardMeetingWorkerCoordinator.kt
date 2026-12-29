@@ -92,6 +92,62 @@ class BoardMeetingWorkerCoordinator(
         return BoardMeetingRoundResult(meetingId, recorded)
     }
 
+    /**
+     * Runs several different assigned skills for one Board member concurrently,
+     * then atomically stores their individual results under that member's identity.
+     */
+    suspend fun executeMemberSkillBundle(
+        meetingId: String,
+        memberCharacterId: String,
+        requests: List<BoardRoleTaskRequest>
+    ): BoardMemberSkillReport {
+        require(requests.isNotEmpty() &&
+            requests.size <= BoardMemberSkillOrchestrator.MAX_SKILLS_PER_MEMBER_MISSION
+        ) { "A member skill bundle must contain one to eight skill requests." }
+        require(requests.map { it.roleId }.distinct().size == requests.size) {
+            "A member skill bundle cannot repeat the same role."
+        }
+        val meeting = requireNotNull(controller.get(meetingId)) { "Board Meeting does not exist." }
+        require(meeting.status == BoardMeetingStatus.ACTIVE) { "Board Meeting is not active." }
+        require(meeting.activeSpeakerId == null) { "Finish the current speaker before dispatching a skill bundle." }
+        val member = roster.resolve(meeting.teamId).members.firstOrNull {
+            it.profile.characterId == memberCharacterId
+        } ?: throw IllegalArgumentException("The selected character is not a member of this Board.")
+
+        val invocations = requests.map { request ->
+            require(request.instruction.isNotBlank() && request.instruction.length <= MAX_OWNER_INSTRUCTION_CHARS)
+            require(request.timeoutMillis in 100L..300_000L)
+            val role = member.roles.firstOrNull { it.roleId == request.roleId }
+                ?: throw IllegalArgumentException("Role is not assigned to member $memberCharacterId: ${request.roleId}")
+            BoardSkillPermissionPolicy.requireAllowed(meeting.teamId, role.skillId)
+            validateTaskNetworkScope(meeting.teamId, request)
+            BoardMemberSkillInvocation(
+                roleId = request.roleId,
+                instruction = buildInstruction(meeting, memberCharacterId, request),
+                scope = AgentTaskScope(
+                    allowedEngineIds = setOf(role.requiredEngineId),
+                    dataClass = request.dataClass,
+                    maxOutputChars = MAX_OUTPUT_CHARS,
+                    allowNetwork = request.allowNetwork,
+                    allowedOrigins = request.allowedOrigins,
+                    ownerApprovedDataTransfer = request.ownerApprovedDataTransfer,
+                    ownerApprovedAction = request.ownerApprovedAction
+                ),
+                timeoutMillis = request.timeoutMillis
+            )
+        }
+
+        controller.setMemberState(meetingId, memberCharacterId, BoardMemberState.THINKING)
+        val report = BoardMemberSkillOrchestrator(roster, workers).execute(
+            meeting.teamId, memberCharacterId, invocations
+        )
+        controller.recordWorkerResults(
+            meetingId, memberCharacterId,
+            report.results.map { it.workerResult }
+        )
+        return report
+    }
+
     private fun validateTaskNetworkScope(team: BoardTeamId, request: BoardRoleTaskRequest) {
         val origins = request.allowedOrigins.map { it.lowercase() }.toSet()
         if (!request.allowNetwork) {

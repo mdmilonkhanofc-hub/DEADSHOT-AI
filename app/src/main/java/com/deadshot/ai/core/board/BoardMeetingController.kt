@@ -1,11 +1,14 @@
 package com.deadshot.ai.core.board
 
+import com.deadshot.ai.core.agent.AgentExecutionStatus
+import com.deadshot.ai.core.agent.AgentVerificationReceipt
+import com.deadshot.ai.core.agent.AgentWorkerResult
 import java.util.LinkedHashMap
 
 enum class BoardMeetingStatus { CREATED, ACTIVE, PAUSED, ENDING, ENDED, STOPPED, FAILED }
 enum class BoardMemberState {
     IDLE, LISTENING, THINKING, SPEAKING, CHALLENGING, AGREEING, DISAGREEING,
-    WAITING_APPROVAL, VERIFYING, BLOCKED, FAILED, PAUSED
+    WAITING_APPROVAL, VERIFYING, RESULT_READY, BLOCKED, FAILED, PAUSED
 }
 enum class BoardTurnKind { OWNER, MEMBER }
 
@@ -25,7 +28,12 @@ data class BoardMeetingTurn(
     val roleId: String?,
     val text: String,
     val evidenceIds: List<String>,
-    val createdAtEpochMillis: Long
+    val createdAtEpochMillis: Long,
+    val taskId: String? = null,
+    val executionStatus: AgentExecutionStatus? = null,
+    val adapterId: String? = null,
+    val adapterVersion: String? = null,
+    val verificationReceipt: AgentVerificationReceipt? = null
 )
 
 data class BoardMeetingSession(
@@ -195,6 +203,83 @@ class BoardMeetingController(
         )
     }
 
+    /** Persists worker output before speech; only a real TTS event may mark SPEAKING. */
+    @Synchronized
+    fun recordWorkerResult(id: String, characterId: String, result: AgentWorkerResult): BoardMeetingSession =
+        recordWorkerResults(id, characterId, listOf(result))
+
+    /** Commits a multi-skill result batch for one member atomically. */
+    @Synchronized
+    fun recordWorkerResults(
+        id: String,
+        characterId: String,
+        results: List<AgentWorkerResult>
+    ): BoardMeetingSession = update(id) { current ->
+        require(current.status == BoardMeetingStatus.ACTIVE)
+        require(current.activeSpeakerId == null) { "Wait for the current speaker before recording worker results." }
+        require(characterId in current.participantIds)
+        require(results.isNotEmpty() && results.size <= 8) { "A member result batch must contain one to eight skills." }
+        require(results.map { it.taskId }.distinct().size == results.size)
+        require(results.map { it.roleId }.distinct().size == results.size)
+
+        val member = roster.resolve(current.teamId).members.firstOrNull { it.profile.characterId == characterId }
+            ?: error("Worker result character is not part of the active Board.")
+        val newTurns = results.mapIndexed { resultIndex, result ->
+            require(result.taskId.matches(Regex("[A-Za-z0-9._-]{1,128}")))
+            require(result.output.isNotBlank() && result.output.length <= MAX_TURN_CHARS)
+            val role = member.roles.firstOrNull { it.roleId == result.roleId }
+                ?: throw IllegalArgumentException("Worker result role is not assigned to this Board member.")
+
+            if (result.adapterId != null) {
+                require(result.adapterId == role.adapterId && result.adapterVersion == role.adapterVersion) {
+                    "Worker result adapter identity does not match the registered Board assignment."
+                }
+            }
+            val receipt = result.verificationReceipt
+            if (result.status == AgentExecutionStatus.SUCCEEDED) {
+                require(result.adapterId == role.adapterId && result.adapterVersion == role.adapterVersion)
+                require(receipt != null && receipt.taskId == result.taskId &&
+                    receipt.roleId == result.roleId &&
+                    receipt.adapterId == role.adapterId &&
+                    receipt.adapterVersion == role.adapterVersion &&
+                    receipt.artifactId.isNotBlank() &&
+                    receipt.evidenceReference.isNotBlank() &&
+                    SHA256.matches(receipt.artifactSha256) &&
+                    SHA256.matches(receipt.inputSha256) &&
+                    SHA256.matches(receipt.taskSha256) &&
+                    SHA256.matches(receipt.outputSha256)
+                ) { "Verified worker result is missing a complete matching execution receipt." }
+            } else {
+                require(receipt == null) { "An unverified/failed worker result cannot carry a success receipt." }
+            }
+
+            BoardMeetingTurn(
+                index = current.turns.size.toLong() + resultIndex + 1L,
+                kind = BoardTurnKind.MEMBER,
+                characterId = characterId,
+                speakerId = member.profile.speakerId,
+                roleId = result.roleId,
+                text = result.output,
+                evidenceIds = emptyList(),
+                createdAtEpochMillis = System.currentTimeMillis(),
+                taskId = result.taskId,
+                executionStatus = result.status,
+                adapterId = result.adapterId,
+                adapterVersion = result.adapterVersion,
+                verificationReceipt = receipt
+            )
+        }
+        val lastState = when (results.last().status) {
+            AgentExecutionStatus.SUCCEEDED, AgentExecutionStatus.SUCCEEDED_UNVERIFIED -> BoardMemberState.RESULT_READY
+            AgentExecutionStatus.BLOCKED -> BoardMemberState.BLOCKED
+            AgentExecutionStatus.FAILED, AgentExecutionStatus.TIMED_OUT -> BoardMemberState.FAILED
+        }
+        current.copy(
+            turns = current.turns + newTurns,
+            memberStates = current.memberStates + (characterId to lastState)
+        )
+    }
+
     @Synchronized fun addDecision(id: String, text: String) = addNote(id, text, 0)
     @Synchronized fun addDisagreement(id: String, text: String) = addNote(id, text, 1)
     @Synchronized fun addUnresolvedItem(id: String, text: String) = addNote(id, text, 2)
@@ -288,10 +373,30 @@ class BoardMeetingController(
             require(turn.index == index.toLong() + 1L && turn.text.isNotBlank() && turn.text.length <= MAX_TURN_CHARS)
             if (turn.kind == BoardTurnKind.OWNER) {
                 require(turn.characterId == "owner" && turn.speakerId == OWNER_SPEAKER_ID && turn.roleId == null)
+                require(turn.taskId == null && turn.executionStatus == null && turn.adapterId == null &&
+                    turn.adapterVersion == null && turn.verificationReceipt == null)
             } else {
                 val member = canonical.firstOrNull { it.profile.characterId == turn.characterId }
                 require(member != null && turn.speakerId == member.profile.speakerId &&
                     turn.roleId in member.roles.map { it.roleId })
+            }
+            if (turn.kind == BoardTurnKind.MEMBER && turn.executionStatus != null) {
+                val member = canonical.single { it.profile.characterId == turn.characterId }
+                val assignment = member.roles.single { it.roleId == turn.roleId }
+                require(turn.taskId != null && turn.taskId.matches(Regex("[A-Za-z0-9._-]{1,128}")))
+                require(turn.adapterId == null || turn.adapterId == assignment.adapterId)
+                require(turn.adapterVersion == null || turn.adapterVersion == assignment.adapterVersion)
+                if (turn.executionStatus == AgentExecutionStatus.SUCCEEDED) {
+                    val receipt = requireNotNull(turn.verificationReceipt)
+                    require(receipt.taskId == turn.taskId && receipt.roleId == turn.roleId &&
+                        receipt.adapterId == assignment.adapterId &&
+                        receipt.adapterVersion == assignment.adapterVersion &&
+                        SHA256.matches(receipt.artifactSha256) &&
+                        SHA256.matches(receipt.inputSha256) &&
+                        SHA256.matches(receipt.taskSha256) &&
+                        SHA256.matches(receipt.outputSha256)
+                    )
+                } else require(turn.verificationReceipt == null)
             }
             validateEvidenceIds(turn.evidenceIds)
         }
@@ -320,6 +425,7 @@ class BoardMeetingController(
         const val MAX_NOTE_CHARS = 800
         const val MAX_NOTES = 100
         const val MAX_MINUTES_CHARS = 20_000
+        private val SHA256 = Regex("^[a-fA-F0-9]{64}$")
         private val ACTIVE_STATUSES = setOf(BoardMeetingStatus.CREATED, BoardMeetingStatus.ACTIVE, BoardMeetingStatus.PAUSED)
     }
 }
