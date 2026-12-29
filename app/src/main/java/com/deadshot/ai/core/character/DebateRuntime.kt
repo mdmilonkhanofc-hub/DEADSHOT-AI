@@ -36,6 +36,7 @@ class DebateRuntime(
     private val evidenceResolver: DebateEvidenceResolver = DebateEvidenceResolver { null }
 ) {
     private val lock = Mutex()
+    private val playbackLock = Any()
     private val restoredSession = sessions.latestResumableSession()
     private val mutableState = MutableStateFlow(
         DebateRuntimeState(
@@ -188,11 +189,15 @@ class DebateRuntime(
         )
         mutableState.value = mutableState.value.copy(session = updated)
 
-        val voice = speech.speak(
-            text = response.text.trim(),
-            languageTag = "bn-BD",
-            characterId = characterId
-        )
+        val voice = synchronized(playbackLock) {
+            val latest = sessions.get(session.id) ?: return currentSession
+            if (latest.state != DebateState.OPEN) return latest
+            speech.speak(
+                text = response.text.trim(),
+                languageTag = "bn-BD",
+                characterId = characterId
+            )
+        }
         mutableState.value = mutableState.value.copy(
             session = updated,
             lastVoiceMessage = if (voice.started) {
@@ -204,11 +209,11 @@ class DebateRuntime(
         return updated
     }
 
-    fun pause(sessionId: String): DebateSession {
+    fun pause(sessionId: String): DebateSession = synchronized(playbackLock) {
         val updated = sessions.pause(sessionId)
         mutableState.value = mutableState.value.copy(session = updated, speakingCharacterId = null)
         speech.stop()
-        return updated
+        updated
     }
 
     fun resume(sessionId: String): DebateSession {
@@ -217,11 +222,11 @@ class DebateRuntime(
         return updated
     }
 
-    fun stop(sessionId: String): DebateSession {
+    fun stop(sessionId: String): DebateSession = synchronized(playbackLock) {
         val updated = sessions.stop(sessionId)
         mutableState.value = mutableState.value.copy(session = updated, speakingCharacterId = null, busy = false)
         speech.stop()
-        return updated
+        updated
     }
 
     /**
