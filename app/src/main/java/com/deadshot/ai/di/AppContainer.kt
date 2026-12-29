@@ -38,6 +38,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubePublishCoordinator
 import com.deadshot.ai.core.agent.SkillBackedSpecialistWorkerAdapter
 import com.deadshot.ai.core.agent.PersonalAgentCatalog
 import com.deadshot.ai.core.agent.PersonalAgentCommandRouter
+import com.deadshot.ai.core.agent.PersonalAgentConversationRuntime
 import com.deadshot.ai.core.agent.PersonalAgentBoardroomRuntime
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.brain.MasterBrain
@@ -545,6 +546,11 @@ class AppContainer(context: Context) {
         directory = personalAgentDirectory,
         workflowExecutor = commandDrivenWorkflowExecutor
     )
+    val personalAgentConversationRuntime = PersonalAgentConversationRuntime(
+        router = personalAgentCommandRouter,
+        chats = chats,
+        speech = speechOutput
+    )
 
     private val execution = ExecutionController(
         LocalCommandParser(), capabilityRegistry, SentinelPolicyGateway(), notes, database.receipts(), missionRuntime,
@@ -554,7 +560,8 @@ class AppContainer(context: Context) {
     val chatFactory = factory {
         ChatViewModel(
             chats, execution, masterBrain, connectivityMonitor, motionRuntime,
-            commandDrivenWorkflowExecutor, debateRuntime, ownerTaskScheduler, personalAgentCommandRouter
+            commandDrivenWorkflowExecutor, debateRuntime, ownerTaskScheduler,
+            personalAgentCommandRouter, personalAgentConversationRuntime
         )
     }
     val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
@@ -570,17 +577,34 @@ class AppContainer(context: Context) {
         asr = offlineAsrRuntime,
         onTranscript = { transcription ->
             chats.add("user", transcription.text, "voice")
-            val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
-            val answer = if (reply.requiresModel) {
-                val screenContext = LiveScreenShareSession.assistantContext()
-                commandDrivenWorkflowExecutor.handle(
-                    ownerCommand = transcription.text,
-                    screenContext = screenContext,
-                    sensitivity = DataSensitivity.PERSONAL
+            val activePersonalAgent = personalAgentConversationRuntime.activeAgentId()
+            val directAgentPrefix = Regex("""(?is)^@?(NEXA|MUSE|PULSE|FORGE|PHANTOM|ATLAS)\\s*[:,]\\s*(.+)$""")
+                .find(transcription.text)
+            val answer = when {
+                directAgentPrefix != null -> personalAgentConversationRuntime.send(
+                    directAgentPrefix.groupValues[1].lowercase(),
+                    directAgentPrefix.groupValues[2]
                 ).text
-            } else reply.text
-            chats.add("assistant", answer, "voice-response")
-            speechOutput.speak(answer, languageTag = "bn-BD", characterId = "normal")
+                activePersonalAgent != null -> personalAgentConversationRuntime.send(
+                    activePersonalAgent,
+                    transcription.text
+                ).text
+                else -> {
+                    val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
+                    if (reply.requiresModel) {
+                        val screenContext = LiveScreenShareSession.assistantContext()
+                        commandDrivenWorkflowExecutor.handle(
+                            ownerCommand = transcription.text,
+                            screenContext = screenContext,
+                            sensitivity = DataSensitivity.PERSONAL
+                        ).text
+                    } else reply.text
+                }
+            }
+            if (activePersonalAgent == null && directAgentPrefix == null) {
+                chats.add("assistant", answer, "voice-response")
+                speechOutput.speak(answer, languageTag = "bn-BD", characterId = "normal")
+            }
             answer
         }
     )
