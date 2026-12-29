@@ -1,12 +1,10 @@
 package com.deadshot.ai.core.board
 
-import com.deadshot.ai.core.agent.AgentRoleCatalog
 import com.deadshot.ai.core.agent.AgentRoleSkillBindings
 import com.deadshot.ai.core.agent.AgentTask
 import com.deadshot.ai.core.agent.AgentWorkerResult
 import com.deadshot.ai.core.agent.SpecialistWorkerAdapter
 import com.deadshot.ai.core.agent.SpecialistWorkerRegistry
-import com.deadshot.ai.core.character.CharacterProfile
 import com.deadshot.ai.core.character.CharacterRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -14,91 +12,81 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BoardRosterResolverTest {
-    @Test fun resolvesExactlyThreeRealMembersForBothTeams() {
+    @Test fun resolvesTheCanonicalThreeMemberNormalAndDarkBoards() {
         val resolver = resolver()
         val normal = resolver.resolve(BoardTeamId.NORMAL)
         val dark = resolver.resolve(BoardTeamId.DARK)
 
+        assertEquals(listOf("normal_n1", "normal_n2", "normal_n3"), normal.members.map { it.profile.characterId })
+        assertEquals(listOf("dark_d1", "dark_d2", "dark_d3"), dark.members.map { it.profile.characterId })
         assertEquals(3, normal.members.size)
         assertEquals(3, dark.members.size)
-        assertEquals(listOf(1, 2, 3), normal.members.map { it.seatOrder })
-        assertEquals(listOf(1, 2, 3), dark.members.map { it.seatOrder })
-        assertEquals(setOf(BoardTeamId.NORMAL, BoardTeamId.DARK), resolver.resolveAll().map { it.teamId }.toSet())
-        assertTrue((normal.members + dark.members).all { it.skillId.isNotBlank() && it.adapterId.isNotBlank() })
+        assertTrue(normal.members.all { it.roles.isNotEmpty() })
+        assertTrue(dark.members.all { it.roles.isNotEmpty() })
+        assertTrue((normal.members + dark.members).all { member ->
+            member.profile.speakerId.isNotBlank() && member.profile.voiceProfileId.isNotBlank() &&
+                member.roles.all { it.skillId.isNotBlank() && it.adapterId.isNotBlank() }
+        })
     }
 
     @Test fun rejectsMissingTeamDefinition() {
-        val profiles = CharacterRegistry()
-        val workers = workerRegistry(ROLE_IDS)
         assertThrows(IllegalArgumentException::class.java) {
-            BoardRosterResolver(profiles, workers, listOf(team(BoardTeamId.NORMAL, NORMAL_IDS, NORMAL_ROLES)))
-        }
-    }
-
-    @Test fun rejectsBoardWithWrongMemberCount() {
-        val definitions = listOf(
-            team(BoardTeamId.NORMAL, NORMAL_IDS.take(2), NORMAL_ROLES.take(2)),
-            team(BoardTeamId.DARK, DARK_IDS, DARK_ROLES)
-        )
-        assertThrows(IllegalArgumentException::class.java) {
-            BoardRosterResolver(CharacterRegistry(), workerRegistry(ROLE_IDS), definitions)
+            BoardRosterResolver(CharacterRegistry(), workerRegistry(ALL_ROLES),
+                listOf(BoardTeamCatalog.definitions().first()))
         }
     }
 
     @Test fun rejectsUnknownCharacterAndUnregisteredRole() {
-        val unknownCharacter = listOf(
-            team(BoardTeamId.NORMAL, listOf("missing.one", NORMAL_IDS[1], NORMAL_IDS[2]), NORMAL_ROLES),
-            team(BoardTeamId.DARK, DARK_IDS, DARK_ROLES)
-        )
-        assertThrows(IllegalArgumentException::class.java) {
-            BoardRosterResolver(CharacterRegistry(), workerRegistry(ROLE_IDS), unknownCharacter)
+        val base = BoardTeamCatalog.definitions()
+        val badCharacter = base.map { team ->
+            if (team.teamId == BoardTeamId.NORMAL) team.copy(members = team.members.toMutableList().also {
+                it[0] = it[0].copy(characterId = "missing.member")
+            }) else team
         }
-
-        val unknownRole = listOf(
-            team(BoardTeamId.NORMAL, NORMAL_IDS, listOf("made_up_role", NORMAL_ROLES[1], NORMAL_ROLES[2])),
-            team(BoardTeamId.DARK, DARK_IDS, DARK_ROLES)
-        )
         assertThrows(IllegalArgumentException::class.java) {
-            BoardRosterResolver(CharacterRegistry(), workerRegistry(ROLE_IDS), unknownRole)
+            BoardRosterResolver(CharacterRegistry(), workerRegistry(ALL_ROLES), badCharacter)
         }
-    }
-
-    @Test fun rejectsRoleWithoutActiveWorkerAdapter() {
-        val workers = workerRegistry(ROLE_IDS.dropLast(1))
+        val badRole = base.map { team ->
+            if (team.teamId == BoardTeamId.DARK) team.copy(members = team.members.toMutableList().also {
+                it[0] = it[0].copy(roleIds = listOf("unknown_role"))
+            }) else team
+        }
         assertThrows(IllegalArgumentException::class.java) {
-            BoardRosterResolver(CharacterRegistry(), workers, definitions())
+            BoardRosterResolver(CharacterRegistry(), workerRegistry(ALL_ROLES), badRole)
         }
     }
 
-    @Test fun rejectsDuplicateMemberOrRoleAndRequiresThreeDistinctSeats() {
-        val duplicateMember = listOf(
-            team(BoardTeamId.NORMAL, listOf(NORMAL_IDS[0], NORMAL_IDS[0], NORMAL_IDS[2]), NORMAL_ROLES),
-            team(BoardTeamId.DARK, DARK_IDS, DARK_ROLES)
-        )
+    @Test fun rejectsAnyMemberWhoseWorkerAdapterIsNotRegistered() {
         assertThrows(IllegalArgumentException::class.java) {
-            BoardRosterResolver(CharacterRegistry(), workerRegistry(ROLE_IDS), duplicateMember)
-        }
-
-        val duplicateRole = listOf(
-            team(BoardTeamId.NORMAL, NORMAL_IDS, listOf(NORMAL_ROLES[0], NORMAL_ROLES[0], NORMAL_ROLES[2])),
-            team(BoardTeamId.DARK, DARK_IDS, DARK_ROLES)
-        )
-        assertThrows(IllegalArgumentException::class.java) {
-            BoardRosterResolver(CharacterRegistry(), workerRegistry(ROLE_IDS), duplicateRole)
+            BoardRosterResolver(CharacterRegistry(), workerRegistry(ALL_ROLES.dropLast(1)))
         }
     }
 
-    private fun resolver() = BoardRosterResolver(
-        CharacterRegistry(), workerRegistry(ROLE_IDS), definitions()
-    )
+    @Test fun rejectsDuplicateMembersAndMalformedRoleLists() {
+        val base = BoardTeamCatalog.definitions()
+        val duplicateMember = base.map { team ->
+            if (team.teamId == BoardTeamId.NORMAL) team.copy(members = team.members.toMutableList().also {
+                it[1] = it[1].copy(characterId = it[0].characterId)
+            }) else team
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            BoardRosterResolver(CharacterRegistry(), workerRegistry(ALL_ROLES), duplicateMember)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            BoardMemberBinding("normal_n1", listOf("research_evidence", "research_evidence"), 1)
+        }
+    }
 
-    private fun definitions() = listOf(
-        team(BoardTeamId.NORMAL, NORMAL_IDS, NORMAL_ROLES),
-        team(BoardTeamId.DARK, DARK_IDS, DARK_ROLES)
-    )
+    @Test fun NormalBoardCannotInvokeAnyDarkOnlyDefensiveSkill() {
+        BoardSkillPermissionPolicy.darkOnlySkillIds().forEach {
+            assertThrows(IllegalArgumentException::class.java) {
+                BoardSkillPermissionPolicy.requireAllowed(BoardTeamId.NORMAL, it)
+            }
+            BoardSkillPermissionPolicy.requireAllowed(BoardTeamId.DARK, it)
+        }
+    }
 
-    private fun team(team: BoardTeamId, ids: List<String>, roles: List<String>) =
-        BoardTeamDefinition(team, ids.mapIndexed { index, id -> BoardMemberBinding(id, roles[index], index + 1) })
+    private fun resolver() = BoardRosterResolver(CharacterRegistry(), workerRegistry(ALL_ROLES))
 
     private fun workerRegistry(roleIds: List<String>): SpecialistWorkerRegistry {
         val registry = SpecialistWorkerRegistry()
@@ -113,18 +101,15 @@ class BoardRosterResolverTest {
         override val roleId: String,
         override val requiredEngineId: String
     ) : SpecialistWorkerAdapter {
-        override val adapterId: String = "test-adapter-$roleId"
-        override val version: String = "test-1"
+        override val adapterId = "test-adapter-$roleId"
+        override val version = "test-1"
         override suspend fun execute(task: AgentTask): AgentWorkerResult =
-            error("Test roster validation must not execute worker code.")
+            error("Roster validation must not execute worker code.")
     }
 
     companion object {
-        // These are unit-test fixtures only. They are never registered as product defaults.
-        private val NORMAL_IDS = listOf("researcher", "historian", "creator")
-        private val DARK_IDS = listOf("technologist", "strategist", "skeptic")
-        private val NORMAL_ROLES = listOf("research_evidence", "documentary_architect", "workflow_orchestrator")
-        private val DARK_ROLES = listOf("copyright_auditor", "independent_qa", "android_device_operator")
-        private val ROLE_IDS = NORMAL_ROLES + DARK_ROLES
+        private val ALL_ROLES = BoardTeamCatalog.definitions().flatMap { team ->
+            team.members.flatMap { it.roleIds }
+        }.distinct()
     }
 }

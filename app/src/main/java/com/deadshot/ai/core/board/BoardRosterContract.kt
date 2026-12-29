@@ -112,6 +112,7 @@ class BoardRosterResolver(
                     require(adapter.requiredEngineId == skill.requiredEngineId) {
                         "Board role engine does not match its canonical mapping: $roleId"
                     }
+                    BoardSkillPermissionPolicy.requireAllowed(definition.teamId, skill.skillId)
                     ResolvedBoardRole(role.id, skill.skillId, skill.requiredEngineId, adapter.adapterId, adapter.version)
                 }
                 ResolvedBoardMember(definition.teamId, member.seatOrder, profile, roles)
