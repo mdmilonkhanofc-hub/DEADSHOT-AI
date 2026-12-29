@@ -10,6 +10,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import android.provider.Settings
+import android.os.Build
+import android.os.PowerManager
 import androidx.compose.foundation.lazy.LazyListState
 import kotlin.math.abs
 import androidx.lifecycle.Lifecycle
@@ -86,7 +88,27 @@ fun rememberMotionIntensity(): Float {
                 1f
             )
         }.getOrDefault(1f)
-        if (systemScale <= 0.01f) 0.12f else systemScale.coerceIn(0.2f, 1f)
+        val powerManager = runCatching {
+            context.getSystemService(PowerManager::class.java)
+        }.getOrNull()
+        val powerSaveScale = if (powerManager?.isPowerSaveMode == true) 0.55f else 1f
+        val thermalScale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && powerManager != null) {
+            @Suppress("NewApi")
+            when (powerManager.currentThermalStatus) {
+                PowerManager.THERMAL_STATUS_LIGHT -> 0.85f
+                PowerManager.THERMAL_STATUS_MODERATE -> 0.70f
+                PowerManager.THERMAL_STATUS_SEVERE -> 0.45f
+                PowerManager.THERMAL_STATUS_CRITICAL,
+                PowerManager.THERMAL_STATUS_EMERGENCY,
+                PowerManager.THERMAL_STATUS_SHUTDOWN -> 0.25f
+                else -> 1f
+            }
+        } else 1f
+        if (systemScale <= 0.01f) {
+            0.12f
+        } else {
+            (systemScale.coerceIn(0.2f, 1f) * powerSaveScale * thermalScale).coerceIn(0.12f, 1f)
+        }
     }
 }
 
@@ -101,7 +123,8 @@ fun rememberMotionFrameClock(): State<MotionFrame> {
             var lastPublishedNanos = 0L
             val minimumFrameIntervalNanos = when {
                 intensity <= 0.12f -> 100_000_000L
-                intensity < 0.35f -> 50_000_000L
+                intensity < 0.50f -> 50_000_000L
+                intensity < 0.75f -> 33_000_000L
                 else -> 0L
             }
             while (true) {
