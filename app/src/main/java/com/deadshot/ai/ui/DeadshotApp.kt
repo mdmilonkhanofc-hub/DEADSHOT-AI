@@ -139,14 +139,25 @@ data class ProviderUiState(
     val openRouterStatus: com.deadshot.ai.core.providers.OpenRouterFreeStatus? = null,
     val openRouterEnabled: Boolean = false,
     val allowPersonalData: Boolean = false,
-    val openRouterChecking: Boolean = false
+    val openRouterChecking: Boolean = false,
+    val localModelInstalled: Boolean = false,
+    val localModelLoaded: Boolean = false,
+    val localVisionInstalled: Boolean = false,
+    val localVisionLoaded: Boolean = false,
+    val localModelName: String = "No local model",
+    val localModelBusy: Boolean = false,
+    val localAvailableRamBytes: Long = 0L
 )
 
 class ProviderSettingsViewModel(
+    context: Context,
     private val vault: ApiKeyVault,
     private val openRouter: com.deadshot.ai.core.providers.OpenRouterFreeProvider,
-    private val openRouterConfig: com.deadshot.ai.core.providers.OpenRouterFreeConfiguration
+    private val openRouterConfig: com.deadshot.ai.core.providers.OpenRouterFreeConfiguration,
+    private val localRuntime: com.deadshot.ai.core.providers.LocalLlamaRuntime
 ) : ViewModel() {
+    private val appContext = context.applicationContext
+
     val catalog = listOf(
         ProviderEntry("openrouter", "OpenRouter · Free models only",
             "Only verified \$0 :free model IDs are permitted. Paid fallback, tools and plugins are disabled.")
@@ -166,6 +177,7 @@ class ProviderSettingsViewModel(
                 .onSuccess { mutableState.value = mutableState.value.copy(saved = it) }
                 .onFailure { mutableState.value = mutableState.value.copy(message = "Secure vault পড়া যায়নি।") }
             if (openRouterConfig.isEnabled()) refreshOpenRouterStatus()
+            refreshLocalModel()
         }
     }
 
@@ -257,6 +269,89 @@ class ProviderSettingsViewModel(
                     message = "Live free quota check failed closed: " + (it.message ?: it.javaClass.simpleName)
                 )
             }
+        }
+    }
+
+    fun refreshLocalModel() {
+        val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val memory = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+        mutableState.value = mutableState.value.copy(
+            localModelInstalled = localRuntime.isQwen35Installed,
+            localModelLoaded = localRuntime.isQwen35Loaded,
+            localVisionInstalled = localRuntime.isQwen35VisionInstalled,
+            localVisionLoaded = localRuntime.isQwen35VisionLoaded,
+            localModelName = localRuntime.selectedModelDisplayName,
+            localAvailableRamBytes = memory.availMem
+        )
+    }
+
+    fun downloadLocalModel() {
+        if (mutableState.value.localModelBusy) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(localModelBusy = true, message = "Qwen3.5-2B text model downloading; no model is bundled in the APK.")
+            runCatching { localRuntime.downloadQwen35MasterBrainBundle() }
+                .onSuccess {
+                    mutableState.value = mutableState.value.copy(
+                        message = "Qwen3.5-2B GGUF downloaded and SHA-256 verified in app-private storage.",
+                        localModelBusy = false
+                    )
+                    refreshLocalModel()
+                }
+                .onFailure {
+                    mutableState.value = mutableState.value.copy(
+                        message = "Local model download did not complete: " + (it.message ?: it.javaClass.simpleName),
+                        localModelBusy = false
+                    )
+                }
+        }
+    }
+
+    fun loadLocalModel() {
+        if (mutableState.value.localModelBusy) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(localModelBusy = true, message = "Checking model integrity and available RAM before loading llama.cpp.")
+            runCatching { localRuntime.loadSelectedModel() }
+                .onSuccess {
+                    mutableState.value = mutableState.value.copy(message = "Qwen local Master Brain is loaded.", localModelBusy = false)
+                    refreshLocalModel()
+                }
+                .onFailure {
+                    mutableState.value = mutableState.value.copy(
+                        message = "Local model load was blocked or failed: " + (it.message ?: it.javaClass.simpleName),
+                        localModelBusy = false
+                    )
+                    refreshLocalModel()
+                }
+        }
+    }
+
+    fun unloadLocalModel() {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(localModelBusy = true, message = "Unloading local model and releasing native RAM.")
+            runCatching { localRuntime.unloadModel() }
+                .onSuccess {
+                    mutableState.value = mutableState.value.copy(localModelBusy = false, message = "Local model unloaded.")
+                    refreshLocalModel()
+                }
+                .onFailure {
+                    mutableState.value = mutableState.value.copy(localModelBusy = false, message = "Could not unload local model: " + (it.message ?: it.javaClass.simpleName))
+                }
+        }
+    }
+
+    fun downloadVisionProjector() {
+        if (mutableState.value.localModelBusy) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(localModelBusy = true, message = "Optional Qwen vision projector downloading separately.")
+            runCatching { localRuntime.downloadQwen35VisionProjector() }
+                .onSuccess {
+                    mutableState.value = mutableState.value.copy(localModelBusy = false, message = "Qwen vision projector downloaded and SHA-256 verified.")
+                    refreshLocalModel()
+                }
+                .onFailure {
+                    mutableState.value = mutableState.value.copy(localModelBusy = false, message = "Vision projector setup failed: " + (it.message ?: it.javaClass.simpleName))
+                    refreshLocalModel()
+                }
         }
     }
 
@@ -560,6 +655,57 @@ private fun SettingsScreen(
             )
         }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+        item {
+            Text("Local Master Brain · Qwen3.5-2B", style = MaterialTheme.typography.titleLarge)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "CPU-only ARM64 llama.cpp model. APK-তে GGUF নেই। Text model ও optional vision projector আলাদাভাবে owner action-এ download হবে; integrity ও RAM preflight ছাড়া model load হবে না.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        if (state.localModelInstalled) "Installed · " + state.localModelName else "Qwen3.5-2B text model not installed",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (state.localModelInstalled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        if (state.localModelLoaded) "Local inference ready" else "Local inference not loaded",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (state.localModelLoaded) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (state.localAvailableRamBytes > 0L) {
+                        Text(
+                            "Android currently reports " + (state.localAvailableRamBytes / (1024L * 1024L)) + " MiB available RAM. Native load may still fail under real memory pressure.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            enabled = !state.localModelBusy && !state.localModelLoaded,
+                            onClick = { vm.downloadLocalModel() }
+                        ) { Text(if (state.localModelInstalled) "Re-verify / download" else "Download Qwen text model") }
+                        Button(
+                            enabled = !state.localModelBusy && state.localModelInstalled && !state.localModelLoaded,
+                            onClick = { vm.loadLocalModel() }
+                        ) { Text("Load") }
+                        OutlinedButton(
+                            enabled = !state.localModelBusy && state.localModelLoaded,
+                            onClick = { vm.unloadLocalModel() }
+                        ) { Text("Unload") }
+                    }
+                    Text(
+                        if (state.localVisionInstalled) {
+                            if (state.localVisionLoaded) "Vision projector installed and initialized." else "Vision projector installed; it loads only on an image request."
+                        } else "Optional Qwen vision projector is separate (300–400 MiB) and not installed.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedButton(
+                        enabled = !state.localModelBusy && state.localModelInstalled && !state.localVisionInstalled,
+                        onClick = { vm.downloadVisionProjector() }
+                    ) { Text("Download optional vision projector") }
+                }
+            }
+        }
         item {
             Text("OpenRouter free-only gateway", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {

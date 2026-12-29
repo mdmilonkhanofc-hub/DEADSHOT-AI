@@ -34,6 +34,8 @@ import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.providers.OpenRouterFreeConfiguration
 import com.deadshot.ai.core.providers.OpenRouterFreeProvider
+import com.deadshot.ai.core.providers.LocalLlamaRuntime
+import com.deadshot.ai.core.providers.LocalLlamaProvider
 import com.deadshot.ai.core.skills.MotionIntensity
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillRegistry
@@ -81,8 +83,14 @@ class AppContainer(context: Context) {
         apiKey = { apiKeyVault.getForAdapter("openrouter") },
         configuration = openRouterConfig
     )
-    val modelRouter = ModelRouter(listOf(openRouterProvider))
-    val masterBrain = MasterBrain(modelRouter, connectivity = { connectivityMonitor.state.value })
+    val localLlamaRuntime = LocalLlamaRuntime.getInstance(context.applicationContext)
+    val localLlamaProvider = LocalLlamaProvider(localLlamaRuntime)
+    val modelRouter = ModelRouter(listOf(localLlamaProvider, openRouterProvider))
+    val masterBrain = MasterBrain(
+        modelRouter,
+        connectivity = { connectivityMonitor.state.value },
+        registeredSkillCount = { executableSkillRegistry.activeSkillIds().size }
+    )
     val motionProfiles = MotionProfileCatalog()
     val characterRegistry = CharacterRegistry()
     val debateSessionController = DebateSessionController(characterRegistry)
@@ -134,7 +142,7 @@ class AppContainer(context: Context) {
         executableSkillRegistry
     )
     val chatFactory = factory { ChatViewModel(chats, execution, masterBrain, connectivityMonitor, motionRuntime) }
-    val settingsFactory = factory { ProviderSettingsViewModel(apiKeyVault, openRouterProvider, openRouterConfig) }
+    val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
     val audioSettingsFactory = factory {
         AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, offlineAsrRuntime, speechOutput)
     }
