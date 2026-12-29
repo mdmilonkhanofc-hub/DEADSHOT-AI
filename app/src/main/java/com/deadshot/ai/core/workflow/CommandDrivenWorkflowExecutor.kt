@@ -354,8 +354,11 @@ class CommandDrivenWorkflowExecutor(
                             emit(MotionEventType.APPROVAL_REQUIRED, step.skillId)
                         }
                         WorkflowStepStatus.SUCCEEDED -> {
-                            // Adapter success is not independent verification. Only a
-                            // separate verifier with recorded evidence may emit VERIFIED.
+                            // SUCCEEDED is reserved for a matching independent verifier receipt.
+                            emit(MotionEventType.ACTION_COMPLETED, step.skillId)
+                        }
+                        WorkflowStepStatus.EXECUTED_UNVERIFIED -> {
+                            // The animation must never imply a VERIFIED/green state without a receipt.
                             emit(MotionEventType.ACTION_COMPLETED, step.skillId)
                         }
                         WorkflowStepStatus.FAILED, WorkflowStepStatus.BLOCKED -> {
@@ -400,7 +403,12 @@ class CommandDrivenWorkflowExecutor(
         suspendedWorkflow = SuspendedWorkflow(
             plan = plan,
             sensitivity = sensitivity,
-            resumeResults = result.steps.filter { it.status == WorkflowStepStatus.SUCCEEDED },
+            resumeResults = result.steps.filter {
+                it.status in setOf(
+                    WorkflowStepStatus.SUCCEEDED,
+                    WorkflowStepStatus.EXECUTED_UNVERIFIED
+                )
+            },
             approvedStepId = waiting.stepId,
             ownerCommand = ownerCommand
         )
