@@ -366,7 +366,10 @@ class AppContainer(context: Context) {
         DeviceOwnerCommandExecutor(context.applicationContext)
     )
     val chatFactory = factory {
-        ChatViewModel(chats, execution, masterBrain, connectivityMonitor, motionRuntime, commandDrivenWorkflowExecutor)
+        ChatViewModel(
+            chats, execution, masterBrain, connectivityMonitor, motionRuntime,
+            commandDrivenWorkflowExecutor, debateRuntime
+        )
     }
     val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
