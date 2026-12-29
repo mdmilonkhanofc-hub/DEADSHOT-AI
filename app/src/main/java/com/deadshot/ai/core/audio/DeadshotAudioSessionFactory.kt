@@ -47,6 +47,7 @@ class DeadshotAudioSessionFactory(
                     val response = onTranscript(transcription)
                     AudioUiStateStore.response(id, response)
                 } catch (cancelled: CancellationException) {
+                    AudioUiStateStore.thinkingFinished("Voice request cancelled.")
                     throw cancelled
                 } catch (failure: Exception) {
                     AudioUiStateStore.error(
