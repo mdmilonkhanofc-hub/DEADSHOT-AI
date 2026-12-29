@@ -253,6 +253,12 @@ class BrowserSessionController(context: Context? = null) {
         val view = webView
             ?: return updateStatus(BrowserActionStatus.FAILED, "Browser view is not attached.")
         pendingPayload = null
+        pendingPageRead?.let { waiter ->
+            if (!waiter.isCompleted) waiter.cancel(
+                kotlinx.coroutines.CancellationException("Manual navigation superseded the scheduled page inspection.")
+            )
+        }
+        pendingPageRead = null
         mutableState.value = mutableState.value.copy(
             pendingAction = null,
             actionStatus = BrowserActionStatus.RUNNING,
@@ -277,6 +283,12 @@ class BrowserSessionController(context: Context? = null) {
 
     fun stop() {
         webView?.stopLoading()
+        pendingPageRead?.let { waiter ->
+            if (!waiter.isCompleted) waiter.cancel(
+                kotlinx.coroutines.CancellationException("Owner stopped page loading.")
+            )
+        }
+        pendingPageRead = null
         mutableState.value = mutableState.value.copy(
             loading = false,
             actionStatus = BrowserActionStatus.IDLE,
