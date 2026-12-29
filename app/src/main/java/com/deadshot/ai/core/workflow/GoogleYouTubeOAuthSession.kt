@@ -19,12 +19,23 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     @Volatile private var connected: Boolean = false
     @Volatile private var scopes: Set<String> = emptySet()
     @Volatile private var tokenExpiresAtMillis: Long = 0L
+    @Volatile private var requestedScopes: Set<String> = setOf(SCOPE_YOUTUBE_READ)
 
     val connectedState = androidx.compose.runtime.mutableStateOf(false)
     val statusState = androidx.compose.runtime.mutableStateOf("NOT CONNECTED")
+    val scopesState = androidx.compose.runtime.mutableStateOf<Set<String>>(emptySet())
 
-    fun beginAuthorization(activity: Activity, launcher: ActivityResultLauncher<IntentSenderRequest>) {
-        statusState.value = "REQUESTING GOOGLE PERMISSION"
+    /** Requests read-only access by default. Write scopes are added only by a separate owner action. */
+    fun beginAuthorization(
+        activity: Activity,
+        launcher: ActivityResultLauncher<IntentSenderRequest>,
+        additionalScopes: Set<String> = emptySet()
+    ) {
+        require(additionalScopes.all { it in OPTIONAL_SCOPES }) {
+            "Only explicitly supported YouTube upload, management and analytics scopes can be requested."
+        }
+        requestedScopes = setOf(SCOPE_YOUTUBE_READ) + additionalScopes
+        statusState.value = "REQUESTING GOOGLE PERMISSION · " + requestedScopes.size + " SCOPES"
         Identity.getAuthorizationClient(activity).authorize(buildRequest())
             .addOnSuccessListener { result ->
                 if (result.hasResolution()) {
@@ -49,6 +60,10 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     fun completeAuthorization(activity: Activity, data: Intent?): Boolean {
         if (data == null) {
             statusState.value = "GOOGLE AUTHORIZATION CANCELLED"
+            token = null
+            scopes = emptySet()
+            scopesState.value = emptySet()
+            tokenExpiresAtMillis = 0L
             connectedState.value = false
             connected = false
             return false
@@ -72,6 +87,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     fun disconnectLocalSession() {
         token = null
         scopes = emptySet()
+        scopesState.value = emptySet()
         tokenExpiresAtMillis = 0L
         connectedState.value = false
         connected = false
@@ -103,12 +119,14 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
             scopes = granted
             tokenExpiresAtMillis = 0L
             connectedState.value = false
+            scopesState.value = granted
             connected = false
             statusState.value = "CONNECTED PERMISSIONS INCOMPLETE — GRANT YOUTUBE READ ACCESS"
             return
         }
         token = received
         scopes = granted
+        scopesState.value = granted
         // Google access tokens are short-lived; reacquire through authorize() before expiry.
         tokenExpiresAtMillis = System.currentTimeMillis() + TOKEN_LIFETIME_MILLIS
         connectedState.value = true
@@ -117,17 +135,15 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     }
 
     private fun buildRequest() = AuthorizationRequest.builder()
-        .setRequestedScopes(REQUESTED_SCOPES)
+        .setRequestedScopes(requestedScopes.map(::Scope))
         .build()
 
-    private companion object {
+    companion object {
         const val SCOPE_YOUTUBE_READ = "https://www.googleapis.com/auth/youtube.readonly"
+        const val SCOPE_YOUTUBE_UPLOAD = "https://www.googleapis.com/auth/youtube.upload"
+        const val SCOPE_YOUTUBE_MANAGE = "https://www.googleapis.com/auth/youtube"
+        const val SCOPE_YOUTUBE_ANALYTICS = "https://www.googleapis.com/auth/yt-analytics.readonly"
         const val TOKEN_LIFETIME_MILLIS = 55L * 60L * 1000L
-        val REQUESTED_SCOPES = listOf(
-            Scope(SCOPE_YOUTUBE_READ),
-            Scope("https://www.googleapis.com/auth/youtube.upload"),
-            Scope("https://www.googleapis.com/auth/youtube"),
-            Scope("https://www.googleapis.com/auth/yt-analytics.readonly")
-        )
+        val OPTIONAL_SCOPES = setOf(SCOPE_YOUTUBE_UPLOAD, SCOPE_YOUTUBE_MANAGE, SCOPE_YOUTUBE_ANALYTICS)
     }
 }
