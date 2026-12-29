@@ -1,0 +1,93 @@
+package com.deadshot.ai.core.security
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONObject
+import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Stores the owner's standing non-payment execution delegation encrypted with
+ * an Android Keystore AES-GCM key. Missing/corrupt state always means disabled.
+ */
+class OwnerAutonomyGrantStore(context: Context) {
+    private val preferences = context.applicationContext.getSharedPreferences(
+        PREFERENCES_NAME,
+        Context.MODE_PRIVATE
+    )
+
+    @Synchronized
+    fun isEnabled(): Boolean {
+        val encodedIv = preferences.getString(KEY_IV, null) ?: return false
+        val encodedCiphertext = preferences.getString(KEY_CIPHERTEXT, null) ?: return false
+        return runCatching {
+            val iv = Base64.decode(encodedIv, Base64.NO_WRAP)
+            val ciphertext = Base64.decode(encodedCiphertext, Base64.NO_WRAP)
+            require(iv.size in 12..16 && ciphertext.size > 16) {
+                "Stored owner authority record is invalid."
+            }
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
+            cipher.updateAAD(AUTHORITY_HEADER)
+            val payload = JSONObject(String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8))
+            payload.optInt("version", 0) == FORMAT_VERSION &&
+                payload.optBoolean("enabled", false)
+        }.getOrDefault(false)
+    }
+
+    @Synchronized
+    fun setEnabled(enabled: Boolean) {
+        val payload = JSONObject()
+            .put("version", FORMAT_VERSION)
+            .put("enabled", enabled)
+            .put("changedAtEpochMs", System.currentTimeMillis())
+            .toString()
+            .toByteArray(StandardCharsets.UTF_8)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
+        cipher.updateAAD(AUTHORITY_HEADER)
+        val ciphertext = cipher.doFinal(payload)
+        val editor = preferences.edit()
+            .putString(KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString(KEY_CIPHERTEXT, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+        check(editor.commit()) { "Could not persist the encrypted owner authority setting." }
+    }
+
+    private fun key(createIfMissing: Boolean): SecretKey {
+        val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        check(createIfMissing || preferences.getString(KEY_CIPHERTEXT, null) == null) {
+            "The Android Keystore key for owner authority is missing. Failing closed."
+        }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setKeySize(256)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private companion object {
+        const val PREFERENCES_NAME = "deadshot-owner-authority-v1"
+        const val KEY_IV = "authority_iv"
+        const val KEY_CIPHERTEXT = "authority_ciphertext"
+        const val KEY_ALIAS = "deadshot.owner-authority.v1"
+        const val KEYSTORE = "AndroidKeyStore"
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val FORMAT_VERSION = 1
+        val AUTHORITY_HEADER = "DEADSHOT_OWNER_AUTHORITY_V1".toByteArray(StandardCharsets.UTF_8)
+    }
+}
