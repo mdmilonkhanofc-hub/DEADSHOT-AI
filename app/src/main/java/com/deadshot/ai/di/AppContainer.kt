@@ -96,6 +96,7 @@ import com.deadshot.ai.core.memory.LocalMemoryContextCompiler
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.skills.MotionIntensity
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
+import com.deadshot.ai.core.skills.ProfessionalSkillReadinessPolicy
 import com.deadshot.ai.core.skills.ExecutableSkillRegistry
 import com.deadshot.ai.core.skills.LocalNoteSkill
 import com.deadshot.ai.core.skills.DebateExecutionSkill
@@ -199,40 +200,8 @@ class AppContainer(context: Context) {
     val debateRuntime = DebateRuntime(characterRegistry, debateSessionController, masterBrain, speechOutput)
     private val chats = ChatRepository(database.messages())
     private val notes = LocalNoteRepository(database.notes())
-    private val integratedProductionSkillIds = setOf(
-        "research_verification",
-        "voice_director",
-        "sound_designer",
-        "creator_timeline_materializer",
-        "creator_timeline_editor",
-        "professional_video_editor",
-        "youtube_channel_analyst",
-        "debate_session",
-        "motion_graphics_typography",
-        "copyright_licensing_auditor",
-        "documentary_quality_controller",
-        "project_memory_archivist",
-        "thumbnail_metadata_strategist",
-        "workflow_orchestrator",
-        "android_device_operator",
-        "mcp_tool_gateway",
-        "browser_automation",
-        "github_repository"
-    )
-    private val modelAssistedTextSkillIds = setOf(
-        "documentary_story_architect",
-        "documentary_scriptwriter",
-        "cinematic_storyboard_director"
-    )
-    val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles().map { profile ->
-        when {
-            profile.id in integratedProductionSkillIds ->
-                profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-            profile.id in modelAssistedTextSkillIds ->
-                profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
-            else -> profile.copy(readiness = SkillReadiness.SPECIFIED_ONLY)
-        }
-    }
+    val professionalSkillProfiles =
+        ProfessionalSkillReadinessPolicy.applyAll(ProfessionalSkillCatalog.runtimeProfiles())
     private val creatorProjectsRoot = File(context.applicationContext.filesDir, "creator-projects")
     private val creatorProjectProtector = AndroidKeystoreCreatorProjectDataProtector(
         alias = "deadshot.creator.v4.project-store.aes.v1"
@@ -477,8 +446,8 @@ class AppContainer(context: Context) {
             registry = professionalSkillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> masterBrain.generate(request) },
-            excludedSkillIds = integratedProductionSkillIds + modelAssistedTextSkillIds +
-                setOf("android_device_operator")
+            excludedSkillIds = ProfessionalSkillReadinessPolicy.engineIntegratedIds +
+                ProfessionalSkillReadinessPolicy.modelAssistedTextOnlyIds + setOf("android_device_operator")
         )
         // Compile and bind a version-matched motion profile for every real
         // registered professional skill; no profile is created for a catalogue-only item.
