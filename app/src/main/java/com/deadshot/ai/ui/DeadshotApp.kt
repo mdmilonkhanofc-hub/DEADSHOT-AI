@@ -2718,7 +2718,11 @@ private fun DebateSessionCard(
                     Text("এখন বলছে: " + active.displayNameBn, style = MaterialTheme.typography.labelMedium)
                 } else {
                     Text(
-                        if (state.busy) "চরিত্রের বক্তব্য তৈরি হচ্ছে" else "কোনো চরিত্র এখন বলছে না",
+                        when {
+                            state.verifying -> "স্বাধীন verifier evidence পরীক্ষা করছে"
+                            state.busy -> "চরিত্রের বক্তব্য তৈরি হচ্ছে"
+                            else -> "কোনো চরিত্র এখন বলছে না"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
