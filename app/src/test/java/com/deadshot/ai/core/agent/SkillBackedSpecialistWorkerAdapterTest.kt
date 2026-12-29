@@ -4,6 +4,7 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.SkillReadiness
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,6 +46,41 @@ class SkillBackedSpecialistWorkerAdapterTest {
         assertEquals("production.voice_director", result.adapterId)
         assertTrue(result.provenance.contains("skill:voice_director"))
         assertTrue(result.claims.isEmpty())
+    }
+
+    @Test
+    fun labelsPersistedStoryArtifactsAsNonRenderedOutput() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill {
+                override val id = "documentary_scriptwriter"
+                override val displayName = "Documentary scriptwriter"
+                override suspend fun execute(task: BrainTask): Result<String> =
+                    Result.success("[ENCRYPTED CREATOR TEXT ARTIFACT SAVED] project_1234")
+            })
+        }
+        val adapter = SkillBackedSpecialistWorkerAdapter(
+            roleId = "documentary_scriptwriter",
+            adapterId = "production.documentary_scriptwriter",
+            skillId = "documentary_scriptwriter",
+            skills = registry,
+            readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
+        )
+        val result = adapter.execute(
+            AgentTask(
+                id = "script-task-1",
+                roleId = "documentary_scriptwriter",
+                instruction = "WORKFLOW: project_1234",
+                scope = AgentTaskScope(
+                    allowedEngineIds = setOf("script-composer"),
+                    dataClass = AgentDataClass.PERSONAL,
+                    maxOutputChars = 2_000,
+                    allowNetwork = false
+                )
+            )
+        )
+        assertEquals(AgentExecutionStatus.SUCCEEDED, result.status)
+        assertTrue(result.output.contains("NOT RENDERED MEDIA"))
+        assertTrue(result.provenance.contains("scope:text-artifact-only"))
     }
 
     @Test
