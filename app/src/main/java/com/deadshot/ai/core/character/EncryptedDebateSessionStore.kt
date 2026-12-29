@@ -54,11 +54,13 @@ class EncryptedDebateSessionStore(
     }
 
     override fun saveAll(sessions: List<DebateSession>) = synchronized(lock) {
-        require(sessions.size <= MAX_SESSIONS) { "Too many Debate sessions to persist." }
         require(sessions.map { it.id }.distinct().size == sessions.size) {
             "Debate session IDs must be unique before persistence."
         }
-        val plaintext = encode(sessions).toByteArray(StandardCharsets.UTF_8)
+        // Keep the most recent completed/open sessions; active sessions are newest
+        // because a new one cannot start until the previous one is closed.
+        val retainedSessions = sessions.takeLast(MAX_SESSIONS)
+        val plaintext = encode(retainedSessions).toByteArray(StandardCharsets.UTF_8)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
         cipher.updateAAD(HEADER)
