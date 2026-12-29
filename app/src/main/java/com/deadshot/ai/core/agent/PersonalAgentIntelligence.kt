@@ -26,6 +26,15 @@ object PersonalAgentRequestClassifier {
     fun classify(text: String): AgentRequestIntent {
         val clean = text.trim()
         if (clean.isBlank()) return AgentRequestIntent.CONVERSATION
+        val englishCapabilityQuestion = clean.contains("?") &&
+            Regex("""(?iu)^\\s*(?:can|could|would|will|do|does|is|are|what|how|why|which|who)\\b""")
+                .containsMatchIn(clean)
+        val bengaliCapabilityQuestion = Regex(
+            """(?u)(?:পারবে|পারো|করতে পারবে|করা যাবে কি|সম্ভব হবে)\\s*[?।!]*$"""
+        ).containsMatchIn(clean)
+        if (englishCapabilityQuestion || bengaliCapabilityQuestion) {
+            return AgentRequestIntent.CONVERSATION
+        }
         return if (englishAction.containsMatchIn(clean) || bengaliAction.containsMatchIn(clean)) {
             AgentRequestIntent.EXECUTION
         } else AgentRequestIntent.CONVERSATION
