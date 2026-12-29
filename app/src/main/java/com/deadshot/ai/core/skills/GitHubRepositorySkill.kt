@@ -42,6 +42,35 @@ class GitHubRepositorySkill(
                 requireRepo(repo),
                 required(BRANCH, task.instruction)
             ).joinToString("\n") { "${it.sha} · ${it.message} · ${it.htmlUrl}" }
+            "LIST_TREE" -> client.listRepositoryTree(
+                requireOwner(owner),
+                requireRepo(repo),
+                required(BRANCH, task.instruction)
+            ).joinToString("\n") { "${it.type} · ${it.path} · ${it.sha}" }
+            "COMPARE_BRANCHES" -> {
+                val comparison = client.compareBranches(
+                    requireOwner(owner),
+                    requireRepo(repo),
+                    required(BASE, task.instruction),
+                    required(HEAD, task.instruction)
+                )
+                buildString {
+                    appendLine("Comparison: ${comparison.status}; ahead=${comparison.aheadBy}; behind=${comparison.behindBy}")
+                    comparison.files.forEach { file ->
+                        appendLine("${file.status} · +${file.additions}/-${file.deletions} · ${file.filename}")
+                        file.patch?.let { appendLine(it.take(2_000)) }
+                    }
+                }
+            }
+            "CREATE_BRANCH" -> {
+                val created = client.createBranch(
+                    requireOwner(owner),
+                    requireRepo(repo),
+                    required(NEW_BRANCH, task.instruction),
+                    required(SOURCE_BRANCH, task.instruction)
+                )
+                "Branch created: ${created.name} · ${created.commitSha}"
+            }
             "READ_FILE" -> {
                 val file = client.readFile(
                     requireOwner(owner),
@@ -139,6 +168,9 @@ class GitHubRepositorySkill(
         val STATE = Regex("(?im)^GITHUB_STATE:\\s*(OPEN|CLOSED|ALL)\\s*$")
         val HEAD = Regex("(?im)^GITHUB_HEAD:\\s*([^\\r\\n]{1,180})\\s*$")
         val BASE = Regex("(?im)^GITHUB_BASE:\\s*([^\\r\\n]{1,180})\\s*$")
+        val HEAD = Regex("(?im)^GITHUB_HEAD:\\s*([^\\r\\n]{1,180})\\s*$")
+        val NEW_BRANCH = Regex("(?im)^GITHUB_NEW_BRANCH:\\s*([^\\r\\n]{1,180})\\s*$")
+        val SOURCE_BRANCH = Regex("(?im)^GITHUB_SOURCE_BRANCH:\\s*([^\\r\\n]{1,180})\\s*$")
         val CONTENT = Regex("(?s)GITHUB_CONTENT:\\s*(.*?)\\s*END_GITHUB_CONTENT")
         val BODY = Regex("(?s)GITHUB_BODY:\\s*(.*?)\\s*END_GITHUB_BODY")
     }
