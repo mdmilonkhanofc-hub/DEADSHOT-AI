@@ -417,3 +417,59 @@ object ProfessionalSkillCatalog {
     fun find(id: String): ProfessionalSkillProfile? = profiles.firstOrNull { it.id == id }
     fun ids(): List<String> = profiles.map { it.id }
 }
+
+
+/**
+ * Explicit readiness policy for every known professional skill. Unlisted future
+ * profiles remain SPECIFIED_ONLY until a real adapter is registered.
+ */
+object ProfessionalSkillReadinessPolicy {
+    val engineIntegratedIds: Set<String> = setOf(
+        "research_verification",
+        "voice_director",
+        "sound_designer",
+        "creator_timeline_materializer",
+        "creator_timeline_editor",
+        "professional_video_editor",
+        "youtube_channel_analyst",
+        "debate_session",
+        "motion_graphics_typography",
+        "copyright_licensing_auditor",
+        "documentary_quality_controller",
+        "project_memory_archivist",
+        "thumbnail_metadata_strategist",
+        "workflow_orchestrator",
+        "android_device_operator",
+        "mcp_tool_gateway",
+        "browser_automation",
+        "github_repository"
+    )
+
+    val modelAssistedTextOnlyIds: Set<String> = setOf(
+        "documentary_story_architect",
+        "documentary_scriptwriter",
+        "cinematic_storyboard_director"
+    )
+
+    init {
+        require(engineIntegratedIds.intersect(modelAssistedTextOnlyIds).isEmpty()) {
+            "A skill cannot be both engine-integrated and model-assisted text-only."
+        }
+        val knownIds = ProfessionalSkillCatalog.ids().toSet()
+        require((engineIntegratedIds + modelAssistedTextOnlyIds).all { it in knownIds }) {
+            "Skill readiness policy references an unknown professional skill."
+        }
+    }
+
+    fun apply(profile: ProfessionalSkillProfile): ProfessionalSkillProfile = profile.copy(
+        readiness = when (profile.id) {
+            in engineIntegratedIds -> SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED
+            in modelAssistedTextOnlyIds -> SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
+            else -> SkillReadiness.SPECIFIED_ONLY
+        }
+    )
+
+    fun applyAll(
+        profiles: List<ProfessionalSkillProfile> = ProfessionalSkillCatalog.runtimeProfiles()
+    ): List<ProfessionalSkillProfile> = profiles.map(::apply)
+}
