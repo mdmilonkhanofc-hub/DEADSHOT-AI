@@ -1,6 +1,9 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
+import com.deadshot.ai.core.media.CreatorAudioMixTrack
+import com.deadshot.ai.core.media.CreatorAudioRole
+import com.deadshot.ai.core.media.CreatorPcmWavReader
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
@@ -48,13 +51,26 @@ class CreatorVideoEditorSkill(
             throw IllegalStateException("Could not create the app-private review preview directory.")
         }
         val destination = File(previewsDirectory, "review-preview.mp4")
+        val soundMaster = File(projectsRootDirectory, "$projectId/generated/audio/narration-master.wav").canonicalFile
+        val privateRoot = projectsRootDirectory.canonicalFile
+        require(soundMaster.toPath().startsWith(privateRoot.toPath())) {
+            "Sound-design master escaped app-private project storage."
+        }
+        val usesSoundDesignMaster = soundMaster.isFile
+        val previewAudioTracks = if (usesSoundDesignMaster) {
+            val format = CreatorPcmWavReader.inspect(soundMaster)
+            require(format.sampleRate == 48_000 && format.channels == 2 && format.bitsPerSample == 16) {
+                "Sound-design master must be 48 kHz stereo 16-bit PCM before AAC encoding."
+            }
+            listOf(CreatorAudioMixTrack(soundMaster, CreatorAudioRole.NARRATION))
+        } else narration.chunks
         val assetLibrary = CreatorTrustedAssetLibrary(File(projectsRootDirectory, "$projectId/assets"))
         val assetFrameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
         val artifact = try {
             previewPipeline.renderPreview(
                 project = project,
                 trust = trust,
-                audioTracks = narration.chunks,
+                audioTracks = previewAudioTracks,
                 destination = destination,
                 assetFrameProvider = assetFrameProvider
             )
@@ -73,7 +89,11 @@ class CreatorVideoEditorSkill(
                 appendLine("SHA-256: ${saved.sha256}")
                 appendLine("Timeline SHA-256: ${saved.timelineSha256}")
                 appendLine("Visual source: hash-verified imported video assets where selected, plus built-in procedural scenes.")
-                appendLine("Audio source: verified narration WAV only; no music, ambience or SFX stems are attached yet.")
+                appendLine(if (usesSoundDesignMaster) {
+                    "Audio source: verified 48 kHz stereo sound-design master, including any owner-supplied approved stems."
+                } else {
+                    "Audio source: verified narration WAV chunks only; the sound-design master was not generated."
+                })
                 appendLine("Final export remains locked until the owner reviews this exact preview and all evidence/rights gates pass.")
                 append("Preview metadata is encrypted and can be reloaded by the Preview/Export screen.")
             }

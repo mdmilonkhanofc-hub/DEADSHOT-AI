@@ -64,6 +64,42 @@ class CreatorSoundDesignerSkillTest {
         assertTrue(result.contains("Peak-mastered output:"))
         assertTrue(result.contains("clipped samples: 0"))
         assertTrue(result.contains("SHA-256:"))
+
+        val stemDirectory = File(projectsRoot, "$projectId/generated/audio/audio-stems")
+        assertTrue(stemDirectory.mkdirs())
+        val music = File(stemDirectory, "music-bed.wav")
+        writeWave(music, ShortArray(8_000) { 800 })
+        val soundtrackManifest = JSONObject()
+            .put("schema_version", 1)
+            .put("project_id", projectId)
+            .put("stems", JSONArray().put(
+                JSONObject()
+                    .put("id", "music-bed-01")
+                    .put("path", "generated/audio/audio-stems/music-bed.wav")
+                    .put("role", "MUSIC")
+                    .put("size_bytes", music.length())
+                    .put("sha256", sha256(music))
+                    .put("owner_approved", true)
+                    .put("rights_reference", "owner-created:original-music-bed")
+                    .put("start_frame", 0)
+                    .put("gain", 0.25)
+                    .put("fade_in_frames", 100)
+                    .put("fade_out_frames", 100)
+                    .put("max_duration_frames", 48_000)
+            ))
+        val audioDirectory = File(projectsRoot, "$projectId/generated/audio")
+        soundtrackManifest.writeText(soundtrackManifest.toString(), Charsets.UTF_8)
+        File(audioDirectory, "soundtrack-manifest.json").writeText(soundtrackManifest.toString(), Charsets.UTF_8)
+        val mixed = skill.execute(
+            BrainTask(
+                id = "sound-design-with-music",
+                instruction = "WORKFLOW: $projectId\\nCURRENT STEP: sound_design",
+                skillId = "sound_designer"
+            )
+        ).getOrThrow()
+        assertTrue(mixed.contains("Owner-approved soundtrack stems mixed: 1"))
+        assertTrue(mixed.contains("Music / ambience / SFX: MUSIC=1"))
+        assertTrue(File(audioDirectory, "narration-master.wav").isFile)
     }
 
     private fun sha256(file: File): String =

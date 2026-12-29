@@ -203,9 +203,9 @@ object ProfessionalSkillCatalog {
             )
         ),
         ProfessionalSkillProfile(
-            "sound_designer", "Narration Audio Mixer (Sound Design Foundation)",
-            "Build and verify a narration-only PCM mix from real WAV chunks, with timeline offsets, fades, peak mastering and measured RMS/clipping. Licensed music, ambience, SFX sourcing, LUFS mastering and noise repair are not yet implemented.",
-            listOf("pcm_wav_mixer", "narration_peak_master", "streaming_pcm_audio_analyzer"),
+            "sound_designer", "Multitrack PCM Sound Designer",
+            "Mix hash-verified narration with owner-supplied, owner-approved music/ambience/SFX WAV stems using validated timeline offsets, gain, fades and narration ducking. Peak mastering and PCM peak/RMS/clipping analysis are integrated; LUFS mastering, noise repair and automatic licensed-audio sourcing remain incomplete.",
+            listOf("pcm_wav_mixer", "soundtrack_stem_manifest_loader", "narration_ducking", "narration_peak_master", "streaming_pcm_audio_analyzer"),
             listOf("narration master WAV", "measured peak/RMS/clipping report"),
             listOf(
                 g("narration_integrity", "Every narration chunk is present, ordered and hash-verified."),
