@@ -99,3 +99,11 @@ The working branch now has:
 - [ ] Record exact evidence and explicit Phase 2 acceptance.
 
 Debate remains a separate domain and store. Debate results must not be relabelled as Board Meeting consensus.
+
+## Final bounded-input and recovery rules
+
+- Owner instruction is limited to 8,000 characters; the complete rendered worker prompt is limited to 12,000. The worker rejects oversized content rather than dropping its tail.
+- Independent-verifier draft minutes are limited to 4,000 characters across the UI, ViewModel, verifier and controller. Oversized drafts are rejected rather than silently shortened.
+- A failed/blocked/timed-out skill or result-count mismatch prevents agenda completion and is preserved as unresolved work; conflicts are captured as disagreement.
+- Restored CREATED/ACTIVE/PAUSED sessions require a consistent active agenda unless all agenda entries are completed. Existing terminal sessions are not rejected solely because their agenda is no longer active.
+- Motion responds to animator scale, Power Saver and Android thermal state. A 12% identity-motion floor remains when animator scale is zero; users are not promised a completely static UI.

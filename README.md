@@ -2,45 +2,61 @@
 
 Single-owner, Bengali-first Android personal assistant.
 
-Plan: docs/THREE_PHASE_EXECUTION_PLAN_BN.md  
-Status: docs/THREE_PHASE_EXECUTION_STATUS.md  
-Ledger: docs/PHASE_EXECUTION_LEDGER.md  
-Phase 2 spec: docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md  
-Branch: execution/three-phase-plan
+- **Working implementation branch:** `work/phase-1-2-gap-closure`
+- **Canonical integration target:** `execution/three-phase-plan`
+- **Three-phase plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`
+- **Status:** `docs/THREE_PHASE_EXECUTION_STATUS.md`
+- **Execution ledger:** `docs/PHASE_EXECUTION_LEDGER.md`
+- **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`
+- **Application source baseline:** `705dc6120d41f999ef0f454d7cc4f6a171266d76` (29 Dec 2026; subsequent branch commits only update documents).
 
 ## Product invariants
 
 - Permanent navigation remains Chat, History and Settings. Debate and Board Room are contextual from Chat.
-- One Master Brain, shared skill registry/worker orchestration, one Sentinel policy boundary.
+- One Master Brain, shared skill registry/worker orchestration and one Sentinel policy boundary.
 - Bengali (Bangladesh) is the default owner language; English/Banglish remains supported.
-- Normal and Dark differ in persona, voice and appearance. Dark has broader specialist capabilities, not greater authority or policy bypass.
-- A profile/adapter/screen/test file is not completion evidence.
-- Android 11/API 30 minimum; ARM64-first; no root-only guarantee.
+- Normal and Dark have distinct persona, voice-profile and visual identities. Dark has a broader specialist inventory, not broader permission or policy authority.
+- Android 11/API 30 minimum and ARM64-first; no root-only capability is claimed.
+- A profile, catalog entry, screen or test fixture is not completion evidence. Success needs verified postconditions or artifact receipts.
 
-## Source snapshot
+## Current source inventory
 
-Current source contains 22 specialist roles, 22 canonical role→skill→engine bindings, 26 professional skill profiles (23 engine-integrated but not device-verified; 3 model-assisted text-only) and six Board member profiles: three Normal and three Dark.
+- 22 registered specialist roles and 22 canonical role→skill→engine bindings.
+- 26 professional skill profiles: 23 engine-integrated but not device-verified, and 3 model-assisted text-only; target-device verified profiles remain zero.
+- Shared worker limits: maximum 3 concurrent workers and 12 tasks per dispatch. A Board member bundle is capped at 8 assigned skills; per-skill results/statuses/receipts remain separate.
+- Six Board members: Normal N1/N2/N3 and Dark D1/D2/D3, with distinct character, persona, speaker and voice-profile identifiers.
+- Eight preferred offline TTS slots are configured. Installed Bangla voice availability and distinct audible timbres depend on the target phone and remain unverified.
 
-Each member owns multiple specific roles/skills according to responsibility. A member can dispatch up to eight assigned skills in one batch; existing worker concurrency remains at most three. Every skill has an individual output/status/receipt; grouped reporting preserves failures and evidence gaps.
+## Phase 1 source foundation
 
-Normal/Dark lead chat uses persisted mode, separate persona/voice identity and animated cyan/neutral versus near-black/crimson theme/Orb transition. The six specialist profiles have distinct speaker/voice IDs and eight preferred offline TTS slots including leads. Real voice availability/timbre depends on the installed device and is not verified yet.
+The source contains one MasterBrain/ModelRouter, specialist role/skill/engine wiring, bounded worker execution and timeout/cancellation/scope/nonce/receipt controls; persisted Normal/Dark character mode; bilingual owner command handling; Debate with owner-reviewed evidence and encrypted Android Keystore persistence; and character-aware TTS identity policy.
 
-Dark currently supports owner-supplied defensive indicator/advisory triage, bounded static source/config review, 19 offline defensive text-analysis modules, incident-log triage and scoped GitHub repository operations. This is not live penetration testing, full SAST or arbitrary local shell/build execution.
+Phase 1 is **not accepted**. Exact-head test/build, independent review, Android 11+ Keystore recovery, real Bangla voice inventory and audible Normal/Dark distinction still require evidence.
 
-Board Meeting runtime is integrated into AppContainer/Chat at source level: roster resolver, lifecycle controller, encrypted AES-GCM store, worker coordinator, multi-skill reports and playback event synchronizer. Chat has a contextual Board Room panel with team selection, owner follow-up, three member cards, transcript/status, controls and procedural Canvas avatars. No separate permanent Board navigation is added.
+## Phase 2 Board Room source implementation
 
-Still incomplete: intent-aware skill selection; chair/agenda turn engine; host-trusted evidence resolver; independent Board verifier and dissent-aware synthesis; final minutes gate/UI; richer avatars and accessibility/reduced motion. Until real evidence/verifier receipts exist, Board finalization fails closed. Debate remains separate.
+The contextual Board Room is wired through Chat and AppContainer. Source includes conservative bilingual task-fit selection, canonical owner-chaired turn scheduling, explicit member targeting and cross-team fail-closed behavior; persisted agenda checkpoints; bounded per-member multi-skill execution; owner interruption and safe Pause/Stop cancellation/join; AES-GCM encrypted schema-v4 persistence with v2/v3 migration; and owner decision, dissent and unresolved-item controls.
+
+Failed/blocked/timed-out or missing skill results keep the agenda checkpoint open and create unresolved/disagreement records. Oversized worker prompts are rejected rather than silently truncated. Active agenda restore consistency is validated without dropping terminal legacy sessions.
+
+Board evidence is re-resolved from the Creator Research ledger. Only unambiguous owner-VERIFIED claims with valid reviewer identity and review timestamp are accepted; provenance is included in the evidence digest. Visible source excerpts are partial previews, not full external documents. Their stored-content hash does not prove the source is factually true.
+
+A non-participant local-only verifier assesses evidence references, transcript, agenda, decisions, dissent, unresolved items and the exact draft minutes. Finalization fails closed if the agenda is incomplete, source/transcript/minutes change, evidence provenance is invalid or verification fails. The complete-review limit is 4,000 characters; oversized minutes are rejected rather than silently truncated.
+
+The UI includes agenda state, attached evidence IDs, owner decisions/dissent/open items, six procedural role-emblem avatars, playback-bound speaking status, live captions with TalkBack semantics and a TTS status pulse. The pulse is a playback indicator, not measured audio amplitude. Reduced-motion amplitude/frame cadence respond to Android animator scale, Power Saver and thermal state.
+
+Dark capabilities remain bounded to owner-supplied defensive indicator/advisory triage, heuristic static source/config review, 19 offline defensive text analyzers, supplied-log triage and scoped owner-approved GitHub operations. This is not full SAST, live penetration testing, arbitrary network scanning or arbitrary local shell/build execution.
 
 ## Phase state
 
 | Phase | State |
 |---|---|
-| 1 — Core intelligence, specialist agents, Normal/Dark and Debate | In progress — not accepted |
-| 2 — Character teams, multi-skill agents, animated Chat and Board Meeting | Implementation active — not accepted |
-| 3 — Hardening, device acceptance and release | Blocked |
+| 1 — Core intelligence, specialist agents, Normal/Dark and Debate | Source foundation present — **NOT ACCEPTED** |
+| 2 — Character teams, multi-skill agents, animated Chat and Board Meeting | Gap-closure source implementation on work branch — **NOT ACCEPTED** |
+| 3 — Hardening, device acceptance and release | **BLOCKED** until Phases 1 and 2 are separately accepted |
 
-Phase 1 closure and Phase 2 implementation proceed in parallel by owner instruction; neither phase can be marked accepted without its own checks/evidence. Phase 3 requires both accepted.
+## Verification boundary
 
-## Verification
+JVM tests, Gradle compile, debug APK assembly, Android instrumentation and Android 11+ physical-device acceptance have **NOT RUN** on the current working branch. Offline Bangla voice timbres, Keystore process-death recovery, TalkBack order, caption timing, Power Saver/thermal behavior and sustained frame pacing remain **NOT VERIFIED** on the target phone.
 
-Current snapshot JVM tests/build/instrumentation/physical-device checks have not been run. GitHub Actions remains locked until all three phases and pre-CI reviews are complete; only then is the consolidated final clean run eligible.
+GitHub Actions remains intentionally locked until all three phases and pre-CI reviews are complete. No phase is marked complete based on source changes alone.

@@ -104,3 +104,12 @@ Historical Actions run #25 on a different implementation branch is not evidence 
 ## Phase gate
 
 Implementation work for Phases 1 and 2 is being carried on a separate working branch. Their validation and acceptance decisions remain independent. Phase 3 stays blocked until both phases are explicitly accepted. The single consolidated CI/clean run stays deferred until Phase 3 implementation and pre-CI review are also complete.
+
+## Latest source boundary — `705dc6120d41f999ef0f454d7cc4f6a171266d76`
+
+- Failed/blocked/timed-out member tasks keep agenda incomplete; unresolved evidence and conflicting claims are preserved.
+- Oversized owner/worker prompts are rejected rather than silently truncated (8,000-character owner instruction and 12,000-character rendered prompt bounds).
+- Non-terminal session restore enforces active agenda consistency; terminal legacy sessions remain supported.
+- Minutes have a shared 4,000-character full-review cap; limit+1 regression test exists but has not run.
+- Evidence reviewer identity/timestamp are mandatory and hashed; excerpt is a 250-character preview, not the full external source. The hash does not certify factual truth.
+- Reduced motion reacts to animator scale, Power Saver and thermal state; the 12% identity-motion floor means animator scale zero is not fully static.

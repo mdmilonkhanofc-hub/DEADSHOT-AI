@@ -15,7 +15,7 @@ Phase 1 ও Phase 2-এর source-level অসম্পূর্ণ কাজে
 
 1. Existing six specialist profiles-এর unique speaker ID ও voice-profile ID test-এর পাশাপাশি six distinct persona-style assertion যোগ করা হয়েছে।
 2. Motion runtime Android animator-duration scale, Power Saver mode এবং API 29+ thermal state পড়ে animation amplitude ও UI frame publication কমায়।
-3. Animator scale শূন্য হলেও product-এর নির্ধারিত identity behaviour অনুযায়ী 12% bounded non-zero motion থাকে।
+3. Animator scale শূন্য হলেও product-এর নির্ধারিত identity behaviour অনুযায়ী 12% bounded non-zero motion থাকে; Power Saver ও thermal state-ও intensity/frame cadence কমায়।
 4. Eight preferred offline TTS slots-এর বাস্তব Bangla voice availability বা Normal/Dark audible distinction-এর device evidence তৈরি করা হয়নি; তাই voice acceptance এখনও pending।
 
 ## Phase 2 implementation
@@ -39,7 +39,7 @@ Phase 1 ও Phase 2-এর source-level অসম্পূর্ণ কাজে
 - Final minutes-এর জন্য agenda complete, verifier pass, transcript digest, owner-reviewed evidence/provenance digest এবং exact minutes text digest—সব মেলাতে হবে।
 - যেকোনো transcript/agenda/note/source/minutes পরিবর্তনে আগের verification আর finalization-এর জন্য গ্রহণযোগ্য থাকে না।
 - Source excerpt preview প্রথম 250 character; full stored excerpt hash দিয়ে bind করা হয়। Preview অসম্পূর্ণ হতে পারে, তাই verifier unsupported claim-কে unresolved রাখবে। Model-based verification factual truth-এর cryptographic proof নয়।
-- Specialist skill batch-এ `FAILED`/`BLOCKED`/`TIMED_OUT` result বা result-count mismatch থাকলে agenda checkpoint আর advance করে না; unresolved item record হয়। অতিরিক্ত বড় worker prompt নীরবে truncate না করে reject করা হয়।
+- Specialist skill batch-এ `FAILED`/`BLOCKED`/`TIMED_OUT` result বা result-count mismatch থাকলে agenda checkpoint আর advance করে না; unresolved/disagreement record হয়। Owner request >8,000 বা rendered worker prompt >12,000 characters হলে prompt truncate না করে reject করা হয়। Active/paused restored session-এ agenda consistency enforce হয়, legacy terminal session অক্ষুণ্ণ থাকে।
 
 ### Persistence ও UI
 
@@ -60,7 +60,7 @@ Phase 1 ও Phase 2-এর source-level অসম্পূর্ণ কাজে
 - `CharacterPresentationCatalogTest` — persona uniqueness
 - `CreatorResearchDebateEvidenceResolverTest` — owner review provenance
 
-Tests source branch-এ যোগ করা হয়েছে; **কোনো test run বা pass দাবি করা হচ্ছে না**।
+Verifier minutes-এর shared 4,000-character limit+1 rejection test-ও source branch-এ আছে। Tests source branch-এ যোগ করা হয়েছে; **কোনো test run বা pass দাবি করা হচ্ছে না**।
 
 ## Diff summary
 
@@ -103,3 +103,6 @@ Base `execution/three-phase-plan` থেকে working branch-এ:
 - Phase 2: source gap-closure implementation complete for this increment; validation and device acceptance remain open.
 - Accepted phases: **0/3**.
 - Phase 3: **BLOCKED** until Phase 1 and Phase 2 are separately accepted.
+
+
+**Application source baseline:** `705dc6120d41f999ef0f454d7cc4f6a171266d76`. Later commits after this SHA update the documentation/report only. Current GitHub compare (base `execution/three-phase-plan` → head `work/phase-1-2-gap-closure`) is the authority for the live ahead/behind count; no static commit count is embedded here.

@@ -1,8 +1,8 @@
 # DEADSHOT AI — তিন-ফেজ বাস্তবায়ন পরিকল্পনা
 
 **পরিকল্পনার অবস্থা:** কার্যকর নতুন পরিকল্পনা  
-**বাস্তবায়ন শাখা:** execution/three-phase-plan  
-**কোডের ভিত্তি:** implementation/v3.4-foundation শাখার বিদ্যমান Android/Kotlin source  
+**বাস্তবায়ন শাখা:** work/phase-1-2-gap-closure (canonical integration target: execution/three-phase-plan)  
+**কোডের ভিত্তি:** `705dc6120d41f999ef0f454d7cc4f6a171266d76` — work/phase-1-2-gap-closure source snapshot  
 **মালিকানাধীন প্রকল্প:** mdmilonkhanofc-hub/DEADSHOT-AI
 
 এই নথিই পরবর্তী কাজের একমাত্র কার্যকর execution plan। আগের সংস্করণ-নির্ভর roadmap, phase count ও execution rule আর প্রযোজ্য নয়। পুরোনো implementation মুছে ফেলা হবে না; প্রয়োজনীয় বিদ্যমান কোড যাচাই করে পুনর্ব্যবহার করা হবে। কোনো feature কেবল নাম, catalog entry, screen বা placeholder থাকার কারণে Complete গণ্য হবে না।
@@ -21,7 +21,7 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 
 ## বর্তমান source inventory — active branch snapshot
 
-এই snapshot branch execution/three-phase-plan-এর source inspection-ভিত্তিক; build/test/device pass নয়।
+এই snapshot branch work/phase-1-2-gap-closure-এর source inspection-ভিত্তিক; build/test/device pass নয়।
 
 | ক্ষেত্র | current source | এখনো অসম্পূর্ণ |
 |---|---|---|
@@ -33,12 +33,12 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 | Normal/Dark Chat | persisted mode, owner voice/text switch, distinct persona directive, animated palette/Orb transition | hard-coded UI token audit, reduced-motion ও physical-device frame pacing |
 | Board team | Normal N1/N2/N3 এবং Dark D1/D2/D3 working roster; প্রতি role-এর skill/engine binding ও active adapter resolution | পুরোনো blueprint-এ exact historical 3+3 ID/role list নেই; current working mapping-কে recovered history বলা যাবে না |
 | Voice policy | ৮টি distinct preferred offline slot: ২ lead + ৬ member; slot অনুপস্থিত হলে alias নয়, unavailable | ফোনে ৮টি compatible offline bn-BD voice আছে কি না এবং বাস্তব timbre আলাদা কি না যাচাই হয়নি |
-| Multi-skill member execution | সর্বোচ্চ ৮টি distinct assigned role/skill এক member-batch-এ; per-skill status/report/receipt/conflict/evidence-gap; inherited ৩-worker cap | tests not run; intent-aware skill selection ও user-facing full report polish বাকি |
-| Board Meeting runtime | roster resolver, controller, worker coordinator, encrypted store, playback synchronizer AppContainer-এ wired | chair/turn scheduler, evidence source resolver, independent verifier, dissent-aware synthesis ও finalization |
-| Board Room UI | Chat contextual panel: Normal/Dark Board start, owner interaction, ৩ member card, transcript, follow-up, pause/resume/stop, procedural Canvas avatar | immersive room layout, agenda/minutes display, richer member-specific visuals, accessibility/reduced motion |
+| Multi-skill member execution | সর্বোচ্চ ৮টি distinct assigned role/skill এক member-batch-এ; per-skill status/report/receipt/conflict/evidence-gap; inherited ৩-worker cap | mixed-result, timeout, cancellation ও report UI tests এখনও run হয়নি |
+| Board Meeting runtime | roster resolver, controller, worker coordinator, encrypted store, task-fit selector, owner chair/agenda scheduler, trusted evidence resolver, local-only verifier ও fail-closed finalization AppContainer-এ wired | exact-head regression/build, independent review ও physical-device acceptance |
+| Board Room UI | Chat contextual panel: agenda/source IDs, owner decision/dissent/open items, six role emblems, live captions/TalkBack semantics, previous verified minutes ও playback status | physical-device rendering, caption timing, font scale, accessibility ও frame pacing acceptance |
 | TTS synchronization | Android TTS event callback → Board playback synchronizer; speaking state actual playback START/END/INTERRUPT থেকে | actual device voice availability/perceptual difference; full caption/waveform/viseme binding |
 | Dark defensive capabilities | owner-supplied IOC/advisory triage, heuristic static source/config review, ১৯-module offline defensive analyzer, incident-text triage, scoped GitHub repository engineering | এগুলো live pentest/full SAST/network scanning/arbitrary local code execution নয় |
-| Board finalization | worker outputs, per-skill receipts ও encrypted records persist | verifier/evidence gate না থাকায় finish() এখন fail-closed; minutes/consensus final বলা যাবে না |
+| Board finalization | agenda completion + non-participant local-only verifier + evidence/transcript/provenance/minutes digests; 4,000-character minutes cap | exact-head verifier/minutes tests and end-to-end acceptance |
 
 ### Current working 3+3 assignment
 
@@ -111,7 +111,7 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 - Underlying worker orchestrator-এর সর্বোচ্চ ৩ concurrent worker এবং প্রতি dispatch-এর সর্বোচ্চ ১২ task limit অপরিবর্তিত থাকবে। Member bundle-গুলো sequentially run হবে যাতে পৃথক semaphore দিয়ে global limit অতিক্রম না করে।
 - Member নিজের assigned নয় এমন role চালাতে পারবে না; task scope required engine widen করতে পারবে না; network/origin/data-class/owner approval checks একই থাকবে।
 - Report-এ skill-by-skill output, role, engine, verified/unverified/blocked/failed/timed-out status, matching receipt, conflicting claims ও unresolved evidence gap আলাদা থাকবে। Grouped summary কোনো individual failure বা uncertainty মুছবে না।
-- Chat Board path-এ বর্তমানে N1: research+QA; N2: timeline/video production; N3: publishing+rights; D1: cyber indicators; D2: static security+defensive modules; D3: forensics bundles dispatch হয়। এটি source-level task bundle; current routing topic-intent-aware dynamic skill planner নয়। Irrelevant skill dispatch বন্ধ করতে task-fit/role selection এবং tests যোগ করতে হবে।
+- Chat Board path-এ bilingual task-fit selector topic-intent অনুযায়ী শুধু registered ও assigned roles বেছে নেয়; explicit N/D member বা role target routing সীমিত করে। Wrong-team/mixed-team target fail-closed; unmatched request কোনো worker dispatch করে না। Tests source-এ আছে, exact-head-এ run হয়নি।
 - Board transcript-এ একই member ID-র অধীনে per-skill turn/receipt রাখা হবে; speech sequentially ওই member-এর own voice profile দিয়ে হবে।
 
 ### 2C — Normal/Dark Chat visual transition ও animation
@@ -120,8 +120,8 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 - Dark palette: near-black/charcoal, deep red/crimson/burgundy, restrained ember/red glow; ভয়ানক/dark mood থাকবে, কিন্তু readability নষ্ট হবে না।
 - Persisted character mode একই source থেকে Material theme surface, background, accent, Orb ও message surface animate করবে। Existing code-এ theme-token এবং animated colour/Orb transition আছে।
 - Hard-coded UI colour audit বাকি; সব Chat element token-driven করতে হবে।
-- Board avatar state actual TTS playback event থেকে আসবে; random speaking/lip-sync নয়। বর্তমানে Canvas head/shoulder fallback ও speaking aura আছে; phoneme/viseme বা measured waveform animation নেই।
-- Reduced-motion, low-battery/thermal, font scale, TalkBack এবং frame pacing acceptance এখনো বাকি।
+- Board-এ ছয়টি procedural role-emblem avatar, playback-bound member state, live speech captions/TalkBack semantics ও actual TTS active হলে status pulse আছে। Pulse measured audio waveform বা lip-sync নয়; phoneme/viseme দাবি করা হচ্ছে না।
+- Android animator scale, Power Saver ও thermal state অনুযায়ী motion intensity/frame cadence source-এ কমে; animator scale zero-তেও 12% identity-motion floor থাকে। Font scale, TalkBack order ও physical-device frame pacing acceptance বাকি।
 
 ### 2D — Board Room: existing integration ও remaining work
 
@@ -135,18 +135,14 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 - Chat contextual Board Room panel-এ owner interaction, তিন member card, role/skill summary, transcript/status, pause/resume/stop এবং procedural Canvas avatar আছে। Speaking highlight exact TTS event ছাড়া active হয় না।
 
 এখনো করতে হবে:
-1. Board chair/turn scheduler: agenda item progression, role-aware member selection, challenge round, speaking queue, owner interrupt ও cancellation/recovery।
-2. Dynamic task-fit selector: task/topic অনুযায়ী কেবল প্রাসঙ্গিক member-role-skill বেছে নেবে; unassigned বা unavailable skill fabricate করবে না।
-3. Trusted Board evidence resolver: owner-approved source ledger/repository থেকে exact source ID, excerpt/hash, claim mapping, provenance ও freshness host-side validate।
-4. Independent non-participant Board verifier: evidence coverage, receipt integrity, transcript completeness ও dissent review; model semantic assessment-কে cryptographic truth proof বলা যাবে না।
-5. Dissent-aware chair synthesis: verified facts, assumptions, conflicting claims, decisions, risks ও unresolved items পৃথক থাকবে।
-6. Finalization gate: trusted evidence ও independent verifier না থাকলে meeting FINISH/VERIFIED করা যাবে না। বর্তমান Controller.finish fail-closed; UI-তে final minutes/finalize এখনও নেই। Verifier ছাড়া minutes/consensus final দাবি করা নিষিদ্ধ।
-7. Board Room visual expansion: visible agenda, owner chair seat, three distinctive avatar seats, active/listening/thinking/challenging state, captions, current skill output, evidence status, decisions/dissent এবং saved minutes/history।
-8. TTS/avatar synchronization polish: real playback START/END/INTERRUPT/FAILED/UNAVAILABLE event, caption identity, no stale speaker, voice-missing error state; actual amplitude/viseme শুধুমাত্র engine support থাকলে।
-9. Multi-skill batch mixed status, concurrent failure, cancellation, timeout, persistence transaction, duplicate execution ও process-death restore tests।
-10. Android 11+ phone-এ voice inventory, ৮ identity slot, switching, interruption, avatar motion ও long-session resource test।
-11. Dark security/code capability-এর বাস্তব boundary বজায় রাখা: owner-supplied text triage, static heuristic analysis, ১৯ offline defensive analyzers ও scoped GitHub repository action wrapper বর্তমান বাস্তব scope। Live pentest, full SAST, network scan বা arbitrary local shell/build/test capability হিসেবে এগুলো দেখানো যাবে না।
-12. সব ২৬ skill-এর readiness/handler review; unavailable ও text-only skill-কে Board active engine হিসেবে চালানো যাবে না। প্রতিটি capability integrated অথবা reason সহ excluded।
+1. Exact current HEAD-এ task-fit, scheduler, worker mixed-result, cancellation/timeout, duplicate dispatch, encrypted-store migration/process-death, evidence provenance, verifier/finalization, minutes bound ও UI regression suites চালানো।
+2. Gradle compile, debug APK assembly ও Android instrumentation; failure হলে targeted fix করে পুনরায় validation।
+3. Board permission → worker → evidence → verifier → finalization chain-এর independent source review সম্পূর্ণ করা।
+4. Android 11+ hardware-এ six avatar rendering, real TTS speaker/caption timing, TalkBack, large font, reduced motion, Battery Saver, thermal state, long-session frame pacing ও Keystore recovery যাচাই।
+5. আটটি preferred offline Bangla voice slot বাস্তবে আছে কি না এবং আলাদা timbre দেয় কি না যাচাই; unavailable slot অন্য member-এর voice ধার করবে না।
+6. Owner supplied draft minutes verifier review করে; fully automatic chair-authored consensus/minutes synthesis এখনো দাবি করা হচ্ছে না।
+7. সব ২৬ skill-এর handler/readiness review; model-assisted text-only profile-কে integrated engine হিসেবে report করা যাবে না।
+8. Exact tested SHA, test/build logs, independent review ও device evidence রেকর্ড করে explicit Phase 2 acceptance নিতে হবে.
 
 ### Phase 2 completion gate
 
@@ -202,7 +198,7 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 6. বাস্তব target থাকবে এই repository-র execution/three-phase-plan branch। Legacy/reference repository read-only; সেখানে কোনো নতুন কাজ বা commit নয়।
 7. প্রতিটি phase শেষে ledger-এ commit SHA, changed files, implemented behaviour, local checks, failures, unresolved dependencies এবং acceptance evidence লিখতে হবে।
 
-**পরবর্তী নির্ধারিত কাজ:** Phase 1 closure validation এবং Phase 2A/2B independent foundation implementation parallel; Phase 1 accepted হওয়ার পর Phase 2C runtime integration ও full acceptance.
+**পরবর্তী নির্ধারিত কাজ:** Phase 1 ও Phase 2-এর source gap-closure implementation work branch-এ landed; এখন exact-head tests/build, independent review ও Android-device acceptance বাকি। উভয় phase পৃথকভাবে accepted না হওয়া পর্যন্ত Phase 3 blocked থাকবে.
 
 
 ---
@@ -232,3 +228,20 @@ The branch includes targeted tests for role fit, owner-directed turns, Board evi
 
 ### Phase gate
 This work is a source-level implementation increment. The acceptance register remains 0/3. Complete exact-head tests/build/review/device evidence before accepting Phase 1 or 2; Phase 3 remains blocked until both are accepted.
+
+
+---
+
+## Latest source-level implementation and acceptance boundary — 29 Dec 2026
+
+**Working branch:** `work/phase-1-2-gap-closure`  
+**Canonical integration target:** `execution/three-phase-plan`  
+**Application source baseline:** `705dc6120d41f999ef0f454d7cc4f6a171266d76` (subsequent commits update documentation only).
+
+- Failed/blocked/timed-out skill results or result-count mismatch keep the agenda item open and create unresolved/disagreement records.
+- Owner instructions over 8,000 characters or rendered worker prompts over 12,000 characters are rejected; no silent truncation.
+- Restored non-terminal sessions require a consistent active agenda; terminal legacy sessions remain supported.
+- Evidence reviewer identity and review timestamp are mandatory and hashed. Excerpt text is a 250-character preview; its hash binds stored data but does not prove external source truth.
+- Verifier/controller/UI share a 4,000-character full-review minutes bound; oversized drafts are rejected rather than truncated.
+- Motion intensity/frame cadence respond to animator scale, Power Saver and thermal state. Animator scale zero retains a 12% identity-motion floor.
+- These are source changes, not accepted test/device results. Phase 1 and Phase 2 remain NOT ACCEPTED until exact-head tests, build, independent review and Android 11+ device evidence are recorded.
