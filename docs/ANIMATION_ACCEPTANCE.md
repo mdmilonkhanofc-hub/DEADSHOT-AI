@@ -16,6 +16,23 @@ This overrides the earlier product-design preference to follow Android's global 
 - Voice/listening motion must follow actual microphone capture and audio state; speaker motion must follow actual TTS playback. Never animate a task as running, approved, completed or successful without the matching runtime event/evidence.
 - `SkillMotionCompiler` rejects STATIC as the reduced-motion or low-resource fallback. A new skill must receive a versioned declarative motion profile and pass event-sequence test vectors before registration.
 
+## Six-agent advanced character motion
+
+The six Personal Agents now have a dedicated immutable animation manifest in `PersonalAgentAnimationSpec.kt`. Each manifest provides a unique visual effect and bounded idle/orbit/speech cadence plus a bounded particle budget. It is presentation-only and cannot grant permissions or imply task progress.
+
+The Personal Agent Canvas renderer now composes:
+- layered radial holographic aura and reactor depth;
+- multiple independently moving orbital arcs and role-specific particle counts;
+- a state-driven sweep scan for thinking, working and delegation;
+- shaded face and armor gradients, eye-socket highlights, brows, gaze and blink;
+- role-specific insignia for NEXA, MUSE, PULSE, FORGE, PHANTOM and ATLAS;
+- per-profile breathing, orbital and speech-reactive cadence;
+- app-clock entrance transition and an EXITING fade/scale/translation path.
+
+The avatar remains an animated procedural 2D Compose character with 3D-style shading, not a rigged 3D model. Speaking animation follows the actual SPEAKING presence state but is not phoneme-accurate lip-sync: Android TextToSpeech does not expose reliable phoneme timing or amplitude. Never describe this implementation as full 3D or phoneme-synchronised.
+
+Automated JVM source tests in `PersonalAgentAnimationSpecTest.kt` verify exactly six unique effects, profile bounds, one-to-one mapping to the six male Personal Agents and safe fallback behavior. These tests still require execution on the exact converged HEAD.
+
 ## Manual acceptance on Android 11
 
 1. Set Window animation scale, Transition animation scale and Animator duration scale to 0 in Developer Options.
@@ -48,4 +65,4 @@ This overrides the earlier product-design preference to follow Android's global 
 
 ## Current limitations
 
-The Chat list's final auto-scroll now uses the app-owned frame clock; it animates estimated distance and corrects against the measured target item. Physical-device scroll pacing remains an acceptance gate. Physical-device frame pacing, reduced-intensity tuning and full avatar/TTS lip-sync acceptance remain open.
+The Chat list's final auto-scroll now uses the app-owned frame clock; it animates estimated distance and corrects against the measured target item. Physical-device scroll pacing remains an acceptance gate. Physical-device frame pacing, reduced-intensity tuning, route-level exit retention, and full rigged-3D/phoneme-level lip-sync acceptance remain open. The six-agent layered holographic 2D avatar renderer and its manifest tests are source-implemented but not yet built or device-accepted.
