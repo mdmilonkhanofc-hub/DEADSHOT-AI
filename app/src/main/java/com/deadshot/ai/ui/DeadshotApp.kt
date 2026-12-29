@@ -143,8 +143,6 @@ data class ProviderUiState(
     val openRouterChecking: Boolean = false,
     val localModelInstalled: Boolean = false,
     val localModelLoaded: Boolean = false,
-    val localVisionInstalled: Boolean = false,
-    val localVisionLoaded: Boolean = false,
     val localModelName: String = "No local model",
     val localModelBusy: Boolean = false,
     val localAvailableRamBytes: Long = 0L
@@ -279,8 +277,6 @@ class ProviderSettingsViewModel(
         mutableState.value = mutableState.value.copy(
             localModelInstalled = localRuntime.isQwen35Installed,
             localModelLoaded = localRuntime.isQwen35Loaded,
-            localVisionInstalled = localRuntime.isQwen35VisionInstalled,
-            localVisionLoaded = localRuntime.isQwen35VisionLoaded,
             localModelName = localRuntime.selectedModelDisplayName,
             localAvailableRamBytes = memory.availMem
         )
@@ -340,23 +336,7 @@ class ProviderSettingsViewModel(
         }
     }
 
-    fun downloadVisionProjector() {
-        if (mutableState.value.localModelBusy) return
-        viewModelScope.launch {
-            mutableState.value = mutableState.value.copy(localModelBusy = true, message = "Optional Qwen vision projector downloading separately.")
-            runCatching { localRuntime.downloadQwen35VisionProjector() }
-                .onSuccess {
-                    mutableState.value = mutableState.value.copy(localModelBusy = false, message = "Qwen vision projector downloaded and SHA-256 verified.")
-                    refreshLocalModel()
-                }
-                .onFailure {
-                    mutableState.value = mutableState.value.copy(localModelBusy = false, message = "Vision projector setup failed: " + (it.message ?: it.javaClass.simpleName))
-                    refreshLocalModel()
-                }
-        }
-    }
-
-    }
+}
 
 @Composable
 fun DeadshotTheme(content: @Composable () -> Unit) {
@@ -664,7 +644,7 @@ private fun SettingsScreen(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "CPU-only ARM64 llama.cpp model. APK-তে GGUF নেই। Text model ও optional vision projector আলাদাভাবে owner action-এ download হবে; integrity ও RAM preflight ছাড়া model load হবে না.",
+                        "CPU-only ARM64 llama.cpp model. APK-তে GGUF নেই। শুধু text model owner action-এ download হবে; local Qwen image pixels বিশ্লেষণ করে না। integrity ও RAM preflight ছাড়া model load হবে না।",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
@@ -697,16 +677,6 @@ private fun SettingsScreen(
                             onClick = { vm.unloadLocalModel() }
                         ) { Text("Unload") }
                     }
-                    Text(
-                        if (state.localVisionInstalled) {
-                            if (state.localVisionLoaded) "Vision projector installed and initialized." else "Vision projector installed; it loads only on an image request."
-                        } else "Optional Qwen vision projector is separate (300–400 MiB) and not installed.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedButton(
-                        enabled = !state.localModelBusy && state.localModelInstalled && !state.localVisionInstalled,
-                        onClick = { vm.downloadVisionProjector() }
-                    ) { Text("Download optional vision projector") }
                 }
             }
         }
