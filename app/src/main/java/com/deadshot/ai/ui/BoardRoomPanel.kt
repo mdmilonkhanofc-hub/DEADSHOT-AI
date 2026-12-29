@@ -1,0 +1,281 @@
+package com.deadshot.ai.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.deadshot.ai.core.board.BoardMemberState
+import com.deadshot.ai.core.board.BoardMeetingSession
+import com.deadshot.ai.core.board.BoardMeetingStatus
+import com.deadshot.ai.core.board.BoardTeamId
+import com.deadshot.ai.core.character.AssistantCharacterMode
+import com.deadshot.ai.core.character.CharacterPresentationCatalog
+
+@Composable
+internal fun BoardRoomPanel(
+    vm: ChatViewModel,
+    sessions: List<BoardMeetingSession>,
+    characterMode: AssistantCharacterMode
+) {
+    var selectedTeam by rememberSaveable(characterMode) {
+        mutableStateOf(if (characterMode == AssistantCharacterMode.DARK) BoardTeamId.DARK else BoardTeamId.NORMAL)
+    }
+    var topic by rememberSaveable { mutableStateOf("") }
+    var ownerQuestion by rememberSaveable { mutableStateOf("") }
+    val current = sessions
+        .filter { it.status in setOf(BoardMeetingStatus.CREATED, BoardMeetingStatus.ACTIVE, BoardMeetingStatus.PAUSED) }
+        .maxByOrNull { it.updatedAtEpochMillis }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("AGENT BOARD ROOM", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        "আপনি Owner seat-এ · তিনজন specialist member",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    if (current == null) "READY" else current.status.name,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+
+            if (current == null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = { selectedTeam = BoardTeamId.NORMAL },
+                        enabled = selectedTeam != BoardTeamId.NORMAL
+                    ) { Text("Normal Board") }
+                    TextButton(
+                        onClick = { selectedTeam = BoardTeamId.DARK },
+                        enabled = selectedTeam != BoardTeamId.DARK
+                    ) { Text("Dark Board") }
+                }
+                OutlinedTextField(
+                    value = topic,
+                    onValueChange = { topic = it.take(500) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Board Meeting-এর বিষয়") },
+                    placeholder = { Text("কাজের লক্ষ্য বা প্রশ্ন লিখুন") },
+                    minLines = 2,
+                    maxLines = 4
+                )
+                Button(
+                    onClick = { vm.startBoardMeeting(selectedTeam, topic) },
+                    enabled = topic.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (selectedTeam == BoardTeamId.DARK) "Start Dark Board" else "Start Normal Board")
+                }
+            } else {
+                Text(current.topic, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (current.teamId == BoardTeamId.DARK) "DARK TEAM · D1 / D2 / D3" else "NORMAL TEAM · N1 / N2 / N3",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "YOU · OWNER",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                val members = vm.boardMembers(current.teamId)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    members.forEach { member ->
+                        val presentation = CharacterPresentationCatalog.forId(member.profile.characterId)
+                        val state = current.memberStates[member.profile.characterId] ?: BoardMemberState.IDLE
+                        BoardMemberCard(
+                            modifier = Modifier.weight(1f),
+                            name = presentation.displayNameEn,
+                            role = presentation.roleBn,
+                            monogram = presentation.monogram,
+                            accent = Color(presentation.accentArgb),
+                            state = state
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    when (current.status) {
+                        BoardMeetingStatus.ACTIVE -> TextButton(onClick = { vm.pauseBoardMeeting(current.id) }) { Text("Pause") }
+                        BoardMeetingStatus.PAUSED -> TextButton(onClick = { vm.resumeBoardMeeting(current.id) }) { Text("Resume") }
+                        else -> Unit
+                    }
+                    TextButton(onClick = { vm.stopBoardMeeting(current.id) }) { Text("Stop Meeting") }
+                }
+                Text("MEETING TRANSCRIPT", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 230.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    current.turns.takeLast(24).forEach { turn ->
+                        val speaker = if (turn.kind.name == "OWNER") "YOU · OWNER" else {
+                            CharacterPresentationCatalog.forId(turn.characterId).displayNameEn
+                        }
+                        Surface(
+                            color = if (turn.kind.name == "OWNER") MaterialTheme.colorScheme.surfaceVariant
+                                else MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(speaker, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                turn.roleId?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary) }
+                                Text(turn.text, style = MaterialTheme.typography.bodySmall)
+                                turn.executionStatus?.let {
+                                    Text(
+                                        "ENGINE · " + it.name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (current.turns.isEmpty()) {
+                        Text("Member-রা এখনো কোনো result দেয়নি।", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (current.status == BoardMeetingStatus.ACTIVE) {
+                    OutlinedTextField(
+                        value = ownerQuestion,
+                        onValueChange = { ownerQuestion = it.take(8_000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("আপনার প্রশ্ন / নির্দেশ") },
+                        placeholder = { Text("যে member-কে প্রশ্ন করতে চান, role উল্লেখ করতে পারেন") },
+                        minLines = 2,
+                        maxLines = 4
+                    )
+                    Button(
+                        onClick = {
+                            vm.askBoardQuestion(current.id, ownerQuestion)
+                            ownerQuestion = ""
+                        },
+                        enabled = ownerQuestion.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Send to Board") }
+                }
+                Text(
+                    "Avatar highlight শুধু matching TTS playback event চলার সময় সক্রিয় হয়। Monogram হলো artwork না থাকা অবস্থার fallback.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoardMemberCard(
+    modifier: Modifier,
+    name: String,
+    role: String,
+    monogram: String,
+    accent: Color,
+    state: BoardMemberState
+) {
+    val speaking = state == BoardMemberState.SPEAKING
+    val target = when {
+        speaking -> accent.copy(alpha = 0.30f)
+        state == BoardMemberState.BLOCKED || state == BoardMemberState.FAILED -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val background by animateColorAsState(target, label = "board-member-state")
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(15.dp),
+        colors = CardDefaults.cardColors(containerColor = background),
+        border = BorderStroke(
+            if (speaking) 2.dp else 1.dp,
+            if (speaking) accent else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(40.dp),
+                shape = CircleShape,
+                color = accent
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(monogram, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            Text(role, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                when (state) {
+                    BoardMemberState.SPEAKING -> "SPEAKING"
+                    BoardMemberState.THINKING -> "THINKING"
+                    BoardMemberState.LISTENING -> "LISTENING"
+                    BoardMemberState.CHALLENGING -> "CHALLENGING"
+                    BoardMemberState.AGREEING -> "AGREEING"
+                    BoardMemberState.DISAGREEING -> "DISSENT"
+                    BoardMemberState.WAITING_APPROVAL -> "APPROVAL"
+                    BoardMemberState.VERIFYING -> "VERIFYING"
+                    BoardMemberState.BLOCKED -> "BLOCKED"
+                    BoardMemberState.FAILED -> "FAILED"
+                    BoardMemberState.PAUSED -> "PAUSED"
+                    BoardMemberState.IDLE -> "IDLE"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (speaking) accent else MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
