@@ -123,6 +123,7 @@ class ChatViewModel(
     )
     val connectivity = connectivityMonitor.state
     val motion = motionRuntime.state
+    val motionSource = motionRuntime.source
     val audioState = AudioUiStateStore.state
     val pendingApproval = commandExecutor.pendingApproval
     val debateState = debateRuntime.state
@@ -626,6 +627,7 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
     val messages by vm.messages.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val motion by vm.motion.collectAsStateWithLifecycle()
+    val motionSource by vm.motionSource.collectAsStateWithLifecycle()
     val audioState by vm.audioState.collectAsStateWithLifecycle()
     val network by vm.connectivity.collectAsStateWithLifecycle()
     val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
@@ -691,7 +693,7 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
             }
             if (motion != MotionState.IDLE) {
                 MotionEntrance(key = "execution-state-" + motion.name, durationMillis = 320L) {
-                    MotionStatusCard(motion)
+                    MotionStatusCard(motion, motionSource)
                 }
                 Spacer(Modifier.height(7.dp))
             }
@@ -796,7 +798,7 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
 }
 
 @Composable
-private fun MotionStatusCard(state: MotionState) {
+private fun MotionStatusCard(state: MotionState, source: String) {
     val motionFrame by LocalMotionFrame.current
     val active = state in setOf(
         MotionState.THINKING,
@@ -822,6 +824,8 @@ private fun MotionStatusCard(state: MotionState) {
         MotionState.PAUSED -> "কাজ সাময়িকভাবে বিরতিতে"
         MotionState.CANCELLED -> "কাজ বাতিল করা হয়েছে"
     }
+    val motionKind = Regex("(?i)motion=([A-Z_]+)").find(source)?.groupValues?.getOrNull(1)
+        ?.uppercase() ?: "GENERIC"
     val turn = motionFrame.rotation(1_500L)
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -833,25 +837,141 @@ private fun MotionStatusCard(state: MotionState) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            Canvas(Modifier.size(30.dp)) {
+            Canvas(Modifier.size(34.dp)) {
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val radius = size.minDimension * 0.39f
-                drawCircle(color.copy(alpha = 0.18f), radius, center, style = Stroke(width = 2.dp.toPx()))
-                if (active) {
-                    rotate(turn) {
-                        drawArc(
-                            color = color,
-                            startAngle = 0f,
-                            sweepAngle = 235f,
-                            useCenter = false,
-                            topLeft = Offset(center.x - radius, center.y - radius),
-                            size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
-                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                        )
+                if (!active) {
+                    drawCircle(color.copy(alpha = 0.20f), radius, center, style = Stroke(width = 2.dp.toPx()))
+                }
+                when (motionKind) {
+                    "VOICE" -> {
+                        // Five animated bars provide voice-engine identity without
+                        // pretending to show microphone amplitude or measured volume.
+                        val barWidth = size.width * 0.095f
+                        val gap = size.width * 0.075f
+                        val left = (size.width - (barWidth * 5f + gap * 4f)) / 2f
+                        for (index in 0 until 5) {
+                            val phase = index * 0.82
+                            val oscillation = motionFrame.oscillation(720L + index * 55L, phase)
+                            val height = size.height * (0.26f + oscillation * 0.52f)
+                            val x = left + index * (barWidth + gap)
+                            drawRoundRect(
+                                color.copy(alpha = 0.66f + oscillation * 0.34f),
+                                topLeft = Offset(x, center.y - height / 2f),
+                                size = androidx.compose.ui.geometry.Size(barWidth, height),
+                                cornerRadius = CornerRadius(barWidth / 2f)
+                            )
+                        }
                     }
-                    drawCircle(color.copy(alpha = 0.22f + motionFrame.oscillation(900L) * 0.22f), radius * 0.32f, center)
-                } else {
-                    drawCircle(color, radius * 0.55f, center)
+                    "RESEARCH" -> {
+                        val orbit = radius * 0.9f
+                        drawCircle(color.copy(alpha = 0.4f), radius * 0.32f, center)
+                        for (index in 0 until 3) {
+                            val phase = Math.toRadians(turn * 0.8f + index * 120f)
+                            val point = Offset(
+                                center.x + kotlin.math.cos(phase).toFloat() * orbit,
+                                center.y + kotlin.math.sin(phase).toFloat() * orbit
+                            )
+                            drawLine(color.copy(alpha = 0.3f), center, point, strokeWidth = 1.2.dp.toPx())
+                            drawCircle(color, radius * 0.19f, point)
+                        }
+                    }
+                    "GIT" -> {
+                        val left = center.x - radius * 0.86f
+                        val right = center.x + radius * 0.86f
+                        val top = center.y - radius * 0.8f
+                        val bottom = center.y + radius * 0.8f
+                        drawLine(color.copy(alpha = 0.48f), Offset(left, center.y), Offset(center.x, top), 2.dp.toPx())
+                        drawLine(color.copy(alpha = 0.48f), Offset(left, center.y), Offset(center.x, bottom), 2.dp.toPx())
+                        drawLine(color.copy(alpha = 0.48f), Offset(center.x, top), Offset(right, center.y), 2.dp.toPx())
+                        drawLine(color.copy(alpha = 0.48f), Offset(center.x, bottom), Offset(right, center.y), 2.dp.toPx())
+                        listOf(Offset(left, center.y), Offset(center.x, top), Offset(center.x, bottom), Offset(right, center.y))
+                            .forEachIndexed { index, point ->
+                                val radiusScale = if (index == 1) 0.24f + motionFrame.oscillation(900L) * 0.1f else 0.2f
+                                drawCircle(color, radius * radiusScale, point)
+                            }
+                    }
+                    "BROWSER" -> {
+                        val frame = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.68f)
+                        val topLeft = Offset(size.width * 0.12f, size.height * 0.16f)
+                        drawRoundRect(
+                            color.copy(alpha = 0.22f),
+                            topLeft,
+                            frame,
+                            CornerRadius(4.dp.toPx()),
+                            style = Stroke(width = 1.6.dp.toPx())
+                        )
+                        drawLine(color.copy(alpha = 0.55f),
+                            Offset(topLeft.x, topLeft.y + frame.height * 0.22f),
+                            Offset(topLeft.x + frame.width, topLeft.y + frame.height * 0.22f),
+                            1.2.dp.toPx()
+                        )
+                        val cursorX = topLeft.x + frame.width * (0.2f + motionFrame.oscillation(1_400L) * 0.62f)
+                        val cursorY = topLeft.y + frame.height * 0.56f
+                        drawCircle(color, 2.2.dp.toPx(), Offset(cursorX, cursorY))
+                    }
+                    "CONNECTOR" -> {
+                        val left = Offset(center.x - radius * 0.82f, center.y)
+                        val right = Offset(center.x + radius * 0.82f, center.y)
+                        val alpha = 0.25f + motionFrame.oscillation(900L) * 0.65f
+                        drawLine(color.copy(alpha = 0.65f), left, right, 2.dp.toPx())
+                        drawCircle(color.copy(alpha = 0.3f), radius * 0.52f, center)
+                        drawCircle(color, radius * 0.23f, left)
+                        drawCircle(color.copy(alpha = alpha), radius * 0.23f, right)
+                    }
+                    "CREATOR" -> {
+                        val left = center.x - radius
+                        val right = center.x + radius
+                        for (track in 0 until 3) {
+                            val y = center.y - radius * 0.62f + track * radius * 0.62f
+                            drawRoundRect(
+                                color.copy(alpha = 0.18f),
+                                topLeft = Offset(left, y),
+                                size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 0.22f),
+                                cornerRadius = CornerRadius(3.dp.toPx())
+                            )
+                            drawRoundRect(
+                                color.copy(alpha = 0.46f),
+                                topLeft = Offset(left + radius * 0.14f, y),
+                                size = androidx.compose.ui.geometry.Size(radius * (0.66f + (track * 0.06f)), radius * 0.22f),
+                                cornerRadius = CornerRadius(3.dp.toPx())
+                            )
+                        }
+                        val playhead = left + motionFrame.oscillation(1_600L) * radius * 2f
+                        drawLine(color, Offset(playhead, center.y - radius * 0.9f),
+                            Offset(playhead, center.y + radius * 0.9f), 1.8.dp.toPx())
+                    }
+                    "DEVICE" -> {
+                        val x = center.x + kotlin.math.cos(Math.toRadians(turn.toDouble())).toFloat() * radius * 0.52f
+                        val y = center.y + kotlin.math.sin(Math.toRadians(turn.toDouble())).toFloat() * radius * 0.52f
+                        drawRoundRect(
+                            color.copy(alpha = 0.34f),
+                            topLeft = Offset(center.x - radius * 0.64f, center.y - radius * 0.88f),
+                            size = androidx.compose.ui.geometry.Size(radius * 1.28f, radius * 1.76f),
+                            cornerRadius = CornerRadius(4.dp.toPx()),
+                            style = Stroke(width = 1.7.dp.toPx())
+                        )
+                        drawCircle(color, radius * 0.22f, Offset(x, y))
+                    }
+                    else -> {
+                        if (active) {
+                            rotate(turn) {
+                                drawArc(
+                                    color = color,
+                                    startAngle = 0f,
+                                    sweepAngle = 235f,
+                                    useCenter = false,
+                                    topLeft = Offset(center.x - radius, center.y - radius),
+                                    size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
+                                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                            }
+                            drawCircle(color.copy(alpha = 0.22f + motionFrame.oscillation(900L) * 0.22f),
+                                radius * 0.32f, center)
+                        } else {
+                            drawCircle(color, radius * 0.55f, center)
+                        }
+                    }
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
