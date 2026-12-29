@@ -77,6 +77,7 @@ import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.device.LiveScreenShareSnapshot
 import com.deadshot.ai.core.workflow.CommandDrivenWorkflowExecutor
 import com.deadshot.ai.core.scheduling.OwnerTaskScheduler
+import com.deadshot.ai.core.scheduling.OwnerScheduledTask
 import com.deadshot.ai.core.scheduling.ScheduledCommandParser
 import com.deadshot.ai.core.scheduling.OwnerScheduleStatus
 import com.deadshot.ai.core.workflow.PendingWorkflowApproval
@@ -613,7 +614,8 @@ fun DeadshotApp(container: AppContainer) {
                     Destination.SETTINGS -> SettingsScreen(
                         settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
                         container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
-                        container.youtubePublishCoordinator, Modifier.padding(padding)
+                        container.youtubePublishCoordinator, container.ownerTaskScheduler,
+                        Modifier.padding(padding)
                     )
                 }
             }
@@ -1518,6 +1520,7 @@ private fun SettingsScreen(
     youtubeOAuthSession: GoogleYouTubeOAuthSession,
     youtubeApiClient: CreatorYouTubeApiClient,
     youtubePublishCoordinator: CreatorYouTubePublishCoordinator,
+    ownerTaskScheduler: OwnerTaskScheduler,
     modifier: Modifier
 ) {
     val context = LocalContext.current
@@ -1533,6 +1536,8 @@ private fun SettingsScreen(
     val youtubeScopes by youtubeOAuthSession.scopesState
     val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
     val youtubeScope = rememberCoroutineScope()
+    var scheduledTasks by remember { mutableStateOf<List<OwnerScheduledTask>>(emptyList()) }
+    var scheduleMessage by remember { mutableStateOf<String?>(null) }
     var youtubeProfile by remember { mutableStateOf<CreatorYouTubeChannelProfile?>(null) }
     var youtubePublishJob by remember { mutableStateOf<CreatorYouTubePublishJob?>(null) }
     var youtubeTitleDraft by remember(youtubePublishJob?.id) {
@@ -1560,6 +1565,11 @@ private fun SettingsScreen(
     }
     LaunchedEffect(youtubePublishCoordinator) {
         youtubePublishJob = youtubePublishCoordinator.listJobs().firstOrNull()
+    }
+    LaunchedEffect(ownerTaskScheduler) {
+        runCatching { ownerTaskScheduler.list() }
+            .onSuccess { scheduledTasks = it }
+            .onFailure { scheduleMessage = it.message ?: "Scheduled task list could not be loaded." }
     }
     val youtubeAuthorizationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -1661,6 +1671,86 @@ private fun SettingsScreen(
         }
         item {
             MotionEntrance(key = "settings-panel-03", durationMillis = 460L) {
+                Text("Scheduled tasks", style = MaterialTheme.typography.titleLarge)
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Scheduled commands are encrypted locally and run through the same skill adapters as Chat. Android may defer background execution under battery/network constraints.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (scheduledTasks.isEmpty()) {
+                            Text("No scheduled tasks.", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            scheduledTasks.take(8).forEach { task ->
+                                Divider()
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(task.command.take(120), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                        Text(
+                                            task.status.name + " · " +
+                                                java.text.DateFormat.getDateTimeInstance().format(java.util.Date(task.runAtEpochMillis)),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = when (task.status) {
+                                                OwnerScheduleStatus.COMPLETED -> Color(0xFF68E0BD)
+                                                OwnerScheduleStatus.FAILED, OwnerScheduleStatus.AWAITING_APPROVAL,
+                                                OwnerScheduleStatus.NEEDS_REVIEW -> MaterialTheme.colorScheme.error
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                        task.lastResult?.let {
+                                            Text(it.take(240), style = MaterialTheme.typography.labelSmall, maxLines = 3)
+                                        }
+                                    }
+                                    if (task.enabled) {
+                                        TextButton(onClick = {
+                                            youtubeScope.launch {
+                                                runCatching { ownerTaskScheduler.cancel(task.id) }
+                                                    .onSuccess {
+                                                        scheduledTasks = ownerTaskScheduler.list()
+                                                        scheduleMessage = "Scheduled task cancelled."
+                                                    }
+                                                    .onFailure {
+                                                        scheduleMessage = it.message ?: "Could not cancel schedule."
+                                                    }
+                                            }
+                                        }) { Text("Cancel") }
+                                    }
+                                    TextButton(onClick = {
+                                        youtubeScope.launch {
+                                            runCatching { ownerTaskScheduler.delete(task.id) }
+                                                .onSuccess {
+                                                    scheduledTasks = ownerTaskScheduler.list()
+                                                    scheduleMessage = "Schedule record deleted."
+                                                }
+                                                .onFailure {
+                                                    scheduleMessage = it.message ?: "Could not delete schedule."
+                                                }
+                                        }
+                                    }) { Text("Delete") }
+                                }
+                            }
+                            if (scheduledTasks.size > 8) {
+                                Text("Showing 8 of " + scheduledTasks.size + " scheduled records.", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        scheduleMessage?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                        OutlinedButton(onClick = {
+                            youtubeScope.launch {
+                                runCatching { ownerTaskScheduler.list() }
+                                    .onSuccess { scheduledTasks = it; scheduleMessage = null }
+                                    .onFailure { scheduleMessage = it.message ?: "Refresh failed." }
+                            }
+                        }) { Text("Refresh schedules") }
+                    }
+                }
+            }
+        }
+        item {
+            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
             Text("Live Screen Intelligence", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1719,7 +1809,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-04", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
             McpServerSettingsCard(
                 state = mcpState,
                 onServerId = mcpVm::setServerId,
@@ -1737,7 +1827,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-05", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
             Text("Google / YouTube Connector", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2009,7 +2099,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-06", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
             Text("Android Device Operator", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2045,7 +2135,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-07", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
             Text("AI model providers", style = MaterialTheme.typography.titleLarge)
             Text(
                 "Provider API key encrypted local vault-এ রাখা যাবে। Key সংরক্ষণ মানেই provider connection সফল হয়েছে—এমন নয়।",
@@ -2062,7 +2152,7 @@ private fun SettingsScreen(
         }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         item {
-            MotionEntrance(key = "settings-panel-08", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
             Text("Local Master Brain · Qwen3.5-2B", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2105,7 +2195,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-09", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
             Text("OpenRouter free-only gateway", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2188,7 +2278,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-10", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
             Text("Encrypted personal memory", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2245,7 +2335,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-11", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
             Text("Offline voice & wake word", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(
@@ -2342,7 +2432,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-12", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
             Text("Connectors", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Text(
@@ -2354,7 +2444,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-13", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
             Text("Privacy & security", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Text(
