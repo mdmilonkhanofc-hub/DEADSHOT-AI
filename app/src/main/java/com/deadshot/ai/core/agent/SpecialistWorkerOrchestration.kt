@@ -74,7 +74,8 @@ data class AgentTaskScope(
     val dataClass: AgentDataClass,
     val maxOutputChars: Int,
     val allowNetwork: Boolean,
-    val allowedOrigins: Set<String> = emptySet()
+    val allowedOrigins: Set<String> = emptySet(),
+    val ownerApprovedDataTransfer: Boolean = false
 )
 
 data class AgentTask(
@@ -148,6 +149,13 @@ class SpecialistWorkerOrchestrator(
         }
         if (adapter.requiredEngineId !in task.scope.allowedEngineIds) {
             return blocked(task, "Required engine is outside this task's allowlist.")
+        }
+        if (task.scope.allowNetwork && task.scope.allowedOrigins.isEmpty()) {
+            return blocked(task, "Network egress requires an explicit origin allowlist.")
+        }
+        if (task.scope.allowNetwork && task.scope.dataClass == AgentDataClass.PERSONAL &&
+            !task.scope.ownerApprovedDataTransfer) {
+            return blocked(task, "Personal-data transfer requires explicit owner approval.")
         }
         if (task.scope.dataClass == AgentDataClass.CONFIDENTIAL ||
             task.scope.dataClass == AgentDataClass.HIGHLY_CONFIDENTIAL) {
