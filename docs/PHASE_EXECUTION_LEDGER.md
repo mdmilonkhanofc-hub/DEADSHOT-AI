@@ -86,7 +86,7 @@ No Board Meeting implementation has started. Phase 2 and Phase 3 remain blocked.
 
 - State: EARLY_START — independent foundation only; runtime integration and acceptance blocked by Phase 1.
 - Foundation source: `BoardRosterContract.kt`, `CharacterThemeTokens.kt` and focused test sources (source presence only).
-- Start/end commit: recorded in the Phase 2 early-start entry after write succeeds.
+- Foundation source commit: `9c50343788ba8ebcdc8f326d6367838aa7b8f918`; dynamic Chat theme wiring commit: `98bd0486156439ffd09502344b1fef727464e7bd`.
 - Board coordinator, durable meeting store, live UI/TTS wiring and end-to-end acceptance: not yet implemented.
 - Scope remains a real Board Meeting coordinator, durable meeting state/minutes, actual registered worker roster, agenda/chair, evidence/dissent-aware synthesis, independent verifier and contextual Chat UI. Debate must not be relabelled as Board Meeting.
 

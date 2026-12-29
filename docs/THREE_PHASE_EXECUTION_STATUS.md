@@ -2,7 +2,8 @@
 
 **কার্যকর পরিকল্পনা:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **কার্যকর শাখা:** `execution/three-phase-plan`  
-**সর্বশেষ reviewed Phase 1 source/test commit:** `70fac9035919575edad1a88cde8165d419e746a1`
+**সর্বশেষ reviewed Phase 1 source/test commit:** `70fac9035919575edad1a88cde8165d419e746a1`  
+**Phase 2 foundation/theme commit:** `98bd0486156439ffd09502344b1fef727464e7bd`
 
 ## সামগ্রিক অবস্থা
 
@@ -62,7 +63,7 @@
 1. বর্তমান exact head-এ targeted Gradle JVM test চালিয়ে compile/test failure সমাধান।
 2. DI, cancellation, persistence, task receipt, evidence lifecycle ও worker permission scope-সহ পূর্ণ branch diff-এর independent code review।
 3. Android 11+ physical device-এ Keystore-backed Debate restore, process restart, offline Bangla TTS inventory/voice ID lock, playback interruption এবং বাস্তব audible character differentiation যাচাই।
-4. প্রকৃত test/device receipt ledger-এ নথিভুক্ত করে explicit Phase 1 acceptance। তার আগে Phase 2 শুরু হবে না।
+4. প্রকৃত test/device receipt ledger-এ নথিভুক্ত করে explicit Phase 1 acceptance। এর আগে Phase 2A/2B independent foundation চলতে পারবে; Phase 2C runtime integration ও acceptance blocked থাকবে।
 
 **Phase 2 foundation start:** roster-validation contract এবং Normal/Dark palette/motion token source/test যোগ করার কাজ শুরু হয়েছে। এগুলো production six-member roster বা live Board Meeting নয়। Debate-কে Board Meeting হিসেবে গণ্য করা যাবে না।
 
@@ -80,7 +81,7 @@
 | Phase | State | Completion evidence |
 |---|---|---|
 | 1 | IN_PROGRESS — NOT ACCEPTED | exact-head tests, independent review, physical-device proof ও explicit acceptance |
-| 2 | BLOCKED | real Board Meeting worker roster, evidence/dissent-aware synthesis, durable recovery, UI/voice, tests/review |
+| 2 | EARLY_START — FOUNDATION ONLY; integration blocked | authoritative six-member roster, worker-backed coordinator, encrypted minutes/recovery, contextual UI/TTS/avatar, tests/review |
 | 3 | BLOCKED | whole-app integration, security/performance/device acceptance, final CI, artifact/signing/rollback |
 
 ## স্থায়ী execution rule
