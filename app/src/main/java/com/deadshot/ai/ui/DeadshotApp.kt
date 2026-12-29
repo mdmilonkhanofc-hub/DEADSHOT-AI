@@ -482,6 +482,7 @@ fun DeadshotApp(container: AppContainer) {
     val audioSettings: AudioRuntimeViewModel = viewModel(factory = container.audioSettingsFactory)
     val memorySettings: MemoryRuntimeViewModel = viewModel(factory = container.memoryFactory)
     val mcpSettings: McpServerSettingsViewModel = viewModel(factory = container.mcpSettingsFactory)
+    val ownerAutonomy: OwnerAutonomyViewModel = viewModel(factory = container.ownerAutonomyFactory)
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -522,8 +523,8 @@ fun DeadshotApp(container: AppContainer) {
                 Destination.CHAT -> ChatScreen(chat, Modifier.padding(padding))
                 Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                 Destination.SETTINGS -> SettingsScreen(
-                    settings, audioSettings, memorySettings, mcpSettings, container.connectivityMonitor,
-                    container.youtubeOAuthSession, container.youtubeApiClient,
+                    settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
+                    container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
                     container.youtubePublishCoordinator, Modifier.padding(padding)
                 )
             }
@@ -1200,6 +1201,7 @@ private fun SettingsScreen(
     audioVm: AudioRuntimeViewModel,
     memoryVm: MemoryRuntimeViewModel,
     mcpVm: McpServerSettingsViewModel,
+    ownerAutonomyVm: OwnerAutonomyViewModel,
     connectivityMonitor: ConnectivityMonitor,
     youtubeOAuthSession: GoogleYouTubeOAuthSession,
     youtubeApiClient: CreatorYouTubeApiClient,
@@ -1211,6 +1213,7 @@ private fun SettingsScreen(
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
     val mcpState by mcpVm.state.collectAsStateWithLifecycle()
+    val ownerAutonomyState by ownerAutonomyVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
     val youtubeConnected by youtubeOAuthSession.connectedState
@@ -1297,6 +1300,48 @@ private fun SettingsScreen(
                     ConnectivityState.OFFLINE_LOCAL -> "Offline: only tested local-capable features may run."
                 }
             )
+        }
+        item {
+            Text("Owner authority", style = MaterialTheme.typography.titleLarge)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Autonomous non-payment execution", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (ownerAutonomyState.enabled) "STANDING AUTHORITY ENABLED"
+                                else "STANDING AUTHORITY DISABLED",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (ownerAutonomyState.enabled) Color(0xFF68E0BD)
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = ownerAutonomyState.enabled,
+                            onCheckedChange = ownerAutonomyVm::setEnabled,
+                            enabled = !ownerAutonomyState.loading && !ownerAutonomyState.saving
+                        )
+                    }
+                    Text(
+                        "When enabled, DEADSHOT may autonomously run known, registered non-payment actions, including scheduling and connected-account operations, within capabilities and permissions already granted to the app.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "Every payment, purchase, money transfer, withdrawal, donation or refund still pauses for your explicit approval. Unknown actions remain blocked. Android permission prompts, Accessibility, screen capture and Google/OAuth consent cannot be granted or bypassed by the assistant.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (ownerAutonomyState.saving || ownerAutonomyState.loading) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    ownerAutonomyState.message?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
         }
         item {
             Text("Live Screen Intelligence", style = MaterialTheme.typography.titleLarge)
