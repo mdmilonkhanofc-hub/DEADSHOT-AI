@@ -90,6 +90,7 @@ import com.deadshot.ai.core.board.BoardMeetingController
 import com.deadshot.ai.core.board.BoardMeetingWorkerCoordinator
 import com.deadshot.ai.core.board.BoardRosterResolver
 import com.deadshot.ai.core.board.BoardRoleTaskRequest
+import com.deadshot.ai.core.board.BoardMeetingVerifier
 import com.deadshot.ai.core.character.DebateRuntime
 import com.deadshot.ai.core.character.DebateRuntimeState
 import com.deadshot.ai.core.character.DebateState
@@ -206,6 +207,7 @@ class ChatViewModel(
     private val boardMeetingController: BoardMeetingController,
     private val boardMeetingWorkerCoordinator: BoardMeetingWorkerCoordinator,
     private val boardRosterResolver: BoardRosterResolver,
+    private val boardMeetingVerifier: BoardMeetingVerifier,
     private val speechOutput: AndroidSpeechOutput
 ) : ViewModel() {
     val messages: StateFlow<List<ChatMessage>> = chats.observeRecent().stateIn(
@@ -573,7 +575,7 @@ class ChatViewModel(
 
     fun boardMembers(teamId: BoardTeamId) = boardRosterResolver.resolve(teamId).members
 
-    fun startBoardMeeting(teamId: BoardTeamId, topic: String) {
+    fun startBoardMeeting(teamId: BoardTeamId, topic: String, evidenceIds: List<String> = emptyList()) {
         val cleanTopic = topic.trim().take(500)
         if (cleanTopic.isBlank() || activeBoardJob?.isActive == true) return
         activeBoardJob = viewModelScope.launch {
@@ -588,7 +590,8 @@ class ChatViewModel(
                         BoardAgendaItem("independent-review", "Independent analysis", "Each member reviews the task from their registered role."),
                         BoardAgendaItem("challenge", "Risks and disagreement", "Surface missing evidence, risks, assumptions and alternatives."),
                         BoardAgendaItem("decision", "Decision and open items", "Preserve agreements, disagreements and unresolved items.")
-                    )
+                    ),
+                    evidenceIds = evidenceIds
                 )
                 boardMeetingController.activate(session.id)
                 createdMeetingId = session.id
@@ -677,6 +680,46 @@ class ChatViewModel(
                 boardMeetingController.stop(meetingId)
             } catch (failure: Exception) {
                 chats.add("assistant", "Board stop করা যায়নি: " + (failure.message ?: "unknown error"), "board-stop-error")
+            }
+        }
+    }
+
+    fun verifyAndFinishBoardMeeting(meetingId: String, minutes: String) {
+        val cleanMinutes = minutes.trim().take(BoardMeetingController.MAX_MINUTES_CHARS)
+        if (cleanMinutes.isBlank() || activeBoardJob?.isActive == true) return
+        activeBoardJob = viewModelScope.launch {
+            try {
+                speechOutput.stopPlayback()
+                val verified = boardMeetingVerifier.verify(meetingId)
+                if (verified.verification?.passed != true) {
+                    chats.add(
+                        "assistant",
+                        "স্বাধীন Board verifier অনুমোদন দেয়নি। Final minutes বন্ধ আছে। কারণ: " +
+                            (verified.verification?.summary ?: "কোনো বৈধ verification receipt তৈরি হয়নি।"),
+                        "board-verification-blocked"
+                    )
+                    return@launch
+                }
+                val finalized = boardMeetingController.finish(meetingId, cleanMinutes)
+                if (activeBoardMeetingId == meetingId) activeBoardMeetingId = null
+                chats.add(
+                    "assistant",
+                    "Board Meeting verifier-এর evidence review পাস করেছে এবং minutes FINAL হয়েছে। " +
+                        "Verifier: ${finalized.verification?.verifierId}. " +
+                        "Evidence IDs: ${finalized.verification?.evidenceIds?.joinToString(", ")}.",
+                    "board-minutes-finalized"
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                chats.add(
+                    "assistant",
+                    "Board verification/finalization সম্পন্ন হয়নি: " +
+                        (failure.message ?: failure.javaClass.simpleName),
+                    "board-verification-error"
+                )
+            } finally {
+                if (activeBoardMeetingId == meetingId) activeBoardJob = null
             }
         }
     }
