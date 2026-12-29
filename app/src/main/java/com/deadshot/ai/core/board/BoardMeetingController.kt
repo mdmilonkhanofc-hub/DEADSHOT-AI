@@ -163,6 +163,17 @@ class BoardMeetingController(
         current.copy(status = BoardMeetingStatus.ACTIVE, memberStates = current.participantIds.associateWith { BoardMemberState.LISTENING })
     }
 
+    /** Adds only owner-reviewed source IDs resolved by the existing Creator Research ledger. */
+    @Synchronized
+    fun attachEvidenceIds(id: String, evidenceIds: List<String>): BoardMeetingSession = update(id) { current ->
+        require(current.status == BoardMeetingStatus.ACTIVE || current.status == BoardMeetingStatus.PAUSED)
+        validateEvidenceIds(evidenceIds)
+        val combined = (current.availableEvidenceIds + evidenceIds).distinct()
+        require(combined.size <= MAX_EVIDENCE_IDS) { "A Board Meeting may attach at most $MAX_EVIDENCE_IDS source records." }
+        val resolved = resolveAvailableEvidence(combined)
+        current.copy(availableEvidenceIds = resolved.map { it.evidenceId })
+    }
+
     /** Completes the current agenda checkpoint and selects the next one in declared order. */
     @Synchronized
     fun advanceAgenda(id: String): BoardMeetingSession = update(id) { current ->
@@ -499,6 +510,7 @@ class BoardMeetingController(
             transformed.agenda != current.agenda ||
             transformed.activeAgendaItemId != current.activeAgendaItemId ||
             transformed.completedAgendaItemIds != current.completedAgendaItemIds ||
+            transformed.availableEvidenceIds != current.availableEvidenceIds ||
             transformed.turns != current.turns ||
             transformed.decisions != current.decisions ||
             transformed.disagreements != current.disagreements ||
