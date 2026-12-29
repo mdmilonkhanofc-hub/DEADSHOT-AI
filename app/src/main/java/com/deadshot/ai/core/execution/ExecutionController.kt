@@ -20,6 +20,7 @@ import com.deadshot.ai.core.skills.ExecutableSkillRegistry
 import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.device.DeviceOwnerCommandExecutor
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 data class ExecutionReply(
@@ -146,24 +147,41 @@ class ExecutionController(
                 taskId = taskId
             )
         } catch (failure: Exception) {
+            val cancelled = failure is CancellationException
+            val evidence = if (cancelled) {
+                "execution-cancelled:side-effect-may-require-reconciliation"
+            } else {
+                "execution-error:" + failure.javaClass.simpleName
+            }
             runCatching {
                 val current = missions.find(missionId)
                 if (current != null && current.state in setOf(MissionState.RUNNING, MissionState.VERIFYING)) {
                     val step = current.steps.firstOrNull { it.id == "note.create" }
                     var latest = current
-                    if (step?.state == MissionStepState.RUNNING) {
+                    if (step != null && step.state in setOf(
+                            MissionStepState.PENDING,
+                            MissionStepState.RUNNING,
+                            MissionStepState.AWAITING_APPROVAL
+                        )) {
                         latest = missions.updateStep(
-                            missionId, latest.sequence, "note.create", MissionStepState.FAILED,
-                            "execution-error:" + failure.javaClass.simpleName
+                            missionId,
+                            latest.sequence,
+                            "note.create",
+                            if (cancelled) MissionStepState.CANCELLED else MissionStepState.FAILED,
+                            evidence
                         )
                     }
                     val afterStep = missions.find(missionId) ?: latest
                     missions.transition(
-                        missionId, afterStep.sequence, MissionState.FAILED,
-                        evidenceReference = "execution-error:" + failure.javaClass.simpleName
+                        missionId,
+                        afterStep.sequence,
+                        if (cancelled) MissionState.CANCELLED else MissionState.FAILED,
+                        evidenceReference = evidence
                     )
                 }
             }
+            // Never convert owner cancellation into a normal failure response.
+            // The caller owns cancellation and must be allowed to stop its job.
             throw failure
         }
     }
