@@ -1,0 +1,378 @@
+package com.deadshot.ai.core.mission
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.system.Os
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+enum class MissionState {
+    RECEIVED, CLASSIFIED, PLANNED, PREFLIGHT, AWAITING_APPROVAL, RUNNING,
+    VERIFYING, PAUSED, COMPLETED, FAILED, BLOCKED, CANCELLED
+}
+enum class MissionStepState { PENDING, RUNNING, AWAITING_APPROVAL, VERIFIED, FAILED, BLOCKED, CANCELLED }
+enum class MissionSideEffect { NONE, LOCAL_IDEMPOTENT, EXTERNAL_IDEMPOTENT, EXTERNAL_NON_IDEMPOTENT }
+
+data class MissionStepSpec(
+    val id: String,
+    val capabilityId: String,
+    val dependencies: List<String> = emptyList(),
+    val sideEffect: MissionSideEffect = MissionSideEffect.NONE,
+    val idempotencyKey: String? = null,
+    val payloadHash: String? = null,
+    val resourceLocks: Set<String> = emptySet()
+)
+
+data class MissionPlan(
+    val missionId: String,
+    val goal: String,
+    val planVersion: String,
+    val steps: List<MissionStepSpec>,
+    val expiresAt: Long
+)
+
+data class MissionStepSnapshot(
+    val id: String,
+    val capabilityId: String,
+    val dependencies: List<String>,
+    val sideEffect: MissionSideEffect,
+    val idempotencyKey: String?,
+    val payloadHash: String?,
+    val resourceLocks: Set<String>,
+    val state: MissionStepState = MissionStepState.PENDING,
+    val evidenceReference: String? = null,
+    val updatedAt: Long
+)
+
+data class MissionRecord(
+    val missionId: String,
+    val goal: String,
+    val planVersion: String,
+    val state: MissionState,
+    val steps: List<MissionStepSnapshot>,
+    val approvalIds: List<String>,
+    val evidenceReferences: List<String>,
+    val sequence: Long,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val expiresAt: Long
+)
+
+object MissionPlanValidator {
+    fun topologicalOrder(plan: MissionPlan): List<MissionStepSpec> {
+        require(plan.missionId.matches(Regex("[A-Za-z0-9._-]{4,96}"))) { "Mission ID is invalid." }
+        require(plan.goal.isNotBlank() && plan.goal.length <= 8_000) { "Mission goal is empty or too long." }
+        require(plan.planVersion.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+"))) { "Mission plan version is invalid." }
+        require(plan.steps.isNotEmpty() && plan.steps.size <= 256) { "Mission step count is outside the supported range." }
+        require(plan.expiresAt > System.currentTimeMillis()) { "Mission expiry must be in the future." }
+        val ids = plan.steps.map { it.id }
+        require(ids.all { it.matches(Regex("[A-Za-z0-9._-]{1,96}")) }) { "Mission step ID is invalid." }
+        require(ids.distinct().size == ids.size) { "Mission contains duplicate step IDs." }
+        val byId = plan.steps.associateBy { it.id }
+        plan.steps.forEach { step ->
+            require(step.capabilityId.matches(Regex("[a-z][a-z0-9]*([.][a-z0-9]+)+"))) { "Invalid capability ID." }
+            require(step.dependencies.distinct().size == step.dependencies.size) { "Duplicate step dependency." }
+            require(step.dependencies.none { it == step.id } && step.dependencies.all { it in byId }) {
+                "Unknown or self-referencing mission dependency."
+            }
+            if (step.sideEffect == MissionSideEffect.EXTERNAL_NON_IDEMPOTENT) {
+                require(!step.idempotencyKey.isNullOrBlank() && !step.payloadHash.isNullOrBlank()) {
+                    "Non-idempotent external steps require an idempotency key and payload hash."
+                }
+            }
+            require(step.resourceLocks.none { it.isBlank() }) { "Resource lock IDs cannot be blank." }
+        }
+        val remaining = plan.steps.toMutableList()
+        val complete = mutableSetOf<String>()
+        val ordered = mutableListOf<MissionStepSpec>()
+        while (remaining.isNotEmpty()) {
+            val ready = remaining.filter { it.dependencies.all(complete::contains) }
+            require(ready.isNotEmpty()) { "Mission dependency graph contains a cycle." }
+            ready.forEach { ordered += it; complete += it.id; remaining.remove(it) }
+        }
+        return ordered
+    }
+}
+
+object MissionStateTransitions {
+    private val allowed = mapOf(
+        MissionState.RECEIVED to setOf(MissionState.CLASSIFIED, MissionState.BLOCKED, MissionState.CANCELLED),
+        MissionState.CLASSIFIED to setOf(MissionState.PLANNED, MissionState.BLOCKED, MissionState.CANCELLED),
+        MissionState.PLANNED to setOf(MissionState.PREFLIGHT, MissionState.PAUSED, MissionState.CANCELLED),
+        MissionState.PREFLIGHT to setOf(MissionState.AWAITING_APPROVAL, MissionState.RUNNING, MissionState.BLOCKED, MissionState.CANCELLED),
+        MissionState.AWAITING_APPROVAL to setOf(MissionState.RUNNING, MissionState.PAUSED, MissionState.BLOCKED, MissionState.CANCELLED),
+        MissionState.RUNNING to setOf(MissionState.VERIFYING, MissionState.PAUSED, MissionState.FAILED, MissionState.BLOCKED, MissionState.CANCELLED),
+        MissionState.VERIFYING to setOf(MissionState.COMPLETED, MissionState.FAILED, MissionState.PAUSED),
+        MissionState.PAUSED to setOf(MissionState.PREFLIGHT, MissionState.RUNNING, MissionState.CANCELLED, MissionState.BLOCKED),
+        MissionState.COMPLETED to emptySet(),
+        MissionState.FAILED to emptySet(),
+        MissionState.BLOCKED to emptySet(),
+        MissionState.CANCELLED to emptySet()
+    )
+    fun allows(from: MissionState, to: MissionState): Boolean = to in allowed[from].orEmpty()
+}
+
+class EncryptedMissionJournal(context: Context) {
+    private val file = File(context.applicationContext.filesDir, "secure/missions.v1")
+    private val alias = "deadshot.mission-journal.v1"
+    private val mutex = Mutex()
+
+    suspend fun save(record: MissionRecord) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val records = readAll()
+            records.put(record.missionId, encode(record))
+            writeAll(records)
+        }
+    }
+
+    suspend fun find(missionId: String): MissionRecord? = withContext(Dispatchers.IO) {
+        mutex.withLock { readAll().optJSONObject(missionId)?.let(::decode) }
+    }
+
+    suspend fun list(): List<MissionRecord> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val records = readAll()
+            records.keys().asSequence().mapNotNull { key -> records.optJSONObject(key)?.let(::decode) }
+                .sortedByDescending { it.updatedAt }.toList()
+        }
+    }
+
+    suspend fun delete(missionId: String) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val records = readAll()
+            records.remove(missionId)
+            writeAll(records)
+        }
+    }
+
+    private fun readAll(): JSONObject {
+        if (!file.exists()) return JSONObject()
+        val bytes = file.readBytes()
+        require(bytes.size > 30 && bytes[0].toInt() == FORMAT_VERSION) { "Mission journal format is invalid." }
+        val buffer = ByteBuffer.wrap(bytes)
+        buffer.get()
+        val ivLength = buffer.get().toInt() and 0xff
+        require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) { "Mission journal is truncated." }
+        val iv = ByteArray(ivLength).also(buffer::get)
+        val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, iv))
+        return JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
+    }
+
+    private fun writeAll(records: JSONObject) {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key(true))
+        val iv = cipher.iv
+        val ciphertext = cipher.doFinal(records.toString().toByteArray(Charsets.UTF_8))
+        val bytes = ByteBuffer.allocate(2 + iv.size + ciphertext.size)
+            .put(FORMAT_VERSION.toByte()).put(iv.size.toByte()).put(iv).put(ciphertext).array()
+        val parent = file.parentFile ?: error("Mission journal directory is unavailable.")
+        if (!parent.exists() && !parent.mkdirs()) error("Mission journal directory could not be created.")
+        val temporary = File(parent, file.name + ".tmp")
+        FileOutputStream(temporary).use { stream -> stream.write(bytes); stream.fd.sync() }
+        try { Os.rename(temporary.absolutePath, file.absolutePath) }
+        catch (failure: Exception) { temporary.delete(); throw failure }
+    }
+
+    private fun key(createIfMissing: Boolean): SecretKey {
+        val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        check(createIfMissing || !file.exists()) {
+            "The Keystore key for the existing mission journal is missing; refusing to replace it."
+        }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setKeySize(256)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun encode(record: MissionRecord) = JSONObject().apply {
+        put("missionId", record.missionId)
+        put("goal", record.goal)
+        put("planVersion", record.planVersion)
+        put("state", record.state.name)
+        put("sequence", record.sequence)
+        put("createdAt", record.createdAt)
+        put("updatedAt", record.updatedAt)
+        put("expiresAt", record.expiresAt)
+        put("approvalIds", JSONArray(record.approvalIds))
+        put("evidenceReferences", JSONArray(record.evidenceReferences))
+        put("steps", JSONArray().apply {
+            record.steps.forEach { step ->
+                put(JSONObject().apply {
+                    put("id", step.id); put("capabilityId", step.capabilityId)
+                    put("dependencies", JSONArray(step.dependencies))
+                    put("sideEffect", step.sideEffect.name)
+                    put("idempotencyKey", step.idempotencyKey)
+                    put("payloadHash", step.payloadHash)
+                    put("resourceLocks", JSONArray(step.resourceLocks.toList()))
+                    put("state", step.state.name)
+                    put("evidenceReference", step.evidenceReference)
+                    put("updatedAt", step.updatedAt)
+                })
+            }
+        })
+    }
+
+    private fun decode(json: JSONObject): MissionRecord {
+        val steps = json.optJSONArray("steps") ?: JSONArray()
+        val approvalIds = json.optJSONArray("approvalIds") ?: JSONArray()
+        val evidence = json.optJSONArray("evidenceReferences") ?: JSONArray()
+        return MissionRecord(
+            missionId = json.getString("missionId"),
+            goal = json.getString("goal"),
+            planVersion = json.getString("planVersion"),
+            state = MissionState.valueOf(json.getString("state")),
+            steps = (0 until steps.length()).map { index ->
+                val item = steps.getJSONObject(index)
+                val deps = item.optJSONArray("dependencies") ?: JSONArray()
+                val locks = item.optJSONArray("resourceLocks") ?: JSONArray()
+                MissionStepSnapshot(
+                    id = item.getString("id"), capabilityId = item.getString("capabilityId"),
+                    dependencies = (0 until deps.length()).map(deps::getString),
+                    sideEffect = MissionSideEffect.valueOf(item.getString("sideEffect")),
+                    idempotencyKey = item.optString("idempotencyKey").takeIf(String::isNotBlank),
+                    payloadHash = item.optString("payloadHash").takeIf(String::isNotBlank),
+                    resourceLocks = (0 until locks.length()).map(locks::getString).toSet(),
+                    state = MissionStepState.valueOf(item.getString("state")),
+                    evidenceReference = item.optString("evidenceReference").takeIf(String::isNotBlank),
+                    updatedAt = item.getLong("updatedAt")
+                )
+            },
+            approvalIds = (0 until approvalIds.length()).map(approvalIds::getString),
+            evidenceReferences = (0 until evidence.length()).map(evidence::getString),
+            sequence = json.getLong("sequence"),
+            createdAt = json.getLong("createdAt"),
+            updatedAt = json.getLong("updatedAt"),
+            expiresAt = json.getLong("expiresAt")
+        )
+    }
+
+    companion object {
+        private const val FORMAT_VERSION = 1
+        private const val KEYSTORE = "AndroidKeyStore"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    }
+}
+
+/** Durable mission ledger with optimistic sequence checks and explicit transition validation. */
+class MissionRuntime(private val journal: EncryptedMissionJournal) {
+    suspend fun create(plan: MissionPlan): MissionRecord {
+        val ordered = MissionPlanValidator.topologicalOrder(plan)
+        val now = System.currentTimeMillis()
+        val record = MissionRecord(
+            missionId = plan.missionId,
+            goal = plan.goal,
+            planVersion = plan.planVersion,
+            state = MissionState.RECEIVED,
+            steps = ordered.map { step ->
+                MissionStepSnapshot(
+                    id = step.id, capabilityId = step.capabilityId, dependencies = step.dependencies,
+                    sideEffect = step.sideEffect, idempotencyKey = step.idempotencyKey,
+                    payloadHash = step.payloadHash, resourceLocks = step.resourceLocks,
+                    updatedAt = now
+                )
+            },
+            approvalIds = emptyList(), evidenceReferences = emptyList(),
+            sequence = 0L, createdAt = now, updatedAt = now, expiresAt = plan.expiresAt
+        )
+        require(journal.find(plan.missionId) == null) { "Mission already exists." }
+        journal.save(record)
+        return record
+    }
+
+    suspend fun transition(
+        missionId: String,
+        expectedSequence: Long,
+        next: MissionState,
+        evidenceReference: String? = null,
+        approvalId: String? = null
+    ): MissionRecord {
+        val current = journal.find(missionId) ?: error("Mission not found.")
+        require(current.sequence == expectedSequence) { "Mission changed; refresh before applying this transition." }
+        require(current.expiresAt > System.currentTimeMillis()) { "Mission has expired." }
+        require(MissionStateTransitions.allows(current.state, next)) {
+            "Illegal mission transition from " + current.state + " to " + next + "."
+        }
+        if (next == MissionState.AWAITING_APPROVAL) require(!approvalId.isNullOrBlank()) {
+            "Approval request must have an exact approval ID."
+        }
+        if (current.state == MissionState.AWAITING_APPROVAL && next == MissionState.RUNNING) {
+            require(!approvalId.isNullOrBlank() && approvalId in current.approvalIds) {
+                "A matching owner approval record is required to resume this mission."
+            }
+        }
+        val now = System.currentTimeMillis()
+        val updated = current.copy(
+            state = next,
+            sequence = current.sequence + 1L,
+            approvalIds = if (approvalId != null && approvalId !in current.approvalIds) current.approvalIds + approvalId else current.approvalIds,
+            evidenceReferences = if (evidenceReference.isNullOrBlank()) current.evidenceReferences else current.evidenceReferences + evidenceReference,
+            updatedAt = now
+        )
+        journal.save(updated)
+        return updated
+    }
+
+    suspend fun updateStep(
+        missionId: String,
+        expectedSequence: Long,
+        stepId: String,
+        next: MissionStepState,
+        evidenceReference: String? = null
+    ): MissionRecord {
+        val current = journal.find(missionId) ?: error("Mission not found.")
+        require(current.sequence == expectedSequence) { "Mission changed; refresh before updating a step." }
+        require(current.state == MissionState.RUNNING || current.state == MissionState.VERIFYING) {
+            "Mission is not executing."
+        }
+        val step = current.steps.firstOrNull { it.id == stepId } ?: error("Mission step not found.")
+        if (next == MissionStepState.VERIFIED) {
+            require(!evidenceReference.isNullOrBlank()) { "Verified steps require an evidence reference." }
+            require(step.dependencies.all { dependency ->
+                current.steps.first { it.id == dependency }.state == MissionStepState.VERIFIED
+            }) { "Step dependencies are not verified." }
+        }
+        val updatedSteps = current.steps.map {
+            if (it.id == stepId) it.copy(state = next, evidenceReference = evidenceReference, updatedAt = System.currentTimeMillis()) else it
+        }
+        val now = System.currentTimeMillis()
+        val updated = current.copy(
+            steps = updatedSteps,
+            sequence = current.sequence + 1L,
+            evidenceReferences = if (evidenceReference.isNullOrBlank()) current.evidenceReferences else current.evidenceReferences + evidenceReference,
+            updatedAt = now
+        )
+        journal.save(updated)
+        return updated
+    }
+
+    suspend fun recoverable(now: Long = System.currentTimeMillis()): List<MissionRecord> =
+        journal.list().filter { it.expiresAt > now && it.state !in TERMINAL_STATES }
+
+    suspend fun find(id: String): MissionRecord? = journal.find(id)
+
+    companion object {
+        private val TERMINAL_STATES = setOf(MissionState.COMPLETED, MissionState.FAILED, MissionState.BLOCKED, MissionState.CANCELLED)
+    }
+}
