@@ -1,0 +1,200 @@
+package com.deadshot.ai.core.scheduling
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.system.Os
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+enum class OwnerScheduleStatus {
+    SCHEDULED, RUNNING, COMPLETED, AWAITING_APPROVAL, NEEDS_REVIEW, FAILED, CANCELLED
+}
+
+data class OwnerScheduledTask(
+    val id: String,
+    val command: String,
+    val runAtEpochMillis: Long,
+    val intervalMillis: Long?,
+    val requiresNetwork: Boolean,
+    val enabled: Boolean,
+    val status: OwnerScheduleStatus,
+    val createdAtEpochMillis: Long,
+    val lastRunAtEpochMillis: Long? = null,
+    val lastResult: String? = null
+) {
+    init {
+        require(id.matches(Regex("[A-Za-z0-9._-]{8,80}")))
+        require(command.isNotBlank() && command.length <= 12_000)
+        require(runAtEpochMillis > 0L)
+        require(intervalMillis == null || intervalMillis >= MIN_PERIODIC_INTERVAL_MILLIS)
+        require(createdAtEpochMillis > 0L)
+    }
+
+    companion object {
+        const val MIN_PERIODIC_INTERVAL_MILLIS = 15L * 60L * 1000L
+    }
+}
+
+/** Keystore-backed encrypted persistence for user-authored scheduled commands. */
+class EncryptedOwnerScheduleStore(context: Context) {
+    private val file = File(context.applicationContext.filesDir, "secure/owner-schedules.v1")
+    private val alias = "deadshot.owner-schedules.v1"
+    private val mutex = Mutex()
+
+    suspend fun put(task: OwnerScheduledTask) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val records = readAll()
+            records.put(task.id, encode(task))
+            writeAll(records)
+        }
+    }
+
+    suspend fun find(id: String): OwnerScheduledTask? = withContext(Dispatchers.IO) {
+        mutex.withLock { readAll().optJSONObject(id)?.let(::decode) }
+    }
+
+    suspend fun list(): List<OwnerScheduledTask> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val records = readAll()
+            records.keys().asSequence()
+                .mapNotNull { records.optJSONObject(it)?.let(::decode) }
+                .sortedBy { it.runAtEpochMillis }
+                .toList()
+        }
+    }
+
+    suspend fun update(
+        id: String,
+        transform: (OwnerScheduledTask) -> OwnerScheduledTask
+    ): OwnerScheduledTask = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val records = readAll()
+            val current = records.optJSONObject(id)?.let(::decode)
+                ?: error("Scheduled task was not found.")
+            val updated = transform(current)
+            require(updated.id == current.id && updated.command == current.command) {
+                "An execution update cannot change a scheduled command or its identity."
+            }
+            records.put(id, encode(updated))
+            writeAll(records)
+            updated
+        }
+    }
+
+    suspend fun remove(id: String) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val records = readAll()
+            records.remove(id)
+            writeAll(records)
+        }
+    }
+
+    private fun readAll(): JSONObject {
+        if (!file.exists()) return JSONObject()
+        val bytes = file.readBytes()
+        require(bytes.size > 30 && bytes[0].toInt() == FORMAT_VERSION) {
+            "Encrypted owner schedule store format is invalid."
+        }
+        val buffer = ByteBuffer.wrap(bytes)
+        buffer.get()
+        val ivLength = buffer.get().toInt() and 0xff
+        require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
+            "Encrypted owner schedule store is truncated."
+        }
+        val iv = ByteArray(ivLength).also(buffer::get)
+        val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
+        cipher.updateAAD(AAD)
+        return JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
+    }
+
+    private fun writeAll(records: JSONObject) {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
+        cipher.updateAAD(AAD)
+        val iv = cipher.iv
+        val ciphertext = cipher.doFinal(records.toString().toByteArray(Charsets.UTF_8))
+        val bytes = ByteBuffer.allocate(2 + iv.size + ciphertext.size)
+            .put(FORMAT_VERSION.toByte()).put(iv.size.toByte()).put(iv).put(ciphertext).array()
+        val parent = file.parentFile ?: error("Owner schedule storage directory is unavailable.")
+        if (!parent.exists() && !parent.mkdirs()) error("Owner schedule storage directory could not be created.")
+        val temporary = File(parent, file.name + ".tmp")
+        FileOutputStream(temporary).use { output ->
+            output.write(bytes)
+            output.fd.sync()
+        }
+        try {
+            Os.rename(temporary.absolutePath, file.absolutePath)
+        } catch (failure: Exception) {
+            temporary.delete()
+            throw failure
+        }
+    }
+
+    private fun key(createIfMissing: Boolean): SecretKey {
+        val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        check(createIfMissing || !file.exists()) {
+            "The Android Keystore key for scheduled commands is missing; refusing to replace it."
+        }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setKeySize(256)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun encode(task: OwnerScheduledTask) = JSONObject().apply {
+        put("id", task.id)
+        put("command", task.command)
+        put("runAtEpochMillis", task.runAtEpochMillis)
+        put("intervalMillis", task.intervalMillis)
+        put("requiresNetwork", task.requiresNetwork)
+        put("enabled", task.enabled)
+        put("status", task.status.name)
+        put("createdAtEpochMillis", task.createdAtEpochMillis)
+        put("lastRunAtEpochMillis", task.lastRunAtEpochMillis)
+        put("lastResult", task.lastResult)
+    }
+
+    private fun decode(json: JSONObject) = OwnerScheduledTask(
+        id = json.getString("id"),
+        command = json.getString("command"),
+        runAtEpochMillis = json.getLong("runAtEpochMillis"),
+        intervalMillis = if (json.isNull("intervalMillis")) null else json.getLong("intervalMillis"),
+        requiresNetwork = json.optBoolean("requiresNetwork", false),
+        enabled = json.optBoolean("enabled", true),
+        status = OwnerScheduleStatus.valueOf(json.getString("status")),
+        createdAtEpochMillis = json.getLong("createdAtEpochMillis"),
+        lastRunAtEpochMillis = if (json.isNull("lastRunAtEpochMillis")) null else json.getLong("lastRunAtEpochMillis"),
+        lastResult = json.optString("lastResult").takeIf { it.isNotBlank() }
+    )
+
+    private companion object {
+        const val FORMAT_VERSION = 1
+        const val KEYSTORE = "AndroidKeyStore"
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+        val AAD = "DEADSHOT_OWNER_SCHEDULES_V1".toByteArray(Charsets.UTF_8)
+    }
+}
