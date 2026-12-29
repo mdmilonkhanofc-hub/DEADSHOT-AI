@@ -170,7 +170,8 @@ class DebateSessionController(
         participantIds: List<String>,
         evidenceIds: List<String> = emptyList()
     ): DebateSession {
-        require(sessionId.isNotBlank() && topic.isNotBlank())
+        require(sessionId.isNotBlank() && sessionId.length <= 80)
+        require(topic.isNotBlank() && topic.length <= MAX_TOPIC_CHARS)
         require(participantIds.size in 2..MAX_PARTICIPANTS) { "Debate requires 2 to 12 participants." }
         require(participantIds.distinct().size == participantIds.size) { "Duplicate participant." }
         require(participantIds.all { characters.find(it) != null }) { "Every participant must be registered." }
@@ -203,7 +204,9 @@ class DebateSessionController(
         require(current.state == DebateState.OPEN) { "Debate is not open." }
         val profile = characters.find(characterId) ?: error("Character is not registered.")
         require(characterId in current.participantIds) { "Character is not a participant." }
-        require(statement.isNotBlank())
+        require(statement.isNotBlank() && statement.length <= MAX_TURN_CHARS) {
+            "A Debate turn must contain 1–$MAX_TURN_CHARS characters."
+        }
         val attachedEvidenceIds = validateEvidenceIds(evidenceIds)
         val visibleCitations = EVIDENCE_MARKER.findAll(statement).map { it.groupValues[1] }.toList()
         require(visibleCitations.distinct().size == visibleCitations.size &&
