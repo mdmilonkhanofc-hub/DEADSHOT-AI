@@ -78,7 +78,7 @@ fun PersonalAgentWorkspaceScreen(
     ) {
         Text("PERSONAL AGENT CENTER", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(
-            "তোমার ব্যক্তিগত DEADSHOT AI-এর ছয়টি Agent। প্রত্যেকটির একাধিক সম্পর্কিত Skill Group আছে; Direct Command Board Meeting ছাড়াই চলবে।",
+            "তোমার ছয়টি স্থায়ী Core Agent এবং Owner-approved Dynamic Specialist Agent। প্রত্যেকটি নিজস্ব Skill Allowlist অনুযায়ী কাজ করে; Direct Command Board Meeting ছাড়াই চলবে।",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

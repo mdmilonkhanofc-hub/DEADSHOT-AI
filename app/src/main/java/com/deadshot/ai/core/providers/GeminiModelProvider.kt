@@ -51,10 +51,11 @@ class GeminiModelProvider(
             contents.put(JSONObject().put("role", "user").put("parts", parts))
             val body = JSONObject().put("contents", contents)
                 .put("generationConfig", JSONObject().put("temperature", 0.35).put("maxOutputTokens", 4096))
-            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + secret)
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent")
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"; connectTimeout = 15_000; readTimeout = 45_000
                 doOutput = true; setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("x-goog-api-key", secret)
             }
             val response = try {
                 connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }

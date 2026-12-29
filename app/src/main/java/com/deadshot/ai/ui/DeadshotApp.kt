@@ -4221,6 +4221,11 @@ private fun SettingsScreen(
                 "প্রতিটি slot আলাদা Google account/project-এর API key রাখার জন্য। সব slot default OFF; personal-data ও image transfer আলাদা consent ছাড়া হবে না।",
                 style = MaterialTheme.typography.bodySmall
             )
+            Text(
+                "Reserved adapters: Groq and DeepSeek. They remain inactive until their provider adapters are implemented and verified.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         items(state.geminiSlots, key = { it.slot.id }) { slot ->
             GeminiProviderSettingsCard(

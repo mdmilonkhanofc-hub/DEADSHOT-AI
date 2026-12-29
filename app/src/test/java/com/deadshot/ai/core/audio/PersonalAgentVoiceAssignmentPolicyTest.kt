@@ -44,6 +44,15 @@ class PersonalAgentVoiceAssignmentPolicyTest {
         )
     }
 
+
+    @Test fun dynamicSpecialistVoiceIdsAreRecognizedAndRemainUnique() {
+        val specialist = "agent.specialist.specialist-0123456789ab"
+        assertTrue(PersonalAgentVoiceAssignmentPolicy.isPersonalAgent(specialist))
+        val assignments = mapOf("agent.nexa" to "bn_voice_1")
+        assertFalse(PersonalAgentVoiceAssignmentPolicy.canAssign(specialist, "bn_voice_1", assignments))
+        assertTrue(PersonalAgentVoiceAssignmentPolicy.canAssign(specialist, "bn_voice_2", assignments))
+    }
+
     @Test fun blankVoiceAndUnknownAgentCannotBeAssigned() {
         assertFalse(
             PersonalAgentVoiceAssignmentPolicy.canAssign(

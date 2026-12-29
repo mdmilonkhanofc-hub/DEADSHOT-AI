@@ -2,6 +2,12 @@ package com.deadshot.ai.core.providers
 
 import android.content.Context
 
+object ReservedProviderSlots {
+    const val GROQ = "groq"
+    const val DEEPSEEK = "deepseek"
+    val ids = listOf(GROQ, DEEPSEEK)
+}
+
 data class GeminiSlot(
     val id: String,
     val title: String,
