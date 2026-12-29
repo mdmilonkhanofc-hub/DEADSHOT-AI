@@ -264,11 +264,13 @@ object PersonalAgentCatalog {
         }
 
         fun availability(profile: PersonalAgentProfile): PersonalAgentAvailability {
-            val allRequired = resolve(profile, linkedSetOf()).toSet()
-            val active = availableBackendSkillIds(profile)
+            val declared = resolveSkills(profile, linkedSetOf())
+            val connectedCount = declared.count { skill ->
+                skill.backendSkillId?.let { skills.find(it) != null } == true
+            }
             return when {
-                active.isEmpty() -> PersonalAgentAvailability.NEEDS_ENGINE_SETUP
-                active.size < allRequired.size -> PersonalAgentAvailability.PARTIALLY_CONNECTED
+                connectedCount == 0 -> PersonalAgentAvailability.NEEDS_ENGINE_SETUP
+                connectedCount < declared.size -> PersonalAgentAvailability.PARTIALLY_CONNECTED
                 else -> PersonalAgentAvailability.READY_WITH_LIMITS
             }
         }
@@ -276,15 +278,19 @@ object PersonalAgentCatalog {
         fun isSkillConnected(skill: PersonalAgentSkill): Boolean =
             skill.backendSkillId?.let { skills.find(it) != null } == true
 
-        private fun resolve(profile: PersonalAgentProfile, visited: MutableSet<String>): List<String> {
+        private fun resolve(profile: PersonalAgentProfile, visited: MutableSet<String>): List<String> =
+            resolveSkills(profile, visited).mapNotNull { it.backendSkillId }.distinct()
+
+        private fun resolveSkills(
+            profile: PersonalAgentProfile,
+            visited: MutableSet<String>
+        ): List<PersonalAgentSkill> {
             if (!visited.add(profile.id)) return emptyList()
-            val own = profile.skillGroups.flatMap { group ->
-                group.skills.mapNotNull { it.backendSkillId }
-            }
+            val own = profile.skillGroups.flatMap { it.skills }
             val inherited = profile.inheritedAgentIds.flatMap { parentId ->
-                PersonalAgentCatalog.find(parentId)?.let { resolve(it, visited) }.orEmpty()
+                PersonalAgentCatalog.find(parentId)?.let { resolveSkills(it, visited) }.orEmpty()
             }
-            return (own + inherited).distinct()
+            return own + inherited
         }
     }
 }
