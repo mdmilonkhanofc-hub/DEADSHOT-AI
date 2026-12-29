@@ -3,7 +3,6 @@ package com.deadshot.ai.core.agent
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
 import com.deadshot.ai.core.data.ChatRepository
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,8 +35,10 @@ class PersonalAgentConversationRuntime(
     private val mutablePresenceStates = MutableStateFlow(
         PersonalAgentCatalog.all.associate { it.id to AgentPresenceState.IDLE }
     )
+    private val performanceTracker = PersonalAgentPerformanceTracker()
     val activeAgentId: StateFlow<String?> = mutableActiveAgentId.asStateFlow()
     val presenceStates: StateFlow<Map<String, AgentPresenceState>> = mutablePresenceStates.asStateFlow()
+    val performanceMetrics = performanceTracker.metrics
 
     fun activate(agentId: String) {
         require(PersonalAgentCatalog.find(agentId) != null) { "Unknown Personal Agent." }
@@ -85,6 +86,9 @@ class PersonalAgentConversationRuntime(
         }
         val mutex = mutexByAgent[agentId] ?: error("Personal Agent session lock is missing.")
         return mutex.withLock {
+            val startedAtMillis = System.currentTimeMillis()
+            val intent = PersonalAgentRequestClassifier.classify(clean)
+            var voiceAttempted = false
             activate(agentId)
             val userSource = "personal-agent:" + agentId + ":user"
             val assistantSource = "personal-agent:" + agentId + ":assistant"
@@ -99,7 +103,6 @@ class PersonalAgentConversationRuntime(
             }.take(MAX_CONTEXT_CHARS)
             memoryPartition.append(role = "owner", text = clean)
 
-            val intent = PersonalAgentRequestClassifier.classify(clean)
             updatePresence(
                 agentId,
                 if (intent == AgentRequestIntent.EXECUTION) AgentPresenceState.WORKING
@@ -119,6 +122,7 @@ class PersonalAgentConversationRuntime(
                 var voiceCompleted = false
                 var voiceReason: String? = null
                 if (speakReply) {
+                    voiceAttempted = true
                     updatePresence(agentId, AgentPresenceState.SPEAKING)
                     try {
                         val voice = speech.speak(
@@ -135,6 +139,14 @@ class PersonalAgentConversationRuntime(
                     }
                 }
                 updatePresence(agentId, AgentPresenceState.REPORTING)
+                performanceTracker.recordCompleted(
+                    agentId = agentId,
+                    intent = intent,
+                    execution = result.execution,
+                    voiceAttempted = voiceAttempted,
+                    voiceCompleted = voiceCompleted,
+                    latencyMillis = System.currentTimeMillis() - startedAtMillis
+                )
                 PersonalAgentConversationReply(
                     agentId = agentId,
                     agentName = profile.displayName,
@@ -149,6 +161,11 @@ class PersonalAgentConversationRuntime(
                 }
                 throw cancelled
             } catch (failure: Exception) {
+                performanceTracker.recordFailed(
+                    agentId = agentId,
+                    intent = intent,
+                    latencyMillis = System.currentTimeMillis() - startedAtMillis
+                )
                 if (mutablePresenceStates.value[agentId] != AgentPresenceState.EXITING) {
                     updatePresence(agentId, AgentPresenceState.ERROR)
                 }
