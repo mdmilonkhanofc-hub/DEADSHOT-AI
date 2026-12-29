@@ -22,7 +22,9 @@ data class McpServerConfiguration(
     val enabled: Boolean,
     val readOnlyToolIds: Set<String> = emptySet(),
     /** Owner-approved low-risk writes may run without a per-call confirmation. */
-    val lowRiskToolIds: Set<String> = emptySet()
+    val lowRiskToolIds: Set<String> = emptySet(),
+    /** Separate owner consent for personal data sent to this remote server. */
+    val allowPersonalData: Boolean = false
 ) {
     init {
         require(serverId.matches(Regex("[A-Za-z0-9._-]{3,80}")))
