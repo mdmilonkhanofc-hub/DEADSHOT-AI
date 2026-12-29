@@ -302,7 +302,7 @@ class WorkflowOrchestrator(
         if (resumeResults.isEmpty()) return emptyMap()
         val ordered = order.associateBy { it.id }
         val byId = resumeResults.associateBy { it.stepId }
-        require(byId.size == resumeResults.size) { "Saved workflow checkpoint contains duplicate step IDs." }
+        require(byId.size == resumeResults.size) { "In-memory continuation contains duplicate step IDs." }
         resumeResults.forEach { result ->
             require(result.status in setOf(
                 WorkflowStepStatus.SUCCEEDED,
@@ -333,7 +333,7 @@ class WorkflowOrchestrator(
                 ?: throw IllegalArgumentException("In-memory continuation references unknown step ${result.stepId}.")
             require(spec.skillId == result.skillId) { "In-memory continuation specialist does not match step ${result.stepId}." }
             require(
-                (result.taskResult.output ?: result.message).length <= MAX_DEPENDENCY_OUTPUT_CHARS
+                taskResult.output.length <= MAX_DEPENDENCY_OUTPUT_CHARS
             ) {
                 "In-memory output for step ${result.stepId} exceeds the supported dependency limit."
             }
