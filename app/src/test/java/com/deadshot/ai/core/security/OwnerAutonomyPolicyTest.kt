@@ -122,6 +122,22 @@ class OwnerAutonomyPolicyTest {
         }
     }
 
+    @Test fun explicitMcpPaymentToolNamesAlwaysRequireApproval() {
+        listOf(
+            "MCP_TOOL_NAME: createPaymentIntent",
+            "MCP_TOOL_NAME: charge",
+            "MCP_TOOL_NAME: payout"
+        ).forEach { instruction ->
+            assertTrue(
+                OwnerAutonomyPolicy.requiresOwnerApproval(
+                    ActionKind.MCP_TOOL_CALL,
+                    instruction,
+                    standingAuthorityEnabled = true
+                )
+            )
+        }
+    }
+
     @Test fun mcpFileMovementDoesNotBecomeFinancialOnlyBecauseItUsesTransferWord() {
         assertFalse(
             OwnerAutonomyPolicy.requiresOwnerApproval(
