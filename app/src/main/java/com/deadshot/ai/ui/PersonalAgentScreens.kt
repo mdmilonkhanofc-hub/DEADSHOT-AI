@@ -175,6 +175,24 @@ fun PersonalAgentWorkspaceScreen(
                             }
                         }
                         if (selected.inheritedAgentIds.isNotEmpty()) {
+                            Text("Inherited Normal capabilities", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            selected.inheritedAgentIds.forEach { inheritedId ->
+                                val inherited = PersonalAgentCatalog.find(inheritedId)
+                                inherited?.let { parent ->
+                                    Text(parent.displayName + " · " + parent.domain, style = MaterialTheme.typography.titleSmall)
+                                    parent.skillGroups.forEach { group ->
+                                        Text(
+                                            group.title + ": " + group.skills.joinToString(", ") { skill ->
+                                                skill.name + if (directory.isSkillConnected(skill)) " ✓" else " · setup"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (selected.inheritedAgentIds.isNotEmpty()) {
                             Text(
                                 "Dark capability inheritance: " + selected.inheritedAgentIds.joinToString(", ") +
                                     ". Only actually registered skills enter the execution allowlist.",
