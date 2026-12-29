@@ -42,8 +42,11 @@ class DebateSessionControllerTest {
         assertThrows(IllegalArgumentException::class.java) {
             controller.recordVerifierResult("d", "independent-verifier", listOf("src-1", "src-2"), true)
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.recordVerifierResult("d", "verifier", listOf("src-2"), true, "Not cited in transcript.")
+        }
         val result = controller.recordVerifierResult(
-            "d", "verifier", listOf("src-1", "src-2"), true, "Host-resolved evidence review passed."
+            "d", "verifier", listOf("src-1"), true, "Host-resolved evidence review passed."
         )
         assertEquals(DebateState.CONVERGED, result.state)
     }
