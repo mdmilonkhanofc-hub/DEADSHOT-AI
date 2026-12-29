@@ -231,14 +231,14 @@ class ChatViewModel(
                         recovery.scheduleId?.let { scheduleId ->
                             ownerTaskScheduler.markApprovalNeedsReview(
                                 scheduleId,
-                                if (recovery.actionMayHaveExecuted) {
+                                recovery.recoveryMessage ?: if (recovery.actionMayHaveExecuted) {
                                     "An owner-approved external step was interrupted. Reconcile the external result before retrying."
                                 } else {
                                     "Owner approval expired before the high-risk step began. Manual review is required."
                                 }
                             )
                         }
-                        val explanation = if (recovery.actionMayHaveExecuted) {
+                        val explanation = recovery.recoveryMessage ?: if (recovery.actionMayHaveExecuted) {
                             "আগে অনুমোদিত একটি action process বন্ধ হওয়ার সময় চলছিল। সেটি পুনরায় চালানো হয়নি। Remote system-এ ফলাফল পরীক্ষা করে Recovery Review card acknowledge করুন।"
                         } else {
                             "একটি owner approval action শুরু হওয়ার আগেই expire করেছে। High-risk step execute করা হয়নি; schedule-টি review state-এ গেছে।"
