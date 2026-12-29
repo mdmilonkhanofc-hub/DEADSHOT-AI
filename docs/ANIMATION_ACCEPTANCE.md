@@ -40,6 +40,7 @@ Automated JVM source tests in `PersonalAgentAnimationSpecTest.kt` verify exactly
 3. Navigate Chat → Browser → Chat and Chat → Document Studio → Chat. Each page/context transition must remain smooth and visibly animated.
 4. Add a message, trigger a real loading action, open an approval card and enter/leave Settings. Message arrival, loading cues and state-card entrances must remain animated.
 5. Start microphone capture only after granting the Android permission. Listening motion must start only after the capture service reports active; stop capture and verify it settles to the actual stopped state.
+6. Open a Boardroom meeting and verify the active speaker receives the large 104dp animated stage, while non-speaking participants remain in their own listening/idle states. Verify the active stage transitions on every speaker change and disappears through the Boardroom exit transition.
 6. Exercise an installed skill with real execution events. Verify preparing/running/approval/verifying/cancelled/error states and ensure success motion occurs only after an independent verification event.
 7. Repeat under DEADSHOT's low-resource/reduced-intensity profile. Motion may be calmer and less frequent, but state changes must remain visually discernible.
 
