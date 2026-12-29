@@ -143,6 +143,6 @@ class BoardMeetingWorkerCoordinator(
     companion object {
         private const val MAX_OWNER_INSTRUCTION_CHARS = 8_000
         private const val MAX_TASK_INSTRUCTION_CHARS = 12_000
-        private const val MAX_OUTPUT_CHARS = 8_000
+        private const val MAX_OUTPUT_CHARS = BoardMeetingController.MAX_TURN_CHARS
     }
 }

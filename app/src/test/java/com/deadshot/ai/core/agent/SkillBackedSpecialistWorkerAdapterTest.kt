@@ -141,6 +141,80 @@ class SkillBackedSpecialistWorkerAdapterTest {
     }
 
     @Test
+    fun ownerApprovalRequiredSkillIsBlockedUntilExplicitScopedApproval() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill {
+                override val id = "approval_skill"
+                override val displayName = "Approval-gated operation"
+                override fun requiresOwnerApproval(task: BrainTask): Boolean = true
+                override suspend fun execute(task: BrainTask): Result<String> =
+                    Result.success("Completed through the test adapter.")
+            })
+        }
+        val adapter = SkillBackedSpecialistWorkerAdapter(
+            roleId = "voice_director",
+            adapterId = "production.voice_director",
+            skillId = "approval_skill",
+            skills = registry
+        )
+        val scope = AgentTaskScope(setOf("tts-engine"), AgentDataClass.PERSONAL, 2_000, false)
+        val blocked = adapter.execute(
+            AgentTask("approval-test-blocked", "voice_director", "perform protected operation", scope)
+        )
+        assertEquals(AgentExecutionStatus.BLOCKED, blocked.status)
+
+        val approved = adapter.execute(
+            AgentTask(
+                "approval-test-approved", "voice_director", "perform protected operation",
+                scope.copy(ownerApprovedAction = true)
+            )
+        )
+        assertEquals(AgentExecutionStatus.SUCCEEDED_UNVERIFIED, approved.status)
+    }
+
+    @Test
+    fun darkRepositoryRoleRequiresAllowlistedGithubOriginAndPersonalDataConsent() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill {
+                override val id = "dark_advanced_coding"
+                override val displayName = "Dark Advanced Coding"
+                override suspend fun execute(task: BrainTask): Result<String> =
+                    Result.success("Repository metadata read.")
+            })
+        }
+        val adapter = SkillBackedSpecialistWorkerAdapter(
+            roleId = "dark_code_engineer",
+            adapterId = "production.dark_code_engineer",
+            skillId = "dark_advanced_coding",
+            skills = registry,
+            requiredEngineId = "github-repository-api"
+        )
+        val badOrigin = runCatching {
+            adapter.execute(
+                AgentTask(
+                    "dark-github-bad-origin", "dark_code_engineer", "GITHUB_ACTION: LIST_BRANCHES",
+                    AgentTaskScope(
+                        setOf("github-repository-api"), AgentDataClass.PERSONAL, 2_000, true,
+                        setOf("evil.example"), ownerApprovedDataTransfer = true
+                    )
+                )
+            )
+        }
+        assertTrue(badOrigin.isFailure)
+
+        val valid = adapter.execute(
+            AgentTask(
+                "dark-github-valid-origin", "dark_code_engineer", "GITHUB_ACTION: LIST_BRANCHES",
+                AgentTaskScope(
+                    setOf("github-repository-api"), AgentDataClass.PERSONAL, 2_000, true,
+                    setOf("api.github.com"), ownerApprovedDataTransfer = true
+                )
+            )
+        )
+        assertEquals(AgentExecutionStatus.SUCCEEDED_UNVERIFIED, valid.status)
+    }
+
+    @Test
     fun scholarlyResearchRequiresPublicDataAndBothOriginAllowlistEntries() = runBlocking {
         val registry = SkillRegistry().apply {
             register(object : DeadshotSkill {
