@@ -968,6 +968,7 @@ private fun SettingsScreen(
                             onValueChange = { youtubeTitleDraft = it.take(100) },
                             label = { Text("Video title") },
                             singleLine = true,
+                            readOnly = job.state != CreatorYouTubeJobState.DRAFT,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
@@ -976,6 +977,7 @@ private fun SettingsScreen(
                             label = { Text("Video description") },
                             minLines = 3,
                             maxLines = 6,
+                            readOnly = job.state != CreatorYouTubeJobState.DRAFT,
                             modifier = Modifier.fillMaxWidth()
                         )
                         if (job.state == CreatorYouTubeJobState.DRAFT) {
@@ -1016,20 +1018,21 @@ private fun SettingsScreen(
                         ) {
                             Button(
                                 enabled = youtubeConnected &&
-                                    GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_UPLOAD in youtubeScopes
-                            ) {
-                                youtubeScope.launch {
-                                    runCatching { youtubePublishCoordinator.uploadPrivate(job.id) }
-                                        .onSuccess {
-                                            youtubePublishJob = it
-                                            youtubeMessage = "Video uploaded as PRIVATE. It has not been published."
-                                        }
-                                        .onFailure {
-                                            youtubePublishJob = youtubePublishCoordinator.getJob(job.id)
-                                            youtubeMessage = it.message ?: "Upload failed; check the job state before retrying."
-                                        }
+                                    GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_UPLOAD in youtubeScopes,
+                                onClick = {
+                                    youtubeScope.launch {
+                                        runCatching { youtubePublishCoordinator.uploadPrivate(job.id) }
+                                            .onSuccess {
+                                                youtubePublishJob = it
+                                                youtubeMessage = "Video uploaded as PRIVATE. It has not been published."
+                                            }
+                                            .onFailure {
+                                                youtubePublishJob = youtubePublishCoordinator.getJob(job.id)
+                                                youtubeMessage = it.message ?: "Upload failed; check the job state before retrying."
+                                            }
+                                    }
                                 }
-                            } { Text("Upload as PRIVATE") }
+                            ) { Text("Upload as PRIVATE") }
                         }
                         if (job.state == CreatorYouTubeJobState.UPLOAD_PENDING) {
                             Text(
@@ -1059,20 +1062,21 @@ private fun SettingsScreen(
                         if (job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_APPROVED) {
                             Button(
                                 enabled = youtubeConnected &&
-                                    GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_MANAGE in youtubeScopes
-                            ) {
-                                youtubeScope.launch {
-                                    runCatching { youtubePublishCoordinator.applyApprovedVisibilityChange(job.id) }
-                                        .onSuccess {
-                                            youtubePublishJob = it
-                                            youtubeMessage = "YouTube confirmed the PUBLIC visibility update."
-                                        }
-                                        .onFailure {
-                                            youtubePublishJob = youtubePublishCoordinator.getJob(job.id)
-                                            youtubeMessage = it.message ?: "Visibility update did not complete."
-                                        }
+                                    GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_MANAGE in youtubeScopes,
+                                onClick = {
+                                    youtubeScope.launch {
+                                        runCatching { youtubePublishCoordinator.applyApprovedVisibilityChange(job.id) }
+                                            .onSuccess {
+                                                youtubePublishJob = it
+                                                youtubeMessage = "YouTube confirmed the PUBLIC visibility update."
+                                            }
+                                            .onFailure {
+                                                youtubePublishJob = youtubePublishCoordinator.getJob(job.id)
+                                                youtubeMessage = it.message ?: "Visibility update did not complete."
+                                            }
+                                    }
                                 }
-                            } { Text("Publish publicly") }
+                            ) { Text("Publish publicly") }
                         }
                         if (job.state == CreatorYouTubeJobState.PUBLISHED) {
                             Text(
