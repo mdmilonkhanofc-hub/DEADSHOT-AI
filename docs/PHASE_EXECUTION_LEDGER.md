@@ -2,12 +2,12 @@
 
 Plan: Unified Master Architecture v4.0 — exactly 10 phases  
 Branch: implementation/v3.4-foundation  
-Source implementation HEAD at the last code commit: b3ea7a751068e6b03e929f082a20e3bb11b39bc1  
+Source implementation HEAD at the last code commit: 5f20cee349010ffa47cb7afee7dca43a675b9a6b  
 Audit scope: current source tree, app composition root, screens, adapters, Android manifest/build configuration, motion bindings, cancellation/side-effect boundaries, live dashboard data wiring and test inventory. No exact-head build/test or target-device acceptance is claimed.
 
 ## Current implementation evidence (2026-12-29)
 
-- Current source implementation commit: `b3ea7a751068e6b03e929f082a20e3bb11b39bc1`.
+- Current source implementation commit: `5f20cee349010ffa47cb7afee7dca43a675b9a6b`.
 - The Chat dashboard is live-state driven, compact by default, and exposes ten phase evidence rows. It does not mark a phase complete: Phase 10 explicitly shows integrated CI, physical Android 11 acceptance, signed release and rollback as not verified.
 - The dashboard reads ProviderSettingsViewModel, AudioRuntimeViewModel, MemoryRuntimeViewModel and McpServerSettingsViewModel state alongside capability, professional-skill, motion-binding and specialist-worker registries.
 - Cancellation/side-effect hardening added after the prior ledger snapshot: executable skill cancellation propagation; mission cancellation transitions and NonCancellable journal persistence; workflow terminal motion events; provider, voice, memory, MCP, GitHub and owner-authority view-model cancellation handling; cancellable Google OAuth token refresh; MCP secret rollback; cancellation-safe memory context retrieval; WorkManager schedule cancellation and NEEDS_REVIEW receipt handling.
@@ -25,6 +25,8 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 
 - Creator Audio/Timeline continuation was fast-forward integrated from `feat/motion-studio-v4-code-audio` onto this branch (four commits ahead, zero behind). The resulting `CreatorTimelineEditorSkill` is registered in `AppContainer` and its catalogue entry; owner-approved soundtrack stems are validated and tied to the master output through a SHA-256 receipt; `CreatorMotionCodeCompiler` is connected to timeline materialization and Canvas rendering. This is source integration, not test acceptance.
 - The feature branch added three JVM test files/updates for timeline editing, soundtrack manifest validation and sound-design receipt integrity. They remain unrun at this exact head.
+
+- Creator Timeline Editor cancellation is now explicit: `CancellationException` propagates through the Skill boundary, and encrypted timeline save plus previous-preview approval revocation run inside one `NonCancellable` local commit. This prevents Mission Stop from being swallowed as a failed `Result`; exact-head tests are still pending.
 
 ## Current phase assessment
 
@@ -52,7 +54,7 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 - Permanent app destinations: Chat, History and Settings. Browser and Document Studio are temporary Chat-launched surfaces.
 - Permanent app navigation is Chat, History and Settings; Browser and Document Studio are contextual Chat-launched surfaces. Chat includes a collapsed-by-default ten-phase operational dashboard with actual provider/quota, voice, memory, MCP, skill/motion, agent, browser/device, screen-share and Creator adapter evidence; its text expressly distinguishes live/source readiness from phase acceptance. Chat includes real microphone permission/start/stop and owner Stop controls. Settings exposes GitHub connector credential management. Document Studio supports bounded DOCX/XLSX/CSV/TXT import and PDF/DOCX/XLSX export. Creator thumbnail skill emits three distinct 1280×720 local JPEG variants from a validated timeline frame and verifies the set by read-back; general image-generation inference is not implemented.
 - Motion source includes the app-owned frame clock, fixed Drawer transition scale, message scroll, loading/progress renderers and skill-state bindings; frame pacing, battery/thermal impact, accessibility and low-memory behavior are not measured on target hardware.
-- Current branch build, unit tests, Android instrumentation and APK have not been run for source implementation HEAD b3ea7a751068e6b03e929f082a20e3bb11b39bc1. GitHub Actions is manual-dispatch only; the connected GitHub tool surface does not expose workflow dispatch, so no exact-head run was triggered.
+- Current branch build, unit tests, Android instrumentation and APK have not been run for source implementation HEAD 5f20cee349010ffa47cb7afee7dca43a675b9a6b. GitHub Actions is manual-dispatch only; the connected GitHub tool surface does not expose workflow dispatch, so no exact-head run was triggered.
 
 ## Deferred verification register
 
@@ -61,7 +63,7 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 | JVM tests / debug APK | Older workflow run #23 passed on an earlier SHA only. | Not valid evidence for current source. Run after code convergence. |
 | Android 11 instrumentation | Historical run #25 failed at Android-test compilation because of an unresolved Compose assertion import; that invalid import is removed. Current sources cover navigation, History search, microphone, Settings GitHub controls, PDF output, DOCX/XLSX round-trip, importer boundaries, three-variant thumbnail decode/dimensions/distinctness, and chart/map Canvas frame progression. JVM test sources also cover claim-excerpt numeric matching and PENDING-only source gates. The thumbnail instrumentation test and cancellation/mission JVM tests are source additions only; none have been run on this HEAD. | Run one exact-head Android 11 instrumentation job after implementation convergence. |
 | Physical Android 11 phone | No current acceptance evidence. | Complete real microphone permission/capture, accessibility, WebView, file picker, Keystore, scheduler and media acceptance on API 30. |
-| Current branch build, unit tests and APK | Not run for source implementation HEAD b3ea7a751068e6b03e929f082a20e3bb11b39bc1. | No current build-pass claim or APK artifact exists; run one coordinated exact-head validation after implementation convergence. |
+| Current branch build, unit tests and APK | Not run for source implementation HEAD 5f20cee349010ffa47cb7afee7dca43a675b9a6b. | No current build-pass claim or APK artifact exists; run one coordinated exact-head validation after implementation convergence. |
 
 ## Execution notes
 
