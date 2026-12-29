@@ -163,7 +163,7 @@ class CommandDrivenWorkflowExecutor(
             sensitivity = sensitivity,
             ownerCommandContext = command
         )
-        captureApprovalIfNeeded(plan, sensitivity, result)
+        captureApprovalIfNeeded(plan, sensitivity, result, command)
         val details = result.steps.joinToString("\n") { step ->
             val profile = profileById[step.skillId]
             val scope = if (profile?.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY) {
@@ -207,7 +207,7 @@ class CommandDrivenWorkflowExecutor(
             resumeResults = suspended.resumeResults,
             ownerCommandContext = suspended.ownerCommand
         )
-        captureApprovalIfNeeded(suspended.plan, suspended.sensitivity, result)
+        captureApprovalIfNeeded(suspended.plan, suspended.sensitivity, result, suspended.ownerCommand)
         val details = result.steps.joinToString("\n") { step ->
             "- ${step.stepId} · ${step.status}: ${step.message.take(MAX_STEP_SUMMARY_CHARS)}"
         }
@@ -228,7 +228,8 @@ class CommandDrivenWorkflowExecutor(
     private fun captureApprovalIfNeeded(
         plan: WorkflowPlan,
         sensitivity: DataSensitivity,
-        result: WorkflowExecutionResult
+        result: WorkflowExecutionResult,
+        ownerCommand: String
     ) {
         val waiting = result.steps.firstOrNull { it.status == WorkflowStepStatus.NEEDS_APPROVAL }
         if (waiting == null) {
@@ -244,7 +245,7 @@ class CommandDrivenWorkflowExecutor(
             sensitivity = sensitivity,
             resumeResults = result.steps.filter { it.status == WorkflowStepStatus.SUCCEEDED },
             approvedStepId = waiting.stepId,
-            ownerCommand = suspendedWorkflow?.ownerCommand ?: plan.steps.firstOrNull()?.instruction.orEmpty()
+            ownerCommand = ownerCommand
         )
         mutablePendingApproval.value = PendingWorkflowApproval(
             requestId = requestId,
