@@ -689,6 +689,42 @@ private fun StudioScreen(modifier: Modifier) {
         }
     }
 
+    val csvPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) scope.launch {
+            status = "Importing CSV safely…"
+            val imported = runCatching {
+                withContext(Dispatchers.IO) {
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: throw IllegalStateException("Android could not open the selected CSV file.")
+                    input.use { stream ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8 * 1024)
+                        var total = 0
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= OfficeArtifactEngine.MAX_SPREADSHEET_CSV_CHARS) {
+                                "CSV file exceeds the 2 MB import limit."
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        String(output.toByteArray(), Charsets.UTF_8)
+                    }
+                }
+            }
+            imported.onSuccess {
+                body = it
+                format = OfficeArtifactFormat.XLSX
+                status = "CSV imported locally. Review the rows, then generate the XLSX workbook."
+            }.onFailure {
+                status = it.message ?: "CSV import failed."
+            }
+        }
+    }
+
     val pdfLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(OfficeArtifactFormat.PDF.mimeType)
     ) { uri -> scope.launch { export(uri, OfficeArtifactFormat.PDF) } }
@@ -762,6 +798,17 @@ private fun StudioScreen(modifier: Modifier) {
                         )
                     }
                 )
+                if (format == OfficeArtifactFormat.XLSX) {
+                    OutlinedButton(
+                        onClick = { csvPicker.launch(arrayOf("text/csv", "text/comma-separated-values", "application/csv", "text/plain")) },
+                        enabled = !exporting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.FileOpen, contentDescription = null)
+                        Spacer(Modifier.width(7.dp))
+                        Text("Import CSV from phone")
+                    }
+                }
                 Text(
                     when (format) {
                         OfficeArtifactFormat.PDF -> "PDF: paginated document with title, page footer and wrapped text."
