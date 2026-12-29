@@ -63,6 +63,48 @@ class OwnerAutonomyPolicyTest {
         )
     }
 
+
+    @Test fun bengaliMoneyTransferWithAmountAlwaysRequiresApproval() {
+        val commands = listOf(
+            "নগদে ৫০০ টাকা পাঠাও।",
+            "বিকাশে ১০০০ টাকা ট্রান্সফার করে দাও।",
+            "Send 500 taka to this account.",
+            "Transfer ৳1,250 now."
+        )
+        commands.forEach { command ->
+            assertTrue(
+                command,
+                OwnerAutonomyPolicy.isFinancialOperation(
+                    ActionKind.CREATE_LOCAL_DRAFT,
+                    command
+                )
+            )
+            assertTrue(
+                command,
+                OwnerAutonomyPolicy.requiresOwnerApproval(
+                    ActionKind.CREATE_LOCAL_DRAFT,
+                    command,
+                    standingAuthorityEnabled = true
+                )
+            )
+        }
+    }
+
+    @Test fun purchaseTransferActionKindCannotUseStandingAuthority() {
+        listOf(
+            ActionKind.PURCHASE_OR_TRANSFER,
+            ActionKind.UNKNOWN
+        ).forEach { action ->
+            assertTrue(
+                OwnerAutonomyPolicy.requiresOwnerApproval(
+                    action,
+                    "A task with no financial detail.",
+                    standingAuthorityEnabled = true
+                )
+            )
+        }
+    }
+
     @Test fun negatedPaymentDoesNotBecomeAnExecutedPayment() {
         assertFalse(
             OwnerAutonomyPolicy.isFinancialOperation(
