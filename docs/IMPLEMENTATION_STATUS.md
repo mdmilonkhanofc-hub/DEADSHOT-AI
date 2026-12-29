@@ -1,55 +1,62 @@
 # DEADSHOT AI — Implementation Status Snapshot
 
-**Active plan:** docs/THREE_PHASE_EXECUTION_PLAN_BN.md  
-**Execution branch:** execution/three-phase-plan  
-**Status document:** source inventory snapshot; not a release report  
-**New-plan phase acceptance:** 0/3
+**Active execution plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
+**Execution branch:** `execution/three-phase-plan`  
+**Implementation snapshot reviewed:** `9a93f80f64f12d99aa80048c1610e49b5005ff53`  
+**Phase acceptance:** **0/3** — Phase 1 is in progress, not accepted.
 
-## Verified source inventory
+## Current source inventory
 
-Inspection is based on the Android/Kotlin implementation source in the repository's implementation branch. The following is source evidence only; no new build, Gradle test, instrumentation test, APK build or physical-device test was executed while setting up this plan.
+The implementation source is in the active execution branch. The table records code-level evidence, not successful current-head build or physical-device acceptance.
 
-| Area | Verified in source | Current limitation |
+| Area | Present in source | Remaining limitation / acceptance |
 |---|---|---|
-| Master Brain | One MasterBrain, ModelRouter, local model path and optional provider path | Device model setup, provider failover and target-phone performance require acceptance |
-| Specialist roles | AgentRoleCatalog defines 16 backend roles | Roles are not independent model instances |
-| Specialist workers | AppContainer registers 16 SkillBackedSpecialistWorkerAdapter mappings | Each mapping still depends on its linked skill and required engine readiness |
-| Worker orchestration | Parallel coroutine execution with at most 3 concurrent workers and 12 tasks per dispatch; task scope, timeout and task/output-bound verification receipt checks | End-to-end failure, recovery, cancellation and receipt integrity need targeted acceptance |
-| Professional skills | 21 profiles; 18 engine-integrated source paths and 3 model-assisted text-only paths | Source integration is not proof of production-quality or device-verified behaviour |
-| Characters | 12 CharacterRegistry profiles, including Normal and Dark; unique speaker IDs and per-character voice profile IDs | Character avatar asset IDs are null; ordinary Chat character-mode control is incomplete |
-| TTS | AndroidSpeechOutput selects and locks offline voices by character ID and applies bounded per-character prosody | Actual Bangla offline voice availability is device-dependent; Normal/Dark may share one base voice if only one compatible installed voice exists |
-| Debate | DebateSessionController and DebateRuntime; 2–12 registered characters; unlimited total session rounds, maximum 20 rounds per command; independent verifier gate | Session store is in-memory; Debate session cannot be relied on after process death; Debate turns currently attach no evidence IDs by default |
-| Debate UI | Chat displays a Debate Room card with participant chips, active speaker, recent turns, evidence state and Pause/Resume/Stop controls | Debate is not Board Meeting |
-| Board Meeting | No separate BoardMeeting coordinator, meeting store, chair/agenda workflow or Board Room UI found in the inspected source inventory | Not implemented; planned for Phase 2 |
-| Navigation | Chat, History and Settings are permanent; Debate is contextual in Chat | Board Room should also remain contextual |
-| Android / release | Android app shell, Gradle project, tests and manual CI workflow exist | Current-head build/test, device acceptance, signing and rollback proof are not established |
+| Master Brain | One MasterBrain, ModelRouter, local model path and optional provider routing | Target-phone model setup, provider failover and resource/performance tests remain unverified |
+| Specialist agents | 16 role definitions and 16 canonical role → skill → engine mappings | Mapping and adapter test sources exist; current-head test execution is pending |
+| Worker orchestration | SkillBacked adapters, bounded worker concurrency/task count, execution-scope receipts, permission/readiness gates | Run cancellation, timeout, receipt-integrity and data-scope tests on current head |
+| Professional skills | 21 profiles: 18 engine-integrated source paths marked `INTEGRATED_NOT_DEVICE_VERIFIED`, and 3 model-assisted text-only profiles | No skill is marked verified on a target device; the three text-only profiles are not full execution engines |
+| Normal/Dark | 12 registered character profiles; conversation-scoped persisted Normal/Dark mode; Bengali/English text and voice commands; mode directives passed to model-backed Chat; identical permissions | Physical-device regression and voice behavior still need acceptance; avatar image assets are not present, with presentation/monogram fallback |
+| TTS | Stable speaker/voice-profile IDs; Android TTS filters network-required voices, locks installed offline voice by profile and applies bounded character prosody | Actual offline Bangla voice inventory and audible distinction are device-dependent and not verified |
+| Debate | 2–12 participants; verified research-ledger evidence; exact citation-marker validation; local-only independent verifier; bounded evidence/transcript context; incomplete transcript cannot converge | Must execute tests and verify encrypted Keystore recovery plus playback interruption on device |
+| Debate persistence | Android Keystore AES-GCM encrypted session store, validated restore, bounded file/session handling and fail-closed recovery | Source-level wiring exists; physical process-death/Keystore recovery test remains open |
+| Debate UI | Contextual Chat Debate surface with participants, active speaker, transcript/evidence and Pause/Resume/Stop/Verify controls | Debate is not Board Meeting |
+| Board Meeting | No separate coordinator, durable board store/minutes, chair/agenda workflow or Board Room UI found in the current implementation snapshot | Not implemented; planned for Phase 2 after Phase 1 acceptance |
+| Permanent navigation | Chat, History and Settings | Future Board Room remains contextual from Chat |
+| Android/release | Android app shell, Gradle build configuration, JVM and instrumentation test sources, manual-only CI workflow | Current-head build/tests, device acceptance, signing and rollback evidence are not established |
 
-## Existing test-source coverage
-
-The source tree contains targeted tests for specialist role contracts, skill-backed worker adapters, worker orchestration, character presentation and Debate session rules. Test files are not evidence of a passing test run. The new execution plan requires those tests and missing integration tests to be reviewed and run at the correct gate.
-
-## Historical CI evidence
-
-The most recent historical run inspected was Android foundation CI run 52441576864 (run #25), on commit 93f97f8f67fbace402ce0da6ab5751094ca38c60.
-
-- JVM unit tests: passed in that run.
-- Debug APK assembly: passed in that run.
-- API 30 Android instrumentation smoke-test compilation: failed because NavigationAccessibilitySmokeTest.kt imported an unresolved assertExists symbol.
-- APK checksum and artifact upload: skipped after the instrumentation compile failure.
-- Subsequent source notes indicate that import was removed in a later source change, but no successful CI result for the latest source head was verified.
-
-Workflow configuration is manual workflow_dispatch-only. No CI was dispatched while the new plan was created.
-
-## New three-phase execution status
+## Phase status
 
 | Phase | Status | Required outcome |
 |---|---|---|
-| 1. Core Intelligence, Specialist Agents and Dual Character | NOT STARTED | Complete agent/skill wiring and readiness, Normal/Dark chat and voice mode, Debate evidence/runtime reliability and focused checks |
-| 2. Real Agent Board Meeting and Full Capability Integration | BLOCKED BY PHASE 1 | Durable board workflow with real worker roster, evidence, dissent, verifier, recovery, UI and integrated capability inventory |
-| 3. System-wide Hardening, Device Acceptance and Release | BLOCKED BY PHASE 2 | Security/privacy, reliability, target Android 11 device acceptance, one final consolidated CI/clean run, artifact and rollback evidence |
+| 1 — Core Intelligence, Specialist Agents and Dual Character | **IN_PROGRESS — NOT ACCEPTED** | Complete the landed implementation validation: current-head JVM tests, independent source review and Android 11+ device evidence |
+| 2 — Real Agent Board Meeting and Full Capability Integration | **BLOCKED BY PHASE 1** | Real worker-backed board session, agenda/chair, evidence/dissent, verifier, encrypted recovery and Chat UI |
+| 3 — System-wide Hardening, Device Acceptance and Release | **BLOCKED BY PHASE 2** | Whole-app hardening, target-device acceptance, one final consolidated CI/clean run, artifact/checksum/signing/rollback evidence |
 
-## Completion semantics
+## Phase 1 test and build evidence
 
-A component is Complete only when its real handler, DI wiring, permission boundary, success/failure path, persistence/recovery, user-facing behaviour and verification evidence agree. A profile, adapter registration, UI card, model response or source test fixture alone is not completion.
+Relevant test source has been added or extended for:
+- `AgentRoleSkillBindingsTest`
+- `SkillBackedSpecialistWorkerAdapterTest`
+- `SpecialistWorkerOrchestratorTest`
+- `ProfessionalSkillReadinessPolicyTest`
+- `AssistantCharacterModeCommandTest`
+- `CharacterVoicePolicyTest`
+- `CharacterPresentationCatalogTest`
+- `DebateSessionControllerTest`
+- `DebateSessionPersistenceTest`
+- `CreatorResearchDebateEvidenceResolverTest`
 
-GitHub Actions CI must remain undispatched until all three new phases are implemented, reviewed and accepted. The final consolidated CI/clean run belongs at the end of Phase 3.
+**Execution status:** These tests have **not** been executed on the current branch head. A current-head Gradle compile, debug APK assembly, Android instrumentation test and physical-device test have also **not** been run. Test code is not evidence of a passing test run.
+
+Historical CI evidence is recorded in `docs/THREE_PHASE_EXECUTION_STATUS.md`; it does not establish a pass for this branch head.
+
+## Remaining Phase 1 acceptance gates
+
+1. Run the focused Gradle JVM tests on the exact current head and fix all failures.
+2. Complete the independent full-diff review, including DI, worker cancellation, timeout, receipt validation, evidence lifecycle and encrypted persistence.
+3. Verify on an Android 11+ physical device: Keystore-backed Debate recovery after process restart, installed offline Bangla TTS, voice-profile locks, pause/stop interruption and truthful character voice differentiation.
+4. Record actual outcomes and unresolved limitations in the Phase Execution Ledger. Phase 1 must remain NOT ACCEPTED until all required gates pass.
+
+## CI and release policy
+
+GitHub Actions is manual-only and must remain undispatched during Phase 1/2 and during Phase 3 implementation. The single consolidated clean CI run is reserved until all three phases and pre-CI reviews are complete. No source-level status, unit test fixture or manual inspection substitutes for device acceptance, a current-head build or the final CI result.
