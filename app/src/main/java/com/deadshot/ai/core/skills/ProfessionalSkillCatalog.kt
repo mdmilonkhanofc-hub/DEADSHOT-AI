@@ -325,6 +325,19 @@ object ProfessionalSkillCatalog {
             )
         ),
         ProfessionalSkillProfile(
+            "debate_session", "Multi-character Evidence Debate",
+            "Run real local model turns through registered personas and their locked offline speech profiles.",
+            listOf("master_brain", "character_registry", "debate_session_controller", "offline_tts"),
+            listOf("multi-character turn ledger", "speaker-specific voice playback", "pause/resume state", "independent evidence convergence receipt"),
+            listOf(
+                g("registered_personas", "Every participant is a registered character with a unique speaker ID."),
+                g("local_inference", "Personal debate content is sent only to the local Master Brain."),
+                g("turn_integrity", "Every generated turn is appended to the active session exactly once."),
+                g("voice_identity", "Speech uses the registered character voice lock and reports unavailable offline voices."),
+                g("evidence_convergence", "A debate is not marked converged without independently resolved evidence.")
+            )
+        ),
+        ProfessionalSkillProfile(
             "android_device_operator", "Android Device Operator",
             "Perform permitted no-root device actions with visible state and owner control.",
             listOf("android_accessibility_adapter", "media_projection_adapter", "permission_state_reader", "device_action_audit"),
