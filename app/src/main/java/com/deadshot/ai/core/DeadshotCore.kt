@@ -120,8 +120,8 @@ class ExecutionController(
     private val notes: LocalNoteRepository,
     private val receipts: TaskReceiptDao
 ) {
-    suspend fun handle(input: String, network: ConnectivityState): ExecutionReply =
-        when (val command = parser.parse(input)) {
+    suspend fun handle(input: String, network: ConnectivityState): ExecutionReply {
+        return when (val command = parser.parse(input)) {
             is LocalCommand.CreateNote -> {
                 val content = command.content
                     ?: return ExecutionReply("নোটের লেখাটি দিন। উদাহরণ: “নোট তৈরি করো: কাল বিদ্যুৎ বিল দিতে হবে।”")
@@ -139,6 +139,7 @@ class ExecutionController(
                     "ইন্টারনেট নেই। প্রস্তুত local command চলবে; cloud reasoning বা live search চলবে না। Note: “নোট তৈরি করো: ...”"
             })
         }
+    }
 
     private suspend fun createNote(content: String): ExecutionReply {
         val capability = registry.find("notes.create")
@@ -149,7 +150,7 @@ class ExecutionController(
         val taskId = UUID.randomUUID().toString()
         val saved = notes.create(content)
         val readBack = notes.findById(saved.id)
-        val verified = readBack?.id == saved.id && readBack.content == content
+        val verified = readBack != null && readBack.id == saved.id && readBack.content == content
         receipts.insert(TaskReceiptEntity(
             taskId, capability.id,
             if (verified) "VERIFIED" else "VERIFICATION_FAILED",
