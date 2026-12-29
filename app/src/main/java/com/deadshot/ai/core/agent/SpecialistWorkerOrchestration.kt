@@ -5,11 +5,12 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.security.MessageDigest
 import kotlinx.coroutines.withTimeoutOrNull
 
 enum class AgentDataClass { PUBLIC, PERSONAL, CONFIDENTIAL, HIGHLY_CONFIDENTIAL }
 enum class AgentDomain { RESEARCH, CODING, SECURITY, VISUAL, VOICE, CREATOR, DEVICE, OPERATIONS }
-enum class AgentExecutionStatus { SUCCEEDED, FAILED, BLOCKED, TIMED_OUT }
+enum class AgentExecutionStatus { SUCCEEDED, SUCCEEDED_UNVERIFIED, FAILED, BLOCKED, TIMED_OUT }
 
 data class AgentRoleDefinition(
     val id: String,
@@ -87,6 +88,67 @@ data class AgentTask(
 )
 
 data class AgentClaim(val key: String, val value: String, val evidenceReference: String)
+/**
+ * Evidence issued by a concrete adapter verifier after checking its real artifact.
+ * The hashes bind it to this exact task instruction and returned output.
+ */
+data class AgentVerificationReceipt(
+    val taskId: String,
+    val roleId: String,
+    val adapterId: String,
+    val adapterVersion: String,
+    val artifactId: String,
+    val artifactSha256: String,
+    val evidenceReference: String,
+    val inputSha256: String,
+    val outputSha256: String,
+    val verifiedAtEpochMillis: Long
+) {
+    fun matches(task: AgentTask, output: String, adapter: SpecialistWorkerAdapter): Boolean =
+        taskId == task.id &&
+            roleId == task.roleId &&
+            adapterId == adapter.adapterId &&
+            adapterVersion == adapter.version &&
+            artifactId.isNotBlank() &&
+            SHA256.matches(artifactSha256) &&
+            evidenceReference.isNotBlank() &&
+            inputSha256 == sha256(task.instruction) &&
+            outputSha256 == sha256(output) &&
+            verifiedAtEpochMillis > 0L &&
+            verifiedAtEpochMillis <= System.currentTimeMillis() + 30_000L
+
+    companion object {
+        private val SHA256 = Regex("^[a-fA-F0-9]{64}$")
+
+        fun create(
+            task: AgentTask,
+            adapterId: String,
+            adapterVersion: String,
+            artifactId: String,
+            artifactSha256: String,
+            evidenceReference: String,
+            output: String,
+            verifiedAtEpochMillis: Long = System.currentTimeMillis()
+        ) = AgentVerificationReceipt(
+            taskId = task.id,
+            roleId = task.roleId,
+            adapterId = adapterId,
+            adapterVersion = adapterVersion,
+            artifactId = artifactId,
+            artifactSha256 = artifactSha256,
+            evidenceReference = evidenceReference,
+            inputSha256 = sha256(task.instruction),
+            outputSha256 = sha256(output),
+            verifiedAtEpochMillis = verifiedAtEpochMillis
+        )
+
+        private fun sha256(value: String): String =
+            MessageDigest.getInstance("SHA-256")
+                .digest(value.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+    }
+}
+
 data class AgentWorkerResult(
     val taskId: String,
     val roleId: String,
@@ -95,7 +157,8 @@ data class AgentWorkerResult(
     val adapterId: String?,
     val adapterVersion: String?,
     val claims: List<AgentClaim> = emptyList(),
-    val provenance: List<String> = emptyList()
+    val provenance: List<String> = emptyList(),
+    val verificationReceipt: AgentVerificationReceipt? = null
 )
 
 interface SpecialistWorkerAdapter {
@@ -172,6 +235,16 @@ class SpecialistWorkerOrchestrator(
                 }
                 require(result.adapterId == adapter.adapterId && result.adapterVersion == adapter.version) {
                     "Worker adapter provenance did not match the registered adapter."
+                }
+                if (result.status == AgentExecutionStatus.SUCCEEDED) {
+                    require(result.verificationReceipt?.matches(task, result.output, adapter) == true) {
+                        "Worker claimed verified success without a task/output-bound independent receipt."
+                    }
+                }
+                if (result.status == AgentExecutionStatus.SUCCEEDED_UNVERIFIED) {
+                    require(result.verificationReceipt == null) {
+                        "An unverified worker result cannot carry a verification receipt."
+                    }
                 }
                 result
             }
