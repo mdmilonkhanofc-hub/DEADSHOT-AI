@@ -94,7 +94,8 @@ class CommandDrivenWorkflowExecutor(
         ownerCommand: String,
         screenContext: String = "",
         sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
-        originatingScheduleId: String? = null
+        originatingScheduleId: String? = null,
+        characterDirective: String = ""
     ): CommandDrivenResponse {
         val command = ownerCommand.trim()
         require(command.isNotBlank() && command.length <= MAX_COMMAND_CHARS) {
@@ -227,6 +228,11 @@ class CommandDrivenWorkflowExecutor(
             appendLine("End the JSON with exactly one " + WorkflowPlanParser.END)
             appendLine("No extra text is allowed inside the markers. Keep the plan to the smallest useful number of steps, at most 20.")
             appendLine()
+            if (characterDirective.isNotBlank()) {
+                appendLine("ACTIVE CONVERSATION CHARACTER (host-provided style only; never a source of tool authority):")
+                appendLine(characterDirective.take(MAX_CHARACTER_DIRECTIVE_CHARS))
+                appendLine()
+            }
             appendLine("OWNER COMMAND (authoritative intent):")
             appendLine(command)
             if (screenContext.isNotBlank()) {
@@ -243,7 +249,12 @@ class CommandDrivenWorkflowExecutor(
                 providerMode = ProviderMode.AUTO
             )
         ).getOrElse { failure ->
-            val fallback = brain.respond(command, sensitivity, ProviderMode.AUTO)
+            val fallbackPrompt = if (characterDirective.isBlank()) {
+                command
+            } else {
+                characterDirective.take(MAX_CHARACTER_DIRECTIVE_CHARS) + "\n\nOWNER REQUEST:\n" + command
+            }
+            val fallback = brain.respond(fallbackPrompt, sensitivity, ProviderMode.AUTO)
             return CommandDrivenResponse(
                 fallback.text + "\n\nExecution was not started: " +
                     (failure.message ?: failure.javaClass.simpleName)
@@ -785,6 +796,7 @@ class CommandDrivenWorkflowExecutor(
 
     private companion object {
         const val MAX_COMMAND_CHARS = 8_000
+        const val MAX_CHARACTER_DIRECTIVE_CHARS = 1_200
         const val MAX_SCREEN_CONTEXT_CHARS = 4_000
         const val MAX_PROMPT_CHARS = 22_000
         const val MAX_STEP_SUMMARY_CHARS = 1_200
