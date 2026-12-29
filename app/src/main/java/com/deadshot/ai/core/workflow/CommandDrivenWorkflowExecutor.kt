@@ -47,6 +47,7 @@ data class PendingWorkflowRecovery(
     val actionKind: String,
     val instruction: String,
     val approvalCreatedAtEpochMillis: Long,
+    val actionMayHaveExecuted: Boolean = true,
     val scheduleId: String? = null
 )
 
@@ -357,7 +358,21 @@ class CommandDrivenWorkflowExecutor(
         val timeValid = saved.createdAtEpochMillis <= now + MAX_APPROVAL_FUTURE_SKEW_MILLIS &&
             now < saved.expiresAtEpochMillis
         if (!timeValid) {
-            workflowApprovalStore.clear()
+            // An expired, unconsumed approval did not start its high-risk step.
+            // Keep a review-only record so the originating schedule can be closed
+            // explicitly instead of remaining silently AWAITING_APPROVAL.
+            mutableRecoveryReview.value = PendingWorkflowRecovery(
+                requestId = saved.requestId,
+                workflowTitle = saved.checkpoint.plan.title,
+                stepId = spec.id,
+                skillId = spec.skillId,
+                actionKind = spec.actionKind.name,
+                instruction = spec.instruction,
+                approvalCreatedAtEpochMillis = saved.createdAtEpochMillis,
+                actionMayHaveExecuted = false,
+                scheduleId = saved.scheduleId
+            )
+            clearPendingApproval()
             return false
         }
 
