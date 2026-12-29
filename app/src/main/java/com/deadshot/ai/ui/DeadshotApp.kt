@@ -2004,8 +2004,8 @@ private fun SystemDashboardCard(
                         )
                         DashboardPhaseRow(
                             "09 · Research, documents and Creator",
-                            "Research skill adapters: ${readiness.researchAdapters} · Creator/media skill adapters: ${readiness.creatorAdapters} · Document Studio is available as a contextual surface; full render and delivery QA remain separate.",
-                            "Partial engines available",
+                            "Research skill adapters: ${readiness.researchAdapters} · Creator/media skill adapters: ${readiness.creatorAdapters} · Thumbnail: 3 Canvas layouts · Timeline chart/map: claim-linked animated renderers · Document Studio: contextual PDF/DOCX/XLSX workspace.",
+                            "Creator render paths present; final media QA and device acceptance pending",
                             DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
