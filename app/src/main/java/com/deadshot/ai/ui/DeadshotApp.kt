@@ -582,7 +582,11 @@ class ChatViewModel(
         activeSendJob?.start()
     }
 
-    private fun startPersonalBoardroom(mode: AgentBoardroomMode, topic: String) {
+    private fun startPersonalBoardroom(
+        mode: AgentBoardroomMode,
+        topic: String,
+        requestedAgentNames: List<String> = emptyList()
+    ) {
         if (busy.value) return
         if (!recoveryReady.value) {
             viewModelScope.launch {
@@ -592,7 +596,9 @@ class ChatViewModel(
         }
         val cleanTopic = topic.trim()
         if (cleanTopic.isBlank()) return
-        val participantIds = AgentBoardroomRosterPolicy.defaultParticipantIds(mode)
+        val participantIds = if (requestedAgentNames.isEmpty()) {
+            AgentBoardroomRosterPolicy.defaultParticipantIds(mode)
+        } else requestedAgentNames
         viewModelScope.launch {
             mutableBusy.value = true
             try {
@@ -621,7 +627,7 @@ class ChatViewModel(
     fun send(text: String) {
         val input = text.trim()
         if (input.isBlank() || busy.value) return
-        val boardroomCommand = Regex("""(?is)^@?BOARDROOM\s+(NORMAL|DARK|MIXED)\s*[:,]\s*(.+)$""")
+        val boardroomCommand = Regex("""(?is)^@?BOARDROOM\s+(NORMAL|DARK|MIXED)(?:\s*\[([A-Z,\s]+)\])?\s*[:,]\s*(.+)$""")
             .find(input)
         if (boardroomCommand != null) {
             val mode = when (boardroomCommand.groupValues[1].uppercase()) {
@@ -629,7 +635,12 @@ class ChatViewModel(
                 "DARK" -> AgentBoardroomMode.DARK_ONLY
                 else -> AgentBoardroomMode.MIXED
             }
-            startPersonalBoardroom(mode, boardroomCommand.groupValues[2])
+            val selected = boardroomCommand.groupValues[2]
+                .takeIf { it.isNotBlank() }
+                ?.split(",")
+                ?.map { it.trim().lowercase() }
+                .orEmpty()
+            startPersonalBoardroom(mode, boardroomCommand.groupValues[3], selected)
             return
         }
         val directAgent = Regex("""(?is)^@?(NEXA|MUSE|PULSE|FORGE|PHANTOM|ATLAS)\s*[:,]\s*(.+)$""")
