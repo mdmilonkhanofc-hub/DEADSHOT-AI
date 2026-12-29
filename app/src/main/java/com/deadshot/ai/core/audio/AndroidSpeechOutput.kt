@@ -31,9 +31,22 @@ data class SpeechPlaybackResult(
     val reason: String? = null
 )
 
+enum class SpeechPlaybackPhase { STARTED, COMPLETED, INTERRUPTED, FAILED, UNAVAILABLE }
+
+data class SpeechPlaybackEvent(
+    val utteranceId: String,
+    val characterId: String,
+    val speakerId: String,
+    val voiceProfileId: String,
+    val boardRoleId: String?,
+    val phase: SpeechPlaybackPhase,
+    val voiceName: String? = null
+)
+
 /** Android platform TTS output that selects installed offline voices only. */
 class AndroidSpeechOutput(
     context: Context,
+    private val onPlaybackEvent: (SpeechPlaybackEvent) -> Unit = {},
     private val onState: (SpeechOutputState) -> Unit = {}
 ) : Closeable {
     private val appContext = context.applicationContext
@@ -62,6 +75,8 @@ class AndroidSpeechOutput(
         languageTag: String = "bn-BD",
         characterId: String = "normal",
         voiceProfileId: String = characterId,
+        speakerId: String = "speaker.$characterId",
+        boardRoleId: String? = null,
         playbackGuard: () -> Boolean = { true }
     ): SpeechPlaybackResult = playbackMutex.withLock {
         val normalized = text.trim()
@@ -72,7 +87,9 @@ class AndroidSpeechOutput(
             return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Speech text exceeds the safe limit.")
         }
         if (!characterId.matches(Regex("[a-z][a-z0-9._-]{1,63}")) ||
-            !voiceProfileId.matches(Regex("[A-Za-z0-9._-]{1,80}"))
+            !voiceProfileId.matches(Regex("[A-Za-z0-9._-]{1,80}")) ||
+            !speakerId.matches(Regex("[A-Za-z][A-Za-z0-9._-]{1,79}")) ||
+            (boardRoleId != null && !boardRoleId.matches(Regex("[a-z][a-z0-9._-]{1,63}")))
         ) {
             return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Invalid character or voice profile.")
         }
@@ -94,6 +111,22 @@ class AndroidSpeechOutput(
         }
 
         var rejectedByPlaybackGuard = false
+        val utteranceId = "deadshot-" + UUID.randomUUID().toString()
+        fun emitPlayback(phase: SpeechPlaybackPhase, voiceName: String? = null) {
+            runCatching {
+                onPlaybackEvent(
+                    SpeechPlaybackEvent(
+                        utteranceId = utteranceId,
+                        characterId = characterId,
+                        speakerId = speakerId,
+                        voiceProfileId = voiceProfileId,
+                        boardRoleId = boardRoleId,
+                        phase = phase,
+                        voiceName = voiceName
+                    )
+                )
+            }
+        }
         val started = withContext(Dispatchers.Main.immediate) {
             if (!playbackGuard()) {
                 rejectedByPlaybackGuard = true
@@ -118,23 +151,37 @@ class AndroidSpeechOutput(
             runCatching { tts.setPitch(prosody.pitch) }
             runCatching { tts.setSpeechRate(prosody.speechRate) }
             val complete = CompletableDeferred<Boolean>()
-            val utteranceId = "deadshot-" + UUID.randomUUID().toString()
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String) {
-                    if (id == utteranceId) onState(SpeechOutputState.SPEAKING)
+                    if (id == utteranceId) {
+                        onState(SpeechOutputState.SPEAKING)
+                        emitPlayback(SpeechPlaybackPhase.STARTED, selected.name)
+                    }
                 }
                 override fun onDone(id: String) {
-                    if (id == utteranceId && !complete.isCompleted) complete.complete(true)
+                    if (id == utteranceId && !complete.isCompleted) {
+                        complete.complete(true)
+                        emitPlayback(SpeechPlaybackPhase.COMPLETED, selected.name)
+                    }
                 }
                 @Deprecated("Deprecated by Android; required for API compatibility.")
                 override fun onError(id: String) {
-                    if (id == utteranceId && !complete.isCompleted) complete.complete(false)
+                    if (id == utteranceId && !complete.isCompleted) {
+                        complete.complete(false)
+                        emitPlayback(SpeechPlaybackPhase.FAILED, selected.name)
+                    }
                 }
                 override fun onError(id: String, errorCode: Int) {
-                    if (id == utteranceId && !complete.isCompleted) complete.complete(false)
+                    if (id == utteranceId && !complete.isCompleted) {
+                        complete.complete(false)
+                        emitPlayback(SpeechPlaybackPhase.FAILED, selected.name)
+                    }
                 }
                 override fun onStop(id: String, interrupted: Boolean) {
-                    if (id == utteranceId && !complete.isCompleted) complete.complete(false)
+                    if (id == utteranceId && !complete.isCompleted) {
+                        complete.complete(false)
+                        emitPlayback(SpeechPlaybackPhase.INTERRUPTED, selected.name)
+                    }
                 }
             })
             if (!playbackGuard()) {
@@ -144,6 +191,7 @@ class AndroidSpeechOutput(
             }
             if (tts.speak(normalized, TextToSpeech.QUEUE_FLUSH, Bundle(), utteranceId) != TextToSpeech.SUCCESS) {
                 onState(SpeechOutputState.ERROR)
+                emitPlayback(SpeechPlaybackPhase.FAILED, selected.name)
                 return@withContext null
             }
             selected to complete
@@ -151,6 +199,7 @@ class AndroidSpeechOutput(
 
         if (started == null) {
             onState(SpeechOutputState.IDLE)
+            if (!rejectedByPlaybackGuard) emitPlayback(SpeechPlaybackPhase.UNAVAILABLE)
             return@withLock SpeechPlaybackResult(
                 false,
                 languageTag = languageTag,
