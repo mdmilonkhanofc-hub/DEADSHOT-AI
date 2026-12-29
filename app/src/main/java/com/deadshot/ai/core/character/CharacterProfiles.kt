@@ -127,15 +127,29 @@ data class DebateSession(
     val verifierId: String? = null,
     val verifierEvidenceIds: List<String> = emptyList(),
     val verifierSummary: String? = null,
-    val availableEvidenceIds: List<String> = emptyList()
+    val availableEvidenceIds: List<String> = emptyList(),
+    val createdAtEpochMillis: Long = System.currentTimeMillis(),
+    val updatedAtEpochMillis: Long = createdAtEpochMillis
 )
 
 /** Debate length is evidence-driven and intentionally has no fixed round cap. */
 class DebateSessionController(
     private val characters: CharacterRegistry,
-    private val evidenceExists: (String) -> Boolean = { false }
+    private val evidenceExists: (String) -> Boolean = { false },
+    private val persistence: DebateSessionPersistence? = null
 ) {
     private val sessions = LinkedHashMap<String, DebateSession>()
+
+    init {
+        val restored = persistence?.loadAll().orEmpty()
+        require(restored.map { it.id }.distinct().size == restored.size) {
+            "Persisted Debate session IDs are duplicated."
+        }
+        restored.forEach { session ->
+            validateRestoredSession(session)
+            sessions[session.id] = session
+        }
+    }
 
     @Synchronized fun start(
         sessionId: String,
@@ -150,12 +164,14 @@ class DebateSessionController(
         require(VERIFIER_ID !in participantIds) { "The independent verifier cannot be a debate participant." }
         val verifiedEvidenceIds = validateEvidenceIds(evidenceIds)
         require(sessions[sessionId] == null) { "Debate session already exists." }
-        return DebateSession(
+        val session = DebateSession(
             id = sessionId,
             topic = topic,
             participantIds = participantIds.toList(),
             availableEvidenceIds = verifiedEvidenceIds
-        ).also { sessions[sessionId] = it }
+        )
+        commit(session)
+        return session
     }
 
     @Synchronized fun appendTurn(
@@ -176,9 +192,10 @@ class DebateSessionController(
         val index = current.turns.size.toLong() + 1L
         val round = (current.turns.size / current.participantIds.size).toLong() + 1L
         val updated = current.copy(
-            turns = current.turns + DebateTurn(index, round, profile.characterId, profile.speakerId, statement, attachedEvidenceIds)
+            turns = current.turns + DebateTurn(index, round, profile.characterId, profile.speakerId, statement, attachedEvidenceIds),
+            updatedAtEpochMillis = System.currentTimeMillis()
         )
-        sessions[sessionId] = updated
+        commit(updated)
         return updated
     }
 
@@ -223,6 +240,70 @@ class DebateSessionController(
 
     @Synchronized fun get(sessionId: String): DebateSession? = sessions[sessionId]
 
+    @Synchronized fun latestResumableSession(): DebateSession? =
+        sessions.values
+            .filter { it.state == DebateState.OPEN || it.state == DebateState.PAUSED }
+            .maxByOrNull { it.updatedAtEpochMillis }
+
+    private fun validateRestoredSession(session: DebateSession) {
+        require(session.id.matches(PERSISTED_SESSION_ID)) { "Persisted Debate session ID is invalid." }
+        require(session.topic.isNotBlank() && session.topic.length <= MAX_TOPIC_CHARS) {
+            "Persisted Debate topic is invalid."
+        }
+        require(session.participantIds.size in 2..MAX_PARTICIPANTS &&
+            session.participantIds.distinct().size == session.participantIds.size &&
+            session.participantIds.none { it == VERIFIER_ID } &&
+            session.participantIds.all { characters.find(it) != null }
+        ) { "Persisted Debate participant roster is invalid." }
+        require(session.createdAtEpochMillis > 0L &&
+            session.updatedAtEpochMillis >= session.createdAtEpochMillis
+        ) { "Persisted Debate timestamps are invalid." }
+        val available = validateEvidenceIds(session.availableEvidenceIds).toSet()
+        session.turns.forEachIndexed { index, turn ->
+            val profile = characters.find(turn.characterId)
+            require(profile != null && turn.characterId in session.participantIds &&
+                turn.speakerId == profile.speakerId &&
+                turn.index == index.toLong() + 1L &&
+                turn.round == (index / session.participantIds.size).toLong() + 1L &&
+                turn.statement.isNotBlank() && turn.statement.length <= MAX_TURN_CHARS
+            ) { "Persisted Debate transcript attribution or ordering is invalid." }
+            val citations = validateEvidenceIds(turn.evidenceIds)
+            require(citations.all { it in available }) {
+                "Persisted Debate turn cites evidence outside its session."
+            }
+        }
+        if (session.verifierId != null) {
+            require(session.verifierId == VERIFIER_ID && characters.find(VERIFIER_ID) != null &&
+                VERIFIER_ID !in session.participantIds
+            ) { "Persisted Debate verifier identity is invalid." }
+            val verifierEvidence = validateEvidenceIds(session.verifierEvidenceIds)
+            require(verifierEvidence.isNotEmpty() && verifierEvidence.all { it in available }) {
+                "Persisted Debate verifier evidence is invalid."
+            }
+        } else {
+            require(session.verifierEvidenceIds.isEmpty()) {
+                "Persisted Debate verifier evidence has no registered verifier."
+            }
+        }
+        if (session.state == DebateState.CONVERGED) {
+            require(session.verifierId == VERIFIER_ID &&
+                session.verifierSummary?.isNotBlank() == true &&
+                session.verifierEvidenceIds.isNotEmpty()
+            ) { "Persisted converged Debate lacks an independent verifier record." }
+        }
+    }
+
+    private fun commit(session: DebateSession) {
+        val previous = sessions[session.id]
+        sessions[session.id] = session
+        try {
+            persistence?.saveAll(sessions.values.toList())
+        } catch (failure: Exception) {
+            if (previous == null) sessions.remove(session.id) else sessions[session.id] = previous
+            throw failure
+        }
+    }
+
     private fun validateEvidenceIds(ids: List<String>): List<String> {
         require(ids.size <= MAX_EVIDENCE_IDS) { "A Debate may attach at most $MAX_EVIDENCE_IDS source records." }
         require(ids.distinct().size == ids.size) { "Duplicate Debate evidence ID." }
@@ -234,8 +315,8 @@ class DebateSessionController(
 
     private fun requireSession(id: String) = sessions[id] ?: error("Debate session not found.")
     private inline fun update(id: String, transform: (DebateSession) -> DebateSession): DebateSession {
-        val result = transform(requireSession(id))
-        sessions[id] = result
+        val result = transform(requireSession(id)).copy(updatedAtEpochMillis = System.currentTimeMillis())
+        commit(result)
         return result
     }
 
@@ -243,7 +324,10 @@ class DebateSessionController(
         const val MAX_PARTICIPANTS = 12
         const val MAX_EVIDENCE_IDS = 8
         const val MAX_VERIFIER_SUMMARY_CHARS = 1_500
+        const val MAX_TOPIC_CHARS = 500
+        const val MAX_TURN_CHARS = 3_000
         const val VERIFIER_ID = "verifier"
         private val EVIDENCE_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
+        private val PERSISTED_SESSION_ID = Regex("^debate-[A-Fa-f0-9-]{36}$")
     }
 }
