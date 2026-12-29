@@ -212,7 +212,7 @@ class CommandDrivenWorkflowExecutor(
             "- ${step.stepId} · ${step.status}: ${step.message.take(MAX_STEP_SUMMARY_CHARS)}"
         }
         return CommandDrivenResponse(
-            result.summary() + if (details.isBlank()) "" else "\\n\\n" + details,
+            result.summary() + if (details.isBlank()) "" else "\n\n" + details,
             result
         )
     }
