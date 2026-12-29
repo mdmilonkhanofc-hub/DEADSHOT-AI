@@ -46,7 +46,7 @@
 
 ## Verification truth
 
-GitHub Actions is configured for manual dispatch. The connected GitHub tool surface available in this session exposes repository and file operations but not workflow dispatch. No build, unit-test, instrumentation or APK task was executed for the new Agent voice setup/policy changes on `implementation/v3.4-foundation`. Historical run #25 was on an older SHA and failed Android-test compilation on an unresolved `assertExists` import; that import has since been removed and instrumentation coverage expanded, but no new pass is claimed.
+The latest Agent voice/animation commits on `implementation/v3.4-foundation` have no associated CI run or commit status. The connected GitHub tool surface in this session exposes repository/file and workflow-read operations but no workflow dispatch; no new CI run was started. Historical run #25 (older SHA `93f97f8f67fbace402ce0da6ab5751094ca38c60`) passed its unit-test and debug-APK-assembly step, but Android instrumentation compilation failed on an unresolved `assertExists` import in `NavigationAccessibilitySmokeTest.kt`; that import is absent from the current source. No rerun or build/test result is claimed for the current Agent voice and TTS-speaking-state changes.
 
 No APK has been produced from the branch after the Agent voice setup changes.
 
