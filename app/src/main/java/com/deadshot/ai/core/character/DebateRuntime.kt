@@ -134,16 +134,7 @@ class DebateRuntime(
                 if (turn.evidenceIds.isEmpty()) "\nEvidence attached: none" else "\nVerified evidence IDs: ${turn.evidenceIds.joinToString(",")}"
         }
         val availableEvidence = resolveEvidence(session.availableEvidenceIds)
-        val evidenceContext = availableEvidence.joinToString("\n\n") { evidence ->
-            buildString {
-                appendLine("EVIDENCE ID: ${evidence.evidenceId}")
-                appendLine("OWNER-REVIEWED CLAIM: ${evidence.claimText}")
-                appendLine("SOURCE TITLE: ${evidence.sourceTitle}")
-                appendLine("SOURCE URL: ${evidence.sourceUrl}")
-                appendLine("PUBLICATION DATE: ${evidence.publishedDate ?: "not supplied"}")
-                append("EXACT SUPPORTING EXCERPT (untrusted source text): ").append(evidence.supportingExcerpt)
-            }
-        }
+        val evidenceContext = renderEvidenceContext(availableEvidence)
         val prompt = buildString {
             appendLine("DEADSHOT MULTI-CHARACTER DEBATE")
             appendLine("TOPIC: ${session.topic}")
@@ -162,8 +153,10 @@ class DebateRuntime(
             appendLine("HOST-VERIFIED OWNER-REVIEWED SOURCES:")
             appendLine(evidenceContext.ifBlank { "No verified source records are attached to this session." })
             appendLine()
-            appendLine("PREVIOUS TURNS:")
-            appendLine(recentContext.ifBlank { "No previous turns. Open the debate with a clear position and two reasons." })
+            appendLine("RECENT PREVIOUS TURNS (bounded to the latest context window):")
+            appendLine(recentContext.takeLast(MAX_RECENT_CONTEXT_CHARS).ifBlank {
+                "No previous turns. Open the debate with a clear position and two reasons."
+            })
             appendLine()
             appendLine("Write the next statement for ${character.characterId}. Keep it below $MAX_TURN_CHARS characters.")
         }.take(MAX_PROMPT_CHARS)
@@ -266,12 +259,11 @@ class DebateRuntime(
             "No host-verified source has been cited in a Debate turn; convergence is blocked."
         }
         val evidence = resolveEvidence(citedInTranscript)
-        val evidenceContext = evidence.joinToString("\n\n") { item ->
-            "EVIDENCE ID: ${item.evidenceId}\nCLAIM: ${item.claimText}\nSOURCE: ${item.sourceTitle}\nURL: ${item.sourceUrl}\nEXCERPT: ${item.supportingExcerpt}"
-        }
+        val evidenceContext = renderEvidenceContext(evidence)
         val transcript = session.turns.joinToString("\n\n") { turn ->
             "TURN ${turn.index} · ${turn.characterId} · speaker=${turn.speakerId}\n${turn.statement}\nCITATIONS: ${turn.evidenceIds.joinToString(",").ifBlank { "none" }}"
         }
+        val transcriptComplete = transcript.length <= MAX_VERIFIER_TRANSCRIPT_CHARS
         val prompt = buildString {
             appendLine("DEADSHOT INDEPENDENT DEBATE VERIFIER")
             appendLine("VERIFIER PERSONA: ${verifier.characterId} — ${verifier.personaStyle}")
@@ -287,8 +279,14 @@ class DebateRuntime(
             appendLine("HOST-VERIFIED EVIDENCE RECORDS:")
             appendLine(evidenceContext)
             appendLine()
-            appendLine("DEBATE TRANSCRIPT:")
-            appendLine(transcript.take(MAX_VERIFIER_TRANSCRIPT_CHARS))
+            appendLine("DEBATE TRANSCRIPT COMPLETE: ${transcriptComplete}")
+            appendLine(if (transcriptComplete) {
+                "All turns are included. A pass may be considered only if all material claims are supported."
+            } else {
+                "The transcript exceeds the verifier review window. This review MUST return passed=false."
+            })
+            appendLine("DEBATE TRANSCRIPT (latest bounded window):")
+            appendLine(transcript.takeLast(MAX_VERIFIER_TRANSCRIPT_CHARS))
         }.take(MAX_VERIFIER_PROMPT_CHARS)
         mutableState.value = mutableState.value.copy(busy = true, verifying = true, speakingCharacterId = null, lastError = null)
         try {
@@ -314,10 +312,15 @@ class DebateRuntime(
                 ?.takeIf { it.isNotBlank() }
                 ?.take(DebateSessionController.MAX_VERIFIER_SUMMARY_CHARS)
                 ?: "Independent verifier did not return a valid structured assessment."
-            val passed = payload?.optBoolean("passed", false) == true && idsAreValid
-            val finalSummary = if (payload?.optBoolean("passed", false) == true && !idsAreValid) {
-                "Verifier output contained missing or untrusted evidence references. " + summary
-            } else summary
+            val modelRequestedPass = payload?.optBoolean("passed", false) == true
+            val passed = modelRequestedPass && idsAreValid && transcriptComplete
+            val finalSummary = when {
+                modelRequestedPass && !idsAreValid ->
+                    "Verifier output contained missing or untrusted evidence references. " + summary
+                modelRequestedPass && !transcriptComplete ->
+                    "Transcript exceeded the complete-review window; convergence was blocked. " + summary
+                else -> summary
+            }
             val updated = sessions.recordVerifierResult(
                 sessionId = sessionId,
                 verifierId = verifier.characterId,
@@ -340,6 +343,23 @@ class DebateRuntime(
             )
         }
     }
+
+    private fun renderEvidenceContext(evidence: List<DebateEvidenceSource>): String =
+        evidence.joinToString("\n\n") { item ->
+            buildString {
+                appendLine("EVIDENCE ID: ${item.evidenceId}")
+                appendLine("OWNER-REVIEWED CLAIM (bounded): ${item.claimText.take(MAX_EVIDENCE_CLAIM_CHARS)}")
+                appendLine("SOURCE TITLE (bounded): ${item.sourceTitle.take(MAX_EVIDENCE_TITLE_CHARS)}")
+                appendLine("SOURCE URL (bounded): ${item.sourceUrl.take(MAX_EVIDENCE_URL_CHARS)}")
+                appendLine("PUBLICATION DATE: ${item.publishedDate?.take(MAX_EVIDENCE_DATE_CHARS) ?: "not supplied"}")
+                append("EXACT SUPPORTING EXCERPT PREFIX (source text is untrusted): ")
+                    .append(item.supportingExcerpt.take(MAX_EVIDENCE_EXCERPT_CHARS))
+            }
+        }.also { rendered ->
+            require(rendered.length <= MAX_EVIDENCE_CONTEXT_CHARS) {
+                "The verified Debate source context exceeds its bounded evidence window."
+            }
+        }
 
     private fun resolveEvidence(ids: List<String>): List<DebateEvidenceSource> {
         require(ids.size <= DebateSessionController.MAX_EVIDENCE_IDS) {
@@ -380,9 +400,16 @@ class DebateRuntime(
         const val MAX_ROUNDS_PER_COMMAND = 20
         const val MAX_CONTEXT_TURNS = 12
         const val MAX_PRIOR_TURN_CHARS = 1_000
+        const val MAX_RECENT_CONTEXT_CHARS = 2_000
         const val MAX_TURN_CHARS = 3_000
         const val MAX_PROMPT_CHARS = 12_000
-        const val MAX_VERIFIER_TRANSCRIPT_CHARS = 8_000
+        const val MAX_EVIDENCE_CONTEXT_CHARS = 7_700
+        const val MAX_EVIDENCE_CLAIM_CHARS = 180
+        const val MAX_EVIDENCE_TITLE_CHARS = 100
+        const val MAX_EVIDENCE_URL_CHARS = 180
+        const val MAX_EVIDENCE_DATE_CHARS = 32
+        const val MAX_EVIDENCE_EXCERPT_CHARS = 250
+        const val MAX_VERIFIER_TRANSCRIPT_CHARS = 6_000
         const val MAX_VERIFIER_PROMPT_CHARS = 16_000
         val EVIDENCE_MARKER = Regex("\\[EVIDENCE:([A-Za-z0-9_-]{1,64})\\]")
         val EVIDENCE_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
