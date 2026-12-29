@@ -282,7 +282,7 @@ data class AggregatedAgentResults(
 /** Preserves disagreement and provenance; aggregation is not a correctness verdict. */
 object IndependentResultAggregator {
     fun aggregate(results: List<AgentWorkerResult>): AggregatedAgentResults {
-        val claims = results.filter { it.status == AgentExecutionStatus.SUCCEEDED }.flatMap { it.claims }
+        val claims = results.filter { it.status == AgentExecutionStatus.SUCCEEDED && it.verificationReceipt != null }.flatMap { it.claims }
         val duplicates = claims.groupBy { it.key to it.value }
             .values.filter { it.size > 1 }.flatten()
         val conflicts = claims.groupBy { it.key }
