@@ -12,7 +12,12 @@ class GitHubRepositorySkill(
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
-    override fun requiresOwnerApproval(task: BrainTask): Boolean = false
+    override fun requiresOwnerApproval(task: BrainTask): Boolean {
+        val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase() ?: return true
+        // Repository mutations require approval unless the encrypted owner
+        // standing non-payment authority is enabled by TaskOrchestrator.
+        return action in setOf("WRITE_FILE", "CREATE_ISSUE", "CREATE_PULL_REQUEST")
+    }
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match GitHub connector." }
