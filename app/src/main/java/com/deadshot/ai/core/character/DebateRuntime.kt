@@ -195,7 +195,8 @@ class DebateRuntime(
             speech.speak(
                 text = response.text.trim(),
                 languageTag = "bn-BD",
-                characterId = characterId
+                characterId = characterId,
+                voiceProfileId = character.voiceProfileId
             )
         }
         mutableState.value = mutableState.value.copy(
