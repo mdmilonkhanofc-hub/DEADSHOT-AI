@@ -1277,8 +1277,9 @@ private fun MotionStatusCard(state: MotionState, source: String) {
         MotionState.THINKING -> "কাজের পরিকল্পনা তৈরি হচ্ছে"
         MotionState.EXECUTING -> "বাস্তব engine কাজ সম্পাদন করছে"
         MotionState.AWAITING_APPROVAL -> "আপনার অনুমতির অপেক্ষায়"
-        MotionState.VERIFYING -> "ফলাফল স্বাধীনভাবে যাচাই হচ্ছে"
-        MotionState.VERIFIED -> "যাচাইকৃতভাবে সম্পন্ন"
+        MotionState.VERIFYING -> "ফলাফল যাচাই চলছে"
+        MotionState.COMPLETED -> "ইঞ্জিনের কাজ সম্পন্ন · যাচাই বাকি"
+        MotionState.VERIFIED -> "স্বাধীনভাবে যাচাইকৃতভাবে সম্পন্ন"
         MotionState.FAILED -> "কাজ ব্যর্থ হয়েছে"
         MotionState.PAUSED -> "কাজ সাময়িকভাবে বিরতিতে"
         MotionState.CANCELLED -> "কাজ বাতিল করা হয়েছে"
@@ -1437,7 +1438,8 @@ private fun MotionStatusCard(state: MotionState, source: String) {
                 Text(label, style = MaterialTheme.typography.labelLarge, color = color)
                 Text(
                     when (state) {
-                        MotionState.VERIFIED -> "সফলতা যাচাই evidence-এর পরেই দেখানো হয়েছে।"
+                        MotionState.COMPLETED -> "Engine কাজ শেষ করেছে; independent verifier evidence এখনো দেখানো হয়নি।"
+                        MotionState.VERIFIED -> "স্বাধীন verifier evidence পাওয়ার পরেই যাচাইকৃত দেখানো হয়েছে।"
                         MotionState.AWAITING_APPROVAL -> "কোনো sensitive action অনুমোদনের আগে চলবে না।"
                         MotionState.FAILED, MotionState.CANCELLED -> "কোনো সফলতার দাবি করা হচ্ছে না।"
                         else -> "অগ্রগতি কেবল runtime event থেকে দেখানো হচ্ছে; অনুমানভিত্তিক শতাংশ নয়।"
@@ -2986,6 +2988,7 @@ private fun OrbCanvas(
         AudioUiMode.ERROR -> Color(0xFFFF7B83)
         AudioUiMode.THINKING -> Color(0xFFFFC66D)
         AudioUiMode.IDLE -> when (state) {
+            MotionState.COMPLETED -> Color(0xFF6AD7F4)
             MotionState.VERIFIED -> Color(0xFF68E0BD)
             MotionState.FAILED, MotionState.CANCELLED -> Color(0xFFFF7B83)
             MotionState.AWAITING_APPROVAL -> Color(0xFFFFC66D)
@@ -3001,7 +3004,8 @@ private fun OrbCanvas(
             AudioUiMode.ERROR -> "Voice system-এ সমস্যা হয়েছে"
             AudioUiMode.IDLE -> when (state) {
                 MotionState.IDLE -> "DEADSHOT প্রস্তুত"
-                MotionState.VERIFIED -> "কাজ যাচাই হয়েছে"
+                MotionState.COMPLETED -> "ইঞ্জিনের কাজ শেষ হয়েছে; যাচাই বাকি"
+                MotionState.VERIFIED -> "কাজ স্বাধীনভাবে যাচাই হয়েছে"
                 MotionState.FAILED -> "কাজে সমস্যা হয়েছে"
                 MotionState.CANCELLED -> "কাজ বাতিল হয়েছে"
                 MotionState.AWAITING_APPROVAL -> "অনুমতির অপেক্ষায়"
