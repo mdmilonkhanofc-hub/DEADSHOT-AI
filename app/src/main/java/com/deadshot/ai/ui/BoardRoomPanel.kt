@@ -63,6 +63,9 @@ internal fun BoardRoomPanel(
     val current = sessions
         .filter { it.status in setOf(BoardMeetingStatus.CREATED, BoardMeetingStatus.ACTIVE, BoardMeetingStatus.PAUSED) }
         .maxByOrNull { it.updatedAtEpochMillis }
+    val lastFinalized = sessions
+        .filter { it.status == BoardMeetingStatus.ENDED && !it.minutes.isNullOrBlank() }
+        .maxByOrNull { it.updatedAtEpochMillis }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -90,6 +93,21 @@ internal fun BoardRoomPanel(
             }
 
             if (current == null) {
+                lastFinalized?.let { previous ->
+                    Text("LAST VERIFIED BOARD MINUTES", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        previous.topic + " · " + previous.teamId.name + " · " +
+                            (previous.verification?.summary ?: "Independent verification details unavailable."),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(previous.minutes.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Evidence IDs: " + previous.verification?.evidenceIds?.joinToString(", ").orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
                         onClick = { selectedTeam = BoardTeamId.NORMAL },
@@ -193,14 +211,20 @@ internal fun BoardRoomPanel(
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     current.agenda.forEachIndexed { index, item ->
+                        val stage = when {
+                            item.id in current.completedAgendaItemIds -> "COMPLETED"
+                            item.id == current.activeAgendaItemId -> "ACTIVE"
+                            else -> "UP NEXT"
+                        }
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (stage == "ACTIVE") MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                                 Text(
-                                    "${index + 1}. ${item.title}",
+                                    "${index + 1}. $stage · ${item.title}",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
