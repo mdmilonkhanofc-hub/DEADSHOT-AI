@@ -1,0 +1,82 @@
+package com.deadshot.ai.core.brain
+
+import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.skills.DeadshotSkill
+import com.deadshot.ai.core.skills.SkillRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class TaskOrchestratorVerificationTest {
+    @Test fun successfulExecutionWithoutVerifierIsNotVerified() = runBlocking {
+        val registry = SkillRegistry()
+        registry.register(fakeSkill(verifier = null))
+        val result = TaskOrchestrator(registry).execute(task())
+
+        assertEquals(TaskStatus.SUCCEEDED_UNVERIFIED, result.status)
+        assertNull(result.verificationReceipt)
+    }
+
+    @Test fun exactTaskAndOutputBoundReceiptIsRequiredForVerifiedSuccess() = runBlocking {
+        val request = task()
+        val registry = SkillRegistry()
+        registry.register(fakeSkill { task, output ->
+            SkillVerificationReceipt.create(
+                task = task,
+                output = output,
+                verifierId = "test.room-readback",
+                verifierVersion = "1.0.0",
+                artifactId = "note-42",
+                artifactSha256 = "b".repeat(64),
+                evidenceReference = "db-readback:note:42"
+            )
+        })
+
+        val result = TaskOrchestrator(registry).execute(request)
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertNotNull(result.verificationReceipt)
+    }
+
+    @Test fun receiptForDifferentInputCannotVerifyCurrentExecution() = runBlocking {
+        val registry = SkillRegistry()
+        registry.register(fakeSkill { task, output ->
+            SkillVerificationReceipt.create(
+                task = task.copy(instruction = "a different request"),
+                output = output,
+                verifierId = "test.readback",
+                verifierVersion = "1.0.0",
+                artifactId = "artifact-1",
+                artifactSha256 = "c".repeat(64),
+                evidenceReference = "db-readback:artifact-1"
+            )
+        })
+
+        val result = TaskOrchestrator(registry).execute(task())
+        assertEquals(TaskStatus.FAILED, result.status)
+        assertNull(result.verificationReceipt)
+    }
+
+    private fun task() = BrainTask(
+        id = "test-task-1",
+        instruction = "Create a local test note.",
+        skillId = "test.skill",
+        actionKind = ActionKind.CREATE_LOCAL_DRAFT
+    )
+
+    private fun fakeSkill(
+        verifier: (suspend (BrainTask, String) -> SkillVerificationReceipt?)? = null
+    ) = object : DeadshotSkill {
+        override val id = "test.skill"
+        override val displayName = "Verification test skill"
+
+        override suspend fun execute(task: BrainTask): Result<String> =
+            Result.success("Persisted note note-42")
+
+        override suspend fun verifyExecution(
+            task: BrainTask,
+            output: String
+        ): SkillVerificationReceipt? = verifier?.invoke(task, output)
+    }
+}
