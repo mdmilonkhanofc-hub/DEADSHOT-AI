@@ -46,6 +46,7 @@ import com.deadshot.ai.core.data.LocalNoteRepository
 import com.deadshot.ai.core.execution.ExecutionController
 import com.deadshot.ai.core.character.CharacterRegistry
 import com.deadshot.ai.core.character.DebateSessionController
+import com.deadshot.ai.core.character.DebateRuntime
 import com.deadshot.ai.core.motion.MotionRuntime
 import com.deadshot.ai.core.mission.EncryptedMissionJournal
 import com.deadshot.ai.core.mission.MissionRuntime
@@ -69,6 +70,7 @@ import com.deadshot.ai.core.skills.MotionIntensity
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.ExecutableSkillRegistry
 import com.deadshot.ai.core.skills.LocalNoteSkill
+import com.deadshot.ai.core.skills.DebateExecutionSkill
 import com.deadshot.ai.core.skills.MotionProfileCatalog
 import com.deadshot.ai.core.skills.MotionProfileClass
 import com.deadshot.ai.core.skills.SkillMotionCompiler
@@ -133,6 +135,7 @@ class AppContainer(context: Context) {
     val motionProfiles = MotionProfileCatalog()
     val characterRegistry = CharacterRegistry()
     val debateSessionController = DebateSessionController(characterRegistry)
+    val debateRuntime = DebateRuntime(characterRegistry, debateSessionController, masterBrain, speechOutput)
     private val chats = ChatRepository(database.messages())
     private val notes = LocalNoteRepository(database.notes())
     private val integratedProductionSkillIds = setOf(
@@ -141,7 +144,8 @@ class AppContainer(context: Context) {
         "sound_designer",
         "creator_timeline_materializer",
         "professional_video_editor",
-        "youtube_channel_analyst"
+        "youtube_channel_analyst",
+        "debate_session"
     )
     private val modelAssistedTextSkillIds = setOf(
         "documentary_story_architect",
@@ -291,6 +295,14 @@ class AppContainer(context: Context) {
                 profile("youtube_channel_analyst"),
                 youtubeApiClient,
                 generate = { request -> masterBrain.generate(request) }
+            )
+        )
+
+        professionalSkillRegistry.register(
+            DebateExecutionSkill(
+                profile("debate_session"),
+                characterRegistry,
+                debateRuntime
             )
         )
 
