@@ -13,6 +13,7 @@ import kotlin.math.abs
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
@@ -50,6 +51,15 @@ data class MotionFrame(val elapsedMillis: Long = 0L) {
         val phase = (elapsedMillis % periodMillis).toFloat() / periodMillis.toFloat()
         return phase * degrees
     }
+}
+
+/**
+ * Fixed app-level motion context for first-party Compose transitions.
+ * Use for explicitly owner-required product interactions such as the drawer;
+ * custom frame-driven motions continue to use MotionFrameClock directly.
+ */
+internal object DeadshotMotionDurationScale : MotionDurationScale {
+    override val scaleFactor: Float = 1f
 }
 
 val LocalMotionFrame = staticCompositionLocalOf<State<MotionFrame>> {
