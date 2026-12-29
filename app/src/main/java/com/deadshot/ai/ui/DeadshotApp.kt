@@ -15,7 +15,6 @@ import android.webkit.WebView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FileOpen
 import com.deadshot.ai.core.browser.BrowserSessionController
 import com.deadshot.ai.core.browser.BrowserActionStatus
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
@@ -805,7 +804,7 @@ private fun StudioScreen(modifier: Modifier) {
                         enabled = !exporting,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Default.FileOpen, contentDescription = null)
+                        Icon(Icons.Default.Description, contentDescription = null)
                         Spacer(Modifier.width(7.dp))
                         Text("Import CSV from phone")
                     }
