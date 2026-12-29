@@ -4304,6 +4304,12 @@ private fun SettingsScreen(
                         ) { Text("Install offline voices") }
                         TextButton(onClick = { audioVm.refresh() }) { Text("Refresh") }
                     }
+                    Text(
+                        "Available offline Bengali voice identities: ${audioState.banglaOfflineVoices.size} · target: 6 distinct voices",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (audioState.banglaOfflineVoices.size >= 6) Color(0xFF68E0BD)
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Divider()
                     Text("Six Personal Agent voice identities", style = MaterialTheme.typography.titleMedium)
                     Text(
