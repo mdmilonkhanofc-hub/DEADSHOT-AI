@@ -51,12 +51,24 @@ class McpToolGateway(
             val runtime = Runtime(client, descriptors)
             val previous = runtimes.putIfAbsent(serverId, runtime)
             if (previous != null) {
-                runCatching { client.closeSession() }
+                try {
+                    client.closeSession()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A duplicate-session cleanup failure must not hide the active runtime.
+                }
                 return listAvailable(configuration, previous)
             }
             return listAvailable(configuration, runtime)
         } catch (failure: Exception) {
-            runCatching { client.closeSession() }
+            try {
+                client.closeSession()
+            } catch (cancelled: CancellationException) {
+                if (failure !is CancellationException) throw cancelled
+            } catch (_: Exception) {
+                // Preserve the original connection failure; cleanup is best-effort.
+            }
             throw failure
         }
     }
@@ -143,7 +155,13 @@ class McpToolGateway(
 
     suspend fun disconnect(serverId: String) {
         val runtime = runtimes.remove(serverId) ?: return
-        runCatching { runtime.client.closeSession() }
+        try {
+            runtime.client.closeSession()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The runtime is already detached; a transport close error is non-fatal.
+        }
     }
 
     suspend fun disconnectAll() {
