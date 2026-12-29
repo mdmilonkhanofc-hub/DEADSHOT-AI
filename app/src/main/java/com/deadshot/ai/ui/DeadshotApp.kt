@@ -8,7 +8,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -243,49 +246,128 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val motion by vm.motion.collectAsStateWithLifecycle()
     val network by vm.connectivity.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
 
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(16.dp))
-        Orb(motion)
-        Text(
-            when (network) {
-                ConnectivityState.ONLINE_READY -> "Internet available"
-                ConnectivityState.ONLINE_DEGRADED -> "Internet not validated"
-                ConnectivityState.OFFLINE_LOCAL -> "Local capabilities only"
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (messages.isEmpty()) {
-                item { Text("বাংলায় লিখুন। এই foundation build-এ “নোট তৈরি করো: ...” command পরীক্ষা করা যাবে।") }
-            }
-            items(messages, key = { it.id }) { MessageBubble(it) }
-        }
-        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Message DEADSHOT…") },
-                maxLines = 4,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = {
-                    vm.send(draft)
-                    draft = ""
-                })
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    }
+
+    Box(
+        modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                listOf(Color(0xFF070B13), Color(0xFF0B1422), Color(0xFF090F19))
             )
-            IconButton(enabled = draft.isNotBlank() && !busy, onClick = {
-                vm.send(draft)
-                draft = ""
-            }) {
-                if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Default.Send, contentDescription = "Send")
+        )
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "DEADSHOT AI",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                "YOUR ULTIMATE AI ASSISTANT",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(2.dp))
+            Orb(motion)
+            Surface(
+                color = Color(0xFF111D2C),
+                shape = RoundedCornerShape(50),
+                tonalElevation = 2.dp
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    val ready = network == ConnectivityState.ONLINE_READY
+                    Surface(
+                        Modifier.size(7.dp),
+                        shape = RoundedCornerShape(50),
+                        color = if (ready) Color(0xFF68E0BD) else Color(0xFFFFC66D)
+                    ) {}
+                    Text(
+                        when (network) {
+                            ConnectivityState.ONLINE_READY -> "ONLINE · validated"
+                            ConnectivityState.ONLINE_DEGRADED -> "NETWORK · unvalidated"
+                            ConnectivityState.OFFLINE_LOCAL -> "OFFLINE · local capabilities"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(top = 10.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (messages.isEmpty()) {
+                    item {
+                        Surface(
+                            color = Color(0x99131F30),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("কীভাবে সাহায্য করতে পারি?", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "বাংলায় বা English-এ লিখুন। বর্তমানে যাচাইকৃত local skill: “নোট তৈরি করো: ...”।",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                items(messages, key = { it.id }) { MessageBubble(it) }
+            }
+            Surface(
+                color = Color(0xFF111B29),
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                tonalElevation = 3.dp
+            ) {
+                Row(
+                    Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("বাংলায় লিখুন বা ask DEADSHOT…") },
+                        maxLines = 4,
+                        shape = RoundedCornerShape(18.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = {
+                            vm.send(draft)
+                            draft = ""
+                        }),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedContainerColor = Color.Transparent
+                        )
+                    )
+                    IconButton(enabled = draft.isNotBlank() && !busy, onClick = {
+                        vm.send(draft)
+                        draft = ""
+                    }) {
+                        if (busy) CircularProgressIndicator(Modifier.size(21.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.Send, contentDescription = "Send message")
+                    }
+                }
             }
         }
     }
