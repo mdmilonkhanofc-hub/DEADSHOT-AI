@@ -17,6 +17,7 @@ enum class BoardMemberState {
     WAITING_APPROVAL, VERIFYING, RESULT_READY, BLOCKED, FAILED, PAUSED
 }
 enum class BoardTurnKind { OWNER, MEMBER }
+enum class BoardNoteType { DECISION, DISSENT, OPEN_ITEM }
 
 data class BoardAgendaItem(val id: String, val title: String, val objective: String) {
     init {
@@ -356,9 +357,9 @@ class BoardMeetingController(
         )
     }
 
-    @Synchronized fun addDecision(id: String, text: String) = addNote(id, text, 0)
-    @Synchronized fun addDisagreement(id: String, text: String) = addNote(id, text, 1)
-    @Synchronized fun addUnresolvedItem(id: String, text: String) = addNote(id, text, 2)
+    @Synchronized fun addDecision(id: String, text: String) = addNote(id, text, BoardNoteType.DECISION)
+    @Synchronized fun addDisagreement(id: String, text: String) = addNote(id, text, BoardNoteType.DISSENT)
+    @Synchronized fun addUnresolvedItem(id: String, text: String) = addNote(id, text, BoardNoteType.OPEN_ITEM)
 
     @Synchronized
     fun pause(id: String) = update(id) { current ->
@@ -481,13 +482,13 @@ class BoardMeetingController(
         sessions.values.filter { it.status == BoardMeetingStatus.ACTIVE }
             .maxByOrNull { it.updatedAtEpochMillis }
 
-    private fun addNote(id: String, text: String, kind: Int) = update(id) { current ->
+    private fun addNote(id: String, text: String, kind: BoardNoteType) = update(id) { current ->
         require(current.status == BoardMeetingStatus.ACTIVE || current.status == BoardMeetingStatus.PAUSED)
         require(text.isNotBlank() && text.length <= MAX_NOTE_CHARS)
         when (kind) {
-            0 -> current.copy(decisions = current.decisions + text.trim())
-            1 -> current.copy(disagreements = current.disagreements + text.trim())
-            else -> current.copy(unresolvedItems = current.unresolvedItems + text.trim())
+            BoardNoteType.DECISION -> current.copy(decisions = current.decisions + text.trim())
+            BoardNoteType.DISSENT -> current.copy(disagreements = current.disagreements + text.trim())
+            BoardNoteType.OPEN_ITEM -> current.copy(unresolvedItems = current.unresolvedItems + text.trim())
         }
     }
 
