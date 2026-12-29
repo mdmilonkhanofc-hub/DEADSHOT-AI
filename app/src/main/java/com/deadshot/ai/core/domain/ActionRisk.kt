@@ -25,6 +25,7 @@ object ActionRiskPolicy {
         if (reminderOnly) return false
         return PAYMENT_INTENT.containsMatchIn(activeIntent) ||
             BENGALI_PAYMENT_INTENT.containsMatchIn(activeIntent) ||
+            MONEY_TRANSFER_INTENT.containsMatchIn(activeIntent) ||
             MONEY_AMOUNT_ACTION.containsMatchIn(activeIntent)
     }
     fun classify(kind: ActionKind): ActionRisk = when (kind) {
@@ -106,10 +107,13 @@ object ActionRiskPolicy {
         """(?:(?:করবে না|করবেন না|করো না|কোরো না|করার দরকার নেই|দিও না|দেবেন না|পাঠাবে না|পাঠাবেন না).{0,32}(?:পাবলিশ|প্রকাশ|আপলোড|ডিলিট|মুছে|পেমেন্ট|ট্রান্সফার|শেয়ার|শেয়ার|পাঠা)|(?:পাবলিশ|প্রকাশ|আপলোড|ডিলিট|মুছে|পেমেন্ট|ট্রান্সফার|শেয়ার|শেয়ার|পাঠা).{0,24}(?:করবে না|করবেন না|করো না|কোরো না|করার দরকার নেই|দিও না|দেবেন না|পাঠাবে না|পাঠাবেন না))"""
     )
     private val PAYMENT_INTENT = Regex(
-        """\b(pay(?:ment)?|purchase(?:d)?|buy|checkout|transfer|withdraw(?:al)?|deposit|donat(?:e|ion)|subscription|renew(?:al)?|charge|billing|bill payment|refund|send money|bank transfer|money transfer|autopay)\b"""
+        """\b(pay(?:ment)?|purchase(?:d)?|buy|checkout|withdraw(?:al)?|deposit|donat(?:e|ion)|subscription|renew(?:al)?|billing|bill payment|invoice|refund|autopay|settle (?:the )?(?:bill|invoice|payment))\b"""
+    )
+    private val MONEY_TRANSFER_INTENT = Regex(
+        """\b(bank|wire|money|funds)\s+transfer\b|\btransfer\s+(?:money|funds|to (?:a )?(?:bank|account)|to my bank)\b|\b(send|wire)\s+(?:money|funds)\b"""
     )
     private val BENGALI_PAYMENT_INTENT = Regex(
-        """(?:পেমেন্ট|পে কর|পরিশোধ|টাকা পাঠ|টাকা ট্রান্সফার|ট্রান্সফার কর|টাকা তুল|উত্তোলন|জমা দাও|কিনে ফেল|কেনাকাটা কর|সাবস্ক্রিপশন|রিচার্জ|চার্জ কর|বিল পরিশোধ|বিলটা? (?:দিয়ে|দিয়ে) দাও|বিদ্যুৎ বিল (?:দিয়ে|দিয়ে) দাও|রিফান্ড|দান কর|অনুদান|অর্ডার কর|বিকাশ.{0,32}(?:পাঠা|ট্রান্সফার|পেমেন্ট)|নগদ.{0,32}(?:পাঠা|ট্রান্সফার|পেমেন্ট)|রকেট.{0,32}(?:পাঠা|ট্রান্সফার|পেমেন্ট))"""
+        """(?:পেমেন্ট|পে কর|পরিশোধ|টাকা পাঠ|টাকা ট্রান্সফার|টাকা তুল|উত্তোলন|জমা দাও|কিনে ফেল|কেনাকাটা কর|সাবস্ক্রিপশন|রিচার্জ|বিল পরিশোধ|বিলটা? (?:দিয়ে|দিয়ে) দাও|বিদ্যুৎ বিল (?:দিয়ে|দিয়ে) দাও|রিফান্ড|দান কর|অনুদান|অর্ডার কর|বিকাশ.{0,32}(?:পাঠা|ট্রান্সফার|পেমেন্ট)|নগদ.{0,32}(?:পাঠা|ট্রান্সফার|পেমেন্ট)|রকেট.{0,32}(?:পাঠা|ট্রান্সফার|পেমেন্ট))"""
     )
     private val NEGATED_FINANCIAL_INTENT = Regex(
         """\b(do not|don't|dont|never|without|not to|avoid)\s+(?:[a-z]+\s+){0,3}(?:pay(?:ment)?|purchase|buy|transfer|withdraw|deposit|donate|checkout|refund|send money)\b"""
