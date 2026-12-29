@@ -5,6 +5,7 @@ Single-owner, Bengali-first Android personal assistant.
 **Active execution plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Execution status:** `docs/THREE_PHASE_EXECUTION_STATUS.md`  
 **Phase ledger:** `docs/PHASE_EXECUTION_LEDGER.md`  
+**Phase 2 character/Board Room spec:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
 **Active implementation branch:** `execution/three-phase-plan`
 
 ## Product invariants
@@ -29,15 +30,15 @@ The Debate runtime is distinct from Board Meeting. It supports registered partic
 
 The inspected source provides monogram/presentation fallback but no character avatar image assets. Actual offline Bangla TTS availability, audible character distinction and Keystore recovery still require an Android 11+ physical-device test.
 
-## Three sequential phases
+## Three phases and parallel foundation lanes
 
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Core intelligence, specialist agents, Normal/Dark and Debate completion | **In progress — not accepted** |
-| 2 | Real Agent Board Meeting and full capability integration | Blocked until Phase 1 acceptance |
+| 2 | Character teams, differentiated voice/personality, dynamic Normal/Dark Chat, real Agent Board Meeting | **Foundation active; runtime integration gated by Phase 1 acceptance** |
 | 3 | System-wide hardening, physical-device acceptance and release | Blocked until Phase 2 acceptance |
 
-A distinct, durable Board Meeting coordinator, agenda/chair workflow, evidence-and-dissent-aware minutes store and Board Room UI are Phase 2 work. Debate must not be renamed or presented as Board Meeting.
+Phase 2 foundation now includes registry-backed three-member-per-team roster validation and dynamic Normal/Dark palette tokens with animated Chat theme wiring. These are not yet wired to the historic six-member production roster or live meeting UI. A distinct durable Board Meeting coordinator, agenda/chair workflow, evidence-and-dissent-aware minutes store, member-specific voices and avatar Board Room remain Phase 2 integration work. Debate must not be renamed or presented as Board Meeting. Phase 1 validation and independent Phase 2 foundation may proceed in parallel; integration/acceptance still waits for Phase 1 acceptance.
 
 ## Verification and CI
 
