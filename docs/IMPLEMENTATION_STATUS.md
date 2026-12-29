@@ -1,42 +1,39 @@
-# Implementation status — evidence based
+# DEADSHOT AI — current implementation status
 
-**Current branch:** implementation/v3.4-foundation  
-**Audited source baseline:** df8e35bccf63bf907b6fbe7b12aec1d902599b72  
-**Verification policy:** CI/build/test execution is paused until all ten implementation phases and their wiring converge.
+**Repository:** `mdmilonkhanofc-hub/DEADSHOT-AI`  
+**Branch:** `implementation/v3.4-foundation`  
+**Audited source HEAD:** `ac0846c6fb3a0c579929e57a0e471313df830716`  
+**Acceptance state:** **0/10 phases accepted complete.** This is source-level implementation progress, not a release declaration.
 
-| Area | Source status at audited baseline | Limitation / truth boundary |
+## Ten-phase execution status
+
+| Phase | Current source implementation | Remaining acceptance boundary |
 |---|---|---|
-| Android foundation | Source present; CI #23 passed on older SHA | The passing run does not validate current HEAD. |
-| Frontend | Initial Compose Chat/History/Settings shell | Final Home/History/Studio/Security layout, visual direction and complete screen interactions remain outstanding. |
-| Persistence | Room chat/notes; encrypted mission journal | Not yet encrypted personal semantic memory, RAG or knowledge graph. |
-| Bengali text fast path | Deterministic local note command | Not general Bengali reasoning or voice command. |
-| Capability/Sentinel | Registry, connectivity classes, conservative deny-by-default gate | Full risk model, approval UI, scoped credential broker and trusted approval proof remain incomplete. |
-| Executable skills | 1 registered local skill: notes.create | All other skills remain unavailable until production handlers and health gates are wired. |
-| Professional skills | 16 quality-gated profiles | All 16 are SPECIFIED_ONLY, not operational production skills. |
-| Specialist agents | 15 role definitions and bounded worker orchestration | Production specialist adapters registered: 0. |
-| Motion | Shared runtime, one compiled skill profile, animated Orb | Feature templates, automatic onboarding for all skills, voice/avatar/Git/browser/media motions and performance/visual regression are incomplete. |
-| Characters/Debate | Normal/Dark registry; 12-member cap; no round cap; domain model | No real voice/avatar debate stage, persistent Boardroom UI or independent verifier adapter. |
-| Mission runtime | Encrypted journal, DAG validation, atomic sequence updates, approval binding model, note mission | No full background scheduler, safe multi-worker DAG executor, resource arbitration or process-death side-effect reconciliation. |
-| Provider keys | Android Keystore AES-GCM vault | No live inference router, quota probe, provider failover or zero-cost spending enforcement. |
-| Voice/perception | Not integrated | Offline ASR/TTS/wake/VAD, interruption, realtime audio, file/screen multimodal input outstanding. |
-| Memory/RAG | Not integrated | Room notes are not personal memory/RAG. |
-| MCP/OAuth/connectors/Git | Not integrated | No live OAuth session, MCP host, connector catalog or complete Git engine. |
-| Browser/device/screen | Not integrated | No operational browser or offline phone-control matrix. |
-| Research/documents/productivity/Creator | Not integrated in target branch | No full output/media production pipeline. |
-| CI history | #23 success on older SHA; #24 and #25 failed | Failure-log inspection and all repairs deferred to the final integrated verification window. |
-| Release/device | Not release-ready | No signed APK or physical HOT 11S acceptance. |
+| 1. Android foundation and product shell | Compose/Room application; permanent Chat, History and Settings navigation; Browser and Document Studio open contextually from Chat; saved destination state, Back handling and searchable History. | No separate permanent Home or Security destination; lifecycle/rotation, accessibility, full navigation and target-device acceptance remain. |
+| 2. Motion and interaction platform | App-owned frame clock independent of Android animator scale; fixed 1.0 Compose motion scale for Drawer; Orb, page/contextual entrances, message arrival/scroll, state cards, custom spinners/progress and skill motion profiles. | Exact-head build/visual regression, Android scale-zero test, sustained 60 Hz performance, battery/thermal/memory and screen-reader acceptance remain. Full avatar/TTS lip-sync is incomplete. |
+| 3. Bengali voice and perception | Existing ASR/VAD/wake-word/model-pack lifecycle, Android TTS/audio runtime and foreground microphone service; Chat now has permission-gated microphone start/stop. Screen capture and OCR/insight path exists. | No bundled offline model weights; voice quality is device/installed-model dependent. Barge-in, attachment/media intake, long-session reliability and physical-device acceptance remain. |
+| 4. Master Brain and provider gateway | MasterBrain/model routing, local-runtime and free-only provider paths, encrypted provider-key vault and budget/quota safeguards exist in source. | Model installation, provider credential setup, end-to-end routing/failover, real quota and cost telemetry, streaming/cancellation and device benchmarks are unverified. |
+| 5. Memory, RAG and context | Android Keystore AES-GCM memory store; bounded candidate retrieval and local BM25 re-ranking with Bengali Unicode tokenization; context compiler labels memory as untrusted and separates catalogue metadata. | This is not vector/neural RAG. Full document provenance/ingestion, knowledge graph, inspect/correct/export/delete lifecycle and target-device validation remain. |
+| 6. Skills, agents and missions | 20 professional skill profiles; 17 engine-integrated source paths and 3 model-assisted text-only paths; 15 specialist worker-role adapters; bounded orchestration, mission journal and Debate foundations. Chat Stop can cancel active foreground command/approval jobs. | Readiness is not device verification. Durable approval/checkpoint recovery, independent verifier/Boardroom, exact adapter health checks, idempotency and process-death recovery remain. |
+| 7. Connectors, MCP and Git | MCP Streamable HTTP gateway/allowlist; Google Identity OAuth/YouTube paths; Settings-based GitHub fine-grained PAT verify/rotate/refresh/remove, Keystore-backed credential storage, fixed-origin REST adapter and registered repository skill. | GitHub REST support is not a native Git object database. Full clone/diff/merge/branch mutations/Actions management, general OAuth/PKCE centre, connector intake/SBOM/quarantine and external-account acceptance remain. |
+| 8. Browser and Android operator | Sandboxed HTTPS WebView with visible-page inspection, bounded interaction and stop; Android native operator, screen capture/OCR and permission-bound actions exist. | Not full Chrome/Playwright or unrestricted phone control. Secure/protected surfaces, downloads/multiple tabs, complete accessibility-tree coverage and postcondition/device tests remain. |
+| 9. Documents, research and creator/media | Document Studio exports PDF/DOCX/XLSX; bounded SAF import supports DOCX/XLSX/CSV/TXT; formula text is not executed. Research metadata, WAV narration/mixing, timeline/video preview, rights/QA and YouTube private-publish code paths exist. | PDF import/OCR is unsupported. Office import is text extraction, not full-fidelity editing; XLSX imports first worksheet and keeps formulas literal. Spreadsheet formula/chart computation, licensed media sourcing, full editor, 2K media QA and publishing recovery remain. |
+| 10. Security, reliability and release | Security/policy/resource/permission foundations and prior CI history exist. | No exact-HEAD build, complete integrated test matrix, dependency/SBOM/licence audit, physical Android 11 acceptance, signed APK, upgrade/rollback test or release evidence. |
 
-## Historical CI record
+## Source inventory at audited HEAD
 
-- Run #23: commit 21ff79e20b5c0cfce8b6cd1bdcf600a6e5fb2603; JVM unit tests, debug APK, checksum and artifact upload passed.
-- Run #24: commit 35140ba14f313b1bb08b7bef740be212881290c7; app unit tests and APK assembly passed; Android instrumentation test failed at compile stage.
-- Run #25: commit 93f97f8f67fbace402ce0da6ab5751094ca38c60; failed. Detailed triage deferred; no blind rerun.
-- Automatic workflow triggers are disabled for the implementation window. Workflow dispatch is manual only, after all ten phase implementations converge.
+- 156 production Kotlin source files.
+- 44 JVM test source files.
+- 2 Android instrumentation test source files.
+- 20 professional skill profiles, 17 engine-integrated source paths and 3 model-assisted text-only paths.
+- 15 specialist worker-role adapters.
+- Permanent destinations: Chat, History and Settings. Browser and Document Studio are contextual workspaces.
+- Motion contract and GitHub/Office UI wiring are present in source, but have not been proven on hardware.
 
-## Phase 1 SDK baseline
+## Verification truth
 
-- Gradle wrapper 9.6.0; AGP 9.4.0; JDK 17
-- compileSdk 37; Build Tools 37.0.0
-- minSdk 30; targetSdk 36
+GitHub Actions is configured for manual dispatch. The connected GitHub tool surface available in this session exposes repository and file operations but not workflow dispatch. No build, unit-test, instrumentation or APK task was executed for this source HEAD. Historical run #25 was on an older SHA and failed Android-test compilation on an unresolved `assertExists` import; that import has since been removed and instrumentation coverage expanded, but no new pass is claimed.
 
-A source file, role profile, UI indicator or old successful CI run is not proof that the current head is passing or release-ready.
+No APK has been produced from this audited source HEAD. The latest source has passed repository/static consistency review only. A source file, adapter registration, test source or older successful run is not proof of runtime correctness.
+
+The owner-required animation behavior is recorded in `docs/ANIMATION_ACCEPTANCE.md`. Android's global animation scales must not disable DEADSHOT-owned motion, but actual Android 11 scale-zero behavior, frame pacing, thermal/battery use, TalkBack and microphone operation still require a real-device acceptance pass.
