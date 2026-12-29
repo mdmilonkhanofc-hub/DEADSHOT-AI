@@ -554,7 +554,16 @@ class BoardMeetingController(
             session.completedAgendaItemIds.all { done -> session.agenda.any { it.id == done } })
         require(session.activeAgendaItemId == null ||
             session.agenda.any { it.id == session.activeAgendaItemId } &&
-                session.activeAgendaItemId !in session.completedAgendaItemIds)
+                session.activeAgendaItemId !in session.completedAgendaItemIds &&
+                session.completedAgendaItemIds.size < session.agenda.size)
+        if (session.status in setOf(
+                BoardMeetingStatus.CREATED, BoardMeetingStatus.ACTIVE, BoardMeetingStatus.PAUSED
+            )
+        ) {
+            require(session.activeAgendaItemId != null ||
+                session.completedAgendaItemIds.size == session.agenda.size
+            ) { "A non-terminal restored Board session has an incomplete but inactive agenda." }
+        }
         validateEvidenceIds(session.availableEvidenceIds)
         require(session.turns.size <= MAX_TURNS)
         session.turns.forEachIndexed { index, turn ->
