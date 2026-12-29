@@ -4,6 +4,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +35,14 @@ class EncryptedPersonalAgentMemoryStoreTest {
         assertEquals("MUSE-only creative brief", museTurns.first().text)
         assertTrue(nexaTurns.none { it.text.contains("MUSE-only") })
         assertTrue(museTurns.none { it.text.contains("NEXA-only") })
+
+        val encryptedFile = java.io.File(context.filesDir, "secure/agent-memory/nexa.v1")
+        val encryptedBytes = encryptedFile.readBytes()
+        val storedText = String(encryptedBytes, Charsets.UTF_8)
+        assertFalse("Encrypted Agent memory must not contain plaintext owner content.", storedText.contains("NEXA-only"))
+        val keystore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        assertNotNull(keystore.getKey("deadshot.agent-memory.nexa.v1", null))
+        assertNotNull(keystore.getKey("deadshot.agent-memory.muse.v1", null))
 
         nexa.clear()
         assertTrue(nexa.recent().isEmpty())
