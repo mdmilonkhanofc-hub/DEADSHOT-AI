@@ -1,21 +1,5 @@
 package com.deadshot.ai.core.skills
 
-/**
- * Bounds and removes control characters from a research dependency before it is embedded
- * as untrusted source data in the visual scene planner prompt. This is not a trust verifier.
- */
-internal object CreatorResearchContextPolicy {
-    const val MAX_CHARS = 4_000
-
-    fun bounded(raw: String): String = buildString {
-        raw.forEach { character ->
-            if (character == '\n' || character == '\r' || character == '\t' ||
-                !Character.isISOControl(character)
-            ) append(character)
-        }
-    }.take(MAX_CHARS)
-}
-
 import com.deadshot.ai.core.audio.CreatorNarrationScriptExtractor
 import com.deadshot.ai.core.audio.CreatorNarrationText
 import com.deadshot.ai.core.brain.BrainTask
@@ -62,6 +46,22 @@ private data class CreatorNarrationVisualUnit(
  * It creates only procedural, built-in visual treatments. It may attach only host-generated
  * pending evidence IDs supplied by the research ledger; it never verifies claims.
  */
+/**
+ * Bounds and removes control characters from a research dependency before it is embedded
+ * as untrusted source data in the visual scene planner prompt. This is not a trust verifier.
+ */
+internal object CreatorResearchContextPolicy {
+    const val MAX_CHARS = 4_000
+
+    fun bounded(raw: String): String = buildString {
+        raw.forEach { character ->
+            if (character == '\n' || character == '\r' || character == '\t' ||
+                !Character.isISOControl(character)
+            ) append(character)
+        }
+    }.take(MAX_CHARS)
+}
+
 class CreatorTimelineMaterializerSkill(
     private val profile: ProfessionalSkillProfile,
     private val projectsRootDirectory: File,
