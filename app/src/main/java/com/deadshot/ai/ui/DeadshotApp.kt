@@ -277,6 +277,7 @@ class ChatViewModel(
         val request = pendingApproval.value ?: return
         if (busy.value) return
         viewModelScope.launch {
+            mutableBusy.value = true
             try {
                 if (!commandExecutor.rejectPending(request.requestId)) return@launch
                 chats.add(
@@ -294,6 +295,8 @@ class ChatViewModel(
                         ". Pending action approve বা replay করা হয়নি।",
                     "workflow-approval-reject-error"
                 )
+            } finally {
+                mutableBusy.value = false
             }
         }
     }
@@ -302,6 +305,7 @@ class ChatViewModel(
         val recovery = recoveryReview.value ?: return
         if (busy.value) return
         viewModelScope.launch {
+            mutableBusy.value = true
             try {
                 if (!commandExecutor.acknowledgeInterruptedExecution(recovery.requestId)) return@launch
                 chats.add(
@@ -319,6 +323,8 @@ class ChatViewModel(
                         ". কোনো action পুনরায় চালানো হয়নি।",
                     "workflow-approval-recovery-error"
                 )
+            } finally {
+                mutableBusy.value = false
             }
         }
     }
