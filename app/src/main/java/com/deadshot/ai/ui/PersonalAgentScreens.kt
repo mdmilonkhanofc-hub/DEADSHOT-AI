@@ -387,16 +387,16 @@ fun PersonalAgentConversationScreen(
     LaunchedEffect(agent.id, messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
+    val visiblePresence = when {
+        listening -> AgentPresenceState.LISTENING
+        busy && presence == AgentPresenceState.IDLE -> AgentPresenceState.THINKING
+        else -> presence
+    }
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val visiblePresence = when {
-                listening -> AgentPresenceState.LISTENING
-                busy && presence == AgentPresenceState.IDLE -> AgentPresenceState.THINKING
-                else -> presence
-            }
             AgentPortraitAvatar(agent, speaking = visiblePresence == AgentPresenceState.SPEAKING, dimension = 76, presence = visiblePresence)
             Column(Modifier.weight(1f)) {
                 Text(agent.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
