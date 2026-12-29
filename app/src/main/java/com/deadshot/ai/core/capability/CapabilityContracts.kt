@@ -28,6 +28,20 @@ class CapabilityRegistry(descriptors: List<CapabilityDescriptor>) {
     @Synchronized fun unregister(id: String) { entries.remove(id) }
     @Synchronized fun find(id: String): CapabilityDescriptor? = entries[id]
     @Synchronized fun all(): List<CapabilityDescriptor> = entries.values.toList()
+
+    /**
+     * Binds a compiled motion profile without changing the capability's risk,
+     * approval or offline policy. The expected version prevents stale binding.
+     */
+    @Synchronized fun bindMotionProfile(id: String, expectedVersion: String, profileId: String) {
+        require(profileId.isNotBlank()) { "Motion profile ID is required." }
+        val current = requireNotNull(entries[id]) { "Capability is not registered: " + id }
+        require(current.version == expectedVersion) { "Capability version changed during motion provisioning." }
+        require(current.motionProfileId == null || current.motionProfileId == profileId) {
+            "Capability already has a different motion profile."
+        }
+        entries[id] = current.copy(motionProfileId = profileId)
+    }
 }
 
 /** Independent deterministic enforcement point. Unknown and approval-dependent actions deny. */
