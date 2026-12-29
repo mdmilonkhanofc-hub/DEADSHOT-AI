@@ -42,6 +42,7 @@ import com.deadshot.ai.core.board.BoardMemberState
 import com.deadshot.ai.core.board.BoardMeetingSession
 import com.deadshot.ai.core.board.BoardMeetingStatus
 import com.deadshot.ai.core.board.BoardTeamId
+import com.deadshot.ai.core.board.BoardNoteType
 import com.deadshot.ai.core.character.AssistantCharacterMode
 import com.deadshot.ai.core.character.CharacterPresentationCatalog
 
@@ -58,6 +59,7 @@ internal fun BoardRoomPanel(
     var evidenceIdsText by rememberSaveable { mutableStateOf("") }
     var ownerQuestion by rememberSaveable { mutableStateOf("") }
     var minutesDraft by rememberSaveable { mutableStateOf("") }
+    var noteDraft by rememberSaveable { mutableStateOf("") }
     val current = sessions
         .filter { it.status in setOf(BoardMeetingStatus.CREATED, BoardMeetingStatus.ACTIVE, BoardMeetingStatus.PAUSED) }
         .maxByOrNull { it.updatedAtEpochMillis }
@@ -266,6 +268,39 @@ internal fun BoardRoomPanel(
                     }
                 }
                 if (current.status == BoardMeetingStatus.ACTIVE || current.status == BoardMeetingStatus.PAUSED) {
+                    Text("OWNER NOTES · DECISION / DISSENT / OPEN ITEM", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it.take(800) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Owner note") },
+                        placeholder = { Text("যে সিদ্ধান্ত, আপত্তি বা অসম্পূর্ণ কাজ Board record-এ রাখতে চান") },
+                        minLines = 2,
+                        maxLines = 3
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            enabled = noteDraft.isNotBlank(),
+                            onClick = {
+                                vm.recordBoardNote(current.id, noteDraft, BoardNoteType.DECISION)
+                                noteDraft = ""
+                            }
+                        ) { Text("Decision") }
+                        TextButton(
+                            enabled = noteDraft.isNotBlank(),
+                            onClick = {
+                                vm.recordBoardNote(current.id, noteDraft, BoardNoteType.DISSENT)
+                                noteDraft = ""
+                            }
+                        ) { Text("Dissent") }
+                        TextButton(
+                            enabled = noteDraft.isNotBlank(),
+                            onClick = {
+                                vm.recordBoardNote(current.id, noteDraft, BoardNoteType.OPEN_ITEM)
+                                noteDraft = ""
+                            }
+                        ) { Text("Open item") }
+                    }
                     Text("VERIFIER-GATED MINUTES", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = minutesDraft,
