@@ -165,11 +165,19 @@ class ChatViewModel(
     fun approvePendingWorkflowAction() {
         val request = pendingApproval.value ?: return
         if (busy.value) return
-        viewModelScope.launch {
+        activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             mutableBusy.value = true
             try {
                 val result = commandExecutor.approvePending(request.requestId)
                 chats.add("assistant", result.text, "workflow-approval-result")
+            } catch (cancelled: CancellationException) {
+                runCatching {
+                    chats.add(
+                        "assistant",
+                        "অনুমোদিত কাজের foreground request থামানো হয়েছে। External side effect হয়ে থাকলে আলাদাভাবে যাচাই করুন।",
+                        "workflow-approval-cancelled"
+                    )
+                }
             } catch (failure: Exception) {
                 chats.add(
                     "assistant",
@@ -178,8 +186,10 @@ class ChatViewModel(
                 )
             } finally {
                 mutableBusy.value = false
+                activeSendJob = null
             }
         }
+        activeSendJob?.start()
     }
 
     fun rejectPendingWorkflowAction() {
