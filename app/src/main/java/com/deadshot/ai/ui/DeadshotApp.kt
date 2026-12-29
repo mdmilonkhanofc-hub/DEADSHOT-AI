@@ -1641,7 +1641,7 @@ private fun SystemDashboardCard(
                         DashboardPhaseRow(
                             "03 · Bengali voice and perception",
                             "Whisper ASR: ${if (audio.asrInstalled) "installed" else "missing"} · Wake-word: ${if (audio.wakeWordInstalled) "installed" else "missing"} · Silero VAD: ${if (audio.sileroInstalled) "installed" else "not installed"} · bn-BD offline voices: ${audio.banglaOfflineVoices.size} · microphone: ${if (listening) "active" else "stopped"}",
-                            if (audio.asrInstalled && audio.wakeWordInstalled && audio.banglaOfflineVoices.isNotEmpty()) "Voice prerequisites ready" else "Voice setup incomplete",
+                            if (audio.asrInstalled && audio.wakeWordInstalled && audio.sileroInstalled && audio.banglaOfflineVoices.isNotEmpty()) "Voice prerequisites ready" else "Voice setup incomplete",
                             DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
