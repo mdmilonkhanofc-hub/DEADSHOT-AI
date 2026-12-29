@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.media.projection.MediaProjectionManager
@@ -32,13 +33,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -103,6 +109,8 @@ import com.deadshot.ai.core.workflow.sha256
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.di.AppContainer
 import com.deadshot.ai.ui.McpServerSettingsViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -117,7 +125,11 @@ private fun Context.findActivity(): Activity? {
 }
 
 private enum class Destination(val title: String) {
-    CHAT("Chat"), BROWSER("Browser"), STUDIO("Studio"), HISTORY("History"), SETTINGS("Settings")
+    CHAT("Chat"), HISTORY("History"), SETTINGS("Settings")
+}
+
+private enum class ContextualSurface(val title: String) {
+    NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio")
 }
 
 class ChatViewModel(
@@ -140,7 +152,14 @@ class ChatViewModel(
     val pendingApproval = commandExecutor.pendingApproval
     val debateState = debateRuntime.state
     private val mutableBusy = MutableStateFlow(false)
+    private var activeSendJob: Job? = null
+    private var activeTaskId: String? = null
     val busy = mutableBusy.asStateFlow()
+
+    /** Stop the active foreground command. Cancellation is reported as cancellation, never success. */
+    fun stopCurrentTask() {
+        activeSendJob?.cancel(CancellationException("Stopped by the owner."))
+    }
 
     fun approvePendingWorkflowAction() {
         val request = pendingApproval.value ?: return
@@ -195,9 +214,10 @@ class ChatViewModel(
     fun send(text: String) {
         val input = text.trim()
         if (input.isBlank() || busy.value) return
-        viewModelScope.launch {
-            mutableBusy.value = true
+        mutableBusy.value = true
+        activeSendJob = viewModelScope.launch {
             val taskId = UUID.randomUUID().toString()
+            activeTaskId = taskId
             try {
                 chats.add("user", input, "chat")
                 motionRuntime.dispatch(MotionEvent(taskId, 1, MotionEventType.REQUEST_RECEIVED))
@@ -306,6 +326,15 @@ class ChatViewModel(
                     motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.VERIFICATION_STARTED))
                     motionRuntime.dispatch(MotionEvent(taskId, 4, MotionEventType.VERIFICATION_PASSED))
                 } else motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.RESET))
+            } catch (cancelled: CancellationException) {
+                motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.CANCELLED))
+                runCatching {
+                    chats.add(
+                        "assistant",
+                        "কাজটি থামানো হয়েছে। থামানোর আগে সম্পন্ন হওয়া বাহ্যিক পরিবর্তনগুলো আলাদাভাবে যাচাই করুন।",
+                        "execution-cancelled"
+                    )
+                }
             } catch (_: Exception) {
                 runCatching {
                     chats.add(
@@ -317,6 +346,8 @@ class ChatViewModel(
                 motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.FAILED))
             } finally {
                 mutableBusy.value = false
+                if (activeTaskId == taskId) activeTaskId = null
+                activeSendJob = null
             }
         }
     }
@@ -571,7 +602,8 @@ fun DeadshotTheme(content: @Composable () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeadshotApp(container: AppContainer) {
-    var destination by remember { mutableStateOf(Destination.CHAT) }
+    var destination by rememberSaveable { mutableStateOf(Destination.CHAT) }
+    var contextualSurface by rememberSaveable { mutableStateOf(ContextualSurface.NONE) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val motionFrames = rememberMotionFrameClock()
@@ -583,6 +615,13 @@ fun DeadshotApp(container: AppContainer) {
     val ownerAutonomy: OwnerAutonomyViewModel = viewModel(factory = container.ownerAutonomyFactory)
 
     CompositionLocalProvider(LocalMotionFrame provides motionFrames) {
+    BackHandler(enabled = destination != Destination.CHAT || contextualSurface != ContextualSurface.NONE) {
+        if (contextualSurface != ContextualSurface.NONE) {
+            contextualSurface = ContextualSurface.NONE
+        } else {
+            destination = Destination.CHAT
+        }
+    }
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
@@ -590,8 +629,6 @@ fun DeadshotApp(container: AppContainer) {
                 Text("DEADSHOT AI", Modifier.padding(24.dp), style = MaterialTheme.typography.titleLarge)
                 listOf(
                     Destination.CHAT to Icons.Default.Chat,
-                    Destination.BROWSER to Icons.Default.Language,
-                    Destination.STUDIO to Icons.Default.Description,
                     Destination.HISTORY to Icons.Default.History,
                     Destination.SETTINGS to Icons.Default.Settings
                 ).forEach { (item, icon) ->
@@ -599,6 +636,7 @@ fun DeadshotApp(container: AppContainer) {
                         label = { Text(item.title) },
                         selected = destination == item,
                         onClick = {
+                            contextualSurface = ContextualSurface.NONE
                             destination = item
                             scope.launch { drawer.close() }
                         },
@@ -611,20 +649,53 @@ fun DeadshotApp(container: AppContainer) {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(destination.title) },
+                    title = {
+                        Text(
+                            if (destination == Destination.CHAT && contextualSurface != ContextualSurface.NONE) {
+                                contextualSurface.title
+                            } else destination.title
+                        )
+                    },
                     navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawer.open() } }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Open navigation")
+                        IconButton(
+                            onClick = {
+                                if (destination == Destination.CHAT && contextualSurface != ContextualSurface.NONE) {
+                                    contextualSurface = ContextualSurface.NONE
+                                } else {
+                                    scope.launch { drawer.open() }
+                                }
+                            }
+                        ) {
+                            if (destination == Destination.CHAT && contextualSurface != ContextualSurface.NONE) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = "Return to Chat")
+                            } else {
+                                Icon(Icons.Default.Menu, contentDescription = "Open navigation")
+                            }
                         }
                     }
                 )
             }
         ) { padding ->
-            MotionEntrance(key = "destination-" + destination.name, durationMillis = 480L) {
+            MotionEntrance(
+                key = if (destination == Destination.CHAT && contextualSurface != ContextualSurface.NONE) {
+                    "context-" + contextualSurface.name
+                } else "destination-" + destination.name,
+                durationMillis = 480L
+            ) {
                 when (destination) {
-                    Destination.CHAT -> ChatScreen(chat, Modifier.padding(padding))
-                    Destination.BROWSER -> BrowserScreen(container.browserSessionController, Modifier.padding(padding))
-                    Destination.STUDIO -> StudioScreen(Modifier.padding(padding))
+                    Destination.CHAT -> when (contextualSurface) {
+                        ContextualSurface.NONE -> ChatScreen(
+                            chat,
+                            Modifier.padding(padding),
+                            onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
+                            onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO }
+                        )
+                        ContextualSurface.BROWSER -> BrowserScreen(
+                            container.browserSessionController,
+                            Modifier.padding(padding)
+                        )
+                        ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
+                    }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
                         settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
@@ -1082,7 +1153,12 @@ private fun BrowserScreen(
 }
 
 @Composable
-private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
+private fun ChatScreen(
+    vm: ChatViewModel,
+    modifier: Modifier,
+    onOpenBrowser: () -> Unit,
+    onOpenStudio: () -> Unit
+) {
     val messages by vm.messages.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val motion by vm.motion.collectAsStateWithLifecycle()
@@ -1148,6 +1224,22 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onOpenBrowser) {
+                    Icon(Icons.Default.Language, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Open browser")
+                }
+                TextButton(onClick = onOpenStudio) {
+                    Icon(Icons.Default.Description, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Open Document Studio")
                 }
             }
             if (motion != MotionState.IDLE) {
@@ -1243,12 +1335,22 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
                             focusedContainerColor = Color.Transparent
                         )
                     )
-                    IconButton(enabled = draft.isNotBlank() && !busy, onClick = {
-                        vm.send(draft)
-                        draft = ""
-                    }) {
-                        if (busy) CircularProgressIndicator(Modifier.size(21.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Default.Send, contentDescription = "Send message")
+                    IconButton(
+                        enabled = busy || draft.isNotBlank(),
+                        onClick = {
+                            if (busy) {
+                                vm.stopCurrentTask()
+                            } else {
+                                vm.send(draft)
+                                draft = ""
+                            }
+                        }
+                    ) {
+                        if (busy) {
+                            Icon(Icons.Default.Stop, contentDescription = "Stop current task")
+                        } else {
+                            Icon(Icons.Default.Send, contentDescription = "Send message")
+                        }
                     }
                 }
             }
@@ -1947,21 +2049,45 @@ private fun MessageBubble(message: ChatMessage) {
 @Composable
 private fun HistoryScreen(vm: ChatViewModel, modifier: Modifier) {
     val messages = vm.messages.collectAsStateWithLifecycle().value
-    LazyColumn(
-        modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    var query by rememberSaveable { mutableStateOf("") }
+    val filteredMessages = messages.asReversed().filter { message ->
+        query.isBlank() || message.content.contains(query.trim(), ignoreCase = true)
+    }
+    Column(
+        modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (messages.isEmpty()) item { Text("এখনো কোনো conversation সংরক্ষিত নেই।") }
-        items(messages.asReversed(), key = { it.id }) { message ->
-            MotionEntrance(key = "history-message-" + message.id) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it.take(160) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Search chat history") },
+            placeholder = { Text("বাংলা বা English-এ খুঁজুন") }
+        )
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (filteredMessages.isEmpty()) {
+                item {
                     Text(
-                        if (message.role == "user") "You" else "DEADSHOT",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        if (messages.isEmpty()) "এখনো কোনো conversation সংরক্ষিত নেই।"
+                        else "এই search-এর সঙ্গে মেলে এমন কোনো message নেই।"
                     )
-                    Text(message.content)
+                }
+            }
+            items(filteredMessages, key = { it.id }) { message ->
+                MotionEntrance(key = "history-message-" + message.id) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            if (message.role == "user") "You" else "DEADSHOT",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(message.content)
+                    }
                 }
             }
         }
