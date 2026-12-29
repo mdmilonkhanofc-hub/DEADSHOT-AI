@@ -453,11 +453,33 @@ class ProviderSettingsViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            runCatchingCancellable { vault.listProviderIds() }
-                .onSuccess { mutableState.value = mutableState.value.copy(saved = it) }
-                .onFailure { mutableState.value = mutableState.value.copy(message = "Secure vault পড়া যায়নি।") }
-            if (openRouterConfig.isEnabled()) refreshOpenRouterStatus()
-            refreshLocalModel()
+            try {
+                runCatchingCancellable { vault.listProviderIds() }
+                    .onSuccess { ids ->
+                        mutableState.value = mutableState.value.copy(saved = ids)
+                    }
+                    .onFailure { failure ->
+                        mutableState.value = mutableState.value.copy(
+                            message = "Secure vault পড়া যায়নি: " +
+                                (failure.message ?: failure.javaClass.simpleName)
+                        )
+                    }
+                if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
+                refreshLocalModel()
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    openRouterChecking = false,
+                    message = "Provider state refresh cancelled; refresh again before relying on cloud readiness."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    openRouterChecking = false,
+                    openRouterEnabled = false,
+                    openRouterStatus = null,
+                    message = "Provider state could not be verified; online inference must remain unavailable."
+                )
+            }
         }
     }
 
@@ -519,70 +541,163 @@ class ProviderSettingsViewModel(
 
     fun setOpenRouterEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            openRouterConfig.setEnabled(enabled)
-            mutableState.value = mutableState.value.copy(openRouterEnabled = enabled)
-            if (enabled) refreshOpenRouterStatus()
-            else mutableState.value = mutableState.value.copy(
-                openRouterStatus = null,
-                message = "OpenRouter free-only inference বন্ধ করা হয়েছে।"
-            )
+            try {
+                if (enabled) {
+                    check("openrouter" in vault.listProviderIds()) {
+                        "Save the OpenRouter API key in the encrypted vault before enabling inference."
+                    }
+                    openRouterConfig.setEnabled(true)
+                    mutableState.value = mutableState.value.copy(
+                        openRouterEnabled = true,
+                        openRouterStatus = null,
+                        message = "Checking the live free-only quota before this provider can be used."
+                    )
+                    refreshOpenRouterStatusNow()
+                } else {
+                    openRouterConfig.setEnabled(false)
+                    mutableState.value = mutableState.value.copy(
+                        openRouterEnabled = false,
+                        openRouterStatus = null,
+                        openRouterChecking = false,
+                        message = "OpenRouter free-only inference বন্ধ করা হয়েছে।"
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    openRouterEnabled = openRouterConfig.isEnabled(),
+                    openRouterStatus = null,
+                    openRouterChecking = false,
+                    message = "Provider setting update cancelled. Live quota must be refreshed before online routing."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    openRouterEnabled = false,
+                    openRouterStatus = null,
+                    openRouterChecking = false,
+                    message = failure.message ?: "OpenRouter could not be enabled safely."
+                )
+            }
         }
     }
 
     fun setAllowPersonalData(enabled: Boolean) {
         viewModelScope.launch {
-            openRouterConfig.setAllowPersonalData(enabled)
-            mutableState.value = mutableState.value.copy(
-                allowPersonalData = enabled,
-                message = if (enabled) "Personal-data transfer owner opt-in-এ enabled হয়েছে; model route এখনও free-only quota gate মানবে."
-                else "Personal-data transfer বন্ধ।"
-            )
-            if (openRouterConfig.isEnabled()) refreshOpenRouterStatus()
+            try {
+                openRouterConfig.setAllowPersonalData(enabled)
+                mutableState.value = mutableState.value.copy(
+                    allowPersonalData = enabled,
+                    message = if (enabled) {
+                        "Personal-data transfer owner opt-in-এ enabled হয়েছে; model route এখনও free-only quota gate মানবে."
+                    } else {
+                        "Personal-data transfer বন্ধ।"
+                    }
+                )
+                if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    allowPersonalData = false,
+                    openRouterChecking = false,
+                    message = "Privacy setting update cancelled; personal-data transfer is disabled in this session until refreshed."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    allowPersonalData = false,
+                    message = failure.message ?: "Personal-data privacy setting could not be verified."
+                )
+            }
         }
     }
 
     fun setAllowImageDataTransfer(enabled: Boolean) {
         viewModelScope.launch {
-            openRouterConfig.setAllowImageDataTransfer(enabled)
-            mutableState.value = mutableState.value.copy(
-                allowImageDataTransfer = enabled,
-                message = if (enabled) {
-                    "Image transfer owner opt-in-এ enabled হয়েছে। শুধুমাত্র explicit CLOUD_ONLY request, live image-capable :free model এবং zero image-price gate পাস করলে image পাঠানো হবে."
-                } else {
-                    "Image data transfer বন্ধ; image bytes cloud provider-এ পাঠানো হবে না."
-                }
-            )
-            if (openRouterConfig.isEnabled()) refreshOpenRouterStatus()
+            try {
+                openRouterConfig.setAllowImageDataTransfer(enabled)
+                mutableState.value = mutableState.value.copy(
+                    allowImageDataTransfer = enabled,
+                    message = if (enabled) {
+                        "Image transfer owner opt-in-এ enabled হয়েছে। শুধুমাত্র explicit CLOUD_ONLY request, live image-capable :free model এবং zero image-price gate পাস করলে image পাঠানো হবে."
+                    } else {
+                        "Image data transfer বন্ধ; image bytes cloud provider-এ পাঠানো হবে না."
+                    }
+                )
+                if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    allowImageDataTransfer = false,
+                    openRouterChecking = false,
+                    message = "Image privacy update cancelled; image transfer is disabled in this session until refreshed."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    allowImageDataTransfer = false,
+                    message = failure.message ?: "Image privacy setting could not be verified."
+                )
+            }
         }
     }
 
     fun selectOpenRouterModel(modelId: String) {
         viewModelScope.launch {
-            runCatchingCancellable { openRouterConfig.setSelectedModel(modelId) }
-                .onSuccess { refreshOpenRouterStatus() }
-                .onFailure { mutableState.value = mutableState.value.copy(message = it.message) }
+            try {
+                openRouterConfig.setSelectedModel(modelId)
+                if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
+                else mutableState.value = mutableState.value.copy(
+                    openRouterStatus = null,
+                    message = "Free model selection saved; provider remains disabled."
+                )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    openRouterStatus = null,
+                    openRouterChecking = false,
+                    message = "Model selection cancelled; live catalogue must be checked again."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    openRouterStatus = null,
+                    openRouterChecking = false,
+                    message = failure.message ?: "Selected free model could not be saved or verified."
+                )
+            }
         }
     }
 
     fun refreshOpenRouterStatus() {
-        viewModelScope.launch {
-            mutableState.value = mutableState.value.copy(openRouterChecking = true, message = null)
-            val result = runCatchingCancellable { openRouter.refreshStatus() }
-            result.onSuccess { status ->
-                mutableState.value = mutableState.value.copy(
-                    openRouterStatus = status,
-                    openRouterChecking = false,
-                    openRouterEnabled = openRouterConfig.isEnabled(),
-                    allowPersonalData = openRouterConfig.allowPersonalData(),
-                    allowImageDataTransfer = openRouterConfig.allowImageDataTransfer(),
-                    message = status.reason
-                )
-            }.onFailure {
-                mutableState.value = mutableState.value.copy(
-                    openRouterChecking = false,
-                    message = "Live free quota check failed closed: " + (it.message ?: it.javaClass.simpleName)
-                )
-            }
+        viewModelScope.launch { refreshOpenRouterStatusNow() }
+    }
+
+    private suspend fun refreshOpenRouterStatusNow() {
+        mutableState.value = mutableState.value.copy(openRouterChecking = true, message = null)
+        try {
+            val status = openRouter.refreshStatus()
+            mutableState.value = mutableState.value.copy(
+                openRouterStatus = status,
+                openRouterChecking = false,
+                openRouterEnabled = openRouterConfig.isEnabled(),
+                allowPersonalData = openRouterConfig.allowPersonalData(),
+                allowImageDataTransfer = openRouterConfig.allowImageDataTransfer(),
+                message = status.reason
+            )
+        } catch (cancelled: CancellationException) {
+            mutableState.value = mutableState.value.copy(
+                openRouterStatus = null,
+                openRouterChecking = false,
+                message = "Live free quota check cancelled; online inference remains unavailable until a fresh check passes."
+            )
+            throw cancelled
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                openRouterStatus = null,
+                openRouterChecking = false,
+                message = "Live free quota check failed closed: " +
+                    (failure.message ?: failure.javaClass.simpleName)
+            )
+        } finally {
+            // The state must never remain in CHECKING after a cancellation or exception.
+            mutableState.value = mutableState.value.copy(openRouterChecking = false)
         }
     }
 
