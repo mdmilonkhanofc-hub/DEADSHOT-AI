@@ -668,6 +668,63 @@ fun AgentPortraitAvatar(
             size = androidx.compose.ui.geometry.Size(unit * 0.72f, unit * 0.72f),
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.018f)
         )
+        // Each role has a different animated visual language, not merely a different tint.
+        when (animationSpec.effect) {
+            com.deadshot.ai.core.agent.AgentVisualEffect.EXECUTIVE_HOLOGRAM -> {
+                drawLine(Color.White.copy(alpha = 0.48f * fade),
+                    androidx.compose.ui.geometry.Offset(unit * 0.20f, unit * 0.50f),
+                    androidx.compose.ui.geometry.Offset(unit * 0.80f, unit * 0.50f), unit * 0.012f)
+                drawArc(presenceTint.copy(alpha = 0.78f * fade), orbit * 0.8f, 110f, false,
+                    topLeft = androidx.compose.ui.geometry.Offset(unit * 0.19f, unit * 0.19f),
+                    size = androidx.compose.ui.geometry.Size(unit * 0.62f, unit * 0.62f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.022f))
+            }
+            com.deadshot.ai.core.agent.AgentVisualEffect.CREATIVE_PRISM -> {
+                val prism = androidx.compose.ui.geometry.Offset(center.x, unit * 0.16f)
+                drawLine(Color.White.copy(alpha = 0.68f * fade), prism,
+                    androidx.compose.ui.geometry.Offset(unit * 0.77f, unit * 0.50f), unit * 0.014f)
+                drawLine(Color.White.copy(alpha = 0.44f * fade), prism,
+                    androidx.compose.ui.geometry.Offset(unit * 0.23f, unit * 0.50f), unit * 0.014f)
+                drawCircle(Color.White.copy(alpha = 0.52f * fade), unit * (0.025f + statePulse * 0.012f), prism)
+            }
+            com.deadshot.ai.core.agent.AgentVisualEffect.DIGITAL_PULSE -> {
+                for (ring in 1..3) {
+                    val radiusScale = 0.22f + ring * 0.055f + statePulse * 0.018f
+                    drawCircle(presenceTint.copy(alpha = (0.42f - ring * 0.08f) * fade),
+                        radius = unit * radiusScale, center = center,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.012f))
+                }
+            }
+            com.deadshot.ai.core.agent.AgentVisualEffect.ENGINEERING_REACTOR -> {
+                drawCircle(Color.White.copy(alpha = 0.34f * fade), radius = unit * 0.31f,
+                    center = center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.012f))
+                drawLine(presenceTint.copy(alpha = 0.72f * fade),
+                    androidx.compose.ui.geometry.Offset(center.x, unit * 0.09f),
+                    androidx.compose.ui.geometry.Offset(center.x, unit * 0.23f), unit * 0.025f)
+                drawLine(presenceTint.copy(alpha = 0.72f * fade),
+                    androidx.compose.ui.geometry.Offset(center.x, unit * 0.77f),
+                    androidx.compose.ui.geometry.Offset(center.x, unit * 0.91f), unit * 0.025f)
+            }
+            com.deadshot.ai.core.agent.AgentVisualEffect.DEFENSE_SHADOW -> {
+                drawArc(Color(0xFF171923).copy(alpha = 0.62f * fade), orbit * 0.45f, 145f, false,
+                    topLeft = androidx.compose.ui.geometry.Offset(unit * 0.13f, unit * 0.13f),
+                    size = androidx.compose.ui.geometry.Size(unit * 0.74f, unit * 0.74f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.035f))
+                drawLine(presenceTint.copy(alpha = 0.58f * fade),
+                    androidx.compose.ui.geometry.Offset(unit * 0.18f, unit * (0.30f + statePulse * 0.32f)),
+                    androidx.compose.ui.geometry.Offset(unit * 0.82f, unit * (0.30f + statePulse * 0.32f)), unit * 0.012f)
+            }
+            com.deadshot.ai.core.agent.AgentVisualEffect.SYSTEM_ORBIT -> {
+                drawArc(presenceTint.copy(alpha = 0.56f * fade), orbit * 0.6f, 250f, false,
+                    topLeft = androidx.compose.ui.geometry.Offset(unit * 0.10f, unit * 0.27f),
+                    size = androidx.compose.ui.geometry.Size(unit * 0.80f, unit * 0.46f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.016f))
+                drawArc(Color.White.copy(alpha = 0.32f * fade), -orbit * 0.8f, 250f, false,
+                    topLeft = androidx.compose.ui.geometry.Offset(unit * 0.27f, unit * 0.10f),
+                    size = androidx.compose.ui.geometry.Size(unit * 0.46f, unit * 0.80f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.012f))
+            }
+        }
         for (index in 0 until animationSpec.particleCount) {
             val angle = Math.toRadians((orbit + index * (360f / animationSpec.particleCount)).toDouble())
             val dotCenter = androidx.compose.ui.geometry.Offset(
