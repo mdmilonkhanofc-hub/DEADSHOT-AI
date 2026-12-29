@@ -36,7 +36,7 @@ class PersonalAgentIntelligenceTest {
         )
         assertTrue(prompt.contains("FORGE"))
         assertTrue(prompt.contains("github_repository"))
-        assertTrue(prompt.contains("NOT_CONNECTED"))
+        assertTrue(prompt.contains("NO_REGISTERED_BACKEND"))
         assertTrue(prompt.contains("Sentinel"))
         assertTrue(prompt.contains("owner approval"))
         assertFalse(prompt.contains("NO_REGISTERED_BACKEND:EXECUTABLE"))
