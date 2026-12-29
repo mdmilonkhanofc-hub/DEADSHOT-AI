@@ -31,6 +31,21 @@ data class SpeechPlaybackResult(
     val reason: String? = null
 )
 
+enum class PersonalAgentVoiceAssignmentStatus {
+    NOT_CONFIGURED,
+    READY,
+    ENGINE_CHANGED,
+    VOICE_MISSING,
+    CONFLICT
+}
+
+data class PersonalAgentVoiceAssignment(
+    val characterId: String,
+    val voiceName: String?,
+    val status: PersonalAgentVoiceAssignmentStatus,
+    val reason: String? = null
+)
+
 /** Android platform TTS output that selects installed offline voices only. */
 class AndroidSpeechOutput(
     context: Context,
@@ -56,6 +71,110 @@ class AndroidSpeechOutput(
                 .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency }.thenBy { it.name })
                 .map { OfflineVoiceDescriptor(it.name, it.locale.toLanguageTag(), it.quality, it.latency) }
         }
+
+    /**
+     * Returns the persisted offline Bengali voice lock for each Personal Agent.
+     * A lock is READY only when the current TTS engine still exposes it and no
+     * other Personal Agent uses the same installed voice identity.
+     */
+    suspend fun personalAgentVoiceAssignments(
+        languageTag: String = "bn-BD"
+    ): List<PersonalAgentVoiceAssignment> = withContext(Dispatchers.Main.immediate) {
+        val ids = PERSONAL_AGENT_CHARACTER_IDS
+        if (closed || withTimeout(INIT_TIMEOUT_MS) { initResult.await() } != TextToSpeech.SUCCESS) {
+            return@withContext ids.map {
+                PersonalAgentVoiceAssignment(
+                    it, null, PersonalAgentVoiceAssignmentStatus.NOT_CONFIGURED,
+                    "Android Text-to-Speech is unavailable."
+                )
+            }
+        }
+        val locale = Locale.forLanguageTag(languageTag)
+        if (locale.language != "bn") {
+            return@withContext ids.map {
+                PersonalAgentVoiceAssignment(
+                    it, null, PersonalAgentVoiceAssignmentStatus.NOT_CONFIGURED,
+                    "Personal Agent voice setup currently requires Bengali (bn-BD)."
+                )
+            }
+        }
+        val installedNames = tts.voices.orEmpty()
+            .filter { !it.isNetworkConnectionRequired && it.locale.language.equals(locale.language, true) }
+            .map { it.name }
+            .toSet()
+        val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val engine = tts.defaultEngine.orEmpty()
+        ids.map { characterId ->
+            val voiceName = prefs.getString(characterId + ".voice", null)
+            val status = when {
+                voiceName.isNullOrBlank() -> PersonalAgentVoiceAssignmentStatus.NOT_CONFIGURED
+                prefs.getString(characterId + ".engine", "") != engine ||
+                    !prefs.getString(characterId + ".locale", "").equals(locale.toLanguageTag(), true) ->
+                    PersonalAgentVoiceAssignmentStatus.ENGINE_CHANGED
+                voiceName !in installedNames -> PersonalAgentVoiceAssignmentStatus.VOICE_MISSING
+                ids.any { otherId ->
+                    otherId != characterId && prefs.getString(otherId + ".voice", null) == voiceName
+                } -> PersonalAgentVoiceAssignmentStatus.CONFLICT
+                else -> PersonalAgentVoiceAssignmentStatus.READY
+            }
+            PersonalAgentVoiceAssignment(
+                characterId = characterId,
+                voiceName = voiceName,
+                status = status,
+                reason = when (status) {
+                    PersonalAgentVoiceAssignmentStatus.NOT_CONFIGURED -> "No voice has been selected."
+                    PersonalAgentVoiceAssignmentStatus.READY -> null
+                    PersonalAgentVoiceAssignmentStatus.ENGINE_CHANGED -> "The active TTS engine or language changed; select and save a voice again."
+                    PersonalAgentVoiceAssignmentStatus.VOICE_MISSING -> "The locked offline voice is no longer installed."
+                    PersonalAgentVoiceAssignmentStatus.CONFLICT -> "This voice identity is also assigned to another Personal Agent."
+                }
+            )
+        }
+    }
+
+    /**
+     * Saves one installed offline Bengali voice for one Personal Agent.
+     * The same Android voice name can never be assigned to two Personal Agents.
+     * Gender/timbre is not inferred from Android voice metadata; the owner must audition it.
+     */
+    suspend fun assignPersonalAgentVoice(
+        characterId: String,
+        voiceName: String,
+        languageTag: String = "bn-BD"
+    ) = playbackMutex.withLock {
+        require(characterId in PERSONAL_AGENT_CHARACTER_IDS) {
+            "Only the six registered Personal Agent voice identities can be configured here."
+        }
+        require(voiceName.isNotBlank()) { "Select an installed offline voice first." }
+        withContext(Dispatchers.Main.immediate) {
+            check(!closed && withTimeout(INIT_TIMEOUT_MS) { initResult.await() } == TextToSpeech.SUCCESS) {
+                "Android Text-to-Speech is unavailable."
+            }
+            val locale = Locale.forLanguageTag(languageTag)
+            require(locale.language == "bn") { "Personal Agent voices must use Bengali (bn-BD)." }
+            val compatible = tts.voices.orEmpty().firstOrNull {
+                it.name == voiceName &&
+                    !it.isNetworkConnectionRequired &&
+                    it.locale.language.equals(locale.language, true)
+            }
+            requireNotNull(compatible) {
+                "The selected voice is not an installed offline Bengali voice on this device."
+            }
+            val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val duplicateOwner = PERSONAL_AGENT_CHARACTER_IDS.firstOrNull { otherId ->
+                otherId != characterId && prefs.getString(otherId + ".voice", null) == voiceName
+            }
+            require(duplicateOwner == null) {
+                "That offline voice is already locked to another Personal Agent. Choose a different voice."
+            }
+            val saved = prefs.edit()
+                .putString(characterId + ".voice", compatible.name)
+                .putString(characterId + ".engine", tts.defaultEngine.orEmpty())
+                .putString(characterId + ".locale", locale.toLanguageTag())
+                .commit()
+            check(saved) { "Could not persist the Personal Agent voice assignment." }
+        }
+    }
 
     suspend fun speak(
         text: String,
@@ -242,6 +361,10 @@ class AndroidSpeechOutput(
 
     companion object {
         private const val PREFS = "deadshot_offline_character_voice_locks"
+        private val PERSONAL_AGENT_CHARACTER_IDS = listOf(
+            "agent.nexa", "agent.muse", "agent.pulse",
+            "agent.forge", "agent.phantom", "agent.atlas"
+        )
         private const val INIT_TIMEOUT_MS = 20_000L
         private const val SPEECH_TIMEOUT_MS = 180_000L
         private const val MAX_SPEECH_CHARS = 12_000
