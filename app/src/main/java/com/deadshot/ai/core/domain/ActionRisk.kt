@@ -27,7 +27,11 @@ object ActionRiskPolicy {
             BENGALI_EXPLICIT_PAYMENT_EXECUTION.containsMatchIn(activeIntent)
         val informationalContext = INFORMATIONAL_FINANCIAL_CONTEXT.containsMatchIn(activeIntent) ||
             BENGALI_INFORMATIONAL_FINANCIAL_CONTEXT.containsMatchIn(activeIntent)
-        if (informationalContext && !explicitPaymentExecution && kind != ActionKind.MCP_TOOL_CALL) {
+        val uiPaymentSurface = kind in setOf(ActionKind.NAVIGATE_UI, ActionKind.EDIT_LOCAL_DRAFT) &&
+            UI_PAYMENT_SURFACE.containsMatchIn(activeIntent)
+        if (informationalContext && !explicitPaymentExecution &&
+            kind != ActionKind.MCP_TOOL_CALL && !uiPaymentSurface
+        ) {
             return false
         }
         val paymentVerb = PAYMENT_INTENT.containsMatchIn(activeIntent) ||
@@ -119,6 +123,9 @@ object ActionRiskPolicy {
     )
     private val EXPLICIT_PAYMENT_EXECUTION = Regex(
         """(?i)\b(pay|purchase|buy|checkout|withdraw|deposit|donate|refund|subscribe|autopay)\b.{0,60}\b(now|bill|invoice|order|item|subscription|money|funds|bank|account)\b|\b(make|complete|process|execute|submit)\s+(?:a\s+)?payment\b|\b(send|transfer)\s+\\$?[0-9]+"""
+    )
+    private val UI_PAYMENT_SURFACE = Regex(
+        """(?i)\\b(payment|checkout|billing|invoice|order total|card details|bank transfer|wallet|pay now|refund)\\b|(?:পেমেন্ট|চেকআউট|বিল পরিশোধ|কার্ড নম্বর|অর্ডার টোটাল|বিকাশ|নগদ|রকেট)"""
     )
     private val INFORMATIONAL_FINANCIAL_CONTEXT = Regex(
         """(?i)\b(search|research|read|explain|summarize|summary|describe|review|compare|analyze|analyse|find|look up|what is|how to|policy|guide|article|documentation|manual)\b"""
