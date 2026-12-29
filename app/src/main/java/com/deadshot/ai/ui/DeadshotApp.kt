@@ -245,6 +245,36 @@ class ChatViewModel(
                     return@launch
                 }
 
+                val resumeScheduleId = Regex(
+                    """(?i)^(?:resume|review)\s+(?:scheduled task|schedule)\s+([A-Za-z0-9._-]{8,80})$|^(?:শিডিউল রিভিউ|শিডিউল আবার চালাও)\s+([A-Za-z0-9._-]{8,80})$"""
+                ).find(input)?.let { it.groupValues[1].ifBlank { it.groupValues[2] } }
+                if (resumeScheduleId != null) {
+                    val record = ownerTaskScheduler.get(resumeScheduleId)
+                    if (record == null || record.status !in setOf(
+                            OwnerScheduleStatus.AWAITING_APPROVAL,
+                            OwnerScheduleStatus.NEEDS_REVIEW
+                        )
+                    ) {
+                        chats.add(
+                            "assistant",
+                            "এই schedule এখন approval/review অবস্থায় নেই। Scheduled task তালিকা পরীক্ষা করুন।",
+                            "scheduled-task-resume-blocked"
+                        )
+                    } else {
+                        val resumed = commandExecutor.handle(
+                            ownerCommand = record.command,
+                            sensitivity = DataSensitivity.PERSONAL
+                        )
+                        chats.add(
+                            "assistant",
+                            "Scheduled command-টি foreground-এ পুনরায় plan করা হয়েছে। কোনো payment owner approval ছাড়া চালানো হয়নি।\n\n" + resumed.text,
+                            "scheduled-task-resumed"
+                        )
+                    }
+                    motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
+                    return@launch
+                }
+
                 motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.ACTION_STARTED))
                 val reply = execution.handle(input, connectivity.value)
                 val answer = if (reply.requiresModel) {
