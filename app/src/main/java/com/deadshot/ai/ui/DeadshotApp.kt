@@ -36,6 +36,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
@@ -693,6 +695,7 @@ fun DeadshotApp(container: AppContainer) {
                         ContextualSurface.NONE -> ChatScreen(
                             chat,
                             Modifier.padding(padding),
+                            audioVm = audioSettings,
                             onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
                             onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO }
                         )
@@ -912,7 +915,7 @@ private fun StudioScreen(modifier: Modifier) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (exporting) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        MotionSpinner(Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Generating…")
                     } else {
@@ -1014,8 +1017,8 @@ private fun BrowserScreen(
         }
 
         if (state.loading) {
-            LinearProgressIndicator(
-                progress = { state.progress.coerceIn(0, 100) / 100f },
+            MotionProgressTrack(
+                progress = state.progress.coerceIn(0, 100) / 100f,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -1156,15 +1159,28 @@ private fun BrowserScreen(
 private fun ChatScreen(
     vm: ChatViewModel,
     modifier: Modifier,
+    audioVm: AudioRuntimeViewModel,
     onOpenBrowser: () -> Unit,
     onOpenStudio: () -> Unit
 ) {
+    val context = LocalContext.current
     val messages by vm.messages.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val motion by vm.motion.collectAsStateWithLifecycle()
     val motionSource by vm.motionSource.collectAsStateWithLifecycle()
     val audioState by vm.audioState.collectAsStateWithLifecycle()
+    val audioRuntime by audioVm.state.collectAsStateWithLifecycle()
+    val listening by audioVm.listening.collectAsStateWithLifecycle()
     val network by vm.connectivity.collectAsStateWithLifecycle()
+    val microphonePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        if (result[Manifest.permission.RECORD_AUDIO] == true) {
+            audioVm.startListening(context)
+        } else {
+            audioVm.setMessage("মাইক্রোফোন অনুমতি না থাকায় voice listening শুরু হয়নি।")
+        }
+    }
     val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
     val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
     val debateState by vm.debateState.collectAsStateWithLifecycle()
@@ -1316,6 +1332,30 @@ private fun ChatScreen(
                     Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(
+                        enabled = listening || !busy,
+                        onClick = {
+                            if (listening) {
+                                audioVm.stopListening(context)
+                            } else if (
+                                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                PackageManager.PERMISSION_GRANTED
+                            ) {
+                                audioVm.startListening(context)
+                            } else {
+                                val requested = buildList {
+                                    add(Manifest.permission.RECORD_AUDIO)
+                                    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                                }.toTypedArray()
+                                microphonePermissionLauncher.launch(requested)
+                            }
+                        }
+                    ) {
+                        Icon(
+                            if (listening) Icons.Default.MicOff else Icons.Default.Mic,
+                            contentDescription = if (listening) "Stop voice listening" else "Start voice listening"
+                        )
+                    }
                     OutlinedTextField(
                         value = draft,
                         onValueChange = { draft = it },
@@ -1353,6 +1393,14 @@ private fun ChatScreen(
                         }
                     }
                 }
+            }
+            audioRuntime.message?.let { message ->
+                Text(
+                    message,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -1857,7 +1905,7 @@ private fun McpServerSettingsCard(
                 enabled = !state.busy && state.serverId.isNotBlank() && state.endpoint.isNotBlank() &&
                     state.approvedToolIds.isNotBlank()
             ) {
-                if (state.busy) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+                if (state.busy) MotionSpinner(Modifier.size(17.dp))
                 Spacer(Modifier.width(7.dp))
                 Text("Save encrypted allowlist & connect")
             }
@@ -2245,7 +2293,7 @@ private fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall
                     )
                     if (ownerAutonomyState.saving || ownerAutonomyState.loading) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        MotionProgressTrack(progress = null, modifier = Modifier.fillMaxWidth())
                     }
                     ownerAutonomyState.message?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall)
@@ -2825,7 +2873,7 @@ private fun SettingsScreen(
                         enabled = state.saved.contains("openrouter") && !state.openRouterChecking
                     ) {
                         if (state.openRouterChecking) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            MotionSpinner(Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                         }
                         Text(if (state.openRouterChecking) "Checking live free quota…" else "Check free quota and models")
@@ -2960,7 +3008,7 @@ private fun SettingsScreen(
                         enabled = !audioState.installing
                     ) {
                         if (audioState.installing) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            MotionSpinner(Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                         }
                         Text(if (audioState.installing) "Installing and verifying…" else "Install voice models")
@@ -3039,6 +3087,64 @@ private fun SettingsScreen(
                 )
             }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun MotionSpinner(
+    modifier: Modifier = Modifier.size(18.dp),
+    tint: Color = MaterialTheme.colorScheme.primary,
+    strokeWidth: androidx.compose.ui.unit.Dp = 2.dp
+) {
+    val frame by LocalMotionFrame.current
+    Canvas(modifier) {
+        val stroke = strokeWidth.toPx()
+        val diameter = (size.minDimension - stroke).coerceAtLeast(1f)
+        val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
+        rotate(frame.rotation(860L)) {
+            drawArc(
+                color = tint,
+                startAngle = -76f,
+                sweepAngle = 264f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = androidx.compose.ui.geometry.Size(diameter, diameter),
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MotionProgressTrack(
+    progress: Float?,
+    modifier: Modifier = Modifier.fillMaxWidth()
+) {
+    val frame by LocalMotionFrame.current
+    val tint = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    Canvas(modifier.height(4.dp)) {
+        val radius = CornerRadius(size.height / 2f, size.height / 2f)
+        drawRoundRect(color = track, cornerRadius = radius)
+        if (progress != null) {
+            val fraction = progress.coerceIn(0f, 1f)
+            drawRoundRect(
+                color = tint,
+                size = androidx.compose.ui.geometry.Size(size.width * fraction, size.height),
+                cornerRadius = radius
+            )
+        } else {
+            val segmentWidth = size.width * 0.27f
+            val travel = size.width + segmentWidth
+            val x = (frame.elapsedMillis % 1_150L).toFloat() / 1_150f * travel - segmentWidth
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(x, 0f),
+                size = androidx.compose.ui.geometry.Size(segmentWidth, size.height),
+                cornerRadius = radius
+            )
         }
     }
 }
