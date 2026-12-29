@@ -198,6 +198,7 @@ internal fun BoardRoomPanel(
                             modifier = Modifier.weight(1f),
                             name = presentation.displayNameEn,
                             role = presentation.roleBn,
+                            characterId = member.profile.characterId,
                             monogram = presentation.monogram,
                             accent = Color(presentation.accentArgb),
                             skillSummary = member.roles.joinToString { it.skillId },
@@ -381,32 +382,101 @@ internal fun BoardRoomPanel(
 
 @Composable
 private fun BoardMemberAvatar(
+    characterId: String,
     monogram: String,
     accent: Color,
     speaking: Boolean
 ) {
     val aura by animateColorAsState(
-        targetValue = if (speaking) accent.copy(alpha = 0.32f) else accent.copy(alpha = 0.08f),
+        targetValue = if (speaking) accent.copy(alpha = 0.34f) else accent.copy(alpha = 0.08f),
         label = "board-avatar-aura"
     )
-    Canvas(Modifier.size(44.dp)) {
-        val center = Offset(size.width / 2f, size.height / 2f)
-        val radius = size.minDimension * 0.46f
-        drawCircle(aura, radius, center)
-        drawCircle(
-            accent,
-            radius * 0.78f,
-            center,
-            style = Stroke(width = if (speaking) 2.5.dp.toPx() else 1.5.dp.toPx())
-        )
-        // Procedural head-and-shoulders avatar; no fabricated mouth/lip movement.
-        drawCircle(Color.White.copy(alpha = 0.92f), radius * 0.17f, Offset(center.x, center.y - radius * 0.23f))
-        drawRoundRect(
-            Color.White.copy(alpha = 0.92f),
-            topLeft = Offset(center.x - radius * 0.40f, center.y + radius * 0.02f),
-            size = androidx.compose.ui.geometry.Size(radius * 0.80f, radius * 0.52f),
-            cornerRadius = CornerRadius(radius * 0.24f)
-        )
+    Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = size.minDimension * 0.43f
+            val white = Color.White.copy(alpha = 0.94f)
+            val stroke = (if (speaking) 2.6f else 1.7f).dp.toPx()
+            drawCircle(aura, radius, center)
+            drawCircle(accent, radius * 0.80f, center, style = Stroke(stroke))
+            // Shared head/shoulder silhouette with role-specific visual emblems.
+            drawCircle(white, radius * 0.17f, Offset(center.x, center.y - radius * 0.23f))
+            drawRoundRect(
+                white,
+                topLeft = Offset(center.x - radius * 0.40f, center.y + radius * 0.02f),
+                size = androidx.compose.ui.geometry.Size(radius * 0.80f, radius * 0.52f),
+                cornerRadius = CornerRadius(radius * 0.24f)
+            )
+            when (characterId) {
+                "normal_n1" -> {
+                    // Evidence notebook: indexed lines and a source marker.
+                    drawRoundRect(accent, Offset(center.x - radius * 0.62f, center.y + radius * 0.10f),
+                        androidx.compose.ui.geometry.Size(radius * 0.24f, radius * 0.34f), CornerRadius(radius * 0.04f))
+                    repeat(3) { index ->
+                        val y = center.y + radius * (0.17f + index * 0.08f)
+                        drawLine(white, Offset(center.x - radius * 0.57f, y), Offset(center.x - radius * 0.45f, y), stroke * 0.55f)
+                    }
+                }
+                "normal_n2" -> {
+                    // Engineering cog: precision ring and cardinal teeth.
+                    val gear = Offset(center.x + radius * 0.53f, center.y - radius * 0.48f)
+                    drawCircle(accent, radius * 0.17f, gear, style = Stroke(stroke))
+                    drawCircle(white, radius * 0.05f, gear)
+                    drawLine(accent, Offset(gear.x, gear.y - radius * 0.27f), Offset(gear.x, gear.y - radius * 0.17f), stroke)
+                    drawLine(accent, Offset(gear.x, gear.y + radius * 0.17f), Offset(gear.x, gear.y + radius * 0.27f), stroke)
+                    drawLine(accent, Offset(gear.x - radius * 0.27f, gear.y), Offset(gear.x - radius * 0.17f, gear.y), stroke)
+                    drawLine(accent, Offset(gear.x + radius * 0.17f, gear.y), Offset(gear.x + radius * 0.27f, gear.y), stroke)
+                }
+                "normal_n3" -> {
+                    // Publishing headset: separate ear cups and a microphone stem.
+                    drawCircle(accent, radius * 0.14f, Offset(center.x - radius * 0.47f, center.y - radius * 0.05f), style = Stroke(stroke * 1.2f))
+                    drawCircle(accent, radius * 0.14f, Offset(center.x + radius * 0.47f, center.y - radius * 0.05f), style = Stroke(stroke * 1.2f))
+                    drawLine(accent, Offset(center.x + radius * 0.47f, center.y + radius * 0.08f),
+                        Offset(center.x + radius * 0.27f, center.y + radius * 0.25f), stroke)
+                }
+                "dark_d1" -> {
+                    // Cyber shield: bounded perimeter with a signal point.
+                    val top = Offset(center.x, center.y - radius * 0.63f)
+                    val left = Offset(center.x - radius * 0.25f, center.y - radius * 0.45f)
+                    val right = Offset(center.x + radius * 0.25f, center.y - radius * 0.45f)
+                    val bottom = Offset(center.x, center.y - radius * 0.10f)
+                    drawLine(accent, top, left, stroke)
+                    drawLine(accent, top, right, stroke)
+                    drawLine(accent, left, bottom, stroke)
+                    drawLine(accent, right, bottom, stroke)
+                    drawCircle(white, radius * 0.06f, Offset(center.x, center.y - radius * 0.36f))
+                }
+                "dark_d2" -> {
+                    // Security lock: shackle and squared body.
+                    val lockTop = center.y + radius * 0.20f
+                    drawCircle(accent, radius * 0.16f, Offset(center.x, lockTop), style = Stroke(stroke))
+                    drawRoundRect(accent, Offset(center.x - radius * 0.24f, lockTop),
+                        androidx.compose.ui.geometry.Size(radius * 0.48f, radius * 0.31f), CornerRadius(radius * 0.05f))
+                    drawCircle(white, radius * 0.045f, Offset(center.x, lockTop + radius * 0.13f))
+                }
+                "dark_d3" -> {
+                    // Forensics magnifier: inspectable evidence lens and handle.
+                    val lens = Offset(center.x + radius * 0.42f, center.y + radius * 0.30f)
+                    drawCircle(accent, radius * 0.21f, lens, style = Stroke(stroke * 1.2f))
+                    drawLine(accent, Offset(lens.x + radius * 0.14f, lens.y + radius * 0.14f),
+                        Offset(lens.x + radius * 0.34f, lens.y + radius * 0.34f), stroke * 1.5f)
+                }
+                else -> Unit
+            }
+        }
+        Surface(
+            color = accent,
+            contentColor = Color.Black,
+            shape = androidx.compose.foundation.shape.CircleShape
+        ) {
+            Text(
+                monogram,
+                modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                fontSize = 8.sp
+            )
+        }
     }
 }
 
@@ -415,6 +485,7 @@ private fun BoardMemberCard(
     modifier: Modifier,
     name: String,
     role: String,
+    characterId: String,
     monogram: String,
     accent: Color,
     skillSummary: String,
@@ -442,6 +513,7 @@ private fun BoardMemberCard(
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             BoardMemberAvatar(
+                characterId = characterId,
                 monogram = monogram,
                 accent = accent,
                 speaking = speaking
