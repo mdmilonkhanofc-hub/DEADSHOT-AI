@@ -18,6 +18,7 @@ import com.deadshot.ai.core.skills.SkillExecutionRequest
 import com.deadshot.ai.core.skills.SkillExecutionStatus
 import com.deadshot.ai.core.skills.ExecutableSkillRegistry
 import com.deadshot.ai.core.network.ConnectivityState
+import com.deadshot.ai.core.device.DeviceOwnerCommandExecutor
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -35,10 +36,19 @@ class ExecutionController(
     private val notes: LocalNoteRepository,
     private val receipts: TaskReceiptDao,
     private val missions: MissionRuntime,
-    private val skills: ExecutableSkillRegistry
+    private val skills: ExecutableSkillRegistry,
+    private val deviceCommands: DeviceOwnerCommandExecutor? = null
 ) {
-    suspend fun handle(input: String, network: ConnectivityState): ExecutionReply =
-        when (val command = parser.parse(input)) {
+    suspend fun handle(input: String, network: ConnectivityState): ExecutionReply {
+        // Device actions are dispatched only from an exact owner-authored allowlisted phrase.
+        // Model-generated text and inferred plans never enter this command boundary.
+        deviceCommands?.execute(input)?.let { result ->
+            return ExecutionReply(
+                text = result.message,
+                verified = false
+            )
+        }
+        return when (val command = parser.parse(input)) {
             is LocalCommand.CreateNote -> {
                 val content = command.content
                     ?: return ExecutionReply("নোটের লেখাটি দিন। উদাহরণ: “নোট তৈরি করো: কাল বিদ্যুৎ বিল দিতে হবে।”")
@@ -52,6 +62,7 @@ class ExecutionController(
                 requiresModel = true
             )
         }
+    }
 
     private suspend fun createNote(content: String, network: ConnectivityState): ExecutionReply {
         val capability = registry.find("notes.create")
