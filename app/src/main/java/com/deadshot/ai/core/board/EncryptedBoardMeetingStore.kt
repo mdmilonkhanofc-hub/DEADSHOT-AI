@@ -145,6 +145,17 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
                 put("decisions", strings(session.decisions))
                 put("disagreements", strings(session.disagreements))
                 put("unresolvedItems", strings(session.unresolvedItems))
+                put("availableEvidenceIds", strings(session.availableEvidenceIds))
+                put("verification", session.verification?.let { verification ->
+                    JSONObject().apply {
+                        put("verifierId", verification.verifierId)
+                        put("evidenceIds", strings(verification.evidenceIds))
+                        put("passed", verification.passed)
+                        put("summary", verification.summary)
+                        put("transcriptSha256", verification.transcriptSha256)
+                        put("verifiedAtEpochMillis", verification.verifiedAtEpochMillis)
+                    }
+                } ?: JSONObject.NULL)
                 put("minutes", session.minutes ?: JSONObject.NULL)
                 put("createdAtEpochMillis", session.createdAtEpochMillis)
                 put("updatedAtEpochMillis", session.updatedAtEpochMillis)
@@ -155,7 +166,8 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
 
     private fun decode(raw: String): List<BoardMeetingSession> {
         val root = JSONObject(raw)
-        require(root.getInt("schemaVersion") == SCHEMA_VERSION) {
+        val schemaVersion = root.getInt("schemaVersion")
+        require(schemaVersion in MIN_SUPPORTED_SCHEMA_VERSION..SCHEMA_VERSION) {
             "Encrypted Board Meeting schema is not supported."
         }
         val array = root.getJSONArray("sessions")
@@ -227,6 +239,21 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
                 decisions = readStrings(item.getJSONArray("decisions"), BoardMeetingController.MAX_NOTES),
                 disagreements = readStrings(item.getJSONArray("disagreements"), BoardMeetingController.MAX_NOTES),
                 unresolvedItems = readStrings(item.getJSONArray("unresolvedItems"), BoardMeetingController.MAX_NOTES),
+                availableEvidenceIds = if (schemaVersion >= 3) {
+                    readStrings(item.optJSONArray("availableEvidenceIds") ?: JSONArray(), BoardMeetingController.MAX_EVIDENCE_IDS)
+                } else emptyList(),
+                verification = if (schemaVersion >= 3) {
+                    item.optJSONObject("verification")?.let { verification ->
+                        BoardMeetingVerification(
+                            verifierId = verification.getString("verifierId"),
+                            evidenceIds = readStrings(verification.getJSONArray("evidenceIds"), BoardMeetingController.MAX_EVIDENCE_IDS),
+                            passed = verification.getBoolean("passed"),
+                            summary = verification.getString("summary"),
+                            transcriptSha256 = verification.getString("transcriptSha256"),
+                            verifiedAtEpochMillis = verification.getLong("verifiedAtEpochMillis")
+                        )
+                    }
+                } else null,
                 minutes = item.optString("minutes").takeIf { it.isNotBlank() && it != "null" },
                 createdAtEpochMillis = item.getLong("createdAtEpochMillis"),
                 updatedAtEpochMillis = item.getLong("updatedAtEpochMillis")
@@ -266,7 +293,8 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "deadshot.board.meetings.v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val SCHEMA_VERSION = 2
+        private const val SCHEMA_VERSION = 3
+        private const val MIN_SUPPORTED_SCHEMA_VERSION = 2
         private const val MAX_SESSIONS = 20
         private const val MAX_STORE_BYTES = 16 * 1024 * 1024
         private const val MIN_STORE_BYTES = 6 + 1 + 12 + 16
