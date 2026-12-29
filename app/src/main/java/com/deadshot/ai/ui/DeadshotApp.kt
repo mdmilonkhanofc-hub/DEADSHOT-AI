@@ -2,6 +2,8 @@ package com.deadshot.ai.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.ContextWrapper
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -73,11 +75,23 @@ import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.device.LiveScreenShareSnapshot
+import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
+import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
+import com.deadshot.ai.core.workflow.CreatorYouTubeChannelProfile
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.di.AppContainer
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+private fun Context.findActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return current as? Activity
+}
 
 private enum class Destination(val title: String) {
     CHAT("Chat"), HISTORY("History"), SETTINGS("Settings")
@@ -434,7 +448,10 @@ fun DeadshotApp(container: AppContainer) {
             when (destination) {
                 Destination.CHAT -> ChatScreen(chat, Modifier.padding(padding))
                 Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
-                Destination.SETTINGS -> SettingsScreen(settings, audioSettings, memorySettings, container.connectivityMonitor, Modifier.padding(padding))
+                Destination.SETTINGS -> SettingsScreen(
+                    settings, audioSettings, memorySettings, container.connectivityMonitor,
+                    container.youtubeOAuthSession, container.youtubeApiClient, Modifier.padding(padding)
+                )
             }
         }
     }
@@ -664,6 +681,8 @@ private fun SettingsScreen(
     audioVm: AudioRuntimeViewModel,
     memoryVm: MemoryRuntimeViewModel,
     connectivityMonitor: ConnectivityMonitor,
+    youtubeOAuthSession: GoogleYouTubeOAuthSession,
+    youtubeApiClient: CreatorYouTubeApiClient,
     modifier: Modifier
 ) {
     val context = LocalContext.current
@@ -672,7 +691,25 @@ private fun SettingsScreen(
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
+    val youtubeConnected by youtubeOAuthSession.connectedState
+    val youtubeStatus by youtubeOAuthSession.statusState
+    val youtubeScopes by youtubeOAuthSession.scopesState
     val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
+    val youtubeScope = rememberCoroutineScope()
+    var youtubeProfile by remember { mutableStateOf<CreatorYouTubeChannelProfile?>(null) }
+    var youtubeMessage by remember { mutableStateOf<String?>(null) }
+    val youtubeAuthorizationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val activity = context.findActivity()
+        val completed = activity != null &&
+            youtubeOAuthSession.completeAuthorization(activity, result.data)
+        youtubeMessage = if (completed) {
+            "Google/YouTube authorization completed. Granted scopes are listed below."
+        } else {
+            youtubeOAuthSession.statusState.value
+        }
+    }
     var accessibilityInstalled by remember {
         mutableStateOf(DeadshotAccessibilityService.isInstalled(context))
     }
@@ -764,6 +801,126 @@ private fun SettingsScreen(
                     }
                     Text(
                         "Android-এর OS consent দিয়ে session শুরু হয়। Session active থাকা পর্যন্ত আলাদা frame permission লাগে না; notification বা Stop button দিয়ে যেকোনো সময় বন্ধ করা যায়.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        item {
+            Text("Google / YouTube Connector", style = MaterialTheme.typography.titleLarge)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Read-only channel inspection is the default. Upload, channel-management and analytics scopes are requested separately only when needed. Video upload begins as PRIVATE; publish, schedule, visibility changes, metadata edits and destructive channel actions require a fresh payload-bound owner approval.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        youtubeStatus,
+                        color = if (youtubeConnected) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Text(
+                        if (youtubeScopes.isEmpty()) "No Google scopes granted in this app session."
+                        else "Granted scopes: " + youtubeScopes.joinToString(", ") { scope ->
+                            when (scope) {
+                                GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_READ -> "read-only"
+                                GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_UPLOAD -> "upload"
+                                GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_MANAGE -> "channel management"
+                                GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_ANALYTICS -> "analytics"
+                                else -> scope
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Button(onClick = {
+                        val activity = context.findActivity()
+                        if (activity == null) {
+                            youtubeMessage = "Google authorization requires the foreground Android activity."
+                        } else {
+                            runCatching {
+                                youtubeOAuthSession.beginAuthorization(activity, youtubeAuthorizationLauncher)
+                            }.onFailure { youtubeMessage = it.message ?: "Google authorization could not start." }
+                        }
+                    }) { Text("Connect YouTube · read-only") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            enabled = youtubeConnected,
+                            onClick = {
+                                val activity = context.findActivity()
+                                if (activity != null) runCatching {
+                                    youtubeOAuthSession.beginAuthorization(
+                                        activity, youtubeAuthorizationLauncher,
+                                        setOf(GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_UPLOAD)
+                                    )
+                                }.onFailure { youtubeMessage = it.message ?: "Upload consent could not start." }
+                            }
+                        ) { Text("Grant upload") }
+                        OutlinedButton(
+                            enabled = youtubeConnected,
+                            onClick = {
+                                val activity = context.findActivity()
+                                if (activity != null) runCatching {
+                                    youtubeOAuthSession.beginAuthorization(
+                                        activity, youtubeAuthorizationLauncher,
+                                        setOf(GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_MANAGE)
+                                    )
+                                }.onFailure { youtubeMessage = it.message ?: "Management consent could not start." }
+                            }
+                        ) { Text("Grant management") }
+                    }
+                    OutlinedButton(
+                        enabled = youtubeConnected,
+                        onClick = {
+                            val activity = context.findActivity()
+                            if (activity != null) runCatching {
+                                youtubeOAuthSession.beginAuthorization(
+                                    activity, youtubeAuthorizationLauncher,
+                                    setOf(GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_ANALYTICS)
+                                )
+                            }.onFailure { youtubeMessage = it.message ?: "Analytics consent could not start." }
+                        }
+                    ) { Text("Grant analytics read") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            enabled = youtubeConnected,
+                            onClick = {
+                                youtubeScope.launch {
+                                    runCatching { youtubeApiClient.channelProfile() }
+                                        .onSuccess {
+                                            youtubeProfile = it
+                                            youtubeMessage = "Live channel profile retrieved from YouTube."
+                                        }
+                                        .onFailure {
+                                            youtubeMessage = it.message ?: "YouTube channel profile could not be retrieved."
+                                        }
+                                }
+                            }
+                        ) { Text("Read channel profile") }
+                        TextButton(
+                            enabled = youtubeConnected,
+                            onClick = {
+                                youtubeOAuthSession.disconnectLocalSession()
+                                youtubeProfile = null
+                                youtubeMessage = "Local Google access token cleared. Google account consent was not revoked."
+                            }
+                        ) { Text("Disconnect locally") }
+                    }
+                    youtubeProfile?.let { profile ->
+                        Text(profile.title, style = MaterialTheme.typography.titleMedium)
+                        Text("Channel ID: " + profile.channelId, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "Subscribers: " + (profile.subscriberCount?.toString() ?: "not provided") +
+                                " · Videos: " + (profile.videoCount?.toString() ?: "not provided") +
+                                " · Views: " + (profile.viewCount?.toString() ?: "not provided"),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    youtubeMessage?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(
+                        "OAuth access tokens remain in memory only. Scope changes require Google's consent screen. Local disconnect clears the app token but does not revoke the account grant.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
