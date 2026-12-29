@@ -395,8 +395,8 @@ class OwnerScheduledTaskWorker(
                     status = if (continuePeriodic) OwnerScheduleStatus.SCHEDULED else status,
                     enabled = continuePeriodic,
                     runAtEpochMillis = if (continuePeriodic) {
-                        completedAt + requireNotNull(it.intervalMillis)
-                    } else it.runAtEpochMillis,
+                        completedAt + requireNotNull(current.intervalMillis)
+                    } else current.runAtEpochMillis,
                     lastRunAtEpochMillis = completedAt,
                     lastResult = message
                 )
