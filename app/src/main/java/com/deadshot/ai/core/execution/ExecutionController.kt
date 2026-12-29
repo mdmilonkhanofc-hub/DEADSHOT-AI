@@ -21,6 +21,8 @@ import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.device.DeviceOwnerCommandExecutor
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 data class ExecutionReply(
@@ -153,8 +155,9 @@ class ExecutionController(
             } else {
                 "execution-error:" + failure.javaClass.simpleName
             }
-            runCatching {
-                val current = missions.find(missionId)
+            withContext(NonCancellable) {
+                runCatching {
+                    val current = missions.find(missionId)
                 if (current != null && current.state in setOf(MissionState.RUNNING, MissionState.VERIFYING)) {
                     val step = current.steps.firstOrNull { it.id == "note.create" }
                     var latest = current
@@ -178,6 +181,7 @@ class ExecutionController(
                         if (cancelled) MissionState.CANCELLED else MissionState.FAILED,
                         evidenceReference = evidence
                     )
+                    }
                 }
             }
             // Never convert owner cancellation into a normal failure response.
