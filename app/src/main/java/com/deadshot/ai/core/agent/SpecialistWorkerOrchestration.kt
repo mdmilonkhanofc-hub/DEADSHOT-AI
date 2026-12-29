@@ -5,7 +5,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class AgentDataClass { PUBLIC, PERSONAL, CONFIDENTIAL, HIGHLY_CONFIDENTIAL }
 enum class AgentDomain { RESEARCH, CODING, SECURITY, VISUAL, VOICE, CREATOR, DEVICE, OPERATIONS }
@@ -162,7 +162,7 @@ class SpecialistWorkerOrchestrator(
             if (task.scope.allowNetwork) return blocked(task, "Confidential worker tasks cannot enable network egress.")
         }
         return try {
-            withTimeout(task.timeoutMillis) {
+            val completed = withTimeoutOrNull(task.timeoutMillis) {
                 val result = adapter.execute(task)
                 require(result.taskId == task.id && result.roleId == task.roleId) {
                     "Worker adapter returned a mismatched task identity."
@@ -175,10 +175,17 @@ class SpecialistWorkerOrchestrator(
                 }
                 result
             }
-        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
-            AgentWorkerResult(task.id, task.roleId, AgentExecutionStatus.TIMED_OUT,
-                "Worker exceeded its time budget.", adapter.adapterId, adapter.version)
+            completed ?: AgentWorkerResult(
+                task.id,
+                task.roleId,
+                AgentExecutionStatus.TIMED_OUT,
+                "Worker exceeded its time budget.",
+                adapter.adapterId,
+                adapter.version
+            )
         } catch (failure: kotlinx.coroutines.CancellationException) {
+            // withTimeoutOrNull only converts this worker's own deadline to TIMED_OUT.
+            // Parent/owner cancellation (including an outer timeout) must propagate.
             throw failure
         } catch (failure: Exception) {
             AgentWorkerResult(task.id, task.roleId, AgentExecutionStatus.FAILED,
