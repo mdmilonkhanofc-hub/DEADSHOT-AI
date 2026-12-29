@@ -8,7 +8,7 @@
 
 - The active implementation is maintained in this repository; `main` remains the bootstrap baseline while work is isolated on the implementation branch.
 - The current Kotlin/Compose foundation is newly structured in this repository.
-- The professional skill catalogue was carried forward from the owner's connected legacy project at `forworkext-web/DEADSHOT-AI`, source path `app/src/main/java/com/deadshot/ai/core/skills/ProfessionalSkillCatalog.kt`, source commit `df69b2742f040d72786ca54f7a0d3323bfca9878`. The catalogue contains specifications and quality gates only; all profiles in this target repository remain `SPECIFIED_ONLY` until independently implemented and verified.
+- The professional skill catalogue was adapted from the owner's legacy source at `forworkext-web/DEADSHOT-AI`, source path `app/src/main/java/com/deadshot/ai/core/skills/ProfessionalSkillCatalog.kt`, source commit `df69b2742f040d72786ca54f7a0d3323bfca9878`. The target composition root assigns readiness per profile: 17 have engine-integrated source paths, 3 are model-assisted text-only, and remaining catalogue definitions stay specified-only. Integrated source status is not target-device verification.
 - The legacy repository has separate Whisper MIT and sherpa-onnx Apache-2.0 licence texts under its Android assets. Those assets, binaries and model packs have **not** been imported into this target branch.
 - No third-party model weights, native engine binaries, audio samples, stock media, fonts or external visual asset packs were found in the target branch tree at this audit.
 
@@ -37,9 +37,16 @@
 
 1. Android SDK dependency metadata mismatch was fixed by moving compile SDK and CI platform to 37 while retaining minSdk 30 and targetSdk 36.
 2. CI #23 passed unit tests and debug APK assembly and uploaded a checksum artifact.
-3. CI #24 passed unit tests and APK assembly and booted an API 30 emulator, but instrumentation-test compilation failed because `assertExists` was unresolved. The assertion API and workflow path filter are being repaired before another exact-head run.
+3. Historical CI #24/#25 results are on older commits; #25 failed Android instrumentation compilation because of an unresolved `assertExists` import. That invalid import has since been removed, and current navigation/voice/GitHub/document instrumentation sources have been expanded. They have not yet been run on the current branch head.
 4. Project licence selection is an owner decision; keep the repository's licence status explicit and do not invent one.
 5. Physical target-device acceptance and release signing are not Phase 1 tasks; they remain explicit Phase 10 gates.
+
+## Current branch source inventory (2026-12-29)
+
+- Audited source HEAD: `ac0846c6fb3a0c579929e57a0e471313df830716`.
+- 156 production Kotlin files, 44 JVM test files and 2 Android instrumentation files.
+- Motion, Chat microphone, contextual navigation, GitHub REST connector, BM25 re-ranking and bounded Office import/export code paths exist in source; no exact-head build or device pass is claimed.
+- No APK has been produced from this HEAD. Current manual Actions dispatch has not been run.
 
 ## Ongoing intake policy
 
