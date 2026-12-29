@@ -108,6 +108,16 @@ class CreatorThumbnailMetadataSkill(
             ""
         }
 
+        if (metadata.isBlank()) {
+            // Do not leave a partial image behind and report the combined thumbnail/
+            // metadata task as successful when the required local metadata engine is absent.
+            destination.delete()
+            throw IllegalStateException(
+                "Thumbnail pixels were rendered, but local metadata generation was unavailable. " +
+                    "The combined thumbnail/metadata task is incomplete."
+            )
+        }
+
         Result.success(buildString {
             appendLine("[REAL THUMBNAIL IMAGE GENERATED]")
             appendLine("Project: $projectId")
