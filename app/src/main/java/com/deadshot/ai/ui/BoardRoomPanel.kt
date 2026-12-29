@@ -239,6 +239,7 @@ internal fun BoardRoomPanel(
                         )
                     }
                 }
+                BoardSpeechPlaybackIndicator(isSpeaking = current.activeSpeakerId != null)
                 val liveCaption = current.activeSpeakerId?.let { speakerId ->
                     current.turns.lastOrNull { it.speakerId == speakerId }
                 }
@@ -443,6 +444,51 @@ internal fun BoardRoomPanel(
             }
         }
     }
+}
+
+/**
+ * A playback-synchronised status pulse, not a microphone or measured audio-level
+ * waveform. It animates only while the host reports an actual TTS speaker.
+ */
+@Composable
+private fun BoardSpeechPlaybackIndicator(isSpeaking: Boolean) {
+    val frame = if (isSpeaking) LocalMotionFrame.current.value else MotionFrame()
+    val color = if (isSpeaking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val contentLabel = if (isSpeaking) {
+        "Text to speech playback active. Animated status pulse; not measured audio amplitude."
+    } else {
+        "Text to speech playback idle."
+    }
+    Canvas(
+        Modifier.fillMaxWidth().heightIn(min = 22.dp).semantics {
+            contentDescription = contentLabel
+            stateDescription = if (isSpeaking) "Playback active" else "Playback idle"
+        }
+    ) {
+        val barCount = 9
+        val gap = size.width * 0.018f
+        val barWidth = (size.width - gap * (barCount - 1)) / barCount
+        repeat(barCount) { index ->
+            val normalized = if (isSpeaking) {
+                0.18f + frame.oscillation(720L, index * 0.82) * 0.82f
+            } else {
+                0.18f
+            }
+            val barHeight = size.height * normalized
+            val x = index * (barWidth + gap)
+            drawRoundRect(
+                color = color.copy(alpha = if (isSpeaking) 0.82f else 0.28f),
+                topLeft = Offset(x, (size.height - barHeight) / 2f),
+                size = androidx.compose.ui.geometry.Size(barWidth, barHeight),
+                cornerRadius = CornerRadius(barWidth / 2f)
+            )
+        }
+    }
+    Text(
+        if (isSpeaking) "TTS PLAYBACK · ACTIVE" else "TTS PLAYBACK · IDLE",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable
