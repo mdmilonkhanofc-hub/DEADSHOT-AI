@@ -279,6 +279,12 @@ class AndroidSpeechOutput(
         return selected.takeIf { saved }
     }
 
+    /** Stops the active utterance; the TTS listener emits INTERRUPTED for its exact speaker. */
+    fun stopPlayback() {
+        runCatching { tts.stop() }
+        onState(SpeechOutputState.IDLE)
+    }
+
     override fun close() {
         if (!closed) {
             closed = true
