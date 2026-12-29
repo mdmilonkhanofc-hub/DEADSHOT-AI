@@ -2,6 +2,8 @@ package com.deadshot.ai.core.mission
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class MissionPlanValidatorTest {
@@ -26,6 +28,12 @@ class MissionPlanValidatorTest {
             MissionStepSpec("publish", "youtube.publish", sideEffect = MissionSideEffect.EXTERNAL_NON_IDEMPOTENT)
         ))
         assertThrows(IllegalArgumentException::class.java) { MissionPlanValidator.topologicalOrder(plan) }
+    }
+
+    @Test fun ownerCancellationIsAllowedBeforeMissionCompletion() {
+        assertTrue(MissionStateTransitions.allows(MissionState.RUNNING, MissionState.CANCELLED))
+        assertTrue(MissionStateTransitions.allows(MissionState.VERIFYING, MissionState.CANCELLED))
+        assertFalse(MissionStateTransitions.allows(MissionState.COMPLETED, MissionState.CANCELLED))
     }
 
     private fun plan(steps: List<MissionStepSpec>) = MissionPlan(
