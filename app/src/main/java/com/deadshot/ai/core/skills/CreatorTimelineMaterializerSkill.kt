@@ -10,6 +10,9 @@ import com.deadshot.ai.core.media.CreatorNarrationBeat
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorNarrationRole
 import com.deadshot.ai.core.media.CreatorTimelineCanvas
+import com.deadshot.ai.core.media.CreatorClaimReviewStatus
+import com.deadshot.ai.core.media.CreatorResearchEvidence
+import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.media.CreatorTimelineAsset
 import com.deadshot.ai.core.media.CreatorChartData
 import com.deadshot.ai.core.media.CreatorChartPoint
@@ -47,19 +50,69 @@ private data class CreatorNarrationVisualUnit(
  * pending evidence IDs supplied by the research ledger; it never verifies claims.
  */
 /**
- * Bounds and removes control characters from a research dependency before it is embedded
- * as untrusted source data in the visual scene planner prompt. This is not a trust verifier.
+ * Builds bounded, untrusted source context from host-persisted pending claims. Numeric values
+ * are independently checked against the exact excerpt for the same claim before rendering.
  */
 internal object CreatorResearchContextPolicy {
     const val MAX_CHARS = 4_000
+    private val NUMBER_TOKEN = Regex(
+        "(?<![A-Za-z0-9_.])[-+]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][-+]?\\d+)?(?![A-Za-z0-9_.])"
+    )
 
-    fun bounded(raw: String): String = buildString {
-        raw.forEach { character ->
+    fun format(records: List<CreatorResearchEvidence>): String = buildString {
+        records.take(64).forEach { record ->
+            val block = buildString {
+                appendLine("CLAIM_ID: ${record.claimId}")
+                appendLine("CLAIM_STATUS: ${record.status.name}")
+                appendLine("CLAIM_TEXT: ${clean(record.claimText).take(400)}")
+                appendLine("SOURCE_TITLE: ${clean(record.sourceTitle).take(180)}")
+                appendLine("SOURCE_URL: ${clean(record.sourceUrl).take(400)}")
+                appendLine("PUBLISHED_DATE: ${clean(record.publishedDate.orEmpty()).take(40)}")
+                appendLine("EXACT_SUPPORTING_EXCERPT_BEGIN")
+                appendLine(clean(record.supportingExcerpt).take(700))
+                appendLine("EXACT_SUPPORTING_EXCERPT_END")
+            }
+            if (length + block.length > MAX_CHARS) return@buildString
+            append(block)
+            appendLine()
+        }
+    }
+
+    fun supportsChartPoint(
+        point: CreatorChartPoint,
+        records: List<CreatorResearchEvidence>
+    ): Boolean = hasExactNumber(point.claimId, point.value, records)
+
+    fun supportsMapPoint(
+        point: CreatorMapPoint,
+        records: List<CreatorResearchEvidence>
+    ): Boolean = hasExactNumber(point.claimId, point.latitude, records) &&
+        hasExactNumber(point.claimId, point.longitude, records)
+
+    private fun hasExactNumber(
+        claimId: String,
+        value: Double,
+        records: List<CreatorResearchEvidence>
+    ): Boolean {
+        if (!value.isFinite()) return false
+        val evidence = records.firstOrNull {
+            it.claimId == claimId && it.status == CreatorClaimReviewStatus.PENDING
+        } ?: return false
+        val expected = java.math.BigDecimal.valueOf(value).stripTrailingZeros()
+        return NUMBER_TOKEN.findAll(evidence.supportingExcerpt).any { token ->
+            runCatching {
+                java.math.BigDecimal(token.value).stripTrailingZeros().compareTo(expected) == 0
+            }.getOrDefault(false)
+        }
+    }
+
+    private fun clean(value: String): String = buildString(value.length) {
+        value.forEach { character ->
             if (character == '\n' || character == '\r' || character == '\t' ||
                 !Character.isISOControl(character)
             ) append(character)
         }
-    }.take(MAX_CHARS)
+    }
 }
 
 class CreatorTimelineMaterializerSkill(
@@ -108,8 +161,17 @@ class CreatorTimelineMaterializerSkill(
             .ifBlank { dependencyOutput(task.instruction, "visuals") }
         val motion = dependencyOutput(task.instruction, "motion")
         val research = dependencyOutput(task.instruction, "research")
-        val pendingClaimIds = pendingClaimIds(research)
-        val researchContext = CreatorResearchContextPolicy.bounded(research).take(MAX_RESEARCH_CONTEXT_CHARS)
+        val advertisedClaimIds = pendingClaimIds(research)
+        val evidenceLedger = CreatorResearchEvidenceLedger(File(projectsRootDirectory, narration.projectId))
+        val pendingEvidence = advertisedClaimIds.mapNotNull { claimId ->
+            runCatching { evidenceLedger.load(claimId) }
+                .getOrNull()
+                ?.takeIf { it.claimId == claimId && it.status == CreatorClaimReviewStatus.PENDING }
+        }
+        // IDs are usable only when the matching host ledger record exists and is still pending.
+        val pendingClaimIds = pendingEvidence.mapTo(linkedSetOf()) { it.claimId }
+        val researchContext = CreatorResearchContextPolicy.format(pendingEvidence)
+            .take(MAX_RESEARCH_CONTEXT_CHARS)
         val assetLibrary = CreatorTrustedAssetLibrary(File(projectsRootDirectory, "${narration.projectId}/assets"))
         val trustedVideoAssets = assetLibrary.listRecords()
             .filter { it.rights != CreatorAssetRights.REJECTED && it.mimeType in SUPPORTED_VIDEO_MIME_TYPES }
@@ -275,9 +337,18 @@ class CreatorTimelineMaterializerSkill(
                         }
                     )
                 }
-                require(chartData?.points?.all { it.claimId in pendingClaimIds && it.claimId in claimIds } != false &&
-                    mapData?.points?.all { it.claimId in pendingClaimIds && it.claimId in claimIds } != false
-                ) { "Every chart/map data point must reference a host-pending research claim attached to this scene." }
+                require(chartData?.points?.all {
+                    it.claimId in pendingClaimIds &&
+                        it.claimId in claimIds &&
+                        CreatorResearchContextPolicy.supportsChartPoint(it, pendingEvidence)
+                } != false && mapData?.points?.all {
+                    it.claimId in pendingClaimIds &&
+                        it.claimId in claimIds &&
+                        CreatorResearchContextPolicy.supportsMapPoint(it, pendingEvidence)
+                } != false
+                ) {
+                    "Every chart value/map coordinate must exactly match the supporting excerpt of its own host-pending research claim and be attached to this scene."
+                }
                 when (treatment) {
                     CreatorVisualTreatment.ANIMATED_CHART ->
                         require(chartData != null && mapData == null) { "ANIMATED_CHART requires chart_data only." }
