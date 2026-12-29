@@ -490,11 +490,13 @@ class ProviderSettingsViewModel(
             try {
                 runCatchingCancellable { vault.put(id, key) }
                     .onSuccess {
-                        mutableState.value = ProviderUiState(
+                        mutableState.value = mutableState.value.copy(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
-                            message = "API key encrypted local vault-এ রাখা হয়েছে। Inference এখনও disabled; free quota check ও explicit enable প্রয়োজন।"
+                            message = "API key encrypted local vault-এ রাখা হয়েছে। Inference remains gated by explicit enable and live free-quota verification."
                         )
-                        if (id == "openrouter") refreshOpenRouterStatus()
+                        if (id == "openrouter" && openRouterConfig.isEnabled()) {
+                            refreshOpenRouterStatusNow()
+                        }
                     }
                     .onFailure {
                         mutableState.value = mutableState.value.copy(message = "API key secure storage-এ রাখা যায়নি।")
@@ -563,14 +565,16 @@ class ProviderSettingsViewModel(
                     )
                 }
             } catch (cancelled: CancellationException) {
+                openRouterConfig.setEnabled(false)
                 mutableState.value = mutableState.value.copy(
-                    openRouterEnabled = openRouterConfig.isEnabled(),
+                    openRouterEnabled = false,
                     openRouterStatus = null,
                     openRouterChecking = false,
-                    message = "Provider setting update cancelled. Live quota must be refreshed before online routing."
+                    message = "Provider setting update cancelled; online routing was disabled until a new owner enable and live quota check."
                 )
                 throw cancelled
             } catch (failure: Exception) {
+                openRouterConfig.setEnabled(false)
                 mutableState.value = mutableState.value.copy(
                     openRouterEnabled = false,
                     openRouterStatus = null,
@@ -595,15 +599,23 @@ class ProviderSettingsViewModel(
                 )
                 if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
             } catch (cancelled: CancellationException) {
+                openRouterConfig.setAllowPersonalData(false)
+                openRouterConfig.setEnabled(false)
                 mutableState.value = mutableState.value.copy(
                     allowPersonalData = false,
+                    openRouterEnabled = false,
+                    openRouterStatus = null,
                     openRouterChecking = false,
-                    message = "Privacy setting update cancelled; personal-data transfer is disabled in this session until refreshed."
+                    message = "Privacy update cancelled; persistent personal-data transfer and cloud routing were disabled."
                 )
                 throw cancelled
             } catch (failure: Exception) {
+                openRouterConfig.setAllowPersonalData(false)
+                openRouterConfig.setEnabled(false)
                 mutableState.value = mutableState.value.copy(
                     allowPersonalData = false,
+                    openRouterEnabled = false,
+                    openRouterStatus = null,
                     message = failure.message ?: "Personal-data privacy setting could not be verified."
                 )
             }
@@ -624,15 +636,23 @@ class ProviderSettingsViewModel(
                 )
                 if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
             } catch (cancelled: CancellationException) {
+                openRouterConfig.setAllowImageDataTransfer(false)
+                openRouterConfig.setEnabled(false)
                 mutableState.value = mutableState.value.copy(
                     allowImageDataTransfer = false,
+                    openRouterEnabled = false,
+                    openRouterStatus = null,
                     openRouterChecking = false,
-                    message = "Image privacy update cancelled; image transfer is disabled in this session until refreshed."
+                    message = "Image privacy update cancelled; persistent image transfer and cloud routing were disabled."
                 )
                 throw cancelled
             } catch (failure: Exception) {
+                openRouterConfig.setAllowImageDataTransfer(false)
+                openRouterConfig.setEnabled(false)
                 mutableState.value = mutableState.value.copy(
                     allowImageDataTransfer = false,
+                    openRouterEnabled = false,
+                    openRouterStatus = null,
                     message = failure.message ?: "Image privacy setting could not be verified."
                 )
             }
@@ -649,14 +669,18 @@ class ProviderSettingsViewModel(
                     message = "Free model selection saved; provider remains disabled."
                 )
             } catch (cancelled: CancellationException) {
+                openRouterConfig.setEnabled(false)
                 mutableState.value = mutableState.value.copy(
+                    openRouterEnabled = false,
                     openRouterStatus = null,
                     openRouterChecking = false,
-                    message = "Model selection cancelled; live catalogue must be checked again."
+                    message = "Model selection cancelled; cloud routing was disabled until the free catalogue is checked again."
                 )
                 throw cancelled
             } catch (failure: Exception) {
+                openRouterConfig.setEnabled(false)
                 mutableState.value = mutableState.value.copy(
+                    openRouterEnabled = false,
                     openRouterStatus = null,
                     openRouterChecking = false,
                     message = failure.message ?: "Selected free model could not be saved or verified."
@@ -682,14 +706,18 @@ class ProviderSettingsViewModel(
                 message = status.reason
             )
         } catch (cancelled: CancellationException) {
+            openRouterConfig.setEnabled(false)
             mutableState.value = mutableState.value.copy(
+                openRouterEnabled = false,
                 openRouterStatus = null,
                 openRouterChecking = false,
-                message = "Live free quota check cancelled; online inference remains unavailable until a fresh check passes."
+                message = "Live free quota check cancelled; cloud inference is disabled until the owner re-enables it and a fresh check passes."
             )
             throw cancelled
         } catch (failure: Exception) {
+            openRouterConfig.setEnabled(false)
             mutableState.value = mutableState.value.copy(
+                openRouterEnabled = false,
                 openRouterStatus = null,
                 openRouterChecking = false,
                 message = "Live free quota check failed closed: " +
