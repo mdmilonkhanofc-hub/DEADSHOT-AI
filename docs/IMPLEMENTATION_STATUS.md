@@ -22,7 +22,7 @@
 | OAuth/MCP/connectors/Git | Not implemented | No live connector token, MCP server or real Git engine. |
 | Browser/device/screen | Not implemented | No operational browser or native phone-control matrix. |
 | Research/productivity/Creator/media | Not implemented | No integrated output engine in this target branch. |
-| Tests | Unit tests pass on CI #23 and #24; API 30 instrumentation compile currently blocked | CI #24 passed `:app:testDebugUnitTest` and `:app:assembleDebug`, booted API 30 emulator, then failed compiling `NavigationAccessibilitySmokeTest.kt` because `assertExists` was unresolved. Fix is in progress; no emulator assertions have executed yet. |
+| Tests | Unit tests pass on CI #23 and #24; API 30 instrumentation compile currently blocked | CI #24 passed `:app:testDebugUnitTest` and `:app:assembleDebug`, booted API 30 emulator, then failed compiling `NavigationAccessibilitySmokeTest.kt` because `assertExists` was unresolved. Replaced with `assertIsDisplayed` in `93f97f8`. CI #25 attempt 1 failed before app configuration due remote Kotlin Compose plugin marker resolution; attempt 2 retry is queued. No emulator assertions have executed yet. |
 | APK/release/device | Debug APK produced; release/device not verified | CI #23 produced an installable debug APK and checksum artifact. It is not a production-signed release. No physical HOT 11S acceptance has occurred. |
 
 ## CI evidence at audited baseline
