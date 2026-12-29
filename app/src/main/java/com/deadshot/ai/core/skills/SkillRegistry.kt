@@ -5,6 +5,10 @@ import com.deadshot.ai.core.brain.BrainTask
 interface DeadshotSkill {
     val id: String
     val displayName: String
+
+    /** Host-side dynamic gate for skills whose risk depends on a selected connector/tool. */
+    fun requiresOwnerApproval(task: BrainTask): Boolean = false
+
     suspend fun execute(task: BrainTask): Result<String>
 }
 
