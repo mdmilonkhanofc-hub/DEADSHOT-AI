@@ -111,8 +111,25 @@ class AndroidSpeechOutput(
         }
 
         var rejectedByPlaybackGuard = false
+        var startEventEmitted = false
+        var terminalEventEmitted = false
+        val eventLock = Any()
         val utteranceId = "deadshot-" + UUID.randomUUID().toString()
         fun emitPlayback(phase: SpeechPlaybackPhase, voiceName: String? = null) {
+            val shouldEmit = synchronized(eventLock) {
+                if (phase == SpeechPlaybackPhase.STARTED) {
+                    if (startEventEmitted || terminalEventEmitted) false else {
+                        startEventEmitted = true
+                        true
+                    }
+                } else {
+                    if (terminalEventEmitted) false else {
+                        terminalEventEmitted = true
+                        true
+                    }
+                }
+            }
+            if (!shouldEmit) return
             runCatching {
                 onPlaybackEvent(
                     SpeechPlaybackEvent(
@@ -146,8 +163,8 @@ class AndroidSpeechOutput(
                 return@withContext null
             }
             val prosody = CharacterVoicePolicy.prosody(characterId)
-            // TTS engines may share the same installed timbre across personas;
-            // character-specific prosody still differentiates their speaking style.
+            // Prosody complements, but never substitutes for, the member's
+            // separately locked installed voice identity.
             runCatching { tts.setPitch(prosody.pitch) }
             runCatching { tts.setSpeechRate(prosody.speechRate) }
             val complete = CompletableDeferred<Boolean>()
@@ -215,6 +232,7 @@ class AndroidSpeechOutput(
             withTimeout(SPEECH_TIMEOUT_MS) { deferred.await() }
         } catch (_: Exception) {
             withContext(Dispatchers.Main.immediate) { runCatching { tts.stop() } }
+            if (!terminalEventEmitted) emitPlayback(SpeechPlaybackPhase.INTERRUPTED, voice.name)
             false
         } finally {
             onState(SpeechOutputState.IDLE)
