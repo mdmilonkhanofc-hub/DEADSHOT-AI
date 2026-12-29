@@ -53,6 +53,61 @@ class BoardMeetingVerificationTest {
     }
 
     @Test
+    fun verificationAndFinalMinutesRequireEveryAgendaCheckpointToBeCompleted() {
+        val controller = controller(evidenceResolver())
+        val id = meetingId()
+        controller.create(
+            id,
+            BoardTeamId.NORMAL,
+            "Agenda-gated research review",
+            listOf(
+                BoardAgendaItem("review", "Evidence review", "Assess the supplied claim"),
+                BoardAgendaItem("decision", "Decision and dissent", "Record conclusion and unresolved issues")
+            ),
+            evidenceIds = listOf("source-1")
+        )
+        controller.activate(id)
+        controller.recordWorkerResult(id, "normal_n1", citedWorkerResult())
+
+        val beforeAgendaCompletion = controller.get(id)!!
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.recordVerification(
+                id,
+                BoardMeetingController.INDEPENDENT_VERIFIER_ID,
+                listOf("source-1"),
+                passed = true,
+                summary = "Evidence supports the claim.",
+                minutesDraft = "The claim is supported.",
+                transcriptSha256 = controller.transcriptDigest(beforeAgendaCompletion)
+            )
+        }
+        assertThrows(IllegalStateException::class.java) {
+            controller.finish(id, "The claim is supported.")
+        }
+
+        controller.advanceAgenda(id)
+        val finalCheckpoint = controller.advanceAgenda(id)
+        assertNull(finalCheckpoint.activeAgendaItemId)
+        assertEquals(2, finalCheckpoint.completedAgendaItemIds.size)
+
+        val completeTranscript = controller.get(id)!!
+        val verified = controller.recordVerification(
+            id,
+            BoardMeetingController.INDEPENDENT_VERIFIER_ID,
+            listOf("source-1"),
+            passed = true,
+            summary = "Evidence and completed agenda were reviewed.",
+            minutesDraft = "The claim is supported; the decision checkpoint is complete.",
+            transcriptSha256 = controller.transcriptDigest(completeTranscript)
+        )
+        assertTrue(verified.verification!!.passed)
+        assertEquals(
+            BoardMeetingStatus.ENDED,
+            controller.finish(id, "The claim is supported; the decision checkpoint is complete.").status
+        )
+    }
+
+    @Test
     fun ownerOrMemberContentChangeInvalidatesTheVerifierResult() {
         val controller = controller(evidenceResolver())
         val id = createMeeting(controller)
