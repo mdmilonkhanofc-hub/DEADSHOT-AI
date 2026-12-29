@@ -65,6 +65,14 @@ import com.deadshot.ai.core.agent.ModelAssistedSpecialistWorkerAdapter
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
+import com.deadshot.ai.core.mcp.EncryptedMcpServerConfigurationStore
+import com.deadshot.ai.core.mcp.McpServerRegistry
+import com.deadshot.ai.core.mcp.McpServerManager
+import com.deadshot.ai.core.mcp.McpToolGateway
+import com.deadshot.ai.core.mcp.McpSecretProvider
+import com.deadshot.ai.core.mcp.McpCredentialId
+import com.deadshot.ai.core.skills.McpToolGatewaySkill
+import com.deadshot.ai.ui.McpServerSettingsViewModel
 import com.deadshot.ai.core.providers.OpenRouterFreeConfiguration
 import com.deadshot.ai.core.providers.OpenRouterFreeProvider
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
@@ -121,6 +129,16 @@ class AppContainer(context: Context) {
     val specialistWorkerRegistry = SpecialistWorkerRegistry()
     val specialistWorkerOrchestrator = SpecialistWorkerOrchestrator(specialistWorkerRegistry)
     val apiKeyVault = ApiKeyVault(context.applicationContext)
+    val mcpServerRegistry = McpServerRegistry(
+        EncryptedMcpServerConfigurationStore(context.applicationContext)
+    )
+    val mcpToolGateway = McpToolGateway(
+        registry = mcpServerRegistry,
+        secretProvider = McpSecretProvider { serverId ->
+            apiKeyVault.getForAdapter(McpCredentialId.forServer(serverId))
+        }
+    )
+    val mcpServerManager = McpServerManager(mcpServerRegistry, mcpToolGateway, apiKeyVault)
     val openRouterConfig = OpenRouterFreeConfiguration(context.applicationContext)
     val openRouterProvider = OpenRouterFreeProvider(
         apiKey = { apiKeyVault.getForAdapter("openrouter") },
@@ -163,7 +181,8 @@ class AppContainer(context: Context) {
         "documentary_scriptwriter",
         "cinematic_storyboard_director",
         "workflow_orchestrator",
-        "android_device_operator"
+        "android_device_operator",
+        "mcp_tool_gateway"
     )
     private val modelAssistedTextSkillIds = setOf(
     )
@@ -378,6 +397,12 @@ class AppContainer(context: Context) {
             )
         )
         professionalSkillRegistry.register(
+            McpToolGatewaySkill(
+                profile("mcp_tool_gateway"),
+                mcpToolGateway
+            )
+        )
+        professionalSkillRegistry.register(
             AndroidDeviceOperatorSkill(
                 profile("android_device_operator"),
                 deviceOwnerCommandExecutor
@@ -406,7 +431,8 @@ class AppContainer(context: Context) {
             "documentary_scriptwriter" to "documentary_scriptwriter",
             "storyboard_director" to "cinematic_storyboard_director",
             "workflow_orchestrator" to "workflow_orchestrator",
-            "android_device_operator" to "android_device_operator"
+            "android_device_operator" to "android_device_operator",
+        "mcp_operator" to "mcp_tool_gateway"
         )
         productionAgentSkills.forEach { (roleId, skillId) ->
             specialistWorkerRegistry.register(
@@ -436,7 +462,8 @@ class AppContainer(context: Context) {
         brain = masterBrain,
         workflows = workflowOrchestrator,
         skills = professionalSkillRegistry,
-        profiles = professionalSkillProfiles
+        profiles = professionalSkillProfiles,
+        mcpGateway = mcpToolGateway
     )
 
     private val execution = ExecutionController(
@@ -451,6 +478,7 @@ class AppContainer(context: Context) {
         )
     }
     val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
+    val mcpSettingsFactory = factory { McpServerSettingsViewModel(mcpServerManager) }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
     val audioSettingsFactory = factory {
         AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, offlineAsrRuntime, speechOutput)
