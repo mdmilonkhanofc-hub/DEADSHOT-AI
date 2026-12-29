@@ -1,0 +1,232 @@
+package com.deadshot.ai.core.board
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.system.Os
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Android Keystore AES-GCM persistence for Board Meeting agendas, transcripts,
+ * speaker state, decisions, dissent and minutes. Payload files are always encrypted.
+ */
+class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
+    private val file = File(context.applicationContext.filesDir, "secure/board-meetings.v1")
+    private val lock = Any()
+
+    override fun loadAll(): List<BoardMeetingSession> = synchronized(lock) {
+        if (!file.exists()) return@synchronized emptyList()
+        require(file.length() in MIN_STORE_BYTES.toLong()..MAX_STORE_BYTES.toLong()) {
+            "Encrypted Board Meeting store size is invalid."
+        }
+        val encoded = file.readBytes()
+        require(encoded.size in MIN_STORE_BYTES..MAX_STORE_BYTES)
+        require(encoded.copyOfRange(0, HEADER.size).contentEquals(HEADER)) {
+            "Encrypted Board Meeting store header is invalid."
+        }
+        val buffer = ByteBuffer.wrap(encoded)
+        buffer.position(HEADER.size)
+        val ivLength = buffer.get().toInt() and 0xff
+        require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
+            "Encrypted Board Meeting store is truncated."
+        }
+        val iv = ByteArray(ivLength).also(buffer::get)
+        val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
+        cipher.updateAAD(HEADER)
+        decode(String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8))
+    }
+
+    override fun saveAll(sessions: List<BoardMeetingSession>) = synchronized(lock) {
+        require(sessions.map { it.id }.distinct().size == sessions.size) {
+            "Board Meeting IDs must be unique before persistence."
+        }
+        val retained = sessions.takeLast(MAX_SESSIONS)
+        val plaintext = encode(retained).toByteArray(StandardCharsets.UTF_8)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
+        cipher.updateAAD(HEADER)
+        val encrypted = ByteBuffer.allocate(HEADER.size + 1 + cipher.iv.size + cipher.doFinal(plaintext).size)
+            .put(HEADER)
+            .put(cipher.iv.size.toByte())
+            .put(cipher.iv)
+            .put(cipher.doFinal(plaintext))
+            .array()
+        require(encrypted.size <= MAX_STORE_BYTES) {
+            "Encrypted Board Meeting store exceeded its size limit."
+        }
+        val parent = file.parentFile ?: error("Encrypted Board Meeting directory is unavailable.")
+        if (!parent.exists() && !parent.mkdirs()) error("Could not create encrypted Board Meeting directory.")
+        val temporary = File(parent, file.name + ".tmp")
+        FileOutputStream(temporary).use { output ->
+            output.write(encrypted)
+            output.fd.sync()
+        }
+        try {
+            Os.rename(temporary.absolutePath, file.absolutePath)
+        } catch (failure: Exception) {
+            temporary.delete()
+            throw failure
+        }
+    }
+
+    private fun encode(sessions: List<BoardMeetingSession>): String {
+        val array = JSONArray()
+        sessions.forEach { session ->
+            val agenda = JSONArray().apply {
+                session.agenda.forEach { item ->
+                    put(JSONObject().apply {
+                        put("id", item.id)
+                        put("title", item.title)
+                        put("objective", item.objective)
+                    })
+                }
+            }
+            val turns = JSONArray().apply {
+                session.turns.forEach { turn ->
+                    put(JSONObject().apply {
+                        put("index", turn.index)
+                        put("kind", turn.kind.name)
+                        put("characterId", turn.characterId)
+                        put("speakerId", turn.speakerId)
+                        put("roleId", turn.roleId ?: JSONObject.NULL)
+                        put("text", turn.text)
+                        put("evidenceIds", strings(turn.evidenceIds))
+                        put("createdAtEpochMillis", turn.createdAtEpochMillis)
+                    })
+                }
+            }
+            val states = JSONObject().apply {
+                session.memberStates.forEach { (characterId, state) -> put(characterId, state.name) }
+            }
+            array.put(JSONObject().apply {
+                put("id", session.id)
+                put("teamId", session.teamId.name)
+                put("topic", session.topic)
+                put("participantIds", strings(session.participantIds))
+                put("agenda", agenda)
+                put("turns", turns)
+                put("status", session.status.name)
+                put("activeSpeakerId", session.activeSpeakerId ?: JSONObject.NULL)
+                put("memberStates", states)
+                put("decisions", strings(session.decisions))
+                put("disagreements", strings(session.disagreements))
+                put("unresolvedItems", strings(session.unresolvedItems))
+                put("minutes", session.minutes ?: JSONObject.NULL)
+                put("createdAtEpochMillis", session.createdAtEpochMillis)
+                put("updatedAtEpochMillis", session.updatedAtEpochMillis)
+            })
+        }
+        return JSONObject().put("schemaVersion", SCHEMA_VERSION).put("sessions", array).toString()
+    }
+
+    private fun decode(raw: String): List<BoardMeetingSession> {
+        val root = JSONObject(raw)
+        require(root.getInt("schemaVersion") == SCHEMA_VERSION) {
+            "Encrypted Board Meeting schema is not supported."
+        }
+        val array = root.getJSONArray("sessions")
+        require(array.length() <= MAX_SESSIONS)
+        return (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            val agendaArray = item.getJSONArray("agenda")
+            require(agendaArray.length() in 1..BoardMeetingController.MAX_AGENDA_ITEMS)
+            val agenda = (0 until agendaArray.length()).map { agendaIndex ->
+                val value = agendaArray.getJSONObject(agendaIndex)
+                BoardAgendaItem(value.getString("id"), value.getString("title"), value.getString("objective"))
+            }
+            val turnsArray = item.getJSONArray("turns")
+            require(turnsArray.length() <= BoardMeetingController.MAX_TURNS)
+            val turns = (0 until turnsArray.length()).map { turnIndex ->
+                val value = turnsArray.getJSONObject(turnIndex)
+                BoardMeetingTurn(
+                    index = value.getLong("index"),
+                    kind = BoardTurnKind.valueOf(value.getString("kind")),
+                    characterId = value.getString("characterId"),
+                    speakerId = value.getString("speakerId"),
+                    roleId = value.optString("roleId").takeIf { it.isNotBlank() && it != "null" },
+                    text = value.getString("text"),
+                    evidenceIds = readStrings(value.getJSONArray("evidenceIds"), BoardMeetingController.MAX_EVIDENCE_IDS),
+                    createdAtEpochMillis = value.getLong("createdAtEpochMillis")
+                )
+            }
+            val stateObject = item.getJSONObject("memberStates")
+            val states = buildMap {
+                val keys = stateObject.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    put(key, BoardMemberState.valueOf(stateObject.getString(key)))
+                }
+            }
+            val activeSpeaker = item.optString("activeSpeakerId")
+                .takeIf { it.isNotBlank() && it != "null" }
+            BoardMeetingSession(
+                id = item.getString("id"),
+                teamId = BoardTeamId.valueOf(item.getString("teamId")),
+                topic = item.getString("topic"),
+                participantIds = readStrings(item.getJSONArray("participantIds"), BoardRosterResolver.REQUIRED_MEMBER_COUNT),
+                agenda = agenda,
+                turns = turns,
+                status = BoardMeetingStatus.valueOf(item.getString("status")),
+                activeSpeakerId = activeSpeaker,
+                memberStates = states,
+                decisions = readStrings(item.getJSONArray("decisions"), BoardMeetingController.MAX_NOTES),
+                disagreements = readStrings(item.getJSONArray("disagreements"), BoardMeetingController.MAX_NOTES),
+                unresolvedItems = readStrings(item.getJSONArray("unresolvedItems"), BoardMeetingController.MAX_NOTES),
+                minutes = item.optString("minutes").takeIf { it.isNotBlank() && it != "null" },
+                createdAtEpochMillis = item.getLong("createdAtEpochMillis"),
+                updatedAtEpochMillis = item.getLong("updatedAtEpochMillis")
+            )
+        }
+    }
+
+    private fun strings(values: List<String>) = JSONArray().apply { values.forEach(::put) }
+
+    private fun readStrings(array: JSONArray, max: Int): List<String> {
+        require(array.length() <= max)
+        return (0 until array.length()).map { array.getString(it) }
+    }
+
+    private fun key(createIfMissing: Boolean): SecretKey {
+        val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        check(createIfMissing || !file.exists()) {
+            "The Android Keystore key for existing Board Meeting data is missing. Refusing to replace it."
+        }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setKeySize(256)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    companion object {
+        private const val KEYSTORE = "AndroidKeyStore"
+        private const val KEY_ALIAS = "deadshot.board.meetings.v1"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val SCHEMA_VERSION = 1
+        private const val MAX_SESSIONS = 20
+        private const val MAX_STORE_BYTES = 16 * 1024 * 1024
+        private const val MIN_STORE_BYTES = 6 + 1 + 12 + 16
+        private val HEADER = byteArrayOf(0x44, 0x53, 0x42, 0x4D, 0x01)
+    }
+}
