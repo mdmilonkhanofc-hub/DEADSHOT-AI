@@ -199,6 +199,9 @@ class EncryptedWorkflowApprovalStore(context: Context) {
     }
 
     private fun readEncrypted(): JSONObject {
+        require(file.length() in MIN_ENCRYPTED_BYTES.toLong()..MAX_ENCRYPTED_FILE_BYTES.toLong()) {
+            "Encrypted workflow approval file is empty or exceeds the storage limit."
+        }
         val bytes = file.readBytes()
         require(bytes.size > MIN_ENCRYPTED_BYTES && bytes[0].toInt() == FORMAT_VERSION) {
             "Encrypted workflow approval file has an invalid format."
@@ -285,8 +288,9 @@ class EncryptedWorkflowApprovalStore(context: Context) {
         const val KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "deadshot.workflow-approval.v1"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val MAX_OWNER_COMMAND_CHARS = 8_000
-        const val MAX_DOCUMENT_CHARS = 180_000
+        const val MAX_OWNER_COMMAND_CHARS = 12_000
+        const val MAX_DOCUMENT_CHARS = 1_000_000
+        const val MAX_ENCRYPTED_FILE_BYTES = MAX_DOCUMENT_CHARS + 64
         const val MAX_APPROVAL_TTL_MILLIS = 5L * 60L * 1_000L
         const val MAX_FUTURE_SKEW_MILLIS = 30_000L
         const val MIN_ENCRYPTED_BYTES = 30
