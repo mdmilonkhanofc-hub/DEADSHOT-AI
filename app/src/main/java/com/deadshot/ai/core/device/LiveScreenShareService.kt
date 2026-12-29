@@ -23,12 +23,12 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import com.deadshot.ai.core.audio.AudioCaptureController
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -219,9 +219,9 @@ class LiveScreenShareService : Service() {
     private val resourcesReleased = AtomicBoolean(false)
     private var foregroundStarted = false
     private var lastSampleElapsedRealtime = 0L
+    private var lastEncodedFrameElapsedRealtime = 0L
     private var lastInsightElapsedRealtime = 0L
     private var lastChangedSignature: IntArray? = null
-    private var insightJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -357,10 +357,15 @@ class LiveScreenShareService : Service() {
                     meanDelta = change.meanDelta
                 )
                 if (!change.significant) return@setOnImageAvailableListener
+                if (elapsed - lastEncodedFrameElapsedRealtime < FRAME_ENCODE_INTERVAL_MS) {
+                    // Keep comparing against the last encoded/queued frame. Small or
+                    // rapid changes accumulate and the newest state is sampled later.
+                    return@setOnImageAvailableListener
+                }
 
-                // Update the baseline only after a meaningful change. Small
-                // changes accumulate against this baseline instead of vanishing.
+                // Update the baseline only when a frame is actually queued for OCR.
                 lastChangedSignature = signature
+                lastEncodedFrameElapsedRealtime = elapsed
                 val jpeg = frame.toBoundedJpeg()
                 changedFrameWorker?.submit(jpeg, capturedAt) ?: jpeg.fill(0)
             } catch (error: Exception) {
@@ -383,6 +388,7 @@ class LiveScreenShareService : Service() {
         ) ?: throw IOException("Android could not create the live screen surface.")
         virtualDisplay = display
         lastSampleElapsedRealtime = 0L
+        lastEncodedFrameElapsedRealtime = 0L
         lastInsightElapsedRealtime = 0L
         lastChangedSignature = null
         stopped.set(false)
@@ -461,28 +467,30 @@ class LiveScreenShareService : Service() {
         throw IOException("Changed screen frame could not be compressed below 2 MiB.")
     }
 
-    private fun maybeAnalyzeMeaningfulTextChange(currentText: String, previousText: String) {
+    private suspend fun maybeAnalyzeMeaningfulTextChange(currentText: String, previousText: String) {
         val normalizedCurrent = currentText.trim()
         val normalizedPrevious = previousText.trim()
         if (normalizedCurrent.isBlank() || normalizedCurrent == normalizedPrevious) return
         val elapsed = SystemClock.elapsedRealtime()
         if (elapsed - lastInsightElapsedRealtime < MIN_INSIGHT_INTERVAL_MS) return
         lastInsightElapsedRealtime = elapsed
-        if (insightJob?.isActive == true) return
-        insightJob = serviceScope.launch {
-            try {
-                val insight = LiveScreenShareSession.createInsight(
-                    normalizedCurrent.take(MAX_INSIGHT_INPUT_CHARS),
-                    normalizedPrevious.take(MAX_INSIGHT_INPUT_CHARS)
-                )
-                if (!insight.isNullOrBlank() && LiveScreenShareSession.isActive) {
-                    LiveScreenShareSession.publishInsight(insight)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                LiveScreenShareSession.publishError(error.message ?: "Local screen interpretation failed.")
+
+        // Voice ASR/wake-word has priority on a mobile CPU. OCR still publishes
+        // each bounded screen observation, but local LLM interpretation is deferred.
+        if (AudioCaptureController.isActive) return
+
+        try {
+            val insight = LiveScreenShareSession.createInsight(
+                normalizedCurrent.take(MAX_INSIGHT_INPUT_CHARS),
+                normalizedPrevious.take(MAX_INSIGHT_INPUT_CHARS)
+            )
+            if (!insight.isNullOrBlank() && LiveScreenShareSession.isActive) {
+                LiveScreenShareSession.publishInsight(insight)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            LiveScreenShareSession.publishError(error.message ?: "Local screen interpretation failed.")
         }
     }
 
@@ -494,8 +502,6 @@ class LiveScreenShareService : Service() {
     private fun stopSession(message: String = "Screen monitoring stopped.") {
         if (!stopped.compareAndSet(false, true) && resourcesReleased.get()) return
         LiveScreenShareSession.markStopped(message)
-        insightJob?.cancel()
-        insightJob = null
         releaseResources()
         if (foregroundStarted) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -558,6 +564,7 @@ class LiveScreenShareService : Service() {
         private const val CHANNEL_ID = "deadshot-live-screen-intelligence"
         private const val NOTIFICATION_ID = 7413
         private const val FRAME_SAMPLE_INTERVAL_MS = 100L // 10 Hz, low-cost signature sampling
+        private const val FRAME_ENCODE_INTERVAL_MS = 750L // cap JPEG/OCR enqueue near 1.3 Hz
         private const val MIN_INSIGHT_INTERVAL_MS = 5_000L
         private const val MAX_SOURCE_PIXELS = 8_000_000L
         private const val MAX_CAPTURE_PIXELS = 1_000_000L
