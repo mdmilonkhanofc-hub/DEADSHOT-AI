@@ -248,6 +248,7 @@ class CommandDrivenWorkflowExecutor(
             return CommandDrivenResponse("Approval token মেলেনি। কোনো action execute করা হয়নি।")
         }
         if (System.currentTimeMillis() !in 1L until approval.expiresAtEpochMillis) {
+            emitWorkflowMotion(suspended.plan.id, MotionEventType.CANCELLED)
             clearPendingApproval()
             return CommandDrivenResponse("Approval-এর সময়সীমা শেষ। কোনো high-risk action execute হয়নি; নতুন করে command দিন।")
         }
@@ -274,8 +275,25 @@ class CommandDrivenWorkflowExecutor(
     fun rejectPending(requestId: String): Boolean {
         val current = mutablePendingApproval.value ?: return false
         if (!current.requestId.equals(requestId, ignoreCase = true)) return false
+        suspendedWorkflow?.let { emitWorkflowMotion(it.plan.id, MotionEventType.CANCELLED) }
         clearPendingApproval()
         return true
+    }
+
+    private fun emitWorkflowMotion(workflowId: String, type: MotionEventType) {
+        val taskId = "workflow-" + workflowId
+        val sequence = motionSequences.computeIfAbsent(taskId) { AtomicLong(0L) }.incrementAndGet()
+        motionRuntime?.dispatch(
+            MotionEvent(
+                taskId = taskId,
+                sequence = sequence,
+                type = type,
+                source = "command-workflow"
+            )
+        )
+        if (type == MotionEventType.CANCELLED || type == MotionEventType.FAILED) {
+            motionSequences.remove(taskId)
+        }
     }
 
     private suspend fun executeWithMotion(
