@@ -8,17 +8,6 @@ enum class MotionState { IDLE, THINKING, EXECUTING, AWAITING_APPROVAL, VERIFYING
 enum class MotionEventType {
     REQUEST_RECEIVED, ACTION_STARTED, ACTION_COMPLETED, APPROVAL_REQUIRED, VERIFICATION_STARTED,
     VERIFICATION_PASSED, FAILED, PAUSED, RESUMED, CANCELLED, RESET
-    /** Keep duplicate/out-of-order protection bounded during long-lived app sessions. */
-    private fun trimSequenceHistory() {
-        while (lastSequenceByTask.size > MAX_TRACKED_TASKS) {
-            val oldestInactiveTask = lastSequenceByTask.keys.firstOrNull { it != activeTaskId } ?: break
-            lastSequenceByTask.remove(oldestInactiveTask)
-        }
-    }
-
-    private companion object {
-        const val MAX_TRACKED_TASKS = 256
-    }
 }
 
 data class MotionEvent(
@@ -82,4 +71,16 @@ class MotionRuntime {
         }
         return mutableState.value
     }
+    /** Keep duplicate/out-of-order protection bounded during long-lived app sessions. */
+    private fun trimSequenceHistory() {
+        while (lastSequenceByTask.size > MAX_TRACKED_TASKS) {
+            val oldestInactiveTask = lastSequenceByTask.keys.firstOrNull { it != activeTaskId } ?: break
+            lastSequenceByTask.remove(oldestInactiveTask)
+        }
+    }
+
+    private companion object {
+        const val MAX_TRACKED_TASKS = 256
+    }
+
 }
