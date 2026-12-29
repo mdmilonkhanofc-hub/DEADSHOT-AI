@@ -33,7 +33,8 @@ class BoardMeetingPlaybackSynchronizer(
                 if (current.activeSpeakerId != event.speakerId) return null
                 controller.endMemberPlayback(meetingId, event.characterId)
             }
-            SpeechPlaybackPhase.UNAVAILABLE -> null
+            SpeechPlaybackPhase.UNAVAILABLE ->
+                controller.setMemberState(meetingId, event.characterId, BoardMemberState.BLOCKED)
         }
     }
 }
