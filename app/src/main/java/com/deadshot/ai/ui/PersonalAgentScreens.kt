@@ -50,6 +50,7 @@ import com.deadshot.ai.core.agent.AgentBoardroomStatus
 import com.deadshot.ai.core.agent.AgentBoardroomMode
 import com.deadshot.ai.core.agent.AgentBoardroomRosterPolicy
 import com.deadshot.ai.core.agent.PersonalAgentAvailability
+import com.deadshot.ai.core.agent.PersonalAgentAnimationCatalog
 import com.deadshot.ai.core.agent.PersonalAgentBoardroomRuntime
 import com.deadshot.ai.core.agent.PersonalAgentCatalog
 import com.deadshot.ai.core.agent.PersonalAgentMode
@@ -565,21 +566,24 @@ fun AgentPortraitAvatar(
     presence: AgentPresenceState = if (speaking) AgentPresenceState.SPEAKING else AgentPresenceState.IDLE
 ) {
     val frame = LocalMotionFrame.current.value
+    val animationSpec = PersonalAgentAnimationCatalog.forAgent(agent.id)
     val color = Color(agent.avatarAccentArgb)
-    val breath = frame.oscillation(2_800L)
+    val breath = frame.oscillation(animationSpec.idleCycleMillis)
     val bob = (breath - 0.5f) * 2.4f
     val motionPeriod = when (presence) {
-        AgentPresenceState.SPEAKING -> 2_000L
+        AgentPresenceState.SPEAKING -> animationSpec.speechCycleMillis
         AgentPresenceState.LISTENING -> 2_600L
         AgentPresenceState.THINKING -> 3_800L
         AgentPresenceState.WORKING -> 2_800L
         AgentPresenceState.DELEGATING -> 1_500L
         AgentPresenceState.WAITING -> 8_000L
-        else -> 9_000L
+        else -> animationSpec.idleCycleMillis
     }
-    val orbit = frame.rotation(motionPeriod)
-    val speakingPulse = frame.oscillation(280L)
-    val blinking = frame.elapsedMillis % 4_300L in 0L..130L
+    val orbit = frame.rotation(animationSpec.orbitCycleMillis)
+    val statePulse = frame.oscillation(motionPeriod)
+    val speakingPulse = frame.oscillation(animationSpec.speechCycleMillis)
+    val blinkPeriod = 4_100L + (agent.id.hashCode().toLong().let { kotlin.math.abs(it % 1_700L) })
+    val blinking = frame.elapsedMillis % blinkPeriod in 0L..125L
     val active = presence in setOf(
         AgentPresenceState.LISTENING,
         AgentPresenceState.THINKING,
@@ -609,8 +613,22 @@ fun AgentPortraitAvatar(
         val accentAlpha = if (active) 0.42f + breath * 0.38f else 0.16f + breath * 0.08f
         val fade = if (leaving) 0.48f else 1f
 
-        // Role-colored reactor and independently rotating orbital identity rings.
+        // Multi-layer holographic aura: radial depth, reactor core and rotating identity rings.
+        drawCircle(
+            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                colors = listOf(presenceTint.copy(alpha = 0.48f * fade), color.copy(alpha = 0.16f * fade), Color.Transparent),
+                center = center,
+                radius = radius * 1.35f
+            ),
+            radius = radius * 1.35f
+        )
         drawCircle(presenceTint.copy(alpha = accentAlpha * fade), radius = radius)
+        drawCircle(color.copy(alpha = 0.07f * fade), radius = radius * (0.88f + statePulse * 0.035f))
+        drawCircle(
+            color.copy(alpha = 0.24f * fade),
+            radius = radius * (0.62f + breath * 0.025f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.012f)
+        )
         drawCircle(color.copy(alpha = 0.10f * fade), radius = radius * 0.78f)
         drawArc(
             presenceTint.copy(alpha = if (active || presence == AgentPresenceState.SUCCESS) 0.98f else 0.58f),
@@ -618,6 +636,15 @@ fun AgentPortraitAvatar(
             sweepAngle = if (active) 250f else 165f,
             useCenter = false,
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.045f)
+        )
+        drawArc(
+            presenceTint.copy(alpha = (0.20f + statePulse * 0.18f) * fade),
+            startAngle = orbit * 0.72f + 125f,
+            sweepAngle = 42f + statePulse * 38f,
+            useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(unit * 0.035f, unit * 0.035f),
+            size = androidx.compose.ui.geometry.Size(unit * 0.93f, unit * 0.93f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.012f)
         )
         drawArc(
             color.copy(alpha = 0.28f * fade),
@@ -628,22 +655,47 @@ fun AgentPortraitAvatar(
             size = androidx.compose.ui.geometry.Size(unit * 0.72f, unit * 0.72f),
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.018f)
         )
-        for (index in 0..2) {
-            val angle = Math.toRadians((orbit + index * 120f).toDouble())
+        for (index in 0 until animationSpec.particleCount) {
+            val angle = Math.toRadians((orbit + index * (360f / animationSpec.particleCount)).toDouble())
             val dotCenter = androidx.compose.ui.geometry.Offset(
                 center.x + kotlin.math.cos(angle).toFloat() * radius * 0.91f,
                 center.y + kotlin.math.sin(angle).toFloat() * radius * 0.91f
             )
-            drawCircle(presenceTint.copy(alpha = 0.9f * fade), radius = unit * 0.025f, center = dotCenter)
+            val particleRadius = unit * (0.018f + ((index % 3) * 0.006f))
+            drawCircle(presenceTint.copy(alpha = (0.48f + statePulse * 0.48f) * fade), radius = particleRadius, center = dotCenter)
+            drawCircle(Color.White.copy(alpha = 0.26f * fade), radius = particleRadius * 0.36f, center = dotCenter)
+        }
+        // A moving scan arc gives each state a visible, continuous holographic signature.
+        if (presence in setOf(AgentPresenceState.THINKING, AgentPresenceState.WORKING, AgentPresenceState.DELEGATING)) {
+            drawArc(
+                androidx.compose.ui.graphics.Brush.sweepGradient(
+                    listOf(Color.Transparent, presenceTint.copy(alpha = 0.92f * fade), Color.Transparent),
+                    center
+                ),
+                startAngle = orbit * 1.35f,
+                sweepAngle = 68f,
+                useCenter = false,
+                topLeft = androidx.compose.ui.geometry.Offset(unit * 0.08f, unit * 0.08f),
+                size = androidx.compose.ui.geometry.Size(unit * 0.84f, unit * 0.84f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.025f)
+            )
         }
 
         // Male head, neck and shoulders. Per-agent armor/insignia details create six visual identities.
         drawRoundRect(
-            color.copy(alpha = 0.96f * fade),
+            brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                colors = listOf(Color.White.copy(alpha = 0.34f * fade), color.copy(alpha = 0.98f * fade), Color(0xFF101923).copy(alpha = 0.96f * fade)),
+                start = androidx.compose.ui.geometry.Offset(unit * 0.18f, unit * 0.62f),
+                end = androidx.compose.ui.geometry.Offset(unit * 0.82f, unit * 0.96f)
+            ),
             topLeft = androidx.compose.ui.geometry.Offset(unit * 0.22f, unit * 0.66f),
             size = androidx.compose.ui.geometry.Size(unit * 0.56f, unit * 0.27f),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(unit * 0.16f)
         )
+        drawArc(Color.White.copy(alpha = 0.42f * fade), 195f, 150f, false,
+            topLeft = androidx.compose.ui.geometry.Offset(unit * 0.25f, unit * 0.66f),
+            size = androidx.compose.ui.geometry.Size(unit * 0.50f, unit * 0.22f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.014f))
         drawRoundRect(
             color.copy(alpha = 0.75f * fade),
             topLeft = androidx.compose.ui.geometry.Offset(unit * 0.37f, unit * 0.65f),
@@ -657,7 +709,11 @@ fun AgentPortraitAvatar(
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(unit * 0.035f)
         )
         drawOval(
-            faceColor.copy(alpha = fade),
+            brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                colors = listOf(Color(0xFFFFE0C6).copy(alpha = fade), faceColor.copy(alpha = fade), Color(0xFF9B6C5B).copy(alpha = 0.88f * fade)),
+                start = androidx.compose.ui.geometry.Offset(unit * 0.30f, unit * 0.22f + headBob),
+                end = androidx.compose.ui.geometry.Offset(unit * 0.70f, unit * 0.60f + headBob)
+            ),
             topLeft = androidx.compose.ui.geometry.Offset(unit * 0.32f, unit * 0.19f + headBob),
             size = androidx.compose.ui.geometry.Size(unit * 0.36f, unit * 0.43f)
         )
@@ -714,6 +770,17 @@ fun AgentPortraitAvatar(
         }
 
         val eyeY = unit * 0.405f + headBob
+        // Eye sockets, luminous iris highlights and expressive brows add facial depth.
+        drawCircle(color.copy(alpha = 0.16f * fade), unit * 0.052f,
+            androidx.compose.ui.geometry.Offset(unit * 0.43f, eyeY),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.012f))
+        drawCircle(color.copy(alpha = 0.16f * fade), unit * 0.052f,
+            androidx.compose.ui.geometry.Offset(unit * 0.57f, eyeY),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.012f))
+        drawLine(hairColor.copy(alpha = 0.76f * fade), androidx.compose.ui.geometry.Offset(unit * 0.39f, eyeY - unit * 0.035f),
+            androidx.compose.ui.geometry.Offset(unit * 0.465f, eyeY - unit * 0.045f), unit * 0.014f)
+        drawLine(hairColor.copy(alpha = 0.76f * fade), androidx.compose.ui.geometry.Offset(unit * 0.535f, eyeY - unit * 0.045f),
+            androidx.compose.ui.geometry.Offset(unit * 0.61f, eyeY - unit * 0.035f), unit * 0.014f)
         if (blinking) {
             drawLine(hairColor, androidx.compose.ui.geometry.Offset(unit * 0.405f, eyeY),
                 androidx.compose.ui.geometry.Offset(unit * 0.455f, eyeY), unit * 0.018f)
@@ -724,6 +791,11 @@ fun AgentPortraitAvatar(
                 androidx.compose.ui.geometry.Offset(unit * 0.43f, eyeY))
             drawCircle(hairColor.copy(alpha = fade), unit * 0.014f,
                 androidx.compose.ui.geometry.Offset(unit * 0.57f, eyeY))
+            val gaze = (statePulse - 0.5f) * unit * 0.012f
+            drawCircle(presenceTint.copy(alpha = 0.88f * fade), unit * 0.006f,
+                androidx.compose.ui.geometry.Offset(unit * 0.43f + gaze, eyeY))
+            drawCircle(presenceTint.copy(alpha = 0.88f * fade), unit * 0.006f,
+                androidx.compose.ui.geometry.Offset(unit * 0.57f + gaze, eyeY))
         }
         // The mouth reacts to real TTS playback state; this is not phoneme-level lip-sync.
         val mouthWidth = unit * (if (presence == AgentPresenceState.SPEAKING) 0.065f + speakingPulse * 0.035f else 0.055f)
