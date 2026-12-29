@@ -8,7 +8,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-enum class CreatorYouTubeJobState { DRAFT, APPROVED, UPLOAD_PENDING, UPLOADED_PRIVATE, PUBLISHED, FAILED }
+enum class CreatorYouTubeJobState { DRAFT, APPROVED, UPLOAD_PENDING, UPLOADED_PRIVATE, VISIBILITY_CHANGE_APPROVED, VISIBILITY_CHANGE_PENDING, PUBLISHED, FAILED }
 
 data class CreatorYouTubePublishJob(
     val id: String,
@@ -58,9 +58,12 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         require(job.state == CreatorYouTubeJobState.DRAFT || job.state == CreatorYouTubeJobState.FAILED) {
             "Only a draft or failed job can receive upload approval; use a separate visibility approval after private upload."
         }
+        require(job.visibility == CreatorYouTubeVisibility.PRIVATE) {
+            "New video uploads must be staged as PRIVATE. Public visibility is a separate approval after upload."
+        }
         require(job.metadata.validate().isEmpty())
         require(job.metadataSha256.equals(job.metadata.sha256(), true)) { "Metadata snapshot has changed." }
-        require(receipt.matches(job.videoSha256, job.metadataSha256, job.visibility)) {
+        require(receipt.matches(job.videoSha256, job.metadataSha256, CreatorYouTubeVisibility.PRIVATE)) {
             "Approval does not match exact content and visibility."
         }
         require(receipt.approvedAtEpochMillis in 1L..(System.currentTimeMillis() + 60_000L))
@@ -71,7 +74,10 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
 
     @Synchronized fun beginUpload(id: String): CreatorYouTubePublishJob {
         val job = get(id) ?: throw IOException("Publish job not found.")
-        require(job.state == CreatorYouTubeJobState.APPROVED || job.state == CreatorYouTubeJobState.FAILED)
+        require(job.state == CreatorYouTubeJobState.APPROVED)
+        require(job.visibility == CreatorYouTubeVisibility.PRIVATE) {
+            "The upload phase can only create a PRIVATE YouTube video."
+        }
         require(job.metadataSha256.equals(job.metadata.sha256(), true)) { "Metadata snapshot has changed." }
         val receipt = job.approval ?: throw IllegalStateException("Owner approval required.")
         require(receipt.matches(job.videoSha256, job.metadataSha256, job.visibility)) { "Approval is stale." }
@@ -94,22 +100,60 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         require(receipt.matches(job.videoSha256, job.metadataSha256, receipt.visibility))
         require(receipt.approvedAtEpochMillis in 1L..(System.currentTimeMillis() + 60_000L))
         require(receipt.expiresAtEpochMillis in (System.currentTimeMillis() + 1L)..(System.currentTimeMillis() + 15L * 60L * 1000L))
-        return job.copy(visibility = receipt.visibility, approval = receipt, state = CreatorYouTubeJobState.APPROVED,
+        return job.copy(visibility = receipt.visibility, approval = receipt, state = CreatorYouTubeJobState.VISIBILITY_CHANGE_APPROVED,
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
+    }
+
+    @Synchronized fun beginVisibilityChange(id: String): CreatorYouTubePublishJob {
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_APPROVED)
+        require(job.youtubeVideoId?.isNotBlank() == true)
+        require(job.visibility != CreatorYouTubeVisibility.PRIVATE)
+        require(job.metadataSha256.equals(job.metadata.sha256(), true)) {
+            "Metadata changed after owner review; a new approval is required."
+        }
+        val receipt = job.approval ?: throw IllegalStateException("Fresh visibility approval required.")
+        require(receipt.matches(job.videoSha256, job.metadataSha256, job.visibility)) {
+            "Visibility approval is stale or bound to another video/metadata snapshot."
+        }
+        return job.copy(
+            state = CreatorYouTubeJobState.VISIBILITY_CHANGE_PENDING,
+            attempts = job.attempts + 1,
+            lastError = null,
+            updatedAtEpochMillis = System.currentTimeMillis()
+        ).also(::write)
     }
 
     @Synchronized fun markPublished(id: String): CreatorYouTubePublishJob {
         val job = get(id) ?: throw IOException("Publish job not found.")
-        require(job.state == CreatorYouTubeJobState.APPROVED && job.visibility != CreatorYouTubeVisibility.PRIVATE)
+        require(job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_PENDING &&
+            job.visibility != CreatorYouTubeVisibility.PRIVATE)
         val receipt = job.approval ?: throw IllegalStateException("Fresh visibility approval required.")
         require(receipt.matches(job.videoSha256, job.metadataSha256, job.visibility))
         return job.copy(state = CreatorYouTubeJobState.PUBLISHED,
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
 
+    /** A failed visibility update leaves the uploaded video private and retryable only after fresh approval. */
+    @Synchronized fun markVisibilityFailed(id: String, reason: String): CreatorYouTubePublishJob {
+        require(reason.isNotBlank())
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_PENDING)
+        return job.copy(
+            state = CreatorYouTubeJobState.UPLOADED_PRIVATE,
+            visibility = CreatorYouTubeVisibility.PRIVATE,
+            approval = null,
+            lastError = reason.take(1_000),
+            updatedAtEpochMillis = System.currentTimeMillis()
+        ).also(::write)
+    }
+
     @Synchronized fun markFailed(id: String, reason: String): CreatorYouTubePublishJob {
         require(reason.isNotBlank())
         val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING) {
+            "Only an in-progress upload can be marked as upload-failed. A visibility failure must keep the existing video private."
+        }
         return job.copy(state = CreatorYouTubeJobState.FAILED, approval = null, lastError = reason.take(1_000),
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
