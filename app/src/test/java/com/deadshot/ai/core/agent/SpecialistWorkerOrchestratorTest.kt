@@ -46,6 +46,6 @@ class SpecialistWorkerOrchestratorTest {
 
     private fun task() = AgentTask(
         id = "task-1", roleId = "research_evidence", instruction = "Find evidence.",
-        scope = AgentTaskScope(setOf("source-retrieval"), AgentDataClass.PUBLIC, 1000, true)
+        scope = AgentTaskScope(setOf("source-retrieval"), AgentDataClass.PUBLIC, 1000, true, setOf("api.crossref.org"))
     )
 }

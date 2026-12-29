@@ -45,7 +45,7 @@ import com.deadshot.ai.core.data.ChatRepository
 import com.deadshot.ai.core.execution.ExecutionController
 import com.deadshot.ai.core.motion.MotionEvent
 import com.deadshot.ai.core.motion.MotionEventType
-import com.deadshot.ai.core.motion.MotionReducer
+import com.deadshot.ai.core.motion.MotionRuntime
 import com.deadshot.ai.core.motion.MotionState
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.network.ConnectivityState
@@ -62,14 +62,14 @@ private enum class Destination(val title: String) {
 class ChatViewModel(
     private val chats: ChatRepository,
     private val execution: ExecutionController,
-    connectivityMonitor: ConnectivityMonitor
+    connectivityMonitor: ConnectivityMonitor,
+    private val motionRuntime: MotionRuntime
 ) : ViewModel() {
     val messages: StateFlow<List<ChatMessage>> = chats.observeRecent().stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
     )
     val connectivity = connectivityMonitor.state
-    private val mutableMotion = MutableStateFlow(MotionState.IDLE)
-    val motion = mutableMotion.asStateFlow()
+    val motion = motionRuntime.state
     private val mutableBusy = MutableStateFlow(false)
     val busy = mutableBusy.asStateFlow()
 
@@ -81,25 +81,17 @@ class ChatViewModel(
             val taskId = UUID.randomUUID().toString()
             try {
                 chats.add("user", input, "chat")
-                mutableMotion.value = MotionReducer.reduce(
-                    MotionState.IDLE, MotionEvent(taskId, 1, MotionEventType.REQUEST_RECEIVED)
-                )
-                mutableMotion.value = MotionReducer.reduce(
-                    mutableMotion.value, MotionEvent(taskId, 2, MotionEventType.ACTION_STARTED)
-                )
+                motionRuntime.dispatch(MotionEvent(taskId, 1, MotionEventType.REQUEST_RECEIVED))
+                motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.ACTION_STARTED))
                 val reply = execution.handle(input, connectivity.value)
                 chats.add(
                     "assistant", reply.text,
                     if (reply.verified) "verified-local-execution" else "local-foundation"
                 )
                 if (reply.verified) {
-                    val verifying = MotionReducer.reduce(
-                        mutableMotion.value, MotionEvent(taskId, 3, MotionEventType.VERIFICATION_STARTED)
-                    )
-                    mutableMotion.value = MotionReducer.reduce(
-                        verifying, MotionEvent(taskId, 4, MotionEventType.VERIFICATION_PASSED)
-                    )
-                } else mutableMotion.value = MotionState.IDLE
+                    motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.VERIFICATION_STARTED))
+                    motionRuntime.dispatch(MotionEvent(taskId, 4, MotionEventType.VERIFICATION_PASSED))
+                } else motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.RESET))
             } catch (_: Exception) {
                 runCatching {
                     chats.add(
@@ -108,7 +100,7 @@ class ChatViewModel(
                         "execution-error"
                     )
                 }
-                mutableMotion.value = MotionState.FAILED
+                motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.FAILED))
             } finally {
                 mutableBusy.value = false
             }

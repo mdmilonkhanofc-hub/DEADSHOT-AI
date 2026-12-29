@@ -15,6 +15,11 @@ import com.deadshot.ai.core.data.LocalNoteRepository
 import com.deadshot.ai.core.execution.ExecutionController
 import com.deadshot.ai.core.character.CharacterRegistry
 import com.deadshot.ai.core.character.DebateSessionController
+import com.deadshot.ai.core.motion.MotionRuntime
+import com.deadshot.ai.core.mission.EncryptedMissionJournal
+import com.deadshot.ai.core.mission.MissionRuntime
+import com.deadshot.ai.core.agent.SpecialistWorkerRegistry
+import com.deadshot.ai.core.agent.SpecialistWorkerOrchestrator
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.skills.MotionIntensity
@@ -34,6 +39,10 @@ class AppContainer(context: Context) {
         context.applicationContext, DeadshotDatabase::class.java, "deadshot-local.db"
     ).build()
     val connectivityMonitor = ConnectivityMonitor(context.applicationContext)
+    val motionRuntime = MotionRuntime()
+    val missionRuntime = MissionRuntime(EncryptedMissionJournal(context.applicationContext))
+    val specialistWorkerRegistry = SpecialistWorkerRegistry()
+    val specialistWorkerOrchestrator = SpecialistWorkerOrchestrator(specialistWorkerRegistry)
     val apiKeyVault = ApiKeyVault(context.applicationContext)
     val motionProfiles = MotionProfileCatalog()
     val characterRegistry = CharacterRegistry()
@@ -81,7 +90,7 @@ class AppContainer(context: Context) {
     private val execution = ExecutionController(
         LocalCommandParser(), capabilityRegistry, SentinelPolicyGateway(), notes, database.receipts()
     )
-    val chatFactory = factory { ChatViewModel(chats, execution, connectivityMonitor) }
+    val chatFactory = factory { ChatViewModel(chats, execution, connectivityMonitor, motionRuntime) }
     val settingsFactory = factory { ProviderSettingsViewModel(apiKeyVault) }
 
     private fun <T : ViewModel> factory(createViewModel: () -> T): ViewModelProvider.Factory =
