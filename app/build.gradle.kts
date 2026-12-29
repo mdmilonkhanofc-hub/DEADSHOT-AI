@@ -50,6 +50,13 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // Offline speech/audio runtime; model weights are user-installed and SHA-256 verified.
+    implementation("com.github.k2-fsa:sherpa-onnx:1.13.5") {
+        exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
+    }
+    // Bounded TAR/BZip2 model-pack extraction; never extract untrusted paths.
+    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.json:json:20250517")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
