@@ -1,9 +1,6 @@
 package com.deadshot.ai.ui
 
 import android.Manifest
-import android.os.Looper
-import android.os.Handler
-import android.database.ContentObserver
 import android.content.Context
 import android.content.ContextWrapper
 import android.app.Activity
@@ -11,12 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.media.projection.MediaProjectionManager
@@ -40,10 +31,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.contentDescription
@@ -477,6 +470,7 @@ fun DeadshotApp(container: AppContainer) {
     var destination by remember { mutableStateOf(Destination.CHAT) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val motionFrames = rememberMotionFrameClock()
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
     val settings: ProviderSettingsViewModel = viewModel(factory = container.settingsFactory)
     val audioSettings: AudioRuntimeViewModel = viewModel(factory = container.audioSettingsFactory)
@@ -484,6 +478,7 @@ fun DeadshotApp(container: AppContainer) {
     val mcpSettings: McpServerSettingsViewModel = viewModel(factory = container.mcpSettingsFactory)
     val ownerAutonomy: OwnerAutonomyViewModel = viewModel(factory = container.ownerAutonomyFactory)
 
+    CompositionLocalProvider(LocalMotionFrame provides motionFrames) {
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
@@ -529,6 +524,7 @@ fun DeadshotApp(container: AppContainer) {
                 )
             }
         }
+    }
     }
 }
 
@@ -698,16 +694,8 @@ private fun DebateSessionCard(
     onStop: () -> Unit
 ) {
     val session = state.session ?: return
-    val pulse = rememberInfiniteTransition(label = "debate-session-pulse")
-    val glow by pulse.animateFloat(
-        initialValue = 0.68f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "debate-speaker-glow"
-    )
+    val motionFrame by LocalMotionFrame.current
+    val glow = 0.68f + motionFrame.oscillation(1_200L) * 0.32f
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF172235))
@@ -817,9 +805,11 @@ private fun CharacterIdentityChip(
 ) {
     val presentation = CharacterPresentationCatalog.forId(characterId)
     val accent = Color(presentation.accentArgb)
+    val motionFrame by LocalMotionFrame.current
+    val activeAlpha = 0.16f + motionFrame.oscillation(1_250L) * 0.12f
     Surface(
         modifier = modifier,
-        color = accent.copy(alpha = if (active) 0.22f else 0.10f),
+        color = accent.copy(alpha = if (active) activeAlpha else 0.10f),
         shape = RoundedCornerShape(13.dp)
     ) {
         Row(
@@ -1065,8 +1055,19 @@ private fun WorkflowApprovalCard(
     onApprove: () -> Unit,
     onReject: () -> Unit
 ) {
+    val motionFrame by LocalMotionFrame.current
+    val glow = motionFrame.oscillation(1_800L)
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                drawRoundRect(
+                    color = Color(0xFFFFC66D).copy(alpha = 0.18f + glow * 0.62f),
+                    cornerRadius = CornerRadius(16.dp.toPx()),
+                    style = Stroke(width = (1.1f + glow * 1.5f).dp.toPx())
+                )
+            },
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF332819))
     ) {
         Column(
@@ -1116,6 +1117,8 @@ private fun WorkflowApprovalCard(
 
 @Composable
 private fun ScreenIntelligenceCard(state: LiveScreenShareSnapshot) {
+    val motionFrame by LocalMotionFrame.current
+    val liveAlpha = 0.58f + motionFrame.oscillation(1_050L) * 0.42f
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF111F2E))
@@ -1129,7 +1132,7 @@ private fun ScreenIntelligenceCard(state: LiveScreenShareSnapshot) {
                 Spacer(Modifier.weight(1f))
                 Text(
                     if (state.active) "LIVE" else "OFF",
-                    color = if (state.active) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (state.active) Color(0xFF68E0BD).copy(alpha = liveAlpha) else MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelSmall
                 )
             }
@@ -2072,66 +2075,19 @@ private fun ProviderCard(
 
 @Composable
 private fun Orb(state: MotionState, audioMode: AudioUiMode = AudioUiMode.IDLE) {
-    val context = LocalContext.current
-    var motionAllowed by remember {
-        mutableStateOf(readSystemAnimationPreference(context))
+    val motionFrame by LocalMotionFrame.current
+    val pulsePeriod = when (audioMode) {
+        AudioUiMode.LISTENING -> 900L
+        AudioUiMode.THINKING -> 1_100L
+        AudioUiMode.SPEAKING -> 700L
+        AudioUiMode.ERROR -> 1_400L
+        AudioUiMode.IDLE -> if (state == MotionState.IDLE) 3_200L else 1_350L
     }
-
-    // Re-read the system preference when the owner changes animation settings.
-    DisposableEffect(context) {
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                motionAllowed = readSystemAnimationPreference(context)
-            }
-        }
-        val preferenceUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
-        context.contentResolver.registerContentObserver(preferenceUri, false, observer)
-        onDispose { context.contentResolver.unregisterContentObserver(observer) }
-    }
-
-    if (motionAllowed) {
-        val transition = rememberInfiniteTransition(label = "deadshot-orb")
-        val pulse by transition.animateFloat(
-            initialValue = 0.94f,
-            targetValue = 1.06f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(
-                    durationMillis = when (audioMode) {
-                        AudioUiMode.LISTENING -> 900
-                        AudioUiMode.THINKING -> 1100
-                        AudioUiMode.SPEAKING -> 700
-                        else -> if (state == MotionState.IDLE) 3200 else 1350
-                    },
-                    easing = androidx.compose.animation.core.FastOutSlowInEasing
-                ),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "orb-breath"
-        )
-        val rotation by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = if (audioMode == AudioUiMode.LISTENING || audioMode == AudioUiMode.SPEAKING) 540f else 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 18000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "orb-orbit"
-        )
-        OrbCanvas(state, audioMode, pulse, rotation)
-    } else {
-        // Do not create an infinite transition when Android animations are disabled.
-        OrbCanvas(state, audioMode, 1f, 0f)
-    }
+    val pulse = 0.94f + motionFrame.oscillation(pulsePeriod) * 0.12f
+    val orbitSpeed = if (audioMode == AudioUiMode.LISTENING || audioMode == AudioUiMode.SPEAKING) 540f else 360f
+    val rotation = motionFrame.rotation(18_000L, orbitSpeed)
+    OrbCanvas(state, audioMode, pulse, rotation)
 }
-
-private fun readSystemAnimationPreference(context: Context): Boolean =
-    runCatching {
-        Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f
-        ) > 0f
-    }.getOrDefault(true)
 
 @Composable
 private fun OrbCanvas(
