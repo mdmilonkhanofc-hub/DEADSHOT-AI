@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.SkillVerificationReceipt
 import com.deadshot.ai.core.media.CreatorIndependentMediaQa
 import kotlinx.coroutines.CancellationException
 import java.io.File
@@ -32,7 +33,10 @@ class CreatorMediaQualitySkill(
         }
 
         val receipt = qa.inspectStandalone(file)
-        val status = if (receipt.passed) "PASS" else "HOLD"
+        require(receipt.passed && receipt.issues.isEmpty() && receipt.checks.isNotEmpty()) {
+            "Independent MP4 QA returned HOLD: " +
+                receipt.issues.joinToString { "${it.code}: ${it.message}" }
+        }
         Result.success(buildString {
             appendLine("[INDEPENDENT MEDIA QUALITY REPORT]")
             appendLine("Status: $status")
@@ -51,9 +55,49 @@ class CreatorMediaQualitySkill(
         Result.failure(error)
     }
 
+    /**
+     * Reopens the exact private MP4 and repeats the independent media probe. A previous
+     * PASS line alone is not enough: the current file must still pass and retain its digest.
+     */
+    override suspend fun verifyExecution(
+        task: BrainTask,
+        output: String
+    ): SkillVerificationReceipt? {
+        require(task.skillId == id) { "Media QA verification task skill ID mismatch." }
+        require(OUTPUT_STATUS.find(output)?.groupValues?.get(1) == "PASS") {
+            "The original media QA result was not a PASS."
+        }
+        val rawPath = OUTPUT_FILE.find(output)?.groupValues?.get(1)?.trim() ?: return null
+        val expectedHash = OUTPUT_SHA.find(output)?.groupValues?.get(1)?.lowercase() ?: return null
+        val root = projectsRoot.canonicalFile
+        val file = File(rawPath).canonicalFile
+        require(file.path.startsWith(root.path + File.separator)) {
+            "Media QA verification path escaped private Creator storage."
+        }
+        val repeated = qa.inspectStandalone(file)
+        require(repeated.passed && repeated.issues.isEmpty() && repeated.checks.isNotEmpty()) {
+            "Repeated independent MP4 QA no longer passes."
+        }
+        require(repeated.sha256.equals(expectedHash, ignoreCase = true)) {
+            "MP4 bytes changed after the first QA pass."
+        }
+        return SkillVerificationReceipt.create(
+            task = task,
+            output = output,
+            verifierId = "creator.mp4-independent-media-probe",
+            verifierVersion = "1.0.0",
+            artifactId = file.canonicalPath,
+            artifactSha256 = repeated.sha256,
+            evidenceReference = "creator-independent-mp4-qa:${repeated.sha256}:${repeated.checks.size}-checks"
+        )
+    }
+
     private companion object {
         const val MAX_TASK_CHARS = 8_000
         val MP4_PATH = Regex("(?im)^MP4_PATH:\\s*(.+\\.mp4)\\s*$")
         val OUTPUT_PATH = Regex("(?im)^Output:\\s*(.+\\.mp4)\\s*$")
+        val OUTPUT_STATUS = Regex("(?im)^Status:\\s*(PASS|HOLD)\\s*$")
+        val OUTPUT_FILE = Regex("(?m)^File: (.+\\.mp4)$")
+        val OUTPUT_SHA = Regex("(?m)^SHA-256: ([a-fA-F0-9]{64})$")
     }
 }
