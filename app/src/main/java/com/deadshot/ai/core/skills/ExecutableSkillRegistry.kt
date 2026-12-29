@@ -1,5 +1,7 @@
 package com.deadshot.ai.core.skills
 
+import kotlinx.coroutines.CancellationException
+
 import com.deadshot.ai.core.capability.CapabilityRegistry
 import com.deadshot.ai.core.capability.OfflineBehavior
 import com.deadshot.ai.core.capability.SentinelPolicyGateway
@@ -76,8 +78,16 @@ class ExecutableSkillRegistry(
             }
             OfflineBehavior.FULL_LOCAL, OfflineBehavior.DEGRADED_LOCAL -> Unit
         }
-        val health = runCatching { handler.healthCheck() }
-            .getOrElse { return blocked(request, "Skill health check failed.") }
+        val health = try {
+            handler.healthCheck()
+        } catch (cancelled: CancellationException) {
+            // Cancellation is a control signal, not a health failure. Propagating it
+            // lets Stop/Cancel reach the owning mission and prevents false failure
+            // receipts from being emitted for work the owner deliberately stopped.
+            throw cancelled
+        } catch (_: Exception) {
+            return blocked(request, "Skill health check failed.")
+        }
         when (health.availability) {
             SkillAvailability.READY -> Unit
             SkillAvailability.NEEDS_SETUP -> return SkillExecutionResult(
@@ -97,6 +107,8 @@ class ExecutableSkillRegistry(
                 }
             }
             result
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Exception) {
             SkillExecutionResult(
                 request.taskId, request.capabilityId, SkillExecutionStatus.FAILED,
