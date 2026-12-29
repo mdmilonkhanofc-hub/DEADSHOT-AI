@@ -95,6 +95,43 @@ class WorkflowOrchestratorVerificationTest {
         assertTrue(resumed.steps.single().message.contains("receipt", ignoreCase = true))
     }
 
+    @Test fun resumeKeepsAnEarlierVerifiedReceiptAfterItsOriginalFreshnessWindow() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(fakeSkill { task, output ->
+                SkillVerificationReceipt.create(
+                    task = task,
+                    output = output,
+                    verifierId = "test.artifact-readback",
+                    verifierVersion = "1.0.0",
+                    artifactId = "artifact-verified-1",
+                    artifactSha256 = "d".repeat(64),
+                    evidenceReference = "readback:artifact-verified-1"
+                )
+            })
+        }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+        val original = workflow.execute(plan())
+        val completedStep = original.steps.single()
+        val originalTaskResult = requireNotNull(completedStep.taskResult)
+        val originalReceipt = requireNotNull(originalTaskResult.verificationReceipt)
+        val agedStep = completedStep.copy(
+            taskResult = originalTaskResult.copy(
+                verificationReceipt = originalReceipt.copy(
+                    verifiedAtEpochMillis = System.currentTimeMillis() - 10L * 60L * 1_000L
+                )
+            )
+        )
+
+        val resumed = workflow.execute(plan(), resumeResults = listOf(agedStep))
+
+        assertEquals(WorkflowStatus.COMPLETED, resumed.status)
+        assertTrue(resumed.independentlyVerified)
+    }
+
     @Test fun unverifiedStepOutputCanFlowAsUntrustedDependencyDataButCannotPassAcceptance() = runBlocking {
         val registry = SkillRegistry().apply {
             register(fakeSkill(null))
