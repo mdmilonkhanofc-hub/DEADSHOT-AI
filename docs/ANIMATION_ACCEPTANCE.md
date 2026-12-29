@@ -41,6 +41,10 @@ This overrides the earlier product-design preference to follow Android's global 
 - Timeline JSON stores chart/map payloads as optional fields so earlier version-1 projects without those keys remain readable. Point arrays are bounded during encode/decode.
 - Scene planning may request chart/map output only when exact data appear in owner-provided research/storyboard context; model-generated values and coordinates are not considered verified. Unverified linked claims remain preview warnings and block final export.
 - JVM and Android instrumentation test sources cover validation, claim links, codec round-trip/backward compatibility, payload limits and actual Canvas rendering. These are source-level checks only until they pass on the exact converged SHA.
+- Chart/map scene planning reads exact supporting excerpts from the local host evidence ledger using only the pending claim IDs advertised by the research step. It does not use the model-generated research summary as the source of numeric evidence.
+- The host accepts a chart value only when its numeric value appears in the exact supporting excerpt stored for the same pending claim. A map point is accepted only when both latitude and longitude appear in the same pending claim excerpt. A claim ID without a matching ledger record is not eligible.
+- Supporting excerpts are bounded, control-character cleaned and explicitly framed as untrusted data, never instructions. The model cannot mark claims VERIFIED; the evidence ledger remains PENDING until owner review. A matching excerpt is source linkage, not independent truth verification.
+- JVM test source covers numeric matching, wrong-value rejection, same-claim coordinate matching, PENDING-only filtering, source-context bounds and control-character handling. It has not been run by Gradle.
 
 ## Current limitations
 
