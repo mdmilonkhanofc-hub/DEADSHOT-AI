@@ -1,20 +1,19 @@
 # DEADSHOT AI — Phase 2 Character Teams & Board Room Specification
 
-**Status:** Implementation contract and source gap register  
-**Branch:** execution/three-phase-plan  
-**Snapshot:** 868084a2e79987ac264759874efd4318d1ea3af6
+**Status:** Implementation contract; source gap-closure work is on `work/phase-1-2-gap-closure`. Phase 2 remains **NOT ACCEPTED**.  
+**Updated:** 29 Dec 2026
 
 ## Source hierarchy and roster truth
 
-The old Master Product Blueprint and Advanced Master Plan v3.3 call for registry-driven Normal/Dark boards, unique member voice/personality, skill-backed workers, encrypted meeting state and playback-driven avatar interaction. The accessible historical documents do not enumerate exact 3+3 member IDs/names/role assignments. The IDs below are current code-level working roster, not recovered historic IDs.
+The prior Master Product Blueprint and Advanced Master Plan call for registry-driven Normal/Dark boards, unique member voice/personality, skill-backed workers, encrypted meeting state and playback-driven avatar interaction. The historical documents accessible to this implementation do not enumerate exact historic 3+3 member IDs/role assignments. The IDs below are the current code-level working roster, not recovered legacy IDs.
 
 ## Leads and members
 
 ### Normal lead
-Natural, cooperative, composed and explanatory Bangladesh Bangla. Separate voice identity, warm and clear pacing.
+Natural, cooperative, composed and explanatory Bangladesh Bangla. Separate voice identity, clear pacing and bounded prosody.
 
 ### Dark lead
-Direct, concise, strategic, critical and risk-focused Bangladesh Bangla. Voice differs from Normal by timbre/register/pacing/prosody, not only pitch. Dark is not abusive and does not get policy bypass.
+Direct, concise, strategic, critical and risk-focused Bangladesh Bangla. Voice differs from Normal by timbre/register/pacing/prosody, not only pitch. Dark is not abusive and does not receive a policy bypass.
 
 ### Normal members
 - **N1 normal_n1 — Intelligence & Operations.** Warm, methodical, patient, evidence-first. Roles: research_evidence, documentary_architect, independent_qa, project_archivist, workflow_orchestrator.
@@ -26,81 +25,77 @@ Direct, concise, strategic, critical and risk-focused Bangladesh Bangla. Voice d
 - **D2 dark_d2 — Security Engineering.** Technically exact, rigorous, skeptical, remediation-driven. Roles: security_engineering, security_module_analyst, dark_code_engineer.
 - **D3 dark_d3 — Forensics & Defense.** Methodical, calm, chronological, evidence-integrity-focused. Role: forensics_defense.
 
-Each profile has a distinct characterId, speakerId, voiceProfileId, personaStyle, evidence responsibility and presentation ID. Role/skill/engine mappings are host-defined; UI labels are not registrations.
+Each profile has distinct character, speaker, voice-profile, persona-style and presentation identifiers. Role/skill/engine mappings are host-defined; UI labels are not registrations.
 
-## Multi-skill contract
+## Multi-skill and task-fit contract
 
-A member may run multiple assigned skills in one mission:
+A member may run multiple assigned skills in one owner-directed mission:
 - Every selected role becomes a separate AgentTask.
-- Up to 8 distinct assigned roles/skills per member bundle.
-- Each task gets a unique task ID/nonce, timeout, role scope and required engine allowlist.
-- Existing global worker limits remain max 3 concurrent, max 12 tasks per dispatch.
-- Member may not invoke another member's role or widen an engine scope.
+- Up to eight distinct assigned roles/skills per member bundle.
+- Each task retains its own task ID/nonce, timeout, role scope, required engine allowlist, output and verification receipt.
+- Global worker limits remain max 3 concurrent workers and max 12 tasks per dispatch.
+- Member may not invoke another member's role or widen engine scope.
 - Network/origin/data-class/owner-approved action/transfer policy remains unchanged.
-- Report preserves every skill's role, skill ID, engine, output, SUCCEEDED/SUCCEEDED_UNVERIFIED/BLOCKED/FAILED/TIMED_OUT status, receipt, conflicts and evidence gaps.
-- Multi-skill summary is not a verification verdict or Board consensus. Mixed batches retain individual failed/unverified outcomes.
-
-Current Chat flow dispatches per-team bundles. It is deterministic and still needs an intent-aware role/skill selector so irrelevant skill work is not run for unrelated topics.
+- Mixed results preserve each skill's SUCCEEDED, SUCCEEDED_UNVERIFIED, BLOCKED, FAILED or TIMED_OUT outcome.
+- New `BoardTaskFitSelector` uses conservative bilingual owner-intent signals and only the existing registered assignments. Unmatched requests dispatch nothing and are logged as unresolved.
+- New `BoardMeetingTurnScheduler` sequences owner-chaired rounds in canonical seat order, follows the active agenda item, and supports explicit N1/N2/N3 or D1/D2/D3 targeting. Cross-team or mixed-team targets block the round.
+- A member batch is sequential at the member level; underlying worker concurrency limits remain authoritative.
+- `dark_code_engineer` is excluded from automatic intent routing. Repository writes remain a separate owner-approved, task-scoped action.
 
 ## Dark capability boundary
 
-Current code supports:
-- **D1:** pattern extraction of CVE, IP, SHA-256, URL/domain indicators from owner-supplied text; no external attribution/reputation lookup.
+Current code supports bounded defensive analysis of owner-supplied content:
+- **D1:** CVE, IP, SHA-256 and URL/domain indicator extraction; no external attribution/reputation lookup is implied.
 - **D2 security engineering:** bounded heuristic static source/config checks; not full SAST certification.
-- **D2 security modules:** 19 offline rule-based defensive text analyzers for supplied artifacts; no network probing, exploitation or arbitrary execution.
-- **D2 advanced coding:** scoped GitHub repository API operations via existing GitHub skill, subject to task allowlist and owner approval; not arbitrary local shell, Gradle build/test or CI dispatch.
+- **D2 security modules:** 19 offline defensive rule-based text analyzers for supplied artifacts; no network probing, exploitation or arbitrary execution.
+- **D2 advanced coding:** scoped GitHub repository API operations via the existing GitHub skill, subject to task allowlists and owner approval; not arbitrary local shell, Gradle build/test or CI dispatch.
 - **D3:** supplied incident/log text triage; no endpoint access.
 
-Dark has a broader specialist capability inventory, not greater permission. Both teams retain same Sentinel controls, data classification, least privilege, owner approval, network allowlists, secret handling and receipts. No unauthorized intrusion, credential theft, stealth, persistence, evasion or privilege escalation.
+Dark has a broader specialist capability inventory, not greater permission. Both teams retain the same Sentinel controls, data classification, least privilege, owner approval, network allowlists, secret handling and receipts.
 
 ## Voice identity and TTS
 
-Eight preferred offline TTS slots are assigned:
-- Normal 0, Dark 1
-- N1 2, N2 3, N3 4
-- D1 5, D2 6, D3 7
+Eight preferred offline TTS slots are assigned: Normal 0, Dark 1, N1 2, N2 3, N3 4, D1 5, D2 6 and D3 7. Each has a distinct speaker/voice-profile ID and bounded prosody policy. They are preferences, not proof that the target phone has eight distinct Bangla timbres. Missing slots must remain unavailable instead of borrowing another member's identity. Physical-phone inventory, licenses, versions, checksums, pronunciation and listener testing remain mandatory.
 
-Each has unique speaker and voice profile plus distinct bounded prosody. If a slot is absent from the installed bn-BD offline voice inventory, the member is unavailable for speech; it must not borrow another member's identity. The eight slots are preferences, not proof the device has eight distinct Bangla timbres. Physical-phone voice inventory, licenses, versions, checksums, pronunciation and listener testing remain mandatory.
+Android TTS START/COMPLETED/INTERRUPTED/FAILED/UNAVAILABLE events are connected to the Board playback synchronizer. Speaking state is tied to the matching member/speaker/voice/role.
 
-Android TTS playback event (START/COMPLETED/INTERRUPTED/FAILED/UNAVAILABLE) is connected to the Board playback synchronizer. Avatar speaking state may start only for matching member/speaker/voice/role events.
+## Board Room chair, agenda and persistence
 
-## Normal/Dark visual transition
+The working branch now has:
+- An owner-chaired turn plan, deterministic member order and explicit seat targeting.
+- Persisted agenda checkpoints (active/completed); incomplete agendas block final verification; follow-up after a completed agenda creates a bounded new item.
+- Owner notes for decision proposals, dissent and unresolved items.
+- An encrypted Board store schema-v4 migration which reads v2/v3, preserves historic sessions and discards untrusted legacy v2 evidence markers.
+- Pause/Stop cancellation that joins the running task and reconciles member state before session state is persisted.
 
-Theme tokens exist for Normal cyan/blue/neutral and Dark near-black/charcoal/deep-crimson. Material theme colours and Orb transition are animated from persisted character mode. Chat background uses theme surfaces. Remaining work: audit remaining hard-coded components, reduced motion, low battery/thermal, screen reader, larger font and frame pacing.
+## Evidence, verification and final minutes
 
-## Board Room UI and runtime
+- Board accepts only unambiguous IDs from the existing Creator Research evidence ledger after an explicit owner VERIFIED review.
+- Evidence records include claim, project, source title/URL, publication date, reviewer identity and review timestamp. Duplicate project-local IDs are rejected as ambiguous.
+- Worker citations must reference attached IDs as `[EVIDENCE:id]`. Unknown or unattached IDs fail closed.
+- Worker/verifier prompts treat source text and URLs as untrusted data. The visible source excerpt is a 250-character preview; the full stored excerpt and provenance are bound into a source-content digest.
+- A separate non-participant `verifier` profile uses local-only model execution to inspect claims, dissent, unresolved items and the exact proposed minutes.
+- Final minutes are blocked unless the agenda is complete, a passing verifier receipt exists, and the exact transcript, source content/provenance and minutes text remain unchanged.
+- The verifier is a local model's semantic assessment, not cryptographic proof of factual truth. A preview may be insufficient; unsupported claims must remain unresolved. No external web source is fetched by this verifier.
 
-Current source is wired into AppContainer and Chat:
-- Board roster resolver checks real characters, roles, skill bindings, engine and active worker.
-- BoardMeetingController manages session, agenda data, turns, member states, Pause/Resume/Stop and encrypted store contract.
-- EncryptedBoardMeetingStore uses Android Keystore AES-GCM and validates restored session/receipt metadata.
-- BoardMeetingWorkerCoordinator checks role assignment, Dark-only skills, network origins, data class and approval flags.
-- BoardMemberSkillOrchestrator runs up to eight assigned skills per member and creates per-skill reports.
-- Board TTS events update member speaking/listening/error states.
-- Chat opens a contextual Board Room panel with Normal/Dark start, owner prompt, member cards, role/skill labels, transcript/status, Pause/Resume/Stop and procedural Canvas avatars.
+## Visual identity, playback and accessibility
 
-Remaining:
-1. Agenda display and chair/turn scheduler.
-2. Dynamic skill-fit selector; current team bundles are fixed per meeting.
-3. Trusted source evidence resolver (exact record/excerpt/hash/provenance/freshness).
-4. Non-participant independent verifier and dissent-aware synthesis.
-5. Minutes UI and finalization; Controller.finish currently fails closed until real verifier/evidence gate exists.
-6. Richer member-specific artwork/animation; current Canvas avatar is generic fallback and speaking ring is playback-event-driven, not lip-sync.
-7. Caption/waveform/viseme sync only when actual TTS supports it.
-8. Accessibility, reduced motion, large font, low-memory and thermal fallback.
-9. Recovery/idempotency/cancellation/timeout/concurrent-result testing.
+- The six Board members have separate procedural vector role emblems and monogram identity chips. They are not final illustrated character assets or 3D/facial animation.
+- Member aura/state is driven by the actual TTS speaker event.
+- Live spoken captions follow the active member turn and are exposed as a polite live region.
+- A speaking pulse visual is shown only while TTS playback is active. It is a status pulse, **not** an audio-amplitude waveform or lip-sync.
+- Board headings, avatars and member cards expose TalkBack descriptions/state information.
+- Motion amplitude/frame cadence respond to Android animator scale, Power Saver and thermal state. On animator scale zero the product preserves a bounded 12% nonzero identity motion; this is a deliberate product constraint, not fully motion-free behaviour.
 
-Debate remains a separate domain/store and must not be relabelled as Board Meeting.
+## Phase 2 remaining acceptance
 
-## Acceptance conditions
+- [ ] Run all changed and impacted JVM unit tests on the exact branch HEAD.
+- [ ] Gradle compile and debug APK assembly pass on the exact branch HEAD.
+- [ ] Independent code review of worker, role, trust, source, persistence, cancellation, UI and theme changes.
+- [ ] Android 11+ target-device verification of all 6 member identities and 8 Bangla voice slots.
+- [ ] Validate Board audio start/stop/interruption, captions, TalkBack, large font and playback indicator on the device.
+- [ ] Validate schema migration, process death, pause/resume, owner interruption, concurrent requests and source changes.
+- [ ] Complete remaining hard-coded Chat colour audit and physical-device Power Saver/thermal behaviour review.
+- [ ] Record exact evidence and explicit Phase 2 acceptance.
 
-- [ ] exactly three registered and executable members per team.
-- [ ] all 8 lead/member voice identities are unique and real Bangla offline timbres verified on target device.
-- [ ] role→skill→engine→adapter mapping works for every assigned role.
-- [ ] multi-skill batch execution preserves per-skill receipt/status and failure details.
-- [ ] only task-relevant skills run.
-- [ ] both teams have same security/approval policy; Dark only has wider registered capability.
-- [ ] animated character switch and Board/avatar TTS event identity are correct and accessible.
-- [ ] chair, agenda, evidence, verifier, dissent-aware synthesis and fail-closed minutes work.
-- [ ] encrypted restore, interruption, cancellation, recovery and duplicate prevention pass.
-- [ ] current-head tests/build, independent review, Android 11+ device evidence and explicit Phase 2 acceptance are recorded.
+Debate remains a separate domain and store. Debate results must not be relabelled as Board Meeting consensus.
