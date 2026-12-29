@@ -4,6 +4,9 @@ import com.deadshot.ai.core.audio.AndroidSpeechOutput
 import com.deadshot.ai.core.data.ChatRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -29,17 +32,16 @@ class PersonalAgentConversationRuntime(
     private val speech: AndroidSpeechOutput
 ) {
     private val mutexByAgent = PersonalAgentCatalog.all.associate { it.id to Mutex() }
-    @Volatile private var activeId: String? = null
-
-    fun activeAgentId(): String? = activeId
+    private val mutableActiveAgentId = MutableStateFlow<String?>(null)
+    val activeAgentId: StateFlow<String?> = mutableActiveAgentId.asStateFlow()
 
     fun activate(agentId: String) {
         require(PersonalAgentCatalog.find(agentId) != null) { "Unknown Personal Agent." }
-        activeId = agentId
+        mutableActiveAgentId.value = agentId
     }
 
     fun dismiss() {
-        activeId = null
+        mutableActiveAgentId.value = null
         speech.stop()
     }
 
