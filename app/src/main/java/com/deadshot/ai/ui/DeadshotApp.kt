@@ -633,6 +633,7 @@ fun DeadshotApp(container: AppContainer) {
     val memorySettings: MemoryRuntimeViewModel = viewModel(factory = container.memoryFactory)
     val mcpSettings: McpServerSettingsViewModel = viewModel(factory = container.mcpSettingsFactory)
     val ownerAutonomy: OwnerAutonomyViewModel = viewModel(factory = container.ownerAutonomyFactory)
+    val githubConnector: GitHubConnectorViewModel = viewModel(factory = container.githubConnectorFactory)
 
     CompositionLocalProvider(LocalMotionFrame provides motionFrames) {
     BackHandler(enabled = destination != Destination.CHAT || contextualSurface != ContextualSurface.NONE) {
@@ -720,7 +721,7 @@ fun DeadshotApp(container: AppContainer) {
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
-                        settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
+                        settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy, githubConnector,
                         container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
                         container.youtubePublishCoordinator, container.ownerTaskScheduler,
                         Modifier.padding(padding)
@@ -2161,6 +2162,7 @@ private fun SettingsScreen(
     memoryVm: MemoryRuntimeViewModel,
     mcpVm: McpServerSettingsViewModel,
     ownerAutonomyVm: OwnerAutonomyViewModel,
+    githubVm: GitHubConnectorViewModel,
     connectivityMonitor: ConnectivityMonitor,
     youtubeOAuthSession: GoogleYouTubeOAuthSession,
     youtubeApiClient: CreatorYouTubeApiClient,
@@ -2174,7 +2176,10 @@ private fun SettingsScreen(
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
     val mcpState by mcpVm.state.collectAsStateWithLifecycle()
     val ownerAutonomyState by ownerAutonomyVm.state.collectAsStateWithLifecycle()
+    val githubState by githubVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
+    // Deliberately not saveable: a PAT must not enter Android saved-instance state.
+    var githubTokenDraft by remember { mutableStateOf("") }
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
     val youtubeConnected by youtubeOAuthSession.connectedState
     val youtubeStatus by youtubeOAuthSession.statusState
@@ -3080,11 +3085,87 @@ private fun SettingsScreen(
             MotionEntrance(key = "settings-panel-13", durationMillis = 460L) {
             Text("Connectors", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
-                Text(
-                    "GitHub · YouTube · Google services · MCP\nYouTube uses Google Identity OAuth scopes; MCP uses owner-approved Streamable HTTP servers with encrypted credentials and tool allowlists. A GitHub connector and full Git object/history/PR automation are not integrated yet. AI-provider keys and connector credentials remain separate.",
-                    Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("GitHub REST connector", style = MaterialTheme.typography.titleMedium)
+                        if (githubState.busy) MotionSpinner(Modifier.size(18.dp))
+                    }
+                    Text(
+                        if (githubState.connected) {
+                            "Authenticated as ${githubState.login.orEmpty()}."
+                        } else {
+                            "Connect a GitHub fine-grained personal access token. The token is not displayed or placed in UI state."
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (!githubState.connected) {
+                        OutlinedTextField(
+                            value = githubTokenDraft,
+                            onValueChange = { githubTokenDraft = it.take(8_192) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            enabled = !githubState.busy,
+                            label = { Text("GitHub personal access token") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            supportingText = {
+                                Text("Use a fine-grained token scoped only to the repositories and permissions you need.")
+                            }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (githubState.connected) {
+                            OutlinedButton(
+                                enabled = !githubState.busy,
+                                onClick = { githubVm.disconnect() }
+                            ) { Text("Disconnect") }
+                        } else {
+                            Button(
+                                enabled = !githubState.busy && githubTokenDraft.isNotBlank(),
+                                onClick = {
+                                    val candidate = githubTokenDraft
+                                    githubTokenDraft = ""
+                                    githubVm.connect(candidate)
+                                }
+                            ) {
+                                if (githubState.busy) MotionSpinner(Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                                Text("Verify & connect")
+                            }
+                        }
+                        TextButton(
+                            enabled = !githubState.busy,
+                            onClick = { githubVm.refresh() }
+                        ) { Text("Refresh identity") }
+                    }
+                    githubState.message?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (githubState.connected) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Divider()
+                    Text(
+                        "Available: identity and repository listing, branch/commit listing, file read, file create/update, issue listing/creation, and pull-request listing/creation. File updates require the current file SHA. Repository mutations follow the app's owner-authority and approval rules. Native Git clone/object database, arbitrary diff/merge, and complete Actions management are not exposed by this mobile adapter.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "YouTube uses Google Identity OAuth scopes. MCP uses owner-approved Streamable HTTP servers with encrypted credentials and tool allowlists. AI-provider keys and connector credentials remain separate.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             }
         }
