@@ -102,8 +102,18 @@ private data class LoadedCreatorPreviewState(
     val evidence: List<CreatorResearchEvidence>
 )
 
-private fun creatorFileSha256(file: File): String = MessageDigest.getInstance("SHA-256")
-    .digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+private fun creatorFileSha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
 
 private fun creatorTimelineSha256(project: CreatorTimelineProject): String =
     java.security.MessageDigest.getInstance("SHA-256")
@@ -193,15 +203,18 @@ fun CreatorTimelinePreviewScreen(
             }
             val evidence = evidenceLedger.listRecords()
             assetRecords = assetLibrary.listRecords()
-            val soundtrackStems = CreatorSoundtrackManifestLoader.loadOwnerApprovedStems(
-                File(context.filesDir, "creator-projects"), projectId
-            )
+            val soundtrackLoad = runCatching {
+                CreatorSoundtrackManifestLoader.loadOwnerApprovedStems(
+                    File(context.filesDir, "creator-projects"), projectId
+                )
+            }
+            val soundtrackStems = soundtrackLoad.getOrDefault(emptyList())
             soundtrackStemCount = soundtrackStems.size
             val master = File(context.filesDir, "creator-projects/$projectId/generated/audio/narration-master.wav")
-            soundDesignSummary = if (master.isFile) {
-                "Sound-design master available · ${master.length() / 1024L} KB · ${soundtrackStems.size} owner-approved stem(s)."
-            } else {
-                "No sound-design master generated yet · ${soundtrackStems.size} owner-approved stem(s) available."
+            soundDesignSummary = when {
+                soundtrackLoad.isFailure -> "Soundtrack manifest blocked: ${soundtrackLoad.exceptionOrNull()?.message ?: "invalid manifest"}"
+                master.isFile -> "Sound-design master available · ${master.length() / 1024L} KB · ${soundtrackStems.size} owner-approved stem(s)."
+                else -> "No sound-design master generated yet · ${soundtrackStems.size} owner-approved stem(s) available."
             }
             LoadedCreatorPreviewState(saved, narration, savedArtifact, savedFinal, savedApproval, trustSnapshot, evidence)
         }
@@ -233,7 +246,12 @@ fun CreatorTimelinePreviewScreen(
         require(master.toPath().startsWith(projectsRoot.toPath())) {
             "Sound-design master escaped private project storage."
         }
-        if (!master.isFile) return@withContext narrationTracks
+        if (!master.isFile) {
+            if (soundtrackStemCount > 0) {
+                throw IllegalStateException("Owner-approved soundtrack stems exist but have not been mixed. Run LOCAL SOUND DESIGN / MIX before rendering.")
+            }
+            return@withContext narrationTracks
+        }
         val format = CreatorPcmWavReader.inspect(master)
         require(format.sampleRate == 48_000 && format.channels == 2 && format.bitsPerSample == 16) {
             "Sound-design master must be 48 kHz stereo 16-bit PCM."
@@ -272,72 +290,6 @@ fun CreatorTimelinePreviewScreen(
             } catch (failure: Exception) {
                 errorMessage = failure.message ?: "Sound-design mix failed."
                 stage = "Sound-design mix blocked or failed."
-            } finally {
-                busy = false
-            }
-        }
-    }
-
-    fun saveClipTiming(clipId: String, startSecondsText: String, durationSecondsText: String) {
-        val selected = project ?: return
-        if (busy) return
-        val clip = selected.clips.firstOrNull { it.id == clipId } ?: run {
-            errorMessage = "The selected timeline clip no longer exists."
-            return
-        }
-        if (!clip.track.isVisual) {
-            errorMessage = "Only visual timeline clips can be time-adjusted here; narration remains aligned to its verified audio manifest."
-            return
-        }
-        val fps = selected.canvas.frameRateNumerator.toDouble() / selected.canvas.frameRateDenominator.toDouble()
-        val startSeconds = startSecondsText.toDoubleOrNull()
-        val durationSeconds = durationSecondsText.toDoubleOrNull()
-        if (startSeconds == null || durationSeconds == null ||
-            !startSeconds.isFinite() || !durationSeconds.isFinite() ||
-            startSeconds < 0.0 || durationSeconds <= 0.0
-        ) {
-            errorMessage = "Enter valid non-negative start seconds and a positive duration."
-            return
-        }
-        val startFrame = (startSeconds * fps).roundToLong()
-        val durationFrames = (durationSeconds * fps).roundToLong()
-        val endFrame = runCatching { Math.addExact(startFrame, durationFrames) }.getOrNull()
-        if (durationFrames < 1L || endFrame == null || endFrame > selected.durationFrames) {
-            errorMessage = "Clip timing must fit inside the project duration."
-            return
-        }
-        val relatedBeats = selected.narrationBeats.filter { it.id in clip.beatIds }
-        if (relatedBeats.isNotEmpty()) {
-            val beatStart = relatedBeats.minOf { it.startFrame }
-            val beatEnd = relatedBeats.maxOf { Math.addExact(it.startFrame, it.durationFrames) }
-            if (startFrame < beatStart || endFrame > beatEnd) {
-                errorMessage = "Keep the visual clip inside its linked narration beat range ($beatStart–$beatEnd frames)."
-                return
-            }
-        }
-        val updated = selected.copy(
-            clips = selected.clips.map { existing ->
-                if (existing.id == clipId) existing.copy(startFrame = startFrame, durationFrames = durationFrames)
-                else existing
-            }
-        )
-        busy = true
-        errorMessage = ""
-        renderJob = scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    timelineStore.save(updated)
-                    approvalStore.revoke(projectId)
-                }
-                project = updated
-                artifact = null
-                approval = null
-                finalFile = null
-                reviewed = false
-                clipTimingDrafts = clipTimingDrafts - clipId
-                stage = "Timeline clip timing saved as a new encrypted revision. Old preview approval revoked; generate a new preview."
-            } catch (failure: Exception) {
-                errorMessage = failure.message ?: "Could not save timeline revision."
             } finally {
                 busy = false
             }
@@ -456,7 +408,7 @@ fun CreatorTimelinePreviewScreen(
                             "Confirm that you own this stem or have permission to use it in this project."
                         }
                         val rightsReference = soundtrackRightsReference.trim()
-                        require(Regex("^(https?://\\\\S{8,450}|owner-created:[A-Za-z0-9._:/-]{3,450}|public-domain:[A-Za-z0-9._:/-]{3,450}|licensed-purchase:[A-Za-z0-9._:/-]{3,450})$").matches(rightsReference)) {
+                        require(Regex("^(https?://\\S{8,450}|owner-created:[A-Za-z0-9._:/-]{3,450}|public-domain:[A-Za-z0-9._:/-]{3,450}|licensed-purchase:[A-Za-z0-9._:/-]{3,450})$").matches(rightsReference)) {
                             "Provide a source URL or owner-created/public-domain/licensed-purchase provenance reference."
                         }
                         val gain = soundtrackGain.toFloatOrNull()
@@ -548,8 +500,18 @@ fun CreatorTimelinePreviewScreen(
                                 output.fd.sync()
                             }
                             val committed = File(audioDirectory, "soundtrack-manifest.json")
-                            if (committed.exists() && !committed.delete()) throw IllegalStateException("Could not replace the old soundtrack manifest.")
-                            require(manifestTemp.renameTo(committed)) { "Could not commit the soundtrack manifest." }
+                            try {
+                                java.nio.file.Files.move(
+                                    manifestTemp.toPath(), committed.toPath(),
+                                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                                )
+                            } catch (_: Exception) {
+                                java.nio.file.Files.move(
+                                    manifestTemp.toPath(), committed.toPath(),
+                                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                                )
+                            }
                             // A new stem invalidates the old audio master; it must be remixed before preview.
                             File(audioDirectory, "narration-master.wav").delete()
                             File(audioDirectory, "narration-mix.wav").delete()
@@ -566,7 +528,7 @@ fun CreatorTimelinePreviewScreen(
                             File(context.filesDir, "creator-projects"), projectId
                         ).size
                     }
-                    soundDesignSummary = "Imported $imported first value WAV stem; run SOUND DESIGN MIX before rendering."
+                    soundDesignSummary = "Imported ${imported.first} (${imported.second / 1024L} KB) WAV stem; run SOUND DESIGN MIX before rendering."
                     stage = "Soundtrack WAV saved privately with SHA-256. Source provenance is recorded; legal clearance is still a separate review."
                     soundtrackOwnerApproved = false
                     soundtrackRightsReference = ""
