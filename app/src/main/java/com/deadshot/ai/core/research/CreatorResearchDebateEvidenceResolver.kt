@@ -19,19 +19,22 @@ class CreatorResearchDebateEvidenceResolver(
             .asSequence()
             .filter { it.isDirectory && PROJECT_ID.matches(it.name) }
             .sortedBy { it.name }
-        for (project in projects) {
-            val record = CreatorResearchEvidenceLedger(project).findVerified(evidenceId) ?: continue
-            return DebateEvidenceSource(
-                evidenceId = record.claimId,
-                projectId = project.name,
-                claimText = record.claimText,
-                sourceTitle = record.sourceTitle,
-                sourceUrl = record.sourceUrl,
-                supportingExcerpt = record.supportingExcerpt,
-                publishedDate = record.publishedDate
-            )
+        val matches = projects.mapNotNull { project ->
+            CreatorResearchEvidenceLedger(project).findVerified(evidenceId)?.let { record ->
+                DebateEvidenceSource(
+                    evidenceId = record.claimId,
+                    projectId = project.name,
+                    claimText = record.claimText,
+                    sourceTitle = record.sourceTitle,
+                    sourceUrl = record.sourceUrl,
+                    supportingExcerpt = record.supportingExcerpt,
+                    publishedDate = record.publishedDate
+                )
+            }
         }
-        return null
+        // The claim ID is project-local in the current ledger. Refuse ambiguous
+        // IDs instead of silently choosing whichever project sorts first.
+        return matches.singleOrNull()
     }
 
     private companion object {
