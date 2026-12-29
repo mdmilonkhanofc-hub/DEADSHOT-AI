@@ -102,13 +102,17 @@ class BoardMeetingController(
             }
             restored.forEach { saved ->
                 validateRestored(saved)
-                val recovered = if (saved.activeSpeakerId != null || saved.status == BoardMeetingStatus.ACTIVE) {
-                    saved.copy(
+                val evidenceIsCurrent = saved.verification?.let { receipt ->
+                    runCatching { evidenceDigest(receipt.evidenceIds) == receipt.evidenceSha256 }.getOrDefault(false)
+                } ?: true
+                val evidenceSafe = if (evidenceIsCurrent) saved else saved.copy(verification = null)
+                val recovered = if (evidenceSafe.activeSpeakerId != null || evidenceSafe.status == BoardMeetingStatus.ACTIVE) {
+                    evidenceSafe.copy(
                         status = BoardMeetingStatus.PAUSED,
                         activeSpeakerId = null,
-                        memberStates = saved.participantIds.associateWith { BoardMemberState.PAUSED }
+                        memberStates = evidenceSafe.participantIds.associateWith { BoardMemberState.PAUSED }
                     )
-                } else saved
+                } else evidenceSafe
                 sessions[recovered.id] = recovered
             }
             mutableSessionSnapshots.value = sessions.values.toList()
@@ -483,7 +487,7 @@ class BoardMeetingController(
         val canonical = roster.resolve(session.teamId).members
         require(session.participantIds == canonical.map { it.profile.characterId })
         require(session.agenda.isNotEmpty() && session.agenda.size <= MAX_AGENDA_ITEMS)
-        require(resolveAvailableEvidence(session.availableEvidenceIds).map { it.evidenceId } == session.availableEvidenceIds)
+        validateEvidenceIds(session.availableEvidenceIds)
         require(session.turns.size <= MAX_TURNS)
         session.turns.forEachIndexed { index, turn ->
             require(turn.index == index.toLong() + 1L && turn.text.isNotBlank() && turn.text.length <= MAX_TURN_CHARS)
@@ -526,7 +530,7 @@ class BoardMeetingController(
             require(receipt.evidenceIds.isNotEmpty() && receipt.evidenceIds.all {
                 it in session.availableEvidenceIds && it in session.turns.flatMap { turn -> turn.evidenceIds }
             })
-            require(SHA256.matches(receipt.evidenceSha256) && receipt.evidenceSha256 == evidenceDigest(receipt.evidenceIds))
+            require(SHA256.matches(receipt.evidenceSha256))
             require(SHA256.matches(receipt.transcriptSha256) && receipt.transcriptSha256 == transcriptDigest(session))
             require(receipt.verifiedAtEpochMillis > 0L)
         }
