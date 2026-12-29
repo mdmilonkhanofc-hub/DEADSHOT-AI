@@ -62,6 +62,9 @@ object LiveScreenShareSession {
     val state: kotlinx.coroutines.flow.StateFlow<LiveScreenShareSnapshot> = mutableState
 
     private val lock = Any()
+    private var totalSampledFrames = 0L
+    private var totalChangedFrames = 0L
+    private var lastDashboardSamplePublishAt = 0L
     @Volatile private var insightAnalyzer: (suspend (currentText: String, previousText: String) -> String?)? = null
     val isActive: Boolean get() = mutableState.value.active
 
@@ -90,6 +93,9 @@ object LiveScreenShareSession {
 
     internal fun markStarted() {
         synchronized(lock) {
+            totalSampledFrames = 0L
+            totalChangedFrames = 0L
+            lastDashboardSamplePublishAt = 0L
             mutableState.value = LiveScreenShareSnapshot(
                 active = true,
                 status = "Live screen monitoring is active. Frame changes are detected locally."
@@ -106,15 +112,22 @@ object LiveScreenShareSession {
         synchronized(lock) {
             val current = mutableState.value
             if (!current.active) return
+            totalSampledFrames += 1
+            if (changed) totalChangedFrames += 1
+            val elapsedSinceUiUpdate = capturedAtEpochMillis - lastDashboardSamplePublishAt
+            // Keep signature comparison at 10 Hz, but cap dashboard state churn.
+            if (!changed && elapsedSinceUiUpdate < DASHBOARD_SAMPLE_UPDATE_MS) return
+            if (changed && elapsedSinceUiUpdate < MIN_CHANGED_UI_UPDATE_MS) return
+            lastDashboardSamplePublishAt = capturedAtEpochMillis
             mutableState.value = current.copy(
-                sampledFrameCount = current.sampledFrameCount + 1,
-                changedFrameCount = current.changedFrameCount + if (changed) 1 else 0,
+                sampledFrameCount = totalSampledFrames,
+                changedFrameCount = totalChangedFrames,
                 lastSampleAtEpochMillis = capturedAtEpochMillis,
                 lastChangedAtEpochMillis = if (changed) capturedAtEpochMillis else current.lastChangedAtEpochMillis,
                 status = if (changed) {
                     "Screen change detected ($changedSamples samples; mean delta $meanDelta). OCR queued for the newest frame."
                 } else {
-                    current.status.takeIf { current.changedFrameCount > 0 }
+                    current.status.takeIf { totalChangedFrames > 0 }
                         ?: "Monitoring screen changes locally."
                 }
             )
@@ -131,6 +144,8 @@ object LiveScreenShareSession {
             val previousText = current.lastOcrText
             val textDelta = ScreenTextDelta.compare(previousText, result.text)
             mutableState.value = current.copy(
+                sampledFrameCount = totalSampledFrames,
+                changedFrameCount = totalChangedFrames,
                 analyzedFrameCount = current.analyzedFrameCount + 1,
                 lastAnalyzedAtEpochMillis = capturedAtEpochMillis,
                 lastOcrText = result.text.take(MAX_OCR_CHARS),
@@ -178,6 +193,8 @@ object LiveScreenShareSession {
 
     private const val MAX_OCR_CHARS = 12_000
     private const val MAX_INSIGHT_CHARS = 2_500
+    private const val DASHBOARD_SAMPLE_UPDATE_MS = 1_000L
+    private const val MIN_CHANGED_UI_UPDATE_MS = 250L
 }
 
 /**
