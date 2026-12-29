@@ -81,6 +81,10 @@ class WorkflowOrchestrator(
     fun knownSkillIds(): Set<String> =
         profileById.keys + skillRegistry.all().map { it.id }
 
+    /** Shared host risk query used by nested plans and other delegated engines. */
+    fun requiresOwnerApproval(task: BrainTask): Boolean =
+        taskOrchestrator.requiresOwnerApproval(task)
+
     suspend fun execute(
         plan: WorkflowPlan,
         ownerApprovedStepIds: Set<String> = emptySet(),
