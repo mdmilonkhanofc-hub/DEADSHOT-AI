@@ -106,6 +106,7 @@ data class AgentVerificationReceipt(
     val artifactSha256: String,
     val evidenceReference: String,
     val inputSha256: String,
+    val taskSha256: String,
     val outputSha256: String,
     val verifiedAtEpochMillis: Long
 ) {
@@ -119,6 +120,7 @@ data class AgentVerificationReceipt(
             SHA256.matches(artifactSha256) &&
             evidenceReference.isNotBlank() &&
             inputSha256 == sha256(task.instruction) &&
+            taskSha256 == sha256Task(task) &&
             outputSha256 == sha256(output) &&
             verifiedAtEpochMillis >= System.currentTimeMillis() - MAX_RECEIPT_AGE_MILLIS &&
             verifiedAtEpochMillis <= System.currentTimeMillis() + 30_000L
@@ -146,9 +148,30 @@ data class AgentVerificationReceipt(
             artifactSha256 = artifactSha256,
             evidenceReference = evidenceReference,
             inputSha256 = sha256(task.instruction),
+            taskSha256 = sha256Task(task),
             outputSha256 = sha256(output),
             verifiedAtEpochMillis = verifiedAtEpochMillis
         )
+
+        private fun sha256Task(task: AgentTask): String {
+            val fields = buildList {
+                add(task.id)
+                add(task.roleId)
+                add(task.instruction)
+                add(task.timeoutMillis.toString())
+                add(task.executionNonce)
+                add(task.scope.dataClass.name)
+                add(task.scope.maxOutputChars.toString())
+                add(task.scope.allowNetwork.toString())
+                add(task.scope.ownerApprovedDataTransfer.toString())
+                task.scope.allowedEngineIds.sorted().forEach { add("engine:$it") }
+                task.scope.allowedOrigins.map { it.lowercase() }.sorted().forEach { add("origin:$it") }
+            }
+            val canonical = buildString {
+                fields.forEach { field -> append(field.length).append(':').append(field) }
+            }
+            return sha256(canonical)
+        }
 
         private fun sha256(value: String): String =
             MessageDigest.getInstance("SHA-256")
@@ -215,8 +238,11 @@ class SpecialistWorkerOrchestrator(
         if (task.id.isBlank() || task.instruction.isBlank() || task.instruction.length > 12_000) {
             return blocked(task, "Task input is invalid or too large.")
         }
-        if (task.timeoutMillis !in 100L..300_000L || task.scope.maxOutputChars !in 1..32_000) {
-            return blocked(task, "Task resource scope is invalid.")
+        if (task.timeoutMillis !in 100L..300_000L ||
+            task.scope.maxOutputChars !in 1..32_000 ||
+            !task.executionNonce.matches(Regex("[A-Za-z0-9._-]{16,128}"))
+        ) {
+            return blocked(task, "Task resource scope or execution nonce is invalid.")
         }
         if (adapter.requiredEngineId !in task.scope.allowedEngineIds) {
             return blocked(task, "Required engine is outside this task's allowlist.")
