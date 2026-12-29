@@ -2,6 +2,7 @@ package com.deadshot.ai.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
@@ -13,6 +14,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.media.projection.MediaProjectionManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -68,6 +70,9 @@ import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
+import com.deadshot.ai.core.device.LiveScreenShareService
+import com.deadshot.ai.core.device.LiveScreenShareSession
+import com.deadshot.ai.core.device.LiveScreenShareSnapshot
 import com.deadshot.ai.di.AppContainer
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -105,7 +110,9 @@ class ChatViewModel(
                 motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.ACTION_STARTED))
                 val reply = execution.handle(input, connectivity.value)
                 val answer = if (reply.requiresModel) {
-                    masterBrain.respond(input, DataSensitivity.PERSONAL).text
+                    val screenContext = LiveScreenShareSession.assistantContext()
+                    val prompt = if (screenContext.isBlank()) input else input + "\n\n" + screenContext
+                    masterBrain.respond(prompt, DataSensitivity.PERSONAL).text
                 } else reply.text
                 chats.add(
                     "assistant", answer,
