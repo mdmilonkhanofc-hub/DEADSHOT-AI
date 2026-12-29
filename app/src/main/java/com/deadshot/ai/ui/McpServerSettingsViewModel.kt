@@ -1,0 +1,160 @@
+package com.deadshot.ai.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.deadshot.ai.core.mcp.McpAvailableTool
+import com.deadshot.ai.core.mcp.McpServerConfiguration
+import com.deadshot.ai.core.mcp.McpServerManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+data class McpServerSettingsState(
+    val serverId: String = "",
+    val endpoint: String = "",
+    val bearerToken: String = "",
+    val approvedToolIds: String = "",
+    val readOnlyToolIds: String = "",
+    val lowRiskToolIds: String = "",
+    val allowPersonalData: Boolean = false,
+    val servers: List<McpServerConfiguration> = emptyList(),
+    val connectedTools: List<McpAvailableTool> = emptyList(),
+    val busy: Boolean = false,
+    val message: String? = null
+)
+
+/** Owner-controlled MCP setup. The bearer token is never loaded back from the vault. */
+class McpServerSettingsViewModel(
+    private val manager: McpServerManager
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(
+        McpServerSettingsState(servers = manager.configurations())
+    )
+    val state = mutableState.asStateFlow()
+
+    fun setServerId(value: String) { mutableState.value = mutableState.value.copy(serverId = value.take(80)) }
+    fun setEndpoint(value: String) { mutableState.value = mutableState.value.copy(endpoint = value.take(2_000)) }
+    fun setBearerToken(value: String) { mutableState.value = mutableState.value.copy(bearerToken = value.take(8_192)) }
+    fun setApprovedToolIds(value: String) { mutableState.value = mutableState.value.copy(approvedToolIds = value.take(8_000)) }
+    fun setReadOnlyToolIds(value: String) { mutableState.value = mutableState.value.copy(readOnlyToolIds = value.take(8_000)) }
+    fun setLowRiskToolIds(value: String) { mutableState.value = mutableState.value.copy(lowRiskToolIds = value.take(8_000)) }
+    fun setAllowPersonalData(value: Boolean) { mutableState.value = mutableState.value.copy(allowPersonalData = value) }
+
+    fun refresh() {
+        mutableState.value = mutableState.value.copy(
+            servers = manager.configurations(),
+            connectedTools = manager.availableTools()
+        )
+    }
+
+    fun saveAndConnect() {
+        val snapshot = mutableState.value
+        if (snapshot.busy) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(busy = true, message = null)
+            try {
+                val approved = parseIds(snapshot.approvedToolIds)
+                val readOnly = parseIds(snapshot.readOnlyToolIds)
+                val lowRisk = parseIds(snapshot.lowRiskToolIds)
+                require(approved.isNotEmpty()) { "At least one exact remote tool ID must be allowlisted." }
+                require(readOnly.all { it in approved } && lowRisk.all { it in approved }) {
+                    "Read-only and low-risk IDs must be members of the approved tool allowlist."
+                }
+                require(readOnly.intersect(lowRisk).isEmpty()) {
+                    "A tool cannot be classified as both read-only and low-risk write."
+                }
+                manager.approveAndSave(
+                    serverId = snapshot.serverId.trim(),
+                    endpoint = snapshot.endpoint.trim(),
+                    bearerToken = snapshot.bearerToken,
+                    approvedToolIds = approved,
+                    readOnlyToolIds = readOnly,
+                    lowRiskToolIds = lowRisk,
+                    allowPersonalData = snapshot.allowPersonalData
+                )
+                val tools = manager.connect(snapshot.serverId.trim())
+                mutableState.value = mutableState.value.copy(
+                    bearerToken = "",
+                    servers = manager.configurations(),
+                    connectedTools = manager.availableTools(),
+                    busy = false,
+                    message = "MCP connection established. ${tools.size} owner-allowlisted tools discovered. Every unclassified tool remains high-risk."
+                )
+            } catch (error: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    servers = manager.configurations(),
+                    connectedTools = manager.availableTools(),
+                    busy = false,
+                    bearerToken = "",
+                    message = "MCP setup did not complete: ${error.message ?: error.javaClass.simpleName}"
+                )
+            }
+        }
+    }
+
+    fun connect(serverId: String) {
+        if (mutableState.value.busy) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(busy = true, message = null)
+            runCatching { manager.connect(serverId) }
+                .onSuccess { tools ->
+                    mutableState.value = mutableState.value.copy(
+                        busy = false,
+                        servers = manager.configurations(),
+                        connectedTools = manager.availableTools(),
+                        message = "Connected to $serverId. ${tools.size} approved tools are available."
+                    )
+                }
+                .onFailure {
+                    mutableState.value = mutableState.value.copy(
+                        busy = false,
+                        message = "Connection failed closed: ${it.message ?: it.javaClass.simpleName}"
+                    )
+                }
+        }
+    }
+
+    fun disable(serverId: String) {
+        if (mutableState.value.busy) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(busy = true)
+            runCatching { manager.disable(serverId) }
+                .onSuccess {
+                    mutableState.value = mutableState.value.copy(
+                        busy = false,
+                        servers = manager.configurations(),
+                        connectedTools = manager.availableTools(),
+                        message = "$serverId disabled and disconnected."
+                    )
+                }
+                .onFailure {
+                    mutableState.value = mutableState.value.copy(busy = false, message = it.message)
+                }
+        }
+    }
+
+    fun remove(serverId: String) {
+        if (mutableState.value.busy) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(busy = true)
+            runCatching { manager.remove(serverId) }
+                .onSuccess {
+                    mutableState.value = mutableState.value.copy(
+                        busy = false,
+                        servers = manager.configurations(),
+                        connectedTools = manager.availableTools(),
+                        message = "$serverId removed; its vault credential was deleted."
+                    )
+                }
+                .onFailure {
+                    mutableState.value = mutableState.value.copy(busy = false, message = it.message)
+                }
+        }
+    }
+
+    private fun parseIds(value: String): Set<String> =
+        value.split(',', ';', '\n', '\t')
+            .map(String::trim)
+            .filter(String::isNotBlank)
+            .toSet()
+}
