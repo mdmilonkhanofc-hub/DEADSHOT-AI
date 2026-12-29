@@ -41,7 +41,17 @@ class OwnerScheduleOutcomePolicyTest {
     fun approvalFailureAndMissingResultsRemainNonSuccessful() {
         assertEquals(
             OwnerScheduleStatus.AWAITING_APPROVAL,
-            OwnerScheduleOutcomePolicy.resolve(execution(WorkflowStatus.PAUSED_FOR_APPROVAL, verified = false))
+            OwnerScheduleOutcomePolicy.resolve(
+                execution(WorkflowStatus.PAUSED_FOR_APPROVAL, verified = false),
+                approvalCheckpointPersisted = true
+            )
+        )
+        assertEquals(
+            OwnerScheduleStatus.NEEDS_REVIEW,
+            OwnerScheduleOutcomePolicy.resolve(
+                execution(WorkflowStatus.PAUSED_FOR_APPROVAL, verified = false),
+                approvalCheckpointPersisted = false
+            )
         )
         assertEquals(
             OwnerScheduleStatus.FAILED,
