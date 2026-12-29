@@ -419,22 +419,20 @@ class AppContainer(context: Context) {
         )
         val productionAgentSkills = listOf(
             "research_evidence" to "research_verification",
-            "visual_director" to "creator_timeline_materializer",
+            "documentary_architect" to "documentary_story_architect",
+            "documentary_scriptwriter" to "documentary_scriptwriter",
+            "visual_director" to "cinematic_storyboard_director",
+            "motion_graphics" to "motion_graphics_typography",
             "voice_director" to "voice_director",
             "sound_designer" to "sound_designer",
             "video_editor" to "professional_video_editor",
-            "youtube_strategist" to "youtube_channel_analyst",
-            "motion_graphics" to "motion_graphics_typography",
+            "thumbnail_metadata" to "thumbnail_metadata_strategist",
             "copyright_auditor" to "copyright_licensing_auditor",
             "independent_qa" to "documentary_quality_controller",
+            "youtube_strategist" to "youtube_channel_analyst",
             "project_archivist" to "project_memory_archivist",
-            "thumbnail_metadata" to "thumbnail_metadata_strategist",
-            "documentary_architect" to "documentary_story_architect",
-            "documentary_scriptwriter" to "documentary_scriptwriter",
-            "storyboard_director" to "cinematic_storyboard_director",
             "workflow_orchestrator" to "workflow_orchestrator",
-            "android_device_operator" to "android_device_operator",
-        "mcp_connector" to "mcp_tool_gateway"
+            "android_device_operator" to "android_device_operator"
         )
         productionAgentSkills.forEach { (roleId, skillId) ->
             specialistWorkerRegistry.register(
