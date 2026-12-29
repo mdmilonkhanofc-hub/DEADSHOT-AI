@@ -26,6 +26,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import com.deadshot.ai.core.audio.ContentRangeParser
+import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.io.CancellableFileDigest
 
 /**
@@ -339,7 +340,15 @@ class LocalLlamaRuntime private constructor(context: Context) {
         // This runtime loads only the text model; no separate image model is installed.
         val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memoryInfo = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
-        val estimatedRequiredRam = LocalModelMemoryBudget.requiredRamBytes(model.length())
+        val activeAudioWorkers = if (AudioCaptureController.isActive) 1 else 0
+        val estimatedRequiredRam = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = model.length(),
+            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
+            concurrentAudioWorkers = activeAudioWorkers
+        )
+        require(!memoryInfo.lowMemory) {
+            "Android has entered low-memory mode. Close unused apps and stop background workloads before loading the local text model."
+        }
         require(memoryInfo.availMem >= estimatedRequiredRam) {
             "Not enough free RAM for the low-memory Qwen text profile: Android reports " +
                 "${memoryInfo.availMem / (1024L * 1024L)} MB available; about " +
