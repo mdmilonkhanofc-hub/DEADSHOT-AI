@@ -110,6 +110,7 @@ import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.ui.ChatViewModel
 import com.deadshot.ai.ui.ProviderSettingsViewModel
+import com.deadshot.ai.ui.GitHubConnectorViewModel
 import com.deadshot.ai.ui.AudioRuntimeViewModel
 import com.deadshot.ai.ui.MemoryRuntimeViewModel
 import com.deadshot.ai.ui.OwnerAutonomyViewModel
@@ -537,6 +538,7 @@ class AppContainer(context: Context) {
         )
     }
     val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
+    val githubConnectorFactory = factory { GitHubConnectorViewModel(apiKeyVault, githubRestClient) }
     val mcpSettingsFactory = factory { McpServerSettingsViewModel(mcpServerManager) }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
     val ownerAutonomyFactory = factory { OwnerAutonomyViewModel(ownerAutonomyGrantStore) }
