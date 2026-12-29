@@ -9,6 +9,7 @@ import java.io.File
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalyticsSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
+import com.deadshot.ai.core.skills.CreatorThumbnailMetadataSkill
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.skills.CreatorProjectHistorySkill
 import com.deadshot.ai.core.skills.CreatorRightsAuditSkill
@@ -153,13 +154,13 @@ class AppContainer(context: Context) {
         "motion_graphics_typography",
         "copyright_licensing_auditor",
         "documentary_quality_controller",
-        "project_memory_archivist"
+        "project_memory_archivist",
+        "thumbnail_metadata_strategist"
     )
     private val modelAssistedTextSkillIds = setOf(
         "documentary_story_architect",
         "documentary_scriptwriter",
         "cinematic_storyboard_director",
-        "thumbnail_metadata_strategist",
         "workflow_orchestrator"
     )
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles().map { profile ->
@@ -316,6 +317,14 @@ class AppContainer(context: Context) {
         )
 
         professionalSkillRegistry.register(
+            CreatorThumbnailMetadataSkill(
+                profile("thumbnail_metadata_strategist"),
+                creatorProjectsRoot,
+                creatorTimelineProjectStore,
+                generate = { request -> masterBrain.generate(request) }
+            )
+        )
+        professionalSkillRegistry.register(
             CreatorMediaQualitySkill(
                 profile("documentary_quality_controller"),
                 creatorProjectsRoot
@@ -358,7 +367,8 @@ class AppContainer(context: Context) {
             "motion_graphics" to "motion_graphics_typography",
             "copyright_auditor" to "copyright_licensing_auditor",
             "independent_qa" to "documentary_quality_controller",
-            "project_archivist" to "project_memory_archivist"
+            "project_archivist" to "project_memory_archivist",
+            "thumbnail_metadata" to "thumbnail_metadata_strategist"
         )
         productionAgentSkills.forEach { (roleId, skillId) ->
             specialistWorkerRegistry.register(
