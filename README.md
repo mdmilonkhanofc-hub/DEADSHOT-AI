@@ -19,13 +19,11 @@ Single-owner, Bengali-first Android personal assistant. Product and implementati
 
 ## Current implementation slice
 
-The implementation branch contains the Kotlin/Compose app shell, Room chat and note persistence, deterministic Bengali/English note command, local note skill with database read-back evidence, connectivity classification, Android Keystore provider-key vault, a shared motion runtime and initial skill motion compiler, encrypted mission journal, specialist/character/debate domain foundations, and unit-test sources.
+The implementation branch contains the Android/Kotlin/Compose shell, Room persistence, shared MotionRuntime and motion-profile registration, local Master Brain/provider-routing foundations, encrypted mission and approval recovery, 20 professional skill profiles (17 engine-integrated source paths and 3 model-assisted text-only profiles), 15 specialist worker-role adapters, and growing Creator media engines.
 
-This is not the complete product. Provider inference, voice, real specialist engines, OAuth/MCP, browser, Git, phone-control matrix, screen intelligence, full RAG and Creator pipelines, device acceptance and release signing remain gated by the ten-phase plan.
+Creator capabilities currently include Bengali narration/audio tooling, timeline materialization, animated Canvas treatments, MP4 preview/export, rights/QA paths, YouTube private-publish workflow, and a thumbnail skill that emits three distinct 1280×720 JPEG compositions from a validated project frame. Structured chart and WGS84 coordinate payloads now flow through the timeline codec and are rendered as progressive bars or a schematic route plot; their values/coordinates must link to host-issued claim IDs. This route plot is not a street map. General text-to-image or image-editing inference is not implemented.
 
-## Ten-phase plan and current status
-
-See [docs/EXECUTION_PLAN_V4_0_BN.md](docs/EXECUTION_PLAN_V4_0_BN.md), [docs/PHASE_EXECUTION_LEDGER.md](docs/PHASE_EXECUTION_LEDGER.md), and [docs/SOURCE_INVENTORY.md](docs/SOURCE_INVENTORY.md) for the audited provenance/dependency/licence inventory. Phase 1 is in progress. Current build correction: AndroidX dependency metadata requires compile SDK 37; CI previously used 36.
+**Acceptance remains 0/10 phases complete.** Source implementation and test fixtures are not equivalent to an exact-head build, passing tests, physical Android 11 acceptance, signed release or rollback proof. Current source counts and remaining blockers are recorded in docs/IMPLEMENTATION_STATUS.md and docs/PHASE_EXECUTION_LEDGER.md.
 
 ## Build
 

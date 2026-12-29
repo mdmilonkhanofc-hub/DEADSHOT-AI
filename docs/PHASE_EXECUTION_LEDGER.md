@@ -2,18 +2,18 @@
 
 Plan: Unified Master Architecture v4.0 — exactly 10 phases  
 Branch: implementation/v3.4-foundation  
-Source implementation HEAD at the last code commit: fd878c5a13ee632e9e42a50364373b8c6504b6d2  
+Source implementation HEAD at the last code commit: 92143269991f3cf6a74fdc7626a888325efe2cd2  
 Audit scope: current source tree, app composition root, screens, adapters, Android manifest/build configuration, motion bindings, cancellation/side-effect boundaries, live dashboard data wiring and test inventory. No exact-head build/test or target-device acceptance is claimed.
 
 ## Current implementation evidence (2026-12-29)
 
-- Current source implementation commit: `fd878c5a13ee632e9e42a50364373b8c6504b6d2`.
+- Current source implementation commit: `92143269991f3cf6a74fdc7626a888325efe2cd2`.
 - The Chat dashboard is live-state driven, compact by default, and exposes ten phase evidence rows. It does not mark a phase complete: Phase 10 explicitly shows integrated CI, physical Android 11 acceptance, signed release and rollback as not verified.
 - The dashboard reads ProviderSettingsViewModel, AudioRuntimeViewModel, MemoryRuntimeViewModel and McpServerSettingsViewModel state alongside capability, professional-skill, motion-binding and specialist-worker registries.
 - Cancellation/side-effect hardening added after the prior ledger snapshot: executable skill cancellation propagation; mission cancellation transitions and NonCancellable journal persistence; workflow terminal motion events; provider, voice, memory, MCP, GitHub and owner-authority view-model cancellation handling; cancellable Google OAuth token refresh; MCP secret rollback; cancellation-safe memory context retrieval; WorkManager schedule cancellation and NEEDS_REVIEW receipt handling.
 - Added three JVM test cases: two skill cancellation propagation cases and one mission cancellation-transition case. They are source additions only until an exact-head test run succeeds.
 - Current repository inventory at the source implementation HEAD: 160 production Kotlin files, 52 JVM test files and 6 Android instrumentation Kotlin files.
-- Latest Creator media delta: the registered thumbnail skill creates cinematic/editorial/minimal 1280×720 JPEGs from a trusted timeline frame, writes each atomically and verifies the complete set with path confinement, byte bounds, JPEG dimensions/MIME and SHA-256 read-back. Timeline chart/map payloads are typed, claim-linked and persisted compatibly; the Canvas renderer progressively reveals chart bars and schematic WGS84 route paths. New test sources are present but unrun.
+- Latest Creator media delta: the registered thumbnail skill creates cinematic/editorial/minimal 1280×720 JPEGs from a trusted timeline frame, writes each atomically and verifies the complete set with path confinement, byte bounds, JPEG dimensions/MIME and SHA-256 read-back. Timeline chart/map payloads are typed, claim-linked and persisted compatibly; the Canvas renderer progressively reveals chart bars and schematic WGS84 route paths. New test sources cover renderer frame progression, validation, claim links, codec compatibility and payload bounds but remain unrun.
 - These changes improve source-level reliability but do not change the accepted phase count. **Accepted complete remains 0/10** until integrated feature/motion tests, exact-head build, Android 11 acceptance and required release evidence pass.
 
 - Dashboard completion semantics were hardened: a phase cannot display as accepted from runtime activity, model availability or adapter registration. The new `PhaseAcceptanceLedger` requires feature implementation, integration, motion, real behavior, passing automated tests and target-device acceptance for every phase; Phase 10 additionally requires security review and release/rollback evidence. Initial accepted count remains 0/10 because no complete evidence bundle exists.
@@ -49,7 +49,7 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 - Permanent app destinations: Chat, History and Settings. Browser and Document Studio are temporary Chat-launched surfaces.
 - Permanent app navigation is Chat, History and Settings; Browser and Document Studio are contextual Chat-launched surfaces. Chat includes a collapsed-by-default ten-phase operational dashboard with actual provider/quota, voice, memory, MCP, skill/motion, agent, browser/device, screen-share and Creator adapter evidence; its text expressly distinguishes live/source readiness from phase acceptance. Chat includes real microphone permission/start/stop and owner Stop controls. Settings exposes GitHub connector credential management. Document Studio supports bounded DOCX/XLSX/CSV/TXT import and PDF/DOCX/XLSX export. Creator thumbnail skill emits three distinct 1280×720 local JPEG variants from a validated timeline frame and verifies the set by read-back; general image-generation inference is not implemented.
 - Motion source includes the app-owned frame clock, fixed Drawer transition scale, message scroll, loading/progress renderers and skill-state bindings; frame pacing, battery/thermal impact, accessibility and low-memory behavior are not measured on target hardware.
-- Current branch build, unit tests, Android instrumentation and APK have not been run for source implementation HEAD fd878c5a13ee632e9e42a50364373b8c6504b6d2. GitHub Actions is manual-dispatch only; the connected GitHub tool surface does not expose workflow dispatch, so no exact-head run was triggered.
+- Current branch build, unit tests, Android instrumentation and APK have not been run for source implementation HEAD 92143269991f3cf6a74fdc7626a888325efe2cd2. GitHub Actions is manual-dispatch only; the connected GitHub tool surface does not expose workflow dispatch, so no exact-head run was triggered.
 
 ## Deferred verification register
 
@@ -58,7 +58,7 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 | JVM tests / debug APK | Older workflow run #23 passed on an earlier SHA only. | Not valid evidence for current source. Run after code convergence. |
 | Android 11 instrumentation | Historical run #25 failed at Android-test compilation because of an unresolved Compose assertion import; that invalid import is removed. Current sources cover navigation, History search, microphone, Settings GitHub controls, PDF output, DOCX/XLSX round-trip, importer boundaries and three-variant thumbnail decode/dimensions/distinctness. The thumbnail instrumentation test and cancellation/mission JVM tests are source additions only; none have been run on this HEAD. | Run one exact-head Android 11 instrumentation job after implementation convergence. |
 | Physical Android 11 phone | No current acceptance evidence. | Complete real microphone permission/capture, accessibility, WebView, file picker, Keystore, scheduler and media acceptance on API 30. |
-| Current branch build, unit tests and APK | Not run for source implementation HEAD fd878c5a13ee632e9e42a50364373b8c6504b6d2. | No current build-pass claim or APK artifact exists; run one coordinated exact-head validation after implementation convergence. |
+| Current branch build, unit tests and APK | Not run for source implementation HEAD 92143269991f3cf6a74fdc7626a888325efe2cd2. | No current build-pass claim or APK artifact exists; run one coordinated exact-head validation after implementation convergence. |
 
 ## Execution notes
 
