@@ -61,7 +61,8 @@ class AndroidSpeechOutput(
         text: String,
         languageTag: String = "bn-BD",
         characterId: String = "normal",
-        voiceProfileId: String = characterId
+        voiceProfileId: String = characterId,
+        playbackGuard: () -> Boolean = { true }
     ): SpeechPlaybackResult = playbackMutex.withLock {
         val normalized = text.trim()
         if (normalized.isBlank()) {
@@ -92,7 +93,12 @@ class AndroidSpeechOutput(
             return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Invalid speech language.")
         }
 
+        var rejectedByPlaybackGuard = false
         val started = withContext(Dispatchers.Main.immediate) {
+            if (!playbackGuard()) {
+                rejectedByPlaybackGuard = true
+                return@withContext null
+            }
             val voices = tts.voices.orEmpty()
                 .filter { !it.isNetworkConnectionRequired && it.locale.language.equals(locale.language, true) }
                 .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency }.thenBy { it.name })
@@ -131,6 +137,11 @@ class AndroidSpeechOutput(
                     if (id == utteranceId && !complete.isCompleted) complete.complete(false)
                 }
             })
+            if (!playbackGuard()) {
+                rejectedByPlaybackGuard = true
+                onState(SpeechOutputState.IDLE)
+                return@withContext null
+            }
             if (tts.speak(normalized, TextToSpeech.QUEUE_FLUSH, Bundle(), utteranceId) != TextToSpeech.SUCCESS) {
                 onState(SpeechOutputState.ERROR)
                 return@withContext null
@@ -143,7 +154,11 @@ class AndroidSpeechOutput(
             return@withLock SpeechPlaybackResult(
                 false,
                 languageTag = languageTag,
-                reason = "কোনো compatible offline $languageTag voice এই ফোনে পাওয়া যায়নি। Android Text-to-Speech settings-এ offline voice install করুন।"
+                reason = if (rejectedByPlaybackGuard) {
+                    "Speech playback was cancelled before the voice output started."
+                } else {
+                    "কোনো compatible offline $languageTag voice এই ফোনে পাওয়া যায়নি। Android Text-to-Speech settings-এ offline voice install করুন।"
+                }
             )
         }
         val (voice, deferred) = started
