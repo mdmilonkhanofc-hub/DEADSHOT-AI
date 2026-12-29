@@ -48,6 +48,8 @@ data class BoardMeetingSession(
     val topic: String,
     val participantIds: List<String>,
     val agenda: List<BoardAgendaItem>,
+    val activeAgendaItemId: String? = null,
+    val completedAgendaItemIds: List<String> = emptyList(),
     val turns: List<BoardMeetingTurn> = emptyList(),
     val status: BoardMeetingStatus = BoardMeetingStatus.CREATED,
     val activeSpeakerId: String? = null,
@@ -146,6 +148,7 @@ class BoardMeetingController(
         val session = BoardMeetingSession(
             id, team, topic, members.map { it.profile.characterId }, agenda.toList(),
             memberStates = members.associate { it.profile.characterId to BoardMemberState.IDLE },
+            activeAgendaItemId = agenda.first().id,
             availableEvidenceIds = verifiedEvidenceIds,
             createdAtEpochMillis = now, updatedAtEpochMillis = now
         )
@@ -157,6 +160,37 @@ class BoardMeetingController(
     fun activate(id: String) = update(id) { current ->
         require(current.status == BoardMeetingStatus.CREATED)
         current.copy(status = BoardMeetingStatus.ACTIVE, memberStates = current.participantIds.associateWith { BoardMemberState.LISTENING })
+    }
+
+    /** Completes the current agenda checkpoint and selects the next one in declared order. */
+    @Synchronized
+    fun advanceAgenda(id: String): BoardMeetingSession = update(id) { current ->
+        require(current.status == BoardMeetingStatus.ACTIVE)
+        val activeId = requireNotNull(current.activeAgendaItemId) { "The Board agenda has no active checkpoint." }
+        require(activeId !in current.completedAgendaItemIds)
+        val completed = current.completedAgendaItemIds + activeId
+        val next = current.agenda.firstOrNull { it.id !in completed }
+        current.copy(
+            activeAgendaItemId = next?.id,
+            completedAgendaItemIds = completed
+        )
+    }
+
+    /** Reopens a bounded agenda checkpoint for an owner-directed follow-up after a round. */
+    @Synchronized
+    fun reopenAgendaForFollowUp(id: String): BoardMeetingSession = update(id) { current ->
+        require(current.status == BoardMeetingStatus.ACTIVE)
+        if (current.activeAgendaItemId != null) current else {
+            val followUp = BoardAgendaItem(
+                id = "follow-up-${current.turns.size.coerceAtLeast(1)}",
+                title = "Owner follow-up",
+                objective = "Address the latest owner-directed follow-up request."
+            )
+            require(current.agenda.size < MAX_AGENDA_ITEMS) {
+                "The Board agenda is full; start a new meeting to add another checkpoint."
+            }
+            current.copy(agenda = current.agenda + followUp, activeAgendaItemId = followUp.id)
+        }
     }
 
     @Synchronized
@@ -494,6 +528,12 @@ class BoardMeetingController(
         val canonical = roster.resolve(session.teamId).members
         require(session.participantIds == canonical.map { it.profile.characterId })
         require(session.agenda.isNotEmpty() && session.agenda.size <= MAX_AGENDA_ITEMS)
+        require(session.agenda.map { it.id }.distinct().size == session.agenda.size)
+        require(session.completedAgendaItemIds.distinct().size == session.completedAgendaItemIds.size &&
+            session.completedAgendaItemIds.all { done -> session.agenda.any { it.id == done } })
+        require(session.activeAgendaItemId == null ||
+            session.agenda.any { it.id == session.activeAgendaItemId } &&
+                session.activeAgendaItemId !in session.completedAgendaItemIds)
         validateEvidenceIds(session.availableEvidenceIds)
         require(session.turns.size <= MAX_TURNS)
         session.turns.forEachIndexed { index, turn ->
@@ -611,6 +651,8 @@ class BoardMeetingController(
     internal fun transcriptDigest(session: BoardMeetingSession): String {
         val canonical = buildString {
             appendLine(session.topic)
+            appendLine("ACTIVE AGENDA: ${session.activeAgendaItemId.orEmpty()}")
+            appendLine("COMPLETED AGENDA: ${session.completedAgendaItemIds.sorted().joinToString(",")}")
             session.agenda.forEach { item ->
                 appendLine("AGENDA:${item.id}:${item.title}:${item.objective}")
             }
