@@ -1,6 +1,9 @@
 package com.deadshot.ai.core.mcp
 
 import com.deadshot.ai.core.security.ApiKeyVault
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 /** Stable credential-vault namespace; never includes the endpoint or bearer token. */
@@ -50,10 +53,22 @@ class McpServerManager(
             if (secret.isBlank()) vault.remove(credentialId) else vault.put(credentialId, secret)
             registry.approve(configuration)
             gateway.disconnect(serverId)
+        } catch (cancelled: CancellationException) {
+            // A cancelled settings coroutine must not leave a half-rotated secret.
+            // Restore the previous credential before allowing cancellation to escape.
+            withContext(NonCancellable) {
+                runCatching {
+                    if (previousSecret == null) vault.remove(credentialId)
+                    else vault.put(credentialId, previousSecret)
+                }
+            }
+            throw cancelled
         } catch (failure: Exception) {
-            runCatching {
-                if (previousSecret == null) vault.remove(credentialId)
-                else vault.put(credentialId, previousSecret)
+            withContext(NonCancellable) {
+                runCatching {
+                    if (previousSecret == null) vault.remove(credentialId)
+                    else vault.put(credentialId, previousSecret)
+                }
             }
             throw failure
         }
