@@ -711,7 +711,7 @@ private fun SettingsScreen(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Continuous on-device monitoring. A low-cost 32×18 pixel signature is sampled up to 10 times per second; unchanged frames are discarded before JPEG/OCR. Meaningful changes use a bounded latest-only Bengali/English OCR worker. No screen pixels or OCR text are sent to cloud models.",
+                        "Continuous on-device monitoring. A low-cost 64×36 pixel signature is sampled up to 10 times per second; unchanged frames are discarded before JPEG/OCR. Meaningful changes use a bounded latest-only Bengali/English OCR worker. No screen pixels or OCR text are sent to cloud models.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(screenState.status, style = MaterialTheme.typography.labelMedium)
@@ -724,6 +724,9 @@ private fun SettingsScreen(
                     if (screenState.latestInsight.isNotBlank()) {
                         Text("Local understanding", style = MaterialTheme.typography.labelMedium)
                         Text(screenState.latestInsight, style = MaterialTheme.typography.bodySmall)
+                    } else if (screenState.latestChangeSummary.isNotBlank()) {
+                        Text("What changed", style = MaterialTheme.typography.labelMedium)
+                        Text(screenState.latestChangeSummary, style = MaterialTheme.typography.bodySmall)
                     }
                     if (screenState.lastOcrText.isNotBlank()) {
                         Text("Latest screen text", style = MaterialTheme.typography.labelMedium)
@@ -845,6 +848,17 @@ private fun SettingsScreen(
                             enabled = state.openRouterEnabled
                         )
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Allow zero-cost image transfer", style = MaterialTheme.typography.bodyMedium)
+                            Text("Separate opt-in; only explicit CLOUD_ONLY requests and verified image :free models", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Switch(
+                            checked = state.allowImageDataTransfer,
+                            onCheckedChange = { vm.setAllowImageDataTransfer(it) },
+                            enabled = state.openRouterEnabled
+                        )
+                    }
                     Button(
                         onClick = { vm.refreshOpenRouterStatus() },
                         enabled = state.saved.contains("openrouter") && !state.openRouterChecking
@@ -878,7 +892,7 @@ private fun SettingsScreen(
                             ) {
                                 Text(
                                     (if (status.selectedModel == model.id) "✓ " else "") +
-                                        model.name + " · " + model.id
+                                        model.name + " · " + model.id + if (model.supportsImages) " · image $0" else ""
                                 )
                             }
                         }
