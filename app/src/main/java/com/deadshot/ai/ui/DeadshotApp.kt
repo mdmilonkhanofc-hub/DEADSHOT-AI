@@ -1594,6 +1594,8 @@ private fun SystemDashboardCard(
     network: ConnectivityState,
     screenShareActive: Boolean,
     debateActive: Boolean,
+    pendingWorkflowApproval: PendingWorkflowApproval?,
+    workflowRecoveryReview: PendingWorkflowRecovery?,
     onRefresh: () -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -1695,6 +1697,22 @@ private fun SystemDashboardCard(
                             "Executable capabilities",
                             readiness.executableCapabilities.toString()
                         )
+                        DashboardStatusRow(
+                            "Workflow owner approval",
+                            when {
+                                workflowRecoveryReview != null -> "Recovery review required"
+                                pendingWorkflowApproval != null -> "Awaiting owner approval"
+                                else -> "No suspended approval"
+                            },
+                            workflowRecoveryReview == null
+                        )
+                        DashboardStatusRow(
+                            "Interrupted external execution",
+                            workflowRecoveryReview?.let {
+                                it.workflowTitle + " · " + it.stepId + " · manual review"
+                            } ?: "No interrupted approved action detected.",
+                            workflowRecoveryReview == null
+                        )
                         Divider(color = Color(0xFF29384C))
                         Text(
                             "TEN-PHASE OPERATIONAL EVIDENCE · $acceptedPhaseCount / 10 ACCEPTED",
@@ -1743,8 +1761,17 @@ private fun SystemDashboardCard(
                         )
                         DashboardPhaseRow(
                             "06 · Skills, agents and missions",
-                            "Skill adapters: ${readiness.registeredSkillAdapters}/${readiness.totalSkillProfiles} · Specialist adapters: ${readiness.registeredSpecialistAdapters}/${readiness.totalSpecialistRoles} · Debate: ${if (debateActive) "active" else "idle"} · Executable capabilities: ${readiness.executableCapabilities}",
-                            "Source adapters wired; end-to-end acceptance pending",
+                            "Skill adapters: ${readiness.registeredSkillAdapters}/${readiness.totalSkillProfiles} · Specialist adapters: ${readiness.registeredSpecialistAdapters}/${readiness.totalSpecialistRoles} · Debate: ${if (debateActive) "active" else "idle"} · Executable capabilities: ${readiness.executableCapabilities} · Workflow: " +
+                                when {
+                                    workflowRecoveryReview != null -> "interrupted result needs owner review"
+                                    pendingWorkflowApproval != null -> "exact owner approval pending"
+                                    else -> "no pending approval or interrupted approval"
+                                },
+                            when {
+                                workflowRecoveryReview != null -> "Manual recovery review required"
+                                pendingWorkflowApproval != null -> "Owner approval pending"
+                                else -> "Source adapters wired; end-to-end acceptance pending"
+                            },
                             DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
@@ -1948,6 +1975,8 @@ private fun ChatScreen(
                 network = network,
                 screenShareActive = screenState.active,
                 debateActive = debateState.session != null,
+                pendingWorkflowApproval = pendingApproval,
+                workflowRecoveryReview = recoveryReview,
                 onRefresh = onRefreshDashboard
             )
             Row(
