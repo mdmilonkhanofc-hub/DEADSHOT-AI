@@ -1,29 +1,45 @@
 # DEADSHOT AI
 
-Single-owner, Bengali-first Android personal assistant. Product and implementation source of truth: Unified Master Architecture v4.0 with its ten-phase execution plan.
+Single-owner, Bengali-first Android personal assistant.
 
-**Connectivity:** online-capable by default, with capability-based local execution when disconnected. DEADSHOT is not offline-first. On validated internet it may use policy-approved providers, live retrieval, OAuth, MCP and external APIs. Without internet, only tested local-capable features run. Network-required requests queue or fail honestly; cached content is never reported as live.
+**Active execution plan:** docs/THREE_PHASE_EXECUTION_PLAN_BN.md  
+**Execution status:** docs/THREE_PHASE_EXECUTION_STATUS.md  
+**Phase ledger:** docs/PHASE_EXECUTION_LEDGER.md  
+**Active planning branch:** execution/three-phase-plan
 
-## System invariants
+## Product invariants
 
-- One Master Brain, capability registry, Sentinel, mission runtime, evidence layer and shared motion runtime.
-- Permanent navigation stays Chat, History and Settings. Studio, browser, Git, Debate, Boardroom, skills and agents are contextual/backend capabilities, not permanent duplicate menus.
-- Bengali default: \`bn-BD\`; timezone: \`Asia/Dhaka\`.
-- AI provider secrets and OAuth connector authorization are separate systems.
-- Paid routing is disabled by default; no silent paid fallback.
-- A planned skill/profile is not executable until a real adapter health check passes.
-- A generated artifact is not complete until independently validated.
-- Every skill's declarative motion manifest must compile, bind and test automatically.
+- Permanent navigation stays Chat, History and Settings. Debate and the future Board Room open contextually from Chat.
+- Bengali (Bangladesh) is the default owner-facing language; English/Banglish input remains supported.
+- One Master Brain coordinates registered skills and specialist workers. Agent roles are backend execution identities, not separate user accounts or permanent navigation destinations.
+- Paid provider routing stays disabled unless explicitly configured and approved. No silent paid fallback.
+- External account access, sensitive data transfer and consequential writes remain owner-approved.
+- A registered profile, adapter or UI card is not proof that a complete capability works. Every completion claim requires real execution and verification evidence.
 - Android 11 / API 30 minimum; ARM64-first; no root-only guarantees.
-- Legacy repositories are read-only migration candidates until provenance, licence, dependency, security and regression review is complete.
 
-## Current implementation slice
+## Current source snapshot
 
-The implementation branch contains the Android/Kotlin/Compose shell, Room persistence, shared MotionRuntime and motion-profile registration, local Master Brain/provider-routing foundations, encrypted mission and approval recovery, 21 professional skill profiles (18 engine-integrated source paths and 3 model-assisted text-only profiles), 16 specialist worker-role adapters, and growing Creator media engines.
+The implementation source contains one Master Brain, 16 specialist role definitions, 16 SkillBacked worker registrations, 21 professional skill profiles, 12 character profiles and an integrated multi-character Debate runtime.
 
-Creator capabilities currently include Bengali narration/audio tooling, owner-approved soundtrack WAV stems with hash-bound sound-design receipts, a registered frame-accurate visual timeline move/trim editor, declarative Motion Code compiled to bounded Canvas primitives, timeline materialization, animated Canvas treatments, MP4 preview/export, rights/QA paths, YouTube private-publish workflow, and a thumbnail skill that emits three distinct 1280×720 JPEG compositions from a validated project frame. Structured chart and WGS84 coordinate payloads now flow through the timeline codec and are rendered as progressive bars or a schematic route plot. The scene planner reads bounded exact supporting excerpts from the host evidence ledger, and host checks every chart value/map coordinate against the excerpt for its own pending claim. This route plot is not a street map. General text-to-image or image-editing inference is not implemented.
+Normal and Dark profiles, character-aware offline TTS selection, the Debate Room card, speaker attribution and Debate pause/resume/stop logic already exist in source. Ordinary chat/voice character-mode control still needs completion, some profiles have no avatar assets, Debate session state is in-memory, and evidence attachment to each Debate contribution needs stronger integration.
 
-**Acceptance remains 0/10 phases complete.** Source implementation and test fixtures are not equivalent to an exact-head build, passing tests, physical Android 11 acceptance, signed release or rollback proof. Current source counts and remaining blockers are recorded in docs/IMPLEMENTATION_STATUS.md and docs/PHASE_EXECUTION_LEDGER.md.
+A distinct, durable Board Meeting coordinator, chair/agenda workflow, evidence-and-dissent-aware minutes store and Board Room UI have not been found in the current source inventory. Debate must not be described as Board Meeting.
+
+Source-level integration is not equivalent to a successful exact-head build, verified installed voice, Android 11 physical-device acceptance, signed APK or release readiness. See the status and ledger documents for the evidence boundary.
+
+## Three sequential phases
+
+| Phase | Scope | State |
+|---|---|---|
+| 1 | Core intelligence, specialist agents, Normal/Dark and Debate completion | Not started |
+| 2 | Real Agent Board Meeting and full capability integration | Blocked until Phase 1 acceptance |
+| 3 | System-wide hardening, physical-device acceptance and release | Blocked until Phase 2 acceptance |
+
+Only one phase may be active at a time. The next phase starts after the previous phase is fully implemented, reviewed and accepted.
+
+## CI policy
+
+GitHub Actions remains manual-only. Do not dispatch CI during Phase 1 or Phase 2. Do not dispatch it during Phase 3 implementation. Run the consolidated clean CI only after all three phases and their pre-CI reviews are complete. The last historical run is not a current source-head pass; see docs/THREE_PHASE_EXECUTION_STATUS.md.
 
 ## Build
 
