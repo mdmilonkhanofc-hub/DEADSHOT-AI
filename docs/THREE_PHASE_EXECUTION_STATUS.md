@@ -36,7 +36,7 @@
 - ওই run-এ JVM unit tests এবং debug APK assembly pass করেছিল।
 - Android 11 instrumentation smoke-test compile-এ NavigationAccessibilitySmokeTest.kt-এর assertExists unresolved reference-এ fail হয়েছিল; APK checksum/upload ধাপ skip হয়েছিল।
 - ওই failure-এর পর source documentation-এ সংশোধন করা হয়েছে বলে উল্লেখ আছে, কিন্তু বর্তমান source head-এ কোনো successful integrated CI run প্রমাণ পাওয়া যায়নি।
-- নতুন execution/three-phase-plan branch তৈরির পর কোনো CI run dispatch করা হয়নি। এই নথি-commit automatic CI trigger করে না; workflow manual-only।
+- নতুন execution/three-phase-plan branch তৈরির পর কোনো CI run dispatch করা হয়নি। 29 Dec 2026 review-এ repository-র 25টি পুরোনো run-ই completed ছিল; queued/in-progress run ছিল 0। এই branch-এর workflow manual-only, তাই source commits automatic CI trigger করে না।
 
 ## Phase 1 — implementation record (29 Dec 2026)
 
