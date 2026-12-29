@@ -58,8 +58,9 @@ class ScheduledCommandParserTest {
         )
     }
 
-    @Test fun rejectsPastOrAmbiguousScheduleAndDoesNotInterceptNormalCommands() {
-        assertNull(ScheduledCommandParser.parse("tomorrow at 09:00: review my notes", now, zone))
+    @Test fun parsesTomorrowScheduleAndRejectsAmbiguousCommands() {
+        val tomorrow = ScheduledCommandParser.parse("tomorrow at 09:00: review my notes", now, zone)
+        assertEquals("review my notes", tomorrow?.command)
         assertNull(ScheduledCommandParser.parse("Create a note: buy groceries tomorrow", now, zone))
         assertNull(ScheduledCommandParser.parse("Schedule this later", now, zone))
     }
