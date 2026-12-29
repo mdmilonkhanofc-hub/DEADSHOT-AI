@@ -3,6 +3,7 @@ package com.deadshot.ai.core.brain
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.domain.ActionRisk
 import java.security.MessageDigest
+import java.util.UUID
 
 enum class TaskStatus { QUEUED, NEEDS_APPROVAL, RUNNING, SUCCEEDED, SUCCEEDED_UNVERIFIED, FAILED, BLOCKED }
 
@@ -14,7 +15,9 @@ data class BrainTask(
     val requiresApproval: Boolean = false,
     val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
     /** Set only by the host after the owner approves the exact task payload. */
-    val ownerApproved: Boolean = false
+    val ownerApproved: Boolean = false,
+    /** One execution attempt; prevents receipts from an earlier identical task being replayed. */
+    val executionNonce: String = UUID.randomUUID().toString()
 )
 
 /**
@@ -25,6 +28,7 @@ data class BrainTask(
 data class SkillVerificationReceipt(
     val taskId: String,
     val skillId: String,
+    val executionNonce: String,
     val verifierId: String,
     val verifierVersion: String,
     val artifactId: String,
@@ -37,6 +41,7 @@ data class SkillVerificationReceipt(
     fun matches(task: BrainTask, output: String, nowEpochMillis: Long = System.currentTimeMillis()): Boolean =
         taskId == task.id &&
             skillId == task.skillId &&
+            executionNonce == task.executionNonce &&
             verifierId.isNotBlank() &&
             verifierVersion.isNotBlank() &&
             artifactId.isNotBlank() &&
@@ -44,12 +49,13 @@ data class SkillVerificationReceipt(
             SHA256.matches(artifactSha256) &&
             inputSha256 == sha256(task.instruction) &&
             outputSha256 == sha256(output) &&
-            verifiedAtEpochMillis > 0L &&
+            verifiedAtEpochMillis >= nowEpochMillis - MAX_RECEIPT_AGE_MILLIS &&
             verifiedAtEpochMillis <= nowEpochMillis + MAX_FUTURE_SKEW_MILLIS
 
     companion object {
         private val SHA256 = Regex("^[a-fA-F0-9]{64}$")
         private const val MAX_FUTURE_SKEW_MILLIS = 30_000L
+        private const val MAX_RECEIPT_AGE_MILLIS = 5L * 60L * 1_000L
 
         fun create(
             task: BrainTask,
@@ -63,6 +69,7 @@ data class SkillVerificationReceipt(
         ) = SkillVerificationReceipt(
             taskId = task.id,
             skillId = task.skillId,
+            executionNonce = task.executionNonce,
             verifierId = verifierId,
             verifierVersion = verifierVersion,
             artifactId = artifactId,
