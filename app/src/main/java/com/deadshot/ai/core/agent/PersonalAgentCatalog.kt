@@ -4,6 +4,8 @@ import com.deadshot.ai.core.skills.SkillRegistry
 
 enum class PersonalAgentMode { NORMAL, DARK }
 
+enum class AgentGenderPresentation { MALE }
+
 data class PersonalAgentSkill(
     val id: String,
     val name: String,
@@ -33,12 +35,17 @@ data class PersonalAgentProfile(
     /** Must resolve to a registered local character profile for voice playback. */
     val voiceCharacterId: String,
     val inheritedAgentIds: List<String> = emptyList(),
-    val skillGroups: List<PersonalAgentSkillGroup>
+    val skillGroups: List<PersonalAgentSkillGroup>,
+    val genderPresentation: AgentGenderPresentation = AgentGenderPresentation.MALE,
+    val characterIdentityId: String = "personal-agent.$id",
+    val animationProfileId: String = "agent-motion.$id"
 ) {
     init {
         require(id.matches(Regex("[a-z][a-z0-9_-]{1,31}")))
         require(displayName.isNotBlank() && domain.isNotBlank())
         require(avatarMonogram.isNotBlank() && voiceCharacterId.isNotBlank())
+        require(genderPresentation == AgentGenderPresentation.MALE) { "Personal Agents must use male character presentation." }
+        require(characterIdentityId.isNotBlank() && animationProfileId.isNotBlank())
         require(skillGroups.isNotEmpty())
         require(skillGroups.map { it.id }.distinct().size == skillGroups.size)
         require(skillGroups.all { it.skills.isNotEmpty() })
@@ -251,6 +258,10 @@ object PersonalAgentCatalog {
         require(all.count { it.mode == PersonalAgentMode.NORMAL } == 3)
         require(all.count { it.mode == PersonalAgentMode.DARK } == 3)
         require(byId.keys == setOf("nexa", "muse", "pulse", "forge", "phantom", "atlas"))
+        require(all.all { it.genderPresentation == AgentGenderPresentation.MALE })
+        require(all.map { it.characterIdentityId }.distinct().size == all.size)
+        require(all.map { it.animationProfileId }.distinct().size == all.size)
+        require(all.map { it.voiceCharacterId }.distinct().size == all.size)
     }
 
     fun find(id: String): PersonalAgentProfile? = byId[id]
