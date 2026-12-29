@@ -55,8 +55,8 @@ object BoardTaskFitSelector {
             "অডিও মিক্স", "সঙ্গীত", "মিউজিক", "শব্দের কাজ"
         ),
         "video_editor" to listOf(
-            "video editing", "edit video", "video editor", "render video", "video export",
-            "ভিডিও এডিট", "ভিডিও সম্পাদনা", "ভিডিও কাট", "ভিডিও রেন্ডার", "ভিডিও এক্সপোর্ট"
+            "video editing", "edit video", "video editor", "create video", "video production", "render video", "video export",
+            "ভিডিও তৈরি", "ভিডিও বানাও", "ভিডিও বানাতে", "ভিডিও এডিট", "ভিডিও সম্পাদনা", "ভিডিও কাট", "ভিডিও রেন্ডার", "ভিডিও এক্সপোর্ট"
         ),
         "timeline_editor" to listOf(
             "timeline", "clip timing", "frame accurate", "trim clip", "cut clip",
