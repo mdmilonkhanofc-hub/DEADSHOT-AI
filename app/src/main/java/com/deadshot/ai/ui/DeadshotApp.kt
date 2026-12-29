@@ -687,6 +687,35 @@ class ChatViewModel(
         }
     }
 
+    fun recordBoardNote(meetingId: String, note: String, type: com.deadshot.ai.core.board.BoardNoteType) {
+        val cleanNote = note.trim().take(com.deadshot.ai.core.board.BoardMeetingController.MAX_NOTE_CHARS)
+        if (cleanNote.isBlank()) return
+        viewModelScope.launch {
+            try {
+                when (type) {
+                    com.deadshot.ai.core.board.BoardNoteType.DECISION -> boardMeetingController.addDecision(meetingId, cleanNote)
+                    com.deadshot.ai.core.board.BoardNoteType.DISSENT -> boardMeetingController.addDisagreement(meetingId, cleanNote)
+                    com.deadshot.ai.core.board.BoardNoteType.OPEN_ITEM -> boardMeetingController.addUnresolvedItem(meetingId, cleanNote)
+                }
+                chats.add(
+                    "assistant",
+                    when (type) {
+                        com.deadshot.ai.core.board.BoardNoteType.DECISION -> "Board decision proposal সংরক্ষিত হয়েছে; এটি এখনো verified minutes নয়।"
+                        com.deadshot.ai.core.board.BoardNoteType.DISSENT -> "Board dissent সংরক্ষিত হয়েছে।"
+                        com.deadshot.ai.core.board.BoardNoteType.OPEN_ITEM -> "Board open item সংরক্ষিত হয়েছে।"
+                    },
+                    "board-note-recorded"
+                )
+            } catch (failure: Exception) {
+                chats.add(
+                    "assistant",
+                    "Board note সংরক্ষণ করা যায়নি: " + (failure.message ?: failure.javaClass.simpleName),
+                    "board-note-error"
+                )
+            }
+        }
+    }
+
     fun verifyAndFinishBoardMeeting(meetingId: String, minutes: String) {
         val cleanMinutes = minutes.trim().take(BoardMeetingController.MAX_MINUTES_CHARS)
         if (cleanMinutes.isBlank() || activeBoardJob?.isActive == true) return
