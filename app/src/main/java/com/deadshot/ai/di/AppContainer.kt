@@ -36,6 +36,9 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishCoordinator
 import com.deadshot.ai.core.agent.SkillBackedSpecialistWorkerAdapter
+import com.deadshot.ai.core.agent.PersonalAgentCatalog
+import com.deadshot.ai.core.agent.PersonalAgentCommandRouter
+import com.deadshot.ai.core.agent.PersonalAgentBoardroomRuntime
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.DataSensitivity
@@ -191,6 +194,7 @@ class AppContainer(context: Context) {
     val characterRegistry = CharacterRegistry()
     val debateSessionController = DebateSessionController(characterRegistry)
     val debateRuntime = DebateRuntime(characterRegistry, debateSessionController, masterBrain, speechOutput)
+    val personalAgentBoardroomRuntime = PersonalAgentBoardroomRuntime(masterBrain, speechOutput)
     private val chats = ChatRepository(database.messages())
     private val notes = LocalNoteRepository(database.notes())
     private val integratedProductionSkillIds = setOf(
@@ -250,6 +254,7 @@ class AppContainer(context: Context) {
         creatorProjectsRoot, youtubePublishJobStore, youtubeApiClient
     )
     val professionalSkillRegistry = SkillRegistry()
+    val personalAgentDirectory = PersonalAgentCatalog.Directory(professionalSkillRegistry)
     val taskOrchestrator = TaskOrchestrator(professionalSkillRegistry, ownerAutonomyGrantStore)
     val workflowOrchestrator = WorkflowOrchestrator(
         taskOrchestrator, professionalSkillRegistry, professionalSkillProfiles
@@ -536,6 +541,10 @@ class AppContainer(context: Context) {
         motionRuntime = motionRuntime,
         skillMotionBindings = professionalSkillMotionBindings
     )
+    val personalAgentCommandRouter = PersonalAgentCommandRouter(
+        directory = personalAgentDirectory,
+        workflowExecutor = commandDrivenWorkflowExecutor
+    )
 
     private val execution = ExecutionController(
         LocalCommandParser(), capabilityRegistry, SentinelPolicyGateway(), notes, database.receipts(), missionRuntime,
@@ -545,7 +554,7 @@ class AppContainer(context: Context) {
     val chatFactory = factory {
         ChatViewModel(
             chats, execution, masterBrain, connectivityMonitor, motionRuntime,
-            commandDrivenWorkflowExecutor, debateRuntime, ownerTaskScheduler
+            commandDrivenWorkflowExecutor, debateRuntime, ownerTaskScheduler, personalAgentCommandRouter
         )
     }
     val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
