@@ -3239,7 +3239,9 @@ private fun SettingsScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = when (task.status) {
                                                 OwnerScheduleStatus.COMPLETED -> Color(0xFF68E0BD)
-                                                OwnerScheduleStatus.FAILED, OwnerScheduleStatus.AWAITING_APPROVAL,
+                                                OwnerScheduleStatus.FAILED,
+                                                OwnerScheduleStatus.AWAITING_APPROVAL,
+                                                OwnerScheduleStatus.APPROVAL_EXECUTING,
                                                 OwnerScheduleStatus.NEEDS_REVIEW -> MaterialTheme.colorScheme.error
                                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                                             }
