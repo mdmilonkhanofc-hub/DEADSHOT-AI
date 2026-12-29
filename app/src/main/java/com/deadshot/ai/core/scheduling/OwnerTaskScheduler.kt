@@ -286,25 +286,51 @@ class OwnerScheduledTaskWorker(
         } ?: return Result.failure()
         if (!record.enabled) return Result.success()
 
+        var executionClaimed = false
+        var priorRunInterrupted = false
         try {
-            store.update(scheduleId) {
-                it.copy(status = OwnerScheduleStatus.RUNNING, lastResult = null)
+            store.update(scheduleId) { current ->
+                when {
+                    !current.enabled -> current
+                    current.status == OwnerScheduleStatus.SCHEDULED -> {
+                        executionClaimed = true
+                        current.copy(status = OwnerScheduleStatus.RUNNING, lastResult = null)
+                    }
+                    current.status == OwnerScheduleStatus.RUNNING -> {
+                        priorRunInterrupted = true
+                        current.copy(
+                            status = OwnerScheduleStatus.NEEDS_REVIEW,
+                            enabled = false,
+                            lastResult = "A previous scheduled execution was interrupted before its result was committed. It was not replayed."
+                        )
+                    }
+                    else -> current
+                }
             }
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
                 runCatching {
-                    store.update(scheduleId) {
-                        it.copy(
-                            status = OwnerScheduleStatus.CANCELLED,
-                            enabled = false,
-                            lastResult = "Cancelled before command execution began."
-                        )
+                    store.update(scheduleId) { current ->
+                        if (current.status in setOf(
+                                OwnerScheduleStatus.SCHEDULED,
+                                OwnerScheduleStatus.RUNNING
+                            )
+                        ) {
+                            current.copy(
+                                status = OwnerScheduleStatus.CANCELLED,
+                                enabled = false,
+                                lastResult = "Cancelled before command execution began."
+                            )
+                        } else current
                     }
                 }
             }
             throw cancelled
         } catch (_: Exception) {
             return Result.failure()
+        }
+        if (!executionClaimed) {
+            return if (priorRunInterrupted) Result.failure() else Result.success()
         }
 
         val execution = try {
@@ -318,13 +344,15 @@ class OwnerScheduledTaskWorker(
             // retry a cancelled run; persist a terminal state requiring reconciliation.
             withContext(NonCancellable) {
                 runCatching {
-                    store.update(scheduleId) {
-                        it.copy(
-                            status = OwnerScheduleStatus.CANCELLED,
-                            enabled = false,
-                            lastRunAtEpochMillis = System.currentTimeMillis(),
-                            lastResult = "Cancelled by owner or WorkManager. Check external side effects before scheduling again."
-                        )
+                    store.update(scheduleId) { current ->
+                        if (current.status == OwnerScheduleStatus.RUNNING) {
+                            current.copy(
+                                status = OwnerScheduleStatus.CANCELLED,
+                                enabled = false,
+                                lastRunAtEpochMillis = System.currentTimeMillis(),
+                                lastResult = "Cancelled by owner or WorkManager. Check external side effects before scheduling again."
+                            )
+                        } else current
                     }
                 }
             }
@@ -333,13 +361,15 @@ class OwnerScheduledTaskWorker(
             val message = failure.message ?: failure.javaClass.simpleName
             withContext(NonCancellable) {
                 runCatching {
-                    store.update(scheduleId) {
-                        it.copy(
-                            status = OwnerScheduleStatus.FAILED,
-                            enabled = false,
-                            lastRunAtEpochMillis = System.currentTimeMillis(),
-                            lastResult = "Execution failed; no automatic retry was made: $message"
-                        )
+                    store.update(scheduleId) { current ->
+                        if (current.status == OwnerScheduleStatus.RUNNING) {
+                            current.copy(
+                                status = OwnerScheduleStatus.FAILED,
+                                enabled = false,
+                                lastRunAtEpochMillis = System.currentTimeMillis(),
+                                lastResult = "Execution failed; no automatic retry was made: $message"
+                            )
+                        } else current
                     }
                 }
             }
@@ -375,18 +405,38 @@ class OwnerScheduledTaskWorker(
             // Execution may already have completed. Mark it for review, not retry.
             withContext(NonCancellable) {
                 runCatching {
-                    store.update(scheduleId) {
-                        it.copy(
-                            status = OwnerScheduleStatus.NEEDS_REVIEW,
-                            enabled = false,
-                            lastRunAtEpochMillis = completedAt,
-                            lastResult = "Execution result was produced but the schedule receipt commit was cancelled. Verify side effects before retrying."
-                        )
+                    store.update(scheduleId) { current ->
+                        if (current.status == OwnerScheduleStatus.RUNNING) {
+                            current.copy(
+                                status = OwnerScheduleStatus.NEEDS_REVIEW,
+                                enabled = false,
+                                lastRunAtEpochMillis = completedAt,
+                                lastResult = "Execution result was produced but the schedule receipt commit was cancelled. Verify side effects before retrying."
+                            )
+                        } else current
                     }
                 }
             }
             throw cancelled
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            // A real workflow result exists but could not be durably committed.
+            // Mark review instead of allowing WorkManager to retry the side effect.
+            withContext(NonCancellable) {
+                runCatching {
+                    store.update(scheduleId) { current ->
+                        if (current.status == OwnerScheduleStatus.RUNNING) {
+                            current.copy(
+                                status = OwnerScheduleStatus.NEEDS_REVIEW,
+                                enabled = false,
+                                lastRunAtEpochMillis = completedAt,
+                                lastResult = "Execution result could not be durably committed: " +
+                                    (failure.message ?: failure.javaClass.simpleName) +
+                                    ". Verify external side effects before retrying."
+                            )
+                        } else current
+                    }
+                }
+            }
             return Result.failure()
         }
 
