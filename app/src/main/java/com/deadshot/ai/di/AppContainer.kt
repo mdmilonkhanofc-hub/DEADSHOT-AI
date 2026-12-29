@@ -40,6 +40,7 @@ import com.deadshot.ai.core.agent.PersonalAgentCatalog
 import com.deadshot.ai.core.agent.PersonalAgentCommandRouter
 import com.deadshot.ai.core.agent.PersonalAgentConversationRuntime
 import com.deadshot.ai.core.agent.PersonalAgentBoardroomRuntime
+import com.deadshot.ai.core.agent.EncryptedPersonalAgentMemoryStore
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.DataSensitivity
@@ -176,6 +177,7 @@ class AppContainer(context: Context) {
     val localLlamaRuntime = LocalLlamaRuntime.getInstance(context.applicationContext)
     val localLlamaProvider = LocalLlamaProvider(localLlamaRuntime)
     val encryptedMemoryStore = EncryptedMemoryStore(context.applicationContext)
+    val personalAgentMemoryStore = EncryptedPersonalAgentMemoryStore(context.applicationContext)
     val knowledgeContextProvider = LocalKnowledgeContextProvider(context.applicationContext)
     val localMemoryContextCompiler = LocalMemoryContextCompiler(encryptedMemoryStore, knowledgeContextProvider)
     val modelRouter = ModelRouter(listOf(localLlamaProvider, openRouterProvider))
@@ -550,7 +552,8 @@ class AppContainer(context: Context) {
     val personalAgentConversationRuntime = PersonalAgentConversationRuntime(
         router = personalAgentCommandRouter,
         chats = chats,
-        speech = speechOutput
+        speech = speechOutput,
+        memory = personalAgentMemoryStore
     )
 
     private val execution = ExecutionController(
