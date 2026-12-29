@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicLong
 
 data class DebateRuntimeState(
     val session: DebateSession? = null,
@@ -37,7 +38,7 @@ class DebateRuntime(
     private val evidenceResolver: DebateEvidenceResolver = DebateEvidenceResolver { null }
 ) {
     private val lock = Mutex()
-    private val playbackLock = Any()
+    private val playbackGeneration = AtomicLong(0L)
     private val restoredSession = sessions.latestResumableSession()
     private val mutableState = MutableStateFlow(
         DebateRuntimeState(
@@ -111,6 +112,7 @@ class DebateRuntime(
         } finally {
             mutableState.value = mutableState.value.copy(
                 busy = false,
+                verifying = false,
                 speakingCharacterId = null,
                 session = sessions.get(sessionId) ?: mutableState.value.session
             )
@@ -191,16 +193,17 @@ class DebateRuntime(
         )
         mutableState.value = mutableState.value.copy(session = updated)
 
-        val voice = synchronized(playbackLock) {
-            val latest = sessions.get(session.id) ?: return currentSession
-            if (latest.state != DebateState.OPEN) return latest
-            speech.speak(
-                text = response.text.trim(),
-                languageTag = "bn-BD",
-                characterId = characterId,
-                voiceProfileId = character.voiceProfileId
-            )
-        }
+        val generation = playbackGeneration.get()
+        val voice = speech.speak(
+            text = response.text.trim(),
+            languageTag = "bn-BD",
+            characterId = characterId,
+            voiceProfileId = character.voiceProfileId,
+            playbackGuard = {
+                playbackGeneration.get() == generation &&
+                    sessions.get(session.id)?.state == DebateState.OPEN
+            }
+        )
         mutableState.value = mutableState.value.copy(
             session = updated,
             lastVoiceMessage = if (voice.started) {
@@ -212,11 +215,16 @@ class DebateRuntime(
         return updated
     }
 
-    fun pause(sessionId: String): DebateSession = synchronized(playbackLock) {
+    fun pause(sessionId: String): DebateSession {
+        playbackGeneration.incrementAndGet()
         val updated = sessions.pause(sessionId)
-        mutableState.value = mutableState.value.copy(session = updated, speakingCharacterId = null, verifying = false)
+        mutableState.value = mutableState.value.copy(
+            session = updated,
+            speakingCharacterId = null,
+            verifying = false
+        )
         speech.stop()
-        updated
+        return updated
     }
 
     fun resume(sessionId: String): DebateSession {
@@ -225,11 +233,17 @@ class DebateRuntime(
         return updated
     }
 
-    fun stop(sessionId: String): DebateSession = synchronized(playbackLock) {
+    fun stop(sessionId: String): DebateSession {
+        playbackGeneration.incrementAndGet()
         val updated = sessions.stop(sessionId)
-        mutableState.value = mutableState.value.copy(session = updated, speakingCharacterId = null, verifying = false, busy = false)
+        mutableState.value = mutableState.value.copy(
+            session = updated,
+            speakingCharacterId = null,
+            verifying = false,
+            busy = false
+        )
         speech.stop()
-        updated
+        return updated
     }
 
     /**
