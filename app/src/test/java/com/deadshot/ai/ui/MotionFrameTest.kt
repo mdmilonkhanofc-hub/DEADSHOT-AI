@@ -5,6 +5,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MotionFrameTest {
+    @Test fun productComposeTransitionsKeepNormalDurationWhenSystemScaleIsZero() {
+        assertEquals(1f, DeadshotMotionDurationScale.scaleFactor, 0.0001f)
+    }
+
     @Test fun entranceProgressUsesElapsedFrameTimeAndCompletesAtItsOwnDuration() {
         val samples = listOf(0L, 250L, 500L, 750L, 1_000L)
             .map { MotionFrame(it).entranceProgress(1_000L) }
