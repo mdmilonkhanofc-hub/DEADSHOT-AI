@@ -44,7 +44,9 @@ class DynamicAgentRegistry(context: Context, private val skills: SkillRegistry) 
         if (core != null) assignments.getOrPut(core) { linkedSetOf() }.add(skill.id)
         else {
             val group = AgentSkillMatcher.groupFor(skill)
-            val id = "specialist-" + sha256(skill.id).take(12)
+            // Skills in the same unmatched specialty converge on one specialist Agent.
+            val identity = group?.second ?: skill.id
+            val id = "specialist-" + sha256(identity).take(12)
             val record = records.getOrPut(id) {
                 Stored(id, group?.first ?: skill.displayName.take(40) + " Specialist",
                     group?.second ?: skill.displayName.take(56) + " Specialty", linkedSetOf(), DynamicAgentStatus.PENDING_APPROVAL)
