@@ -2,7 +2,7 @@
 
 Plan: Unified Master Architecture v4.0 — exactly 10 phases  
 Branch: implementation/v3.4-foundation  
-Latest Agent prompt/test source commit: 06cd91ebb829a1ae6f194cbf5783ebf997c5df56 (exact-head build/test deferred)  
+Latest Agent subsystem source commit: 21c58acb301203b7e849578f4ae258e440b93a12 (exact-head build/test deferred)  
 Audit scope: current source tree, app composition root, screens, adapters, Android manifest/build configuration, motion bindings, cancellation/side-effect boundaries, live dashboard data wiring and test inventory. No exact-head build/test or target-device acceptance is claimed.
 
 ## Current implementation evidence (2026-12-29)
@@ -14,6 +14,7 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 - Added three JVM test cases: two skill cancellation propagation cases and one mission cancellation-transition case. They are source additions only until an exact-head test run succeeds.
 - Current repository inventory at the source implementation HEAD: 164 production Kotlin files, 56 JVM test files and 6 Android instrumentation Kotlin files.
 - Personal Agent prompt hardening: `PersonalAgentIntelligence.kt` now applies a ten-step reasoning/execution protocol to all six role prompts, covering intent and constraint parsing, fact/assumption separation, dependency planning, exact skill matching, risk/privacy/cost/resource checks, Sentinel-governed execution, independent postcondition verification, bounded recovery, delegation accountability and evidence-based owner reporting. Added JVM test cases for all six role prompts and DARK inherited-skill readiness boundaries. These tests are source-only and have not been run.
+- Boardroom Stop now cancels the active meeting coroutine (including an in-flight cancellable model request), stops TTS and records STOPPED state instead of only setting a flag and waiting for the current generation to return. This source change has not been compiled or tested.
 - Latest Creator media delta: the registered thumbnail skill creates cinematic/editorial/minimal 1280×720 JPEGs from a trusted timeline frame, writes each atomically and verifies the complete set with path confinement, byte bounds, JPEG dimensions/MIME and SHA-256 read-back. Timeline chart/map payloads are typed, claim-linked and persisted compatibly; the Canvas renderer progressively reveals chart bars and schematic WGS84 route paths. The scene planner loads each advertised PENDING claim from the host evidence ledger, supplies bounded exact source excerpts as untrusted data, and rejects every chart value or map coordinate that cannot be matched numerically to the supporting excerpt for that same claim. New test sources cover renderer frame progression, validation, claim links, codec compatibility, payload bounds and evidence matching but remain unrun.
 - These changes improve source-level reliability but do not change the accepted phase count. **Accepted complete remains 0/10** until integrated feature/motion tests, exact-head build, Android 11 acceptance and required release evidence pass.
 
