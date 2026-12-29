@@ -67,6 +67,11 @@ import com.deadshot.ai.core.character.CharacterRegistry
 import com.deadshot.ai.core.character.ConversationCharacterModeStore
 import com.deadshot.ai.core.character.DebateSessionController
 import com.deadshot.ai.core.character.EncryptedDebateSessionStore
+import com.deadshot.ai.core.board.BoardRosterResolver
+import com.deadshot.ai.core.board.BoardMeetingController
+import com.deadshot.ai.core.board.BoardMeetingWorkerCoordinator
+import com.deadshot.ai.core.board.BoardMeetingPlaybackSynchronizer
+import com.deadshot.ai.core.board.EncryptedBoardMeetingStore
 import com.deadshot.ai.core.character.DebateRuntime
 import com.deadshot.ai.core.research.CreatorResearchDebateEvidenceResolver
 import com.deadshot.ai.core.motion.MotionRuntime
@@ -140,7 +145,14 @@ class AppContainer(context: Context) {
     val narrationEngine = AndroidPlatformNarrationEngine(context.applicationContext)
     private val mutableSpeechOutputState = MutableStateFlow(SpeechOutputState.IDLE)
     val speechOutputState = mutableSpeechOutputState.asStateFlow()
-    val speechOutput = AndroidSpeechOutput(context.applicationContext) { state ->
+    val speechOutput = AndroidSpeechOutput(
+        context.applicationContext,
+        onPlaybackEvent = { event ->
+            boardMeetingController.latestActiveMeeting()?.let { meeting ->
+                boardMeetingPlaybackSynchronizer.onPlaybackEvent(meeting.id, event)
+            }
+        },
+        onState = { state ->
         mutableSpeechOutputState.value = state
         when (state) {
             SpeechOutputState.SPEAKING -> AudioUiStateStore.speaking()
@@ -148,7 +160,8 @@ class AppContainer(context: Context) {
             SpeechOutputState.UNAVAILABLE -> Unit
             SpeechOutputState.ERROR -> AudioUiStateStore.error("Offline speech output failed.")
         }
-    }
+        }
+    )
     val motionRuntime = MotionRuntime()
     val missionRuntime = MissionRuntime(EncryptedMissionJournal(context.applicationContext))
     val specialistWorkerRegistry = SpecialistWorkerRegistry()
@@ -213,6 +226,26 @@ class AppContainer(context: Context) {
     val debateRuntime = DebateRuntime(
         characterRegistry, debateSessionController, masterBrain, speechOutput, debateEvidenceResolver
     )
+
+    val boardRosterResolver by lazy {
+        BoardRosterResolver(characterRegistry, specialistWorkerRegistry)
+    }
+    val boardMeetingController by lazy {
+        BoardMeetingController(
+            roster = boardRosterResolver,
+            persistence = EncryptedBoardMeetingStore(context.applicationContext)
+        )
+    }
+    val boardMeetingWorkerCoordinator by lazy {
+        BoardMeetingWorkerCoordinator(
+            roster = boardRosterResolver,
+            controller = boardMeetingController,
+            workers = specialistWorkerOrchestrator
+        )
+    }
+    val boardMeetingPlaybackSynchronizer by lazy {
+        BoardMeetingPlaybackSynchronizer(boardMeetingController)
+    }
     private val chats = ChatRepository(database.messages())
     private val notes = LocalNoteRepository(database.notes())
     val professionalSkillProfiles =
