@@ -44,6 +44,7 @@ import com.deadshot.ai.core.providers.OpenRouterFreeProvider
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.LocalLlamaProvider
 import com.deadshot.ai.core.device.LiveScreenShareSession
+import com.deadshot.ai.core.device.DeviceOwnerCommandExecutor
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.memory.LocalMemoryContextCompiler
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
@@ -236,7 +237,8 @@ class AppContainer(context: Context) {
 
     private val execution = ExecutionController(
         LocalCommandParser(), capabilityRegistry, SentinelPolicyGateway(), notes, database.receipts(), missionRuntime,
-        executableSkillRegistry
+        executableSkillRegistry,
+        DeviceOwnerCommandExecutor(context.applicationContext)
     )
     val chatFactory = factory { ChatViewModel(chats, execution, masterBrain, connectivityMonitor, motionRuntime) }
     val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
