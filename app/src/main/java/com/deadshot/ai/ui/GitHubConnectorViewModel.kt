@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 
 data class GitHubConnectionUiState(
     val connected: Boolean = false,
+    val hasStoredToken: Boolean = false,
     val login: String? = null,
     val busy: Boolean = false,
     val message: String? = null
@@ -106,6 +107,7 @@ class GitHubConnectorViewModel(
                 onSuccess = { identity ->
                     GitHubConnectionUiState(
                         connected = true,
+                        hasStoredToken = true,
                         login = identity.login,
                         message = "Connected as ${identity.login}. Token remains encrypted in Android Keystore-backed storage."
                     )
