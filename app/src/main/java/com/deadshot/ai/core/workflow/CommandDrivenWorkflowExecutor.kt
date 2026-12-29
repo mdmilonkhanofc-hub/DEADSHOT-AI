@@ -43,7 +43,10 @@ private data class SuspendedWorkflow(
     val sensitivity: DataSensitivity,
     val resumeResults: List<WorkflowStepResult>,
     val approvedStepId: String,
-    val ownerCommand: String
+    val ownerCommand: String,
+    val requestId: String,
+    val createdAtEpochMillis: Long,
+    val expiresAtEpochMillis: Long
 )
 
 /**
@@ -59,6 +62,7 @@ class CommandDrivenWorkflowExecutor(
     private val workflows: WorkflowOrchestrator,
     private val skills: SkillRegistry,
     profiles: List<ProfessionalSkillProfile>,
+    private val workflowApprovalStore: EncryptedWorkflowApprovalStore,
     private val mcpGateway: McpToolGateway? = null,
     private val motionRuntime: MotionRuntime? = null,
     private val skillMotionBindings: SkillMotionBindingRegistry? = null
@@ -77,6 +81,12 @@ class CommandDrivenWorkflowExecutor(
         val command = ownerCommand.trim()
         require(command.isNotBlank() && command.length <= MAX_COMMAND_CHARS) {
             "Command is empty or exceeds the mobile task limit."
+        }
+        if (mutablePendingApproval.value == null) restorePendingApproval()
+        if (mutablePendingApproval.value != null) {
+            return CommandDrivenResponse(
+                "একটি high-risk action approval-এর অপেক্ষায় আছে। সেটি approve/reject না করা পর্যন্ত নতুন execution শুরু করিনি।"
+            )
         }
 
         val registered = skills.all()
@@ -225,7 +235,7 @@ class CommandDrivenWorkflowExecutor(
             sensitivity = sensitivity,
             ownerCommandContext = command
         )
-        captureApprovalIfNeeded(plan, sensitivity, result, command)
+        val approvalCheckpointSaved = captureApprovalIfNeeded(plan, sensitivity, result, command)
         val details = result.steps.joinToString("\n") { step ->
             val profile = profileById[step.skillId]
             val scope = if (profile?.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY) {
@@ -240,28 +250,107 @@ class CommandDrivenWorkflowExecutor(
                 append(details)
             }
         }
+        val approvalWarning = if (
+            result.status == WorkflowStatus.PAUSED_FOR_APPROVAL && !approvalCheckpointSaved
+        ) {
+            "\n\nনিরাপদ encrypted approval checkpoint সংরক্ষণ করা যায়নি। High-risk step execute হয়নি। আগের completed external side effect পরীক্ষা না করে একই command পুনরায় চালাবেন না।"
+        } else ""
         return CommandDrivenResponse(
-            text = listOf(parsed.visibleText, summary).filter(String::isNotBlank).joinToString("\n\n"),
+            text = listOf(parsed.visibleText, summary + approvalWarning)
+                .filter(String::isNotBlank)
+                .joinToString("\n\n"),
             execution = result
         )
     }
 
 
+    /**
+     * Restores the exact approval checkpoint after process recreation. Expired,
+     * malformed or mismatched checkpoints are discarded and never auto-executed.
+     */
+    suspend fun restorePendingApproval(): Boolean {
+        if (mutablePendingApproval.value != null && suspendedWorkflow != null) return true
+        val saved = try {
+            workflowApprovalStore.load(workflows.knownSkillIds())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            try {
+                workflowApprovalStore.clear()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A damaged encrypted record remains unusable; no action is resumed.
+            }
+            return false
+        } ?: return false
+
+        val now = System.currentTimeMillis()
+        val spec = saved.checkpoint.plan.steps.firstOrNull { it.id == saved.approvedStepId }
+        val expectedRequestId = workflowApprovalDigest(
+            saved.checkpoint.plan,
+            saved.approvedStepId,
+            saved.createdAtEpochMillis,
+            saved.expiresAtEpochMillis,
+            saved.ownerCommand,
+            saved.sensitivity
+        )
+        val requestMatches = MessageDigest.isEqual(
+            expectedRequestId.toByteArray(Charsets.US_ASCII),
+            saved.requestId.toByteArray(Charsets.US_ASCII)
+        )
+        val timeValid = saved.createdAtEpochMillis <= now + MAX_APPROVAL_FUTURE_SKEW_MILLIS &&
+            now < saved.expiresAtEpochMillis
+        if (spec == null || !requestMatches || !timeValid) {
+            workflowApprovalStore.clear()
+            return false
+        }
+
+        suspendedWorkflow = SuspendedWorkflow(
+            plan = saved.checkpoint.plan,
+            sensitivity = saved.sensitivity,
+            resumeResults = saved.checkpoint.completedSteps,
+            approvedStepId = saved.approvedStepId,
+            ownerCommand = saved.ownerCommand,
+            requestId = saved.requestId,
+            createdAtEpochMillis = saved.createdAtEpochMillis,
+            expiresAtEpochMillis = saved.expiresAtEpochMillis
+        )
+        mutablePendingApproval.value = PendingWorkflowApproval(
+            requestId = saved.requestId,
+            workflowTitle = saved.checkpoint.plan.title,
+            stepId = spec.id,
+            skillId = spec.skillId,
+            actionKind = spec.actionKind.name,
+            instruction = spec.instruction,
+            expiresAtEpochMillis = saved.expiresAtEpochMillis
+        )
+        return true
+    }
+
     /** Resume one exact high-risk step after the owner approves its displayed payload. */
     suspend fun approvePending(requestId: String): CommandDrivenResponse {
+        if (mutablePendingApproval.value == null) restorePendingApproval()
         val approval = mutablePendingApproval.value
             ?: return CommandDrivenResponse("কোনো pending workflow approval নেই।")
         val suspended = suspendedWorkflow
-            ?: return CommandDrivenResponse("Pending approval-এর workflow state পাওয়া যায়নি; নতুন করে command দিন।")
-        if (!approval.requestId.equals(requestId, ignoreCase = true)) {
+            ?: return CommandDrivenResponse("Pending approval-এর encrypted workflow checkpoint পাওয়া যায়নি; কোনো action execute হয়নি।")
+        if (!approval.requestId.equals(requestId, ignoreCase = true) ||
+            !suspended.requestId.equals(requestId, ignoreCase = true)
+        ) {
             return CommandDrivenResponse("Approval token মেলেনি। কোনো action execute করা হয়নি।")
         }
-        if (System.currentTimeMillis() !in 1L until approval.expiresAtEpochMillis) {
+        if (System.currentTimeMillis() !in
+            suspended.createdAtEpochMillis..(approval.expiresAtEpochMillis - 1L)
+        ) {
+            workflowApprovalStore.clear()
             emitWorkflowMotion(suspended.plan.id, MotionEventType.CANCELLED)
             clearPendingApproval()
-            return CommandDrivenResponse("Approval-এর সময়সীমা শেষ। কোনো high-risk action execute হয়নি; নতুন করে command দিন।")
+            return CommandDrivenResponse("Approval-এর সময়সীমা শেষ। কোনো high-risk action execute হয়নি; external side effect review করে নতুন command দিন।")
         }
-        // Consume this approval before execution so repeated taps cannot replay it.
+        // Consume the encrypted checkpoint before execution so an app/process crash
+        // cannot replay an already-approved non-idempotent external action.
+        workflowApprovalStore.clear()
         clearPendingApproval()
         val result = executeWithMotion(
             plan = suspended.plan,
@@ -270,20 +359,32 @@ class CommandDrivenWorkflowExecutor(
             resumeResults = suspended.resumeResults,
             ownerCommandContext = suspended.ownerCommand
         )
-        captureApprovalIfNeeded(suspended.plan, suspended.sensitivity, result, suspended.ownerCommand)
+        val approvalCheckpointSaved = captureApprovalIfNeeded(
+            suspended.plan,
+            suspended.sensitivity,
+            result,
+            suspended.ownerCommand
+        )
         val details = result.steps.joinToString("\n") { step ->
             "- ${step.stepId} · ${step.status}: ${step.message.take(MAX_STEP_SUMMARY_CHARS)}"
         }
+        val warning = if (
+            result.status == WorkflowStatus.PAUSED_FOR_APPROVAL && !approvalCheckpointSaved
+        ) {
+            "\n\nপরবর্তী approval checkpoint নিরাপদে সংরক্ষণ করা যায়নি। পরবর্তী high-risk step execute হয়নি; আগের side effect review করুন।"
+        } else ""
         return CommandDrivenResponse(
-            result.summary() + if (details.isBlank()) "" else "\n\n" + details,
+            result.summary() + if (details.isBlank()) "" else "\n\n" + details + warning,
             result
         )
     }
 
     /** Reject only the currently displayed approval; no tool is called. */
-    fun rejectPending(requestId: String): Boolean {
+    suspend fun rejectPending(requestId: String): Boolean {
+        if (mutablePendingApproval.value == null) restorePendingApproval()
         val current = mutablePendingApproval.value ?: return false
         if (!current.requestId.equals(requestId, ignoreCase = true)) return false
+        workflowApprovalStore.clear()
         suspendedWorkflow?.let { emitWorkflowMotion(it.plan.id, MotionEventType.CANCELLED) }
         clearPendingApproval()
         return true
@@ -385,32 +486,69 @@ class CommandDrivenWorkflowExecutor(
         }
     }
 
-    private fun captureApprovalIfNeeded(
+    private suspend fun captureApprovalIfNeeded(
         plan: WorkflowPlan,
         sensitivity: DataSensitivity,
         result: WorkflowExecutionResult,
         ownerCommand: String
-    ) {
+    ): Boolean {
         val waiting = result.steps.firstOrNull { it.status == WorkflowStepStatus.NEEDS_APPROVAL }
         if (waiting == null) {
+            workflowApprovalStore.clear()
             clearPendingApproval()
-            return
+            return true
         }
         val now = System.currentTimeMillis()
         val expiresAt = now + OWNER_APPROVAL_TTL_MS
-        val requestId = workflowApprovalDigest(plan, waiting.stepId, now, expiresAt)
+        val requestId = workflowApprovalDigest(
+            plan,
+            waiting.stepId,
+            now,
+            expiresAt,
+            ownerCommand,
+            sensitivity
+        )
         val spec = plan.steps.first { it.id == waiting.stepId }
+        val resumeResults = result.steps.filter {
+            it.status in setOf(
+                WorkflowStepStatus.SUCCEEDED,
+                WorkflowStepStatus.EXECUTED_UNVERIFIED
+            )
+        }
+        try {
+            workflowApprovalStore.save(
+                plan = plan,
+                completedSteps = resumeResults,
+                sensitivity = sensitivity,
+                approvedStepId = waiting.stepId,
+                ownerCommand = ownerCommand,
+                requestId = requestId,
+                createdAtEpochMillis = now,
+                expiresAtEpochMillis = expiresAt
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            try {
+                workflowApprovalStore.clear()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // No in-memory approval is exposed when durable storage failed.
+            }
+            clearPendingApproval()
+            return false
+        }
+
         suspendedWorkflow = SuspendedWorkflow(
             plan = plan,
             sensitivity = sensitivity,
-            resumeResults = result.steps.filter {
-                it.status in setOf(
-                    WorkflowStepStatus.SUCCEEDED,
-                    WorkflowStepStatus.EXECUTED_UNVERIFIED
-                )
-            },
+            resumeResults = resumeResults,
             approvedStepId = waiting.stepId,
-            ownerCommand = ownerCommand
+            ownerCommand = ownerCommand,
+            requestId = requestId,
+            createdAtEpochMillis = now,
+            expiresAtEpochMillis = expiresAt
         )
         mutablePendingApproval.value = PendingWorkflowApproval(
             requestId = requestId,
@@ -421,23 +559,29 @@ class CommandDrivenWorkflowExecutor(
             instruction = spec.instruction,
             expiresAtEpochMillis = expiresAt
         )
+        return true
     }
 
     private fun workflowApprovalDigest(
         plan: WorkflowPlan,
         stepId: String,
         createdAt: Long,
-        expiresAt: Long
+        expiresAt: Long,
+        ownerCommand: String,
+        sensitivity: DataSensitivity
     ): String {
         val canonical = buildString {
             append(plan.id).append('\n').append(plan.title).append('\n')
             plan.steps.forEach { step ->
-                append(step.id).append('|').append(step.skillId).append('|')
-                    .append(step.actionKind.name).append('|')
-                    .append(step.dependsOn.joinToString(",")).append('|')
-                    .append(step.instruction).append('\n')
+                append(step.id.length).append(':').append(step.id)
+                append(step.skillId.length).append(':').append(step.skillId)
+                append(step.actionKind.name).append('|')
+                append(step.dependsOn.joinToString(",")).append('|')
+                append(step.instruction.length).append(':').append(step.instruction).append('\n')
             }
             append("APPROVE:").append(stepId).append('|').append(createdAt).append('|').append(expiresAt)
+            append("\nSENSITIVITY:").append(sensitivity.name)
+            append("\nOWNER_COMMAND:").append(ownerCommand.length).append(':').append(ownerCommand)
         }
         return MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
@@ -455,5 +599,6 @@ class CommandDrivenWorkflowExecutor(
         const val MAX_PROMPT_CHARS = 22_000
         const val MAX_STEP_SUMMARY_CHARS = 1_200
         const val OWNER_APPROVAL_TTL_MS = 5L * 60L * 1000L
+        const val MAX_APPROVAL_FUTURE_SKEW_MILLIS = 30_000L
     }
 }
