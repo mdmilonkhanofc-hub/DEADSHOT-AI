@@ -120,6 +120,35 @@ class CreatorYouTubePublishJobStoreTest {
     }
 
     @Test
+    fun uncertainVisibilityOutcomeCannotBeRetriedOrMarkedPublishedAutomatically() {
+        val store = store()
+        val draft = store.saveDraft(newJob())
+        store.approve(draft.id, approval(draft, CreatorYouTubeVisibility.PRIVATE))
+        store.beginUpload(draft.id)
+        store.markUploadedPrivate(draft.id, "youtube-video-uncertain")
+        store.approveVisibilityChange(draft.id, approval(draft, CreatorYouTubeVisibility.PUBLIC))
+        store.beginVisibilityChange(draft.id)
+
+        val uncertain = store.recordVisibilityUncertain(draft.id, "Lost response after PUT.")
+        assertEquals(CreatorYouTubeJobState.VISIBILITY_CHANGE_PENDING, uncertain.state)
+        assertTrue(runCatching { store.beginVisibilityChange(draft.id) }.isFailure)
+        assertTrue(runCatching { store.markPublished(draft.id) }.isFailure)
+    }
+
+    @Test
+    fun uncertainUploadOutcomeCannotBeReapprovedOrRetried() {
+        val store = store()
+        val draft = store.saveDraft(newJob())
+        store.approve(draft.id, approval(draft, CreatorYouTubeVisibility.PRIVATE))
+        store.beginUpload(draft.id)
+        store.recordUploadUncertain(draft.id, "Upload request timed out.")
+        val pending = requireNotNull(store.get(draft.id))
+        assertEquals(CreatorYouTubeJobState.UPLOAD_PENDING, pending.state)
+        assertTrue(runCatching { store.beginUpload(draft.id) }.isFailure)
+        assertTrue(runCatching { store.approve(draft.id, approval(draft, CreatorYouTubeVisibility.PRIVATE)) }.isFailure)
+    }
+
+    @Test
     fun anUploadedJobCannotBeResetIntoAnotherUploadDraft() {
         val store = store()
         val draft = store.saveDraft(newJob())
