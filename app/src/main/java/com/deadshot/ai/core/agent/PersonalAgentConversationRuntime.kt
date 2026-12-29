@@ -51,11 +51,15 @@ class PersonalAgentConversationRuntime(
         mutablePresenceStates.value = mutablePresenceStates.value + (agentId to next)
     }
 
-    fun dismiss() {
+    fun beginDismiss() {
         val previous = mutableActiveAgentId.value
         if (previous != null) {
             mutablePresenceStates.value = mutablePresenceStates.value + (previous to AgentPresenceState.EXITING)
         }
+        speech.stop()
+    }
+
+    fun dismiss() {
         mutableActiveAgentId.value = null
         speech.stop()
     }
