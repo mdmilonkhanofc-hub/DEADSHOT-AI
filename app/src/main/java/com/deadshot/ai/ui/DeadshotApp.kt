@@ -350,14 +350,31 @@ class ChatViewModel(
                             "scheduled-task-resume-blocked"
                         )
                     } else {
-                        val resumed = commandExecutor.handle(
-                            ownerCommand = record.command,
-                            sensitivity = DataSensitivity.PERSONAL
-                        )
+                        // The scheduled worker persists its outcome, but the current
+                        // workflow approval checkpoint is still process-local. Replanning
+                        // the original command here could repeat already completed external
+                        // steps, so review never starts a second execution.
+                        val pending = commandExecutor.pendingApproval.value
+                        val reviewMessage = buildString {
+                            appendLine("এই scheduled run-টি ${record.status.name} অবস্থায় থেমেছে।")
+                            appendLine("নিরাপদ durable workflow checkpoint এখনো নেই; তাই original command আবার চালানো বা re-plan করা হয়নি।")
+                            record.lastResult?.takeIf { it.isNotBlank() }?.let {
+                                appendLine()
+                                appendLine("সর্বশেষ ফল:")
+                                appendLine(it.take(700))
+                            }
+                            if (pending != null) {
+                                appendLine()
+                                appendLine("Chat-এ একটি pending approval আছে। তার workflow title, step এবং exact instruction এই scheduled task-এর সঙ্গে মেলে কি না যাচাই না করে approve করবেন না।")
+                            } else {
+                                appendLine()
+                                appendLine("আগের external side effect আছে কি না পরীক্ষা করুন। নিশ্চিত না হয়ে একই command আবার দেবেন না।")
+                            }
+                        }
                         chats.add(
                             "assistant",
-                            "Scheduled command-টি foreground-এ পুনরায় plan করা হয়েছে। কোনো payment owner approval ছাড়া চালানো হয়নি।\n\n" + resumed.text,
-                            "scheduled-task-resumed"
+                            reviewMessage,
+                            "scheduled-task-review-required"
                         )
                     }
                     motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
