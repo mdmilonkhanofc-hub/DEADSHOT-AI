@@ -158,8 +158,16 @@ private data class DashboardReadiness(
     val unregisteredProfiles: Int,
     val registeredSpecialistAdapters: Int,
     val totalSpecialistRoles: Int,
-    val executableCapabilities: Int
+    val executableCapabilities: Int,
+    val researchAdapters: Int,
+    val creatorAdapters: Int,
+    val githubAdapterRegistered: Boolean,
+    val mcpAdapterRegistered: Boolean,
+    val browserAdapterRegistered: Boolean,
+    val deviceAdapterRegistered: Boolean
 )
+
+private enum class DashboardPhaseState { LIVE, PARTIAL, NOT_VERIFIED }
 
 private enum class Destination(val title: String) {
     CHAT("Chat"), HISTORY("History"), SETTINGS("Settings")
@@ -739,7 +747,20 @@ fun DeadshotApp(container: AppContainer) {
             unregisteredProfiles = profiles.count { it.id !in registeredIds },
             registeredSpecialistAdapters = container.specialistWorkerRegistry.activeRoleIds().size,
             totalSpecialistRoles = AgentRoleCatalog.all.size,
-            executableCapabilities = container.executableSkillRegistry.activeSkillIds().size
+            executableCapabilities = container.executableSkillRegistry.activeSkillIds().size,
+            researchAdapters = registeredIds.count { it.startsWith("research") },
+            creatorAdapters = registeredIds.count {
+                it in setOf(
+                    "voice_director", "sound_designer", "creator_timeline_materializer",
+                    "professional_video_editor", "motion_graphics_typography",
+                    "thumbnail_metadata_strategist", "documentary_story_architect",
+                    "documentary_scriptwriter", "cinematic_storyboard_director"
+                )
+            },
+            githubAdapterRegistered = "github_repository" in registeredIds,
+            mcpAdapterRegistered = "mcp_tool_gateway" in registeredIds,
+            browserAdapterRegistered = "browser_automation" in registeredIds,
+            deviceAdapterRegistered = "android_device_operator" in registeredIds
         )
     }
     LaunchedEffect(destination) {
@@ -820,6 +841,8 @@ fun DeadshotApp(container: AppContainer) {
                             chat,
                             Modifier.padding(padding),
                             audioVm = audioSettings,
+                            memoryVm = memorySettings,
+                            mcpVm = mcpSettings,
                             onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
                             onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO },
                             dashboard = dashboard,
@@ -1306,6 +1329,16 @@ private fun BrowserScreen(
 @Composable
 private fun SystemDashboardCard(
     readiness: DashboardReadiness,
+    audio: AudioRuntimeUiState,
+    memoryEntryCount: Int,
+    memoryError: String?,
+    mcpServerCount: Int,
+    mcpConnectedToolCount: Int,
+    mcpBusy: Boolean,
+    listening: Boolean,
+    network: ConnectivityState,
+    screenShareActive: Boolean,
+    debateActive: Boolean,
     onRefresh: () -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -1405,8 +1438,74 @@ private fun SystemDashboardCard(
                             "Executable capabilities",
                             readiness.executableCapabilities.toString()
                         )
+                        Divider(color = Color(0xFF29384C))
                         Text(
-                            "Registered source code is not the same as a verified working feature. Device and end-to-end evidence remain separate acceptance gates.",
+                            "TEN-PHASE OPERATIONAL EVIDENCE",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        DashboardPhaseRow(
+                            "01 · Android foundation",
+                            "This app session is active. Permanent destinations: Chat, History and Settings.",
+                            "Runtime active",
+                            DashboardPhaseState.LIVE
+                        )
+                        DashboardPhaseRow(
+                            "02 · Motion platform",
+                            "${readiness.motionBoundSkills} compiled skill-motion bindings for ${readiness.registeredSkillAdapters} registered skill adapters. Target-device frame, thermal and accessibility tests are separate.",
+                            if (readiness.motionBoundSkills == readiness.registeredSkillAdapters) "Bindings present" else "Binding gaps",
+                            if (readiness.motionBoundSkills == readiness.registeredSkillAdapters) DashboardPhaseState.LIVE else DashboardPhaseState.PARTIAL
+                        )
+                        DashboardPhaseRow(
+                            "03 · Bengali voice and perception",
+                            "Whisper ASR: ${if (audio.asrInstalled) "installed" else "missing"} · Wake-word: ${if (audio.wakeWordInstalled) "installed" else "missing"} · Silero VAD: ${if (audio.sileroInstalled) "installed" else "not installed"} · bn-BD offline voices: ${audio.banglaOfflineVoices.size} · microphone: ${if (listening) "active" else "stopped"}",
+                            if (audio.asrInstalled && audio.wakeWordInstalled && audio.banglaOfflineVoices.isNotEmpty()) "Voice prerequisites ready" else "Voice setup incomplete",
+                            if (audio.asrInstalled && audio.wakeWordInstalled && audio.banglaOfflineVoices.isNotEmpty()) DashboardPhaseState.LIVE else DashboardPhaseState.PARTIAL
+                        )
+                        DashboardPhaseRow(
+                            "04 · Master Brain and providers",
+                            "Local model: ${if (readiness.localModelReady) "loaded" else "not loaded"} · Online route: ${if (readiness.onlineProviderReady) "ready" else "not ready"} · Network: ${network.name}",
+                            if (readiness.aiReady) "A model route is ready" else "No eligible model route",
+                            if (readiness.aiReady) DashboardPhaseState.LIVE else DashboardPhaseState.PARTIAL
+                        )
+                        DashboardPhaseRow(
+                            "05 · Memory, RAG and knowledge",
+                            "Encrypted local memory entries: $memoryEntryCount. Full semantic/vector RAG and relationship graph are not accepted as complete.",
+                            if (memoryError?.contains("could not", ignoreCase = true) == true) "Storage needs review" else "Local memory path",
+                            if (memoryError?.contains("could not", ignoreCase = true) == true) DashboardPhaseState.PARTIAL else DashboardPhaseState.PARTIAL
+                        )
+                        DashboardPhaseRow(
+                            "06 · Skills, agents and missions",
+                            "Skill adapters: ${readiness.registeredSkillAdapters}/${readiness.totalSkillProfiles} · Specialist adapters: ${readiness.registeredSpecialistAdapters}/${readiness.totalSpecialistRoles} · Debate: ${if (debateActive) "active" else "idle"} · Executable capabilities: ${readiness.executableCapabilities}",
+                            "Source adapters wired; end-to-end acceptance pending",
+                            DashboardPhaseState.PARTIAL
+                        )
+                        DashboardPhaseRow(
+                            "07 · MCP, OAuth, Git and connectors",
+                            "MCP servers configured: $mcpServerCount · Connected tools: $mcpConnectedToolCount · MCP skill: ${if (readiness.mcpAdapterRegistered) "registered" else "missing"} · GitHub skill: ${if (readiness.githubAdapterRegistered) "registered" else "missing"} · operation: ${if (mcpBusy) "busy" else "idle"}",
+                            if (mcpConnectedToolCount > 0) "At least one MCP tool connected" else "Connector acceptance pending",
+                            if (mcpConnectedToolCount > 0) DashboardPhaseState.PARTIAL else DashboardPhaseState.PARTIAL
+                        )
+                        DashboardPhaseRow(
+                            "08 · Browser, Android operator and screen",
+                            "Browser skill: ${if (readiness.browserAdapterRegistered) "registered" else "missing"} · Device skill: ${if (readiness.deviceAdapterRegistered) "registered" else "missing"} · Screen sharing: ${if (screenShareActive) "active" else "stopped"}",
+                            "OS permissions and physical-device behaviour not accepted",
+                            DashboardPhaseState.PARTIAL
+                        )
+                        DashboardPhaseRow(
+                            "09 · Research, documents and Creator",
+                            "Research skill adapters: ${readiness.researchAdapters} · Creator/media skill adapters: ${readiness.creatorAdapters} · Document Studio is available as a contextual surface; full render and delivery QA remain separate.",
+                            "Partial engines available",
+                            DashboardPhaseState.PARTIAL
+                        )
+                        DashboardPhaseRow(
+                            "10 · Security, performance and release",
+                            "Exact-head integrated CI: not run · Android 11 physical acceptance: not recorded · signed release and rollback evidence: absent.",
+                            "Not verified",
+                            DashboardPhaseState.NOT_VERIFIED
+                        )
+                        Text(
+                            "This dashboard reports live runtime and registration evidence, not phase completion. No phase is accepted complete until the integrated feature, its motion, permission boundaries, tests and target-device postconditions are independently verified.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1414,6 +1513,34 @@ private fun SystemDashboardCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DashboardPhaseRow(
+    title: String,
+    evidence: String,
+    status: String,
+    state: DashboardPhaseState
+) {
+    val tint = when (state) {
+        DashboardPhaseState.LIVE -> Color(0xFF68E0BD)
+        DashboardPhaseState.PARTIAL -> Color(0xFFFFC66D)
+        DashboardPhaseState.NOT_VERIFIED -> Color(0xFFFF8B8B)
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(status, style = MaterialTheme.typography.labelSmall, color = tint)
+        }
+        Text(evidence, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1451,6 +1578,8 @@ private fun ChatScreen(
     vm: ChatViewModel,
     modifier: Modifier,
     audioVm: AudioRuntimeViewModel,
+    memoryVm: MemoryRuntimeViewModel,
+    mcpVm: McpServerSettingsViewModel,
     onOpenBrowser: () -> Unit,
     onOpenStudio: () -> Unit,
     dashboard: DashboardReadiness,
@@ -1463,6 +1592,8 @@ private fun ChatScreen(
     val motionSource by vm.motionSource.collectAsStateWithLifecycle()
     val audioState by vm.audioState.collectAsStateWithLifecycle()
     val audioRuntime by audioVm.state.collectAsStateWithLifecycle()
+    val memoryRuntime by memoryVm.state.collectAsStateWithLifecycle()
+    val mcpRuntime by mcpVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     val network by vm.connectivity.collectAsStateWithLifecycle()
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
@@ -1537,6 +1668,16 @@ private fun ChatScreen(
             }
             SystemDashboardCard(
                 readiness = dashboard,
+                audio = audioRuntime,
+                memoryEntryCount = memoryRuntime.entries.size,
+                memoryError = memoryRuntime.message,
+                mcpServerCount = mcpRuntime.servers.size,
+                mcpConnectedToolCount = mcpRuntime.connectedTools.size,
+                mcpBusy = mcpRuntime.busy,
+                listening = listening,
+                network = network,
+                screenShareActive = screenState.active,
+                debateActive = debateState.session != null,
                 onRefresh = onRefreshDashboard
             )
             Row(
@@ -3781,6 +3922,7 @@ data class AudioRuntimeUiState(
     val sileroInstalled: Boolean = false,
     val environmentInstalled: Boolean = false,
     val environmentMonitoringEnabled: Boolean = false,
+    val banglaOfflineVoices: List<String> = emptyList(),
     val installing: Boolean = false,
     val message: String? = null
 )
