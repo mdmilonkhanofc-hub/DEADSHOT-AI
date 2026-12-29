@@ -1,104 +1,99 @@
 # Phase Execution Ledger — DEADSHOT AI
 
-**Active branch:** execution/three-phase-plan  
-**Snapshot:** 868084a2e79987ac264759874efd4318d1ea3af6  
-**Plan:** docs/THREE_PHASE_EXECUTION_PLAN_BN.md  
-**Phase 2 spec:** docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md
+**Active implementation branch:** `work/phase-1-2-gap-closure`  
+**Base plan branch:** `execution/three-phase-plan`  
+**Plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
+**Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
+**Updated:** 29 Dec 2026  
+**Accepted phases:** 0/3
 
 ## Acceptance register
 
-| Phase | State | Acceptance |
+| Phase | State | Acceptance evidence still required |
 |---|---|---|
-| 1 — Core Intelligence, Specialist Agents and Dual Character | IN_PROGRESS — NOT ACCEPTED | exact-head tests/build, independent review, Android 11+ device proof and explicit acceptance |
-| 2 — Character Teams, Multi-skill execution, Animated Chat and Board Meeting | IMPLEMENTATION ACTIVE — NOT ACCEPTED | intent-aware skills, evidence/verifier/chair, UI/accessibility, test/build/device proof and explicit acceptance |
+| 1 — Core Intelligence, Specialist Agents and Dual Character | SOURCE FOUNDATION PRESENT — NOT ACCEPTED | exact-head tests/build, independent review, Android 11+ device proof and explicit sign-off |
+| 2 — Character Teams, Multi-skill execution, Animated Chat and Board Meeting | IMPLEMENTATION GAP CLOSURE ON WORK BRANCH — NOT ACCEPTED | tests/build/review, complete UI/accessibility, Android device evidence and explicit sign-off |
 | 3 — System-wide Hardening, Device Acceptance and Release | BLOCKED | Phase 1 and Phase 2 both accepted |
 
-Owner authorized Phase 1 and Phase 2 implementation/closure work to proceed in parallel. Acceptance decisions remain distinct. Accepted phases: 0/3.
+Owner authorized Phase 1 closure and Phase 2 implementation to proceed in parallel. Acceptance remains phase-specific.
 
-## Phase 1 source baseline
+## Phase 1 baseline and closure increment
 
-- One MasterBrain/ModelRouter; local and optional provider routes.
-- 22 specialist roles and 22 role→skill→engine bindings; DI registration.
-- 26 professional skill profiles (23 integrated-not-device-verified, 3 model-assisted text-only).
-- Worker concurrency max 3, dispatch max 12, with timeout/cancellation/nonce/scope/receipt checks.
-- Persisted Normal/Dark lead character mode and voice/text commands.
-- Character-aware offline TTS identity and bounded prosody.
-- Debate with host-validated evidence IDs, local-only model-assessed verifier, encrypted Android Keystore AES-GCM persistence.
+- Existing baseline: 22 registered specialist roles and 22 canonical role→skill→engine bindings.
+- Existing skill inventory: 26 professional skill profiles (23 integrated-not-device-verified; 3 model-assisted text-only).
+- Existing worker limits: max 3 concurrent workers and max 12 tasks per dispatch, with timeout/cancellation/nonce/scope/receipt controls.
+- Existing character foundation: Normal/Dark leads and three members per team with distinct speaker ID, voice-profile ID and persona-style data.
+- Existing TTS foundation: eight preferred offline voice slots and bounded per-character prosody; actual voice inventory depends on Android device data.
+- New source-level closure increment: character presentation tests now explicitly assert six distinct specialist persona styles; motion runtime scales amplitude and frame cadence using Android animator duration, Power Saver and thermal state.
 
-Phase 1 evidence outstanding:
-1. targeted JVM tests not executed on exact current HEAD;
-2. Gradle compile/debug APK assembly not run;
-3. complete independent source review open;
-4. Android 11+ Keystore recovery and offline Bangla TTS/voice difference not device-verified;
-5. no explicit Phase 1 acceptance.
+Phase 1 acceptance is still open because tests/build/review/target-device evidence have not been produced on the current branch head.
 
-## Phase 2 source baseline
+## Phase 2 gap closure — implementation ledger
 
-### Team assignments
+### Board routing and turn order
 
-Normal:
-- N1 normal_n1: research_evidence, documentary_architect, independent_qa, project_archivist, workflow_orchestrator.
-- N2 normal_n2: video_editor, timeline_materializer, timeline_editor, sound_designer, voice_director, visual_director, motion_graphics, documentary_scriptwriter.
-- N3 normal_n3: youtube_strategist, thumbnail_metadata, copyright_auditor.
+- Added `BoardTaskFitSelector`: bilingual phrase matching over registered team-role IDs, no default all-role fan-out, max eight skills per member and no automatic repository-write routing.
+- Added `BoardMeetingTurnScheduler`: owner-chaired, agenda-aware deterministic rounds; canonical member order; explicit Normal/Dark seat targeting; mixed-team or cross-roster explicit targets block the full round.
+- Integrated routing into the ChatViewModel Board flow; no-match requests are preserved as unresolved and dispatch no workers.
+- Added agenda progression and bounded owner follow-up checkpoints.
+- Fixed cancellation state: member batches recover from THINKING on cancellation, and Pause/Stop join the active coroutine before the controller persists final member states.
 
-Dark:
-- D1 dark_d1: cyber_intelligence.
-- D2 dark_d2: security_engineering, security_module_analyst, dark_code_engineer.
-- D3 dark_d3: forensics_defense.
+### Evidence and verifier gates
 
-These are current code-level working IDs. Previous owner-authored blueprint is registry-driven and does not enumerate a historic six-member ID table.
+- Creator Research resolver now returns reviewer identity and review timestamp with the source record.
+- Board evidence IDs must resolve uniquely to owner-verified records; project-ambiguous IDs, missing review metadata and unknown/unattached citations are rejected.
+- Per-turn evidence citation format is validated against the session's attached IDs.
+- Worker prompts include untrusted source metadata and a bounded excerpt preview. Preview limits are explicit; a full stored-excerpt hash binds the original source content.
+- Added a separate non-participant verifier character and local-only verifier runtime.
+- Verifier receipt binds the complete Board transcript digest, owner-reviewed evidence/provenance digest and exact minutes text digest.
+- Minutes cannot finalize while the agenda is incomplete, no source is cited, verification fails, the transcript changes, source data changes or minutes are edited after verification.
+- Added owner controls for additional verified evidence, decision proposals, dissent and unresolved items.
 
-### Phase 2 implementation commits
+### Persistence and UI
 
-- e60f2fa48d5783fc0e932e11ffd1e5c692eb591d: BoardMemberSkillOrchestrator + test; multi-skill per member contract.
-- 3f5b350408146bf09d6f7c3d6773eb942946bb47: persist worker result/receipt fields and coordinator batch entrypoint.
-- 839405c27c9bf41a456ca45dd78b387b5a7fb951: wired Board runtime/worker-backed contextual UI foundation.
-- ca2752efd0defb90813050ef87c7a263127454d2: Chat/controller type exposure and voice/Board integration fixes.
-- 09b474c7f2cdd4fd73a6d12502ec8177184686aa: Chat dispatches multi-skill bundles and Board avatar fallback.
-- 868084a2e79987ac264759874efd4318d1ea3af6: member persona/role-purpose in task prompt, Pause/Stop cancellation, mixed-result aggregation and fail-closed meeting finalization.
+- AppContainer wires controller, worker coordinator and verifier to the same Creator Research evidence resolver.
+- Encrypted Board store schema is v4; v2/v3 migration preserves historic sessions but does not trust legacy v2 evidence IDs.
+- Board UI displays agenda state, source IDs, live spoken captions, verifier state, previous verified minutes and owner notes.
+- Added six procedural role-emblem avatars with playback-bound speaking aura.
+- Added a TTS playback status pulse synchronized to actual host speaking state; this is **not** an audio-amplitude waveform.
+- Added TalkBack semantics for headings, avatar/member states and live captions.
+- Reduced-motion, Power Saver and Android thermal state lower motion amplitude/frame cadence in source.
 
-### Source features present
+## Changed source surface (base branch → work branch)
 
-1. 3+3 member roster contract; member speaker/voice-profile IDs and distinct persona styles.
-2. Eight preferred offline voice slots with no cross-member alias fallback.
-3. Normal cyan/neutral and Dark deep-red/near-black dynamic theme tokens and animated Compose colour/Orb transition.
-4. Dark defensive text triage/static review/19-module offline analyzer and scoped GitHub repository wrapper.
-5. Board roster resolver, lifecycle controller, encrypted AES-GCM store, worker coordinator and playback synchronizer in AppContainer.
-6. Contextual Board Room panel with team start, owner interaction, three member cards, transcript/status and Pause/Resume/Stop.
-7. Multi-skill bundles: max 8 assigned skills/member batch, max 3 concurrent worker limit, per-skill reports and encrypted meeting turn records.
-8. Member-specific persona and specialist role purpose passed into worker prompt.
-9. Pause/Stop cancels active Board coroutine and stops audio. Mixed success/failure status no longer follows only the last result.
-10. Meeting finish fails closed until trusted evidence resolver and independent Board verifier exist.
+- `BoardMeetingController.kt`: role-aware agenda, source binding, provenance checks, receipt digests and fail-closed minutes.
+- `BoardMeetingTurnScheduler.kt`: new deterministic owner-chair/member order scheduler.
+- `BoardMeetingVerifier.kt`: new local-only, non-participant verifier.
+- `BoardTaskFitSelector.kt`: new conservative bilingual role-fit selector.
+- `BoardMeetingWorkerCoordinator.kt`: evidence-aware task prompts and cancellation recovery.
+- `EncryptedBoardMeetingStore.kt`: schema-v4 migration and verifier/evidence/agenda persistence.
+- `DebateEvidence.kt`, `CreatorResearchDebateEvidenceResolver.kt`: source review provenance.
+- `AppContainer.kt`, `DeadshotApp.kt`: runtime/DI/UI integration.
+- `BoardRoomPanel.kt`: agenda/minutes/evidence/notes, avatar emblems, captions, playback status and accessibility.
+- `MotionFrameClock.kt`: reduced-motion, Power Saver and thermal-aware frame pacing.
 
-All listed source features are source-level evidence only; no tests/build/device pass implied.
+## Added or expanded tests (not executed on this branch)
 
-### Phase 2 remaining gaps
+- `BoardTaskFitSelectorTest.kt`: Bangla/English intents, team boundaries, role restrictions, empty routing and per-member cap.
+- `BoardMeetingTurnSchedulerTest.kt`: canonical order, direct registered role, explicit targeting, cross-team blocking and no fallback.
+- `BoardMeetingVerificationTest.kt`: owner-reviewed evidence, receipt requirements, transcript/minutes binding, source change and non-participant verifier.
+- `MotionFrameClockTest.kt`: normal/reduced motion amplitude and bounded nonzero identity movement.
+- Expanded `BoardMeetingControllerTest.kt`, `CreatorResearchDebateEvidenceResolverTest.kt` and `CharacterPresentationCatalogTest.kt`.
 
-- task-intent-aware role/skill selection; current role bundles are fixed by team;
-- Board chair/turn scheduler and agenda progression;
-- host-trusted evidence/source resolver;
-- independent non-participant verifier and dissent-aware synthesis;
-- Finish/minutes UI; Controller.finish is deliberately blocked until evidence/verifier;
-- visible agenda and richer Board Room/unique avatar visuals, reduced-motion/TalkBack/accessibility;
-- full caption/waveform/viseme only from supported TTS playback data;
-- eight offline Bangla voice availability and timbre check on physical device;
-- regression tests for multi-skill concurrency/mixed outcomes, cancellation, timeout, persistence recovery and UI integration;
-- current-head build, independent review and physical-device acceptance.
+## Verification status
 
-## Verification table
-
-| Check | Snapshot result |
+| Check | Result |
 |---|---|
-| Targeted JVM tests | NOT RUN |
+| Targeted JVM unit tests | NOT RUN |
 | Gradle compile | NOT RUN |
 | Debug APK assembly | NOT RUN |
 | Android instrumentation | NOT RUN |
 | Android 11+ physical device | NOT RUN |
-| 8 Bangla offline voice timbres | NOT VERIFIED |
+| Eight Bangla offline TTS voices | NOT VERIFIED |
 | GitHub Actions | NOT DISPATCHED — locked |
 
-Historical Actions run #25 (93f97f8f67fbace402ce0da6ab5751094ca38c60) failed in Android instrumentation source compilation; it is not evidence for this snapshot.
+These source changes must not be described as accepted or device verified. The Board verifier is a local-model semantic review, not a cryptographic guarantee of source truth; excerpt previews are partial, with full source content bound by a hash.
 
 ## Final CI lock
 
-No Actions dispatch during implementation. One consolidated clean run is eligible only after Phase 1, Phase 2 and Phase 3 implementations/pre-CI reviews are complete and frozen. Record exact SHA, run URL, job outcomes and artifact checksum.
+No Actions run is dispatched during this implementation increment. A consolidated clean run is eligible only after Phase 1, Phase 2 and Phase 3 implementation/pre-CI reviews are complete and frozen. Record exact SHA, run URL, job outcomes and artifact checksum.
