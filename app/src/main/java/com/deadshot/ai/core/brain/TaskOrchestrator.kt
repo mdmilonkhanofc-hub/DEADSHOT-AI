@@ -9,6 +9,20 @@ import kotlinx.coroutines.CancellationException
  * It does not invent permissions or execute unregistered skills.
  */
 class TaskOrchestrator(private val skills: SkillRegistry) {
+    /**
+     * Returns true when the action kind, original instruction or target skill's
+     * owner-configured connector policy requires confirmation. Missing skills fail closed.
+     */
+    fun requiresOwnerApproval(task: BrainTask): Boolean {
+        val skill = skills.find(task.skillId) ?: return true
+        val semanticRisk = ActionRiskPolicy.decision(
+            task.actionKind,
+            task.skillId + "\\n" + task.instruction
+        ).required
+        val dynamicSkillRisk = runCatching { skill.requiresOwnerApproval(task) }.getOrDefault(true)
+        return task.requiresApproval || semanticRisk || dynamicSkillRisk
+    }
+
     suspend fun execute(task: BrainTask, ownerApproved: Boolean = false): BrainTaskResult {
         if (task.id.isBlank()) {
             return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task ID is empty.")
@@ -21,10 +35,7 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
         }
 
         // A model cannot grant itself permission by claiming approval in task text.
-        val approvalRequired = task.requiresApproval || ActionRiskPolicy.decision(
-            task.actionKind,
-            task.skillId + "\\n" + task.instruction
-        ).required
+        val approvalRequired = requiresOwnerApproval(task)
         if (approvalRequired && !ownerApproved) {
             return BrainTaskResult(task.id, TaskStatus.NEEDS_APPROVAL, "Owner approval is required before execution.")
         }
