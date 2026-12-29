@@ -2,6 +2,7 @@ package com.deadshot.ai.core.agent
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.SkillVerificationReceipt
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.mcp.McpToolGateway
@@ -78,15 +79,14 @@ class SkillBackedSpecialistWorkerAdapter(
             }
         }
 
+        val brainTask = BrainTask(
+            id = task.id,
+            instruction = task.instruction,
+            skillId = skillId,
+            sensitivity = sensitivity
+        )
         val result = try {
-            skill.execute(
-                BrainTask(
-                    id = task.id,
-                    instruction = task.instruction,
-                    skillId = skillId,
-                    sensitivity = sensitivity
-                )
-            ).getOrElse { failure ->
+            skill.execute(brainTask).getOrElse { failure ->
                 if (failure is CancellationException) throw failure
                 return AgentWorkerResult(
                     taskId = task.id,
@@ -117,11 +117,53 @@ class SkillBackedSpecialistWorkerAdapter(
         } else {
             ""
         }
+        val output = (artifactBoundary + result).take(task.scope.maxOutputChars)
+        val skillReceipt: SkillVerificationReceipt? = try {
+            skill.verifyExecution(brainTask, result)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            return AgentWorkerResult(
+                taskId = task.id,
+                roleId = roleId,
+                status = AgentExecutionStatus.FAILED,
+                output = "Independent skill verification failed: " +
+                    (failure.message ?: failure.javaClass.simpleName),
+                adapterId = adapterId,
+                adapterVersion = version
+            )
+        }
+        if (skillReceipt != null && !skillReceipt.matches(brainTask, result)) {
+            return AgentWorkerResult(
+                taskId = task.id,
+                roleId = roleId,
+                status = AgentExecutionStatus.FAILED,
+                output = "Skill verifier returned a stale or mismatched receipt.",
+                adapterId = adapterId,
+                adapterVersion = version
+            )
+        }
+        val agentReceipt = skillReceipt?.let {
+            AgentVerificationReceipt.create(
+                task = task,
+                adapterId = adapterId,
+                adapterVersion = version,
+                artifactId = it.artifactId,
+                artifactSha256 = it.artifactSha256,
+                evidenceReference = it.evidenceReference,
+                output = output,
+                verifiedAtEpochMillis = it.verifiedAtEpochMillis
+            )
+        }
         return AgentWorkerResult(
             taskId = task.id,
             roleId = roleId,
-            status = AgentExecutionStatus.SUCCEEDED,
-            output = (artifactBoundary + result).take(task.scope.maxOutputChars),
+            status = if (agentReceipt == null) {
+                AgentExecutionStatus.SUCCEEDED_UNVERIFIED
+            } else {
+                AgentExecutionStatus.SUCCEEDED
+            },
+            output = output,
             adapterId = adapterId,
             adapterVersion = version,
             claims = emptyList(),
@@ -131,7 +173,12 @@ class SkillBackedSpecialistWorkerAdapter(
                 "adapter:" + adapterId
             ) + if (readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY) {
                 listOf("scope:text-artifact-only")
-            } else emptyList()
+            } else emptyList() + if (agentReceipt == null) {
+                listOf("verification:missing-independent-receipt")
+            } else {
+                listOf("verification:" + agentReceipt.verifierId)
+            },
+            verificationReceipt = agentReceipt
         )
     }
 
