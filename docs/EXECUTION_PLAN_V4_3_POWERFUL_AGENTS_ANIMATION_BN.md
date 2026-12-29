@@ -10,7 +10,7 @@ DEADSHOT AI একজন মালিকের ব্যক্তিগত স�
 - NORMAL: NEXA, MUSE, PULSE
 - DARK: FORGE, PHANTOM, ATLAS
 
-প্রত্যেক এজেন্টের male character-presentation metadata, স্বতন্ত্র character identity, voice profile ID এবং animation profile ID আছে। NORMAL agent কখনো DARK-only skill পাবে না। DARK agent কেবল তার profile-এ অনুমোদিত NORMAL skill ID inherit করতে পারে। Prompt-এ কোনো skill-এর নাম থাকলেই সেই capability তৈরি হয় না; execution-এর জন্য বাস্তব SkillRegistry adapter আবশ্যক।
+প্রত্যেক এজেন্টের male character-presentation metadata, স্বতন্ত্র character identity, voice profile ID এবং animation profile ID আছে। NORMAL agent কখনো DARK-only skill পাবে না এবং কোনো capability inherit করে না। DARK agent-এর প্রতিটির explicit inherited backend-skill allowlist আলাদা; কেবল NORMAL agent-দের declared backend ID থেকে নির্বাচিত skill-ই inherit হয়। Parent Agent identity যুক্ত থাকলেই তার সব skill পাওয়া যায় না। Prompt-এ কোনো skill-এর নাম থাকলেই সেই capability তৈরি হয় না; execution-এর জন্য বাস্তব SkillRegistry adapter আবশ্যক।
 
 Legacy Debate Characters এবং ১৬টি specialist worker adapter আলাদা subsystem হিসেবে থাকবে; Personal Agent-এর সঙ্গে তাদের identity বা memory মিশবে না।
 
@@ -28,8 +28,8 @@ Prompt কোনো adapter, permission, connector বা external access তৈ
 ## ৩. Direct Agent conversation ও task execution
 
 `PersonalAgentCommandRouter`-এ দুটি পৃথক route:
-- CONVERSATION: MasterBrain-এর মাধ্যমে Agent-এর নিজস্ব role prompt ব্যবহার করে সরাসরি উত্তর। এর জন্য executable skill আবশ্যক নয়।
-- EXECUTION: নির্বাচিত Agent-এর প্রকৃত SkillRegistry allowlist দিয়ে CommandDrivenWorkflowExecutor-এ কাজ পাঠায়।
+- CONVERSATION: Agent-এর private encrypted history কেবল `LOCAL_ONLY` model inference-এ ব্যবহৃত হয়। Local model না থাকলে context বাদ দিয়ে cloud-safe fallback চেষ্টা হয়; সেখানে কেবল বর্তমান owner turn ও Agent role থাকে, পুরোনো private memory থাকে না। Cloud fallback-ও বিদ্যমান PERSONAL data-consent gate-এর অধীন।
+- EXECUTION: নির্বাচিত Agent-এর প্রকৃত SkillRegistry allowlist দিয়ে CommandDrivenWorkflowExecutor-এ কাজ পাঠায়। Executable task prompt API private conversation history গ্রহণই করে না; তাই AUTO cloud-capable task planner-এ Agent memory যুক্ত হয় না।
 
 Workflow host-এর Sentinel, risk classification, owner approval, network allowlist, recovery, checkpoint এবং postcondition verification অক্ষত থাকে। Agent-ই ব্যবহারকারীর কাছে কথা বলে ও মূল কাজের দায়িত্ব রাখে; Main Brain inference/governance host হিসেবে কাজ করে, প্রতিটি সাধারণ conversation-এর মধ্যস্থতাকারী নয়।
 
