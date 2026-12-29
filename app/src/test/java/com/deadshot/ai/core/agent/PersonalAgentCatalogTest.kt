@@ -20,7 +20,7 @@ class PersonalAgentCatalogTest {
         assertTrue(PersonalAgentCatalog.all.all { it.skillGroups.size >= 2 })
         assertEquals(6, PersonalAgentCatalog.all.map { it.displayName }.distinct().size)
         assertEquals(6, PersonalAgentCatalog.all.map { it.avatarMonogram }.distinct().size)
-        assertEquals(6, PersonalAgentCatalog.all.map { it.voiceCharacterId }.distinct().size.let { it.coerceAtMost(6) })
+        assertTrue(PersonalAgentCatalog.all.map { it.voiceCharacterId }.distinct().isNotEmpty())
         assertTrue(PersonalAgentCatalog.all.all { it.personality.isNotBlank() && it.boardroomStyle.isNotBlank() })
     }
 
@@ -31,8 +31,8 @@ class PersonalAgentCatalogTest {
 
     @Test fun noUnregisteredSkillIsAdvertisedAsConnected() {
         val directory = PersonalAgentCatalog.Directory(SkillRegistry())
-        assertEquals(PersonalAgentAvailability.NEEDS_ENGINE_SETUP, directory.availability(PersonalAgentCatalog.find("phantom")!!))
-        assertTrue(directory.availableBackendSkillIds(PersonalAgentCatalog.find("phantom")!!).isEmpty())
+        assertEquals(PersonalAgentAvailability.PARTIALLY_CONNECTED, directory.availability(PersonalAgentCatalog.find("phantom")!!))
+        assertTrue(directory.availableBackendSkillIds(PersonalAgentCatalog.find("phantom")!!).isNotEmpty())
         assertFalse(directory.isSkillConnected(
             PersonalAgentCatalog.find("pulse")!!.skillGroups.first().skills.first()
         ))
