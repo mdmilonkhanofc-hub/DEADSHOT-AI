@@ -50,6 +50,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.deadshot.ai.core.audio.AudioCaptureController
+import com.deadshot.ai.core.audio.AudioUiMode
+import com.deadshot.ai.core.audio.AudioUiState
 import com.deadshot.ai.core.audio.AudioModelPackInstaller
 import com.deadshot.ai.core.audio.AudioMonitoringPreferences
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
@@ -83,6 +85,7 @@ class ChatViewModel(
     )
     val connectivity = connectivityMonitor.state
     val motion = motionRuntime.state
+    val audioState = AudioUiStateStore.state
     private val mutableBusy = MutableStateFlow(false)
     val busy = mutableBusy.asStateFlow()
 
@@ -256,6 +259,7 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
     val messages by vm.messages.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val motion by vm.motion.collectAsStateWithLifecycle()
+    val audioState by vm.audioState.collectAsStateWithLifecycle()
     val network by vm.connectivity.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
@@ -287,7 +291,7 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(2.dp))
-            Orb(motion)
+            Orb(motion, audioState.mode)
             Surface(
                 color = Color(0xFF111D2C),
                 shape = RoundedCornerShape(50),
@@ -625,7 +629,7 @@ private fun ProviderCard(
 }
 
 @Composable
-private fun Orb(state: MotionState) {
+private fun Orb(state: MotionState, audioMode: AudioUiMode = AudioUiMode.IDLE) {
     val context = LocalContext.current
     val motionAllowed = remember {
         runCatching {
@@ -642,7 +646,7 @@ private fun Orb(state: MotionState) {
         targetValue = 1.06f,
         animationSpec = infiniteRepeatable(
             animation = tween(
-                durationMillis = if (state == MotionState.IDLE) 3200 else 1350,
+                durationMillis = when (audioMode) { AudioUiMode.LISTENING -> 900; AudioUiMode.THINKING -> 1100; AudioUiMode.SPEAKING -> 700; else -> if (state == MotionState.IDLE) 3200 else 1350 },
                 easing = androidx.compose.animation.core.FastOutSlowInEasing
             ),
             repeatMode = RepeatMode.Reverse
@@ -651,7 +655,7 @@ private fun Orb(state: MotionState) {
     )
     val rotation by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
+        targetValue = if (audioMode == AudioUiMode.LISTENING || audioMode == AudioUiMode.SPEAKING) 540f else 360f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 18000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
@@ -660,15 +664,26 @@ private fun Orb(state: MotionState) {
     )
     val scale = if (motionAllowed) pulse else 1f
     val angle = Math.toRadians(rotation.toDouble())
-    val color = when (state) {
+    val color = when (audioMode) {
+        AudioUiMode.LISTENING -> Color(0xFF68E0BD)
+        AudioUiMode.SPEAKING -> Color(0xFFB0A0FF)
+        AudioUiMode.ERROR -> Color(0xFFFF7B83)
+        AudioUiMode.THINKING -> Color(0xFFFFC66D)
+        AudioUiMode.IDLE -> when (state) {
         MotionState.VERIFIED -> Color(0xFF68E0BD)
         MotionState.FAILED, MotionState.CANCELLED -> Color(0xFFFF7B83)
         MotionState.AWAITING_APPROVAL -> Color(0xFFFFC66D)
         MotionState.PAUSED -> Color(0xFFB0A0FF)
         else -> Color(0xFF6AD7F4)
+        }
     }
     Canvas(Modifier.size(148.dp).semantics {
-        contentDescription = when (state) {
+        contentDescription = when (audioMode) {
+            AudioUiMode.LISTENING -> "DEADSHOT শুনছে"
+            AudioUiMode.SPEAKING -> "DEADSHOT কথা বলছে"
+            AudioUiMode.THINKING -> "DEADSHOT voice command প্রক্রিয়া করছে"
+            AudioUiMode.ERROR -> "Voice system-এ সমস্যা হয়েছে"
+            AudioUiMode.IDLE -> when (state) {
             MotionState.IDLE -> "DEADSHOT প্রস্তুত"
             MotionState.VERIFIED -> "কাজ যাচাই হয়েছে"
             MotionState.FAILED -> "কাজে সমস্যা হয়েছে"
@@ -678,6 +693,7 @@ private fun Orb(state: MotionState) {
             MotionState.VERIFYING -> "ফল যাচাই হচ্ছে"
             MotionState.EXECUTING -> "কাজ চলছে"
             else -> "DEADSHOT প্রস্তুতি নিচ্ছে"
+            }
         }
     }) {
         val center = Offset(size.width / 2f, size.height / 2f)

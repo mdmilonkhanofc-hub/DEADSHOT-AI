@@ -6,6 +6,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
 import com.deadshot.ai.core.brain.LocalCommandParser
 import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
+import com.deadshot.ai.core.audio.AndroidSpeechOutput
+import com.deadshot.ai.core.audio.AudioCaptureController
+import com.deadshot.ai.core.audio.AudioUiStateStore
+import com.deadshot.ai.core.audio.SpeechOutputState
 import com.deadshot.ai.core.audio.AudioModelPackInstaller
 import com.deadshot.ai.core.audio.DeadshotAudioSessionFactory
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
@@ -41,6 +45,8 @@ import com.deadshot.ai.core.skills.SkillRegistrationService
 import com.deadshot.ai.ui.ChatViewModel
 import com.deadshot.ai.ui.ProviderSettingsViewModel
 import com.deadshot.ai.ui.AudioRuntimeViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class AppContainer(context: Context) {
     private val database = Room.databaseBuilder(
@@ -50,6 +56,9 @@ class AppContainer(context: Context) {
     val offlineAsrRuntime = OfflineAsrRuntime(context.applicationContext)
     val audioModelPackInstaller = AudioModelPackInstaller(context.applicationContext)
     val narrationEngine = AndroidPlatformNarrationEngine(context.applicationContext)
+    private val mutableSpeechOutputState = MutableStateFlow(SpeechOutputState.IDLE)
+    val speechOutputState = mutableSpeechOutputState.asStateFlow()
+    val speechOutput = AndroidSpeechOutput(context.applicationContext) { mutableSpeechOutputState.value = it }
     val motionRuntime = MotionRuntime()
     val missionRuntime = MissionRuntime(EncryptedMissionJournal(context.applicationContext))
     val specialistWorkerRegistry = SpecialistWorkerRegistry()
@@ -117,6 +126,7 @@ class AppContainer(context: Context) {
             chats.add("user", transcription.text, "voice")
             val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
             chats.add("assistant", reply.text, "voice-response")
+            speechOutput.speak(reply.text, languageTag = "bn-BD", characterId = "normal")
             reply.text
         }
     )
