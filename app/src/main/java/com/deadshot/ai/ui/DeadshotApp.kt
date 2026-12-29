@@ -102,6 +102,7 @@ import com.deadshot.ai.core.scheduling.ScheduledCommandParser
 import com.deadshot.ai.core.scheduling.OwnerScheduleStatus
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.agent.AgentRoleCatalog
+import com.deadshot.ai.core.acceptance.PhaseAcceptanceLedger
 import com.deadshot.ai.core.workflow.PendingWorkflowApproval
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
@@ -167,7 +168,7 @@ private data class DashboardReadiness(
     val deviceAdapterRegistered: Boolean
 )
 
-private enum class DashboardPhaseState { LIVE, PARTIAL, NOT_VERIFIED }
+private enum class DashboardPhaseState { PARTIAL, NOT_VERIFIED }
 
 private enum class Destination(val title: String) {
     CHAT("Chat"), HISTORY("History"), SETTINGS("Settings")
@@ -1356,6 +1357,8 @@ private fun SystemDashboardCard(
     onRefresh: () -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    // Adapter registration and runtime activity are not phase acceptance evidence.
+    val acceptedPhaseCount = PhaseAcceptanceLedger.acceptedCount(PhaseAcceptanceLedger.initialEvidence())
     val aiColor = if (readiness.aiReady) Color(0xFF68E0BD) else Color(0xFFFFC66D)
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1454,27 +1457,32 @@ private fun SystemDashboardCard(
                         )
                         Divider(color = Color(0xFF29384C))
                         Text(
-                            "TEN-PHASE OPERATIONAL EVIDENCE",
+                            "TEN-PHASE OPERATIONAL EVIDENCE · $acceptedPhaseCount / 10 ACCEPTED",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            "A phase requires verified feature implementation, integration, motion, real behavior, automated tests and target-device acceptance. Runtime activity and registered adapters do not count as completion.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         DashboardPhaseRow(
                             "01 · Android foundation",
                             "This app session is active. Permanent destinations: Chat, History and Settings.",
                             "Runtime active",
-                            DashboardPhaseState.LIVE
+                            DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
                             "02 · Motion platform",
                             "${readiness.motionBoundSkills} compiled skill-motion bindings for ${readiness.registeredSkillAdapters} registered skill adapters. Target-device frame, thermal and accessibility tests are separate.",
                             if (readiness.motionBoundSkills == readiness.registeredSkillAdapters) "Bindings present" else "Binding gaps",
-                            if (readiness.motionBoundSkills == readiness.registeredSkillAdapters) DashboardPhaseState.LIVE else DashboardPhaseState.PARTIAL
+                            DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
                             "03 · Bengali voice and perception",
                             "Whisper ASR: ${if (audio.asrInstalled) "installed" else "missing"} · Wake-word: ${if (audio.wakeWordInstalled) "installed" else "missing"} · Silero VAD: ${if (audio.sileroInstalled) "installed" else "not installed"} · bn-BD offline voices: ${audio.banglaOfflineVoices.size} · microphone: ${if (listening) "active" else "stopped"}",
                             if (audio.asrInstalled && audio.wakeWordInstalled && audio.banglaOfflineVoices.isNotEmpty()) "Voice prerequisites ready" else "Voice setup incomplete",
-                            if (audio.asrInstalled && audio.wakeWordInstalled && audio.banglaOfflineVoices.isNotEmpty()) DashboardPhaseState.LIVE else DashboardPhaseState.PARTIAL
+                            DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
                             "04 · Master Brain and providers",
@@ -1486,7 +1494,6 @@ private fun SystemDashboardCard(
                                 else -> "No eligible model route"
                             },
                             when {
-                                readiness.localModelReady || providers.openRouterStatus?.ready == true -> DashboardPhaseState.LIVE
                                 else -> DashboardPhaseState.PARTIAL
                             }
                         )
@@ -1546,7 +1553,6 @@ private fun DashboardPhaseRow(
     state: DashboardPhaseState
 ) {
     val tint = when (state) {
-        DashboardPhaseState.LIVE -> Color(0xFF68E0BD)
         DashboardPhaseState.PARTIAL -> Color(0xFFFFC66D)
         DashboardPhaseState.NOT_VERIFIED -> Color(0xFFFF8B8B)
     }
