@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.deadshot.ai.core.board.BoardMemberState
+import com.deadshot.ai.core.board.BoardMeetingController
 import com.deadshot.ai.core.board.BoardMeetingSession
 import com.deadshot.ai.core.board.BoardMeetingStatus
 import com.deadshot.ai.core.board.BoardTeamId
@@ -385,16 +386,34 @@ internal fun BoardRoomPanel(
                     Text("VERIFIER-GATED MINUTES", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = minutesDraft,
-                        onValueChange = { minutesDraft = it.take(4_000) },
+                        onValueChange = { minutesDraft = it },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Draft meeting minutes") },
                         placeholder = { Text("প্রস্তাবিত সিদ্ধান্ত, dissent ও open item লিখুন") },
                         minLines = 3,
-                        maxLines = 6
+                        maxLines = 6,
+                        isError = minutesDraft.length > BoardMeetingController.MAX_VERIFIER_MINUTES_CHARS
                     )
+                    Text(
+                        "${minutesDraft.length}/${BoardMeetingController.MAX_VERIFIER_MINUTES_CHARS} characters",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (minutesDraft.length > BoardMeetingController.MAX_VERIFIER_MINUTES_CHARS) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                    if (minutesDraft.length > BoardMeetingController.MAX_VERIFIER_MINUTES_CHARS) {
+                        Text(
+                            "Draft minutes exceed the verifier's complete-review limit. Shorten the text; it will not be truncated automatically.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                     Button(
                         onClick = { vm.verifyAndFinishBoardMeeting(current.id, minutesDraft) },
                         enabled = minutesDraft.isNotBlank() &&
+                            minutesDraft.length <= BoardMeetingController.MAX_VERIFIER_MINUTES_CHARS &&
                             current.availableEvidenceIds.isNotEmpty() &&
                             current.turns.any { it.evidenceIds.isNotEmpty() } &&
                             current.activeAgendaItemId == null &&
