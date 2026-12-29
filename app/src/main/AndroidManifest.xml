@@ -19,7 +19,7 @@
     <application
         android:name=".DeadshotApplication"
         android:allowBackup="false"
-        android:icon="@android:drawable/ic_dialog_info"
+        android:icon="@drawable/ic_deadshot_launcher"
         android:label="DEADSHOT AI"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar"
