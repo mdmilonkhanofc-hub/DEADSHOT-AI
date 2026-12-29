@@ -54,6 +54,36 @@ class PersonalAgentIntelligenceTest {
         assertTrue(prompt.contains("Sentinel"))
     }
 
+    @Test fun allRolePromptsIncludeTheAdvancedExecutionAndVerificationDoctrine() {
+        PersonalAgentCatalog.all.forEach { profile ->
+            val prompt = PersonalAgentPromptComposer.conversation(
+                profile = profile,
+                availableSkillIds = emptySet(),
+                priorContext = "",
+                ownerMessage = "তোমার কাজের পদ্ধতি কী?"
+            )
+            assertTrue(prompt.contains("ADVANCED REASONING LOOP"))
+            assertTrue(prompt.contains("independent host evidence"))
+            assertTrue(prompt.contains("never simulate progress"))
+            assertTrue(prompt.contains("Main Brain is a shared inference/governance service"))
+            assertTrue(prompt.contains(profile.displayName))
+            assertTrue(prompt.contains(profile.domain))
+        }
+    }
+
+    @Test fun darkRolePromptsCannotClaimUnregisteredInheritedCapabilities() {
+        val phantom = PersonalAgentCatalog.find("phantom")!!
+        val prompt = PersonalAgentPromptComposer.execution(
+            profile = phantom,
+            availableSkillIds = setOf("research_verification"),
+            ownerMessage = "Review this authorized security scope"
+        )
+        assertTrue(prompt.contains("research_verification"))
+        assertTrue(prompt.contains("NOT_CONNECTED"))
+        assertTrue(prompt.contains("never invoke an unregistered tool"))
+        assertTrue(prompt.contains("owner approval"))
+    }
+
     @Test fun allCoreAgentsHaveUniqueMaleCharacterAndAnimationManifests() {
         assertEquals(6, PersonalAgentCatalog.all.size)
         assertTrue(PersonalAgentCatalog.all.all { it.genderPresentation == AgentGenderPresentation.MALE })
