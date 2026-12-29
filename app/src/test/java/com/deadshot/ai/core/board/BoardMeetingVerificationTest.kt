@@ -43,6 +43,9 @@ class BoardMeetingVerificationTest {
         )
 
         assertTrue(verified.verification!!.passed)
+        assertThrows(IllegalStateException::class.java) {
+            controller.finish(id, "Changed after verification.")
+        }
         val finalSession = controller.finish(id, "The supplied claim is supported.")
         assertEquals(BoardMeetingStatus.ENDED, finalSession.status)
         assertEquals("The supplied claim is supported.", finalSession.minutes)
