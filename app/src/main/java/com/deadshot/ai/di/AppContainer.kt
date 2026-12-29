@@ -13,6 +13,8 @@ import com.deadshot.ai.core.skills.CreatorThumbnailMetadataSkill
 import com.deadshot.ai.core.skills.CreatorTextArtifactSkill
 import com.deadshot.ai.core.skills.AndroidDeviceOperatorSkill
 import com.deadshot.ai.core.skills.BrowserAutomationSkill
+import com.deadshot.ai.core.skills.GitHubRepositorySkill
+import com.deadshot.ai.core.github.GitHubRestClient
 import com.deadshot.ai.core.skills.WorkflowExecutionSkill
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.skills.CreatorProjectHistorySkill
@@ -138,6 +140,9 @@ class AppContainer(context: Context) {
     val specialistWorkerRegistry = SpecialistWorkerRegistry()
     val specialistWorkerOrchestrator = SpecialistWorkerOrchestrator(specialistWorkerRegistry)
     val apiKeyVault = ApiKeyVault(context.applicationContext)
+    val githubRestClient = GitHubRestClient {
+        apiKeyVault.getForAdapter("github")
+    }
     val ownerAutonomyGrantStore = OwnerAutonomyGrantStore(context.applicationContext)
     val ownerScheduledTaskStore = EncryptedOwnerScheduleStore(context.applicationContext)
     val ownerTaskScheduler = OwnerTaskScheduler(context.applicationContext, ownerScheduledTaskStore)
@@ -199,7 +204,8 @@ class AppContainer(context: Context) {
         "workflow_orchestrator",
         "android_device_operator",
         "mcp_tool_gateway",
-        "browser_automation"
+        "browser_automation",
+        "github_repository"
     )
     private val modelAssistedTextSkillIds = setOf(
         "documentary_story_architect",
@@ -442,6 +448,12 @@ class AppContainer(context: Context) {
             BrowserAutomationSkill(
                 profile("browser_automation"),
                 browserSessionController
+            )
+        )
+        professionalSkillRegistry.register(
+            GitHubRepositorySkill(
+                profile("github_repository"),
+                githubRestClient
             )
         )
 
