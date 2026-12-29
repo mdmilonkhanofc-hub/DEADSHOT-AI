@@ -342,21 +342,10 @@ object ProfessionalSkillCatalog {
     fun all(): List<ProfessionalSkillProfile> = profiles.toList()
 
     /**
-     * Runtime status for the currently wired adapters:
-     * - research_verification has a live Crossref/Europe PMC metadata connector,
-     *   but still lacks general-web research and independent claim verification.
-     * - voice_director has a real offline Android platform TTS WAV-generation adapter,
-     *   but the installed voice and audio quality still require target-device verification.
-     * - creator_timeline_materializer saves an editable, narration-synchronised
-     *   scene timeline, but does not verify external claims or clear asset rights.
-     * - professional_video_editor renders a hash-verified 960p H.264/AAC review MP4;
-     *   final export still needs explicit owner approval and trusted claim/rights records.
-     * - sound_designer creates a hash-verified stereo PCM narration master with the
-     *   local mixer; licensed music/ambience/SFX sourcing and mastering remain incomplete.
-     * - the remaining specialist roles have bounded model-assisted text/planning
-     *   adapters only; their full production engines are not integrated.
+     * Returns the immutable specification baseline. The application composition
+     * root upgrades readiness only after it registers a concrete engine adapter.
+     * These definitions are never proof of integration or target-device acceptance.
      */
-    /** In this target repository no specialist production adapter has passed its integration gate yet. */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> =
         profiles.map { it.copy(readiness = SkillReadiness.SPECIFIED_ONLY) }
 
