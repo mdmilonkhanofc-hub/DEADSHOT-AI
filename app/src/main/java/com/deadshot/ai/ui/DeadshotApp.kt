@@ -561,6 +561,76 @@ private fun SettingsScreen(
         }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         item {
+            Text("OpenRouter free-only gateway", style = MaterialTheme.typography.titleLarge)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Inference কেবল API quota handshake-এর পরে $0 :free model-এ যাবে। Paid fallback, paid model ID, web-search add-on এবং tool/plugin request পাঠানো হয় না। API key রাখা মানেই inference চালু নয়।",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Enable free-only inference", style = MaterialTheme.typography.bodyMedium)
+                            Text("Default OFF", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Switch(
+                            checked = state.openRouterEnabled,
+                            onCheckedChange = { vm.setOpenRouterEnabled(it) }
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Allow personal data transfer", style = MaterialTheme.typography.bodyMedium)
+                            Text("Requires separate owner opt-in", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Switch(
+                            checked = state.allowPersonalData,
+                            onCheckedChange = { vm.setAllowPersonalData(it) },
+                            enabled = state.openRouterEnabled
+                        )
+                    }
+                    Button(
+                        onClick = { vm.refreshOpenRouterStatus() },
+                        enabled = state.saved.contains("openrouter") && !state.openRouterChecking
+                    ) {
+                        if (state.openRouterChecking) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(if (state.openRouterChecking) "Checking live free quota…" else "Check free quota and models")
+                    }
+                    state.openRouterStatus?.let { status ->
+                        Text(
+                            if (status.remainingDailyRequests != null && status.dailyLimit != null) {
+                                "Free requests remaining today: " + status.remainingDailyRequests + " / " + status.dailyLimit
+                            } else "Live free quota is not verified.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (status.ready) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        status.selectedModel?.let {
+                            Text("Selected model: " + it, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(
+                            if (status.ready) "Verified free endpoint ready. No paid fallback configured."
+                            else status.reason ?: "Free route not ready.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        status.freeModels.take(16).forEach { model ->
+                            TextButton(
+                                onClick = { vm.selectOpenRouterModel(model.id) },
+                                enabled = state.openRouterEnabled
+                            ) {
+                                Text(
+                                    (if (status.selectedModel == model.id) "✓ " else "") +
+                                        model.name + " · " + model.id
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
             Text("Offline voice & wake word", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(

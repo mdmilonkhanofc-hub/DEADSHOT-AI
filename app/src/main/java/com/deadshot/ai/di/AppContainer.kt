@@ -82,7 +82,7 @@ class AppContainer(context: Context) {
         configuration = openRouterConfig
     )
     val modelRouter = ModelRouter(listOf(openRouterProvider))
-    val masterBrain = MasterBrain(modelRouter) { connectivityMonitor.state.value }
+    val masterBrain = MasterBrain(modelRouter, connectivity = { connectivityMonitor.state.value })
     val motionProfiles = MotionProfileCatalog()
     val characterRegistry = CharacterRegistry()
     val debateSessionController = DebateSessionController(characterRegistry)
@@ -144,9 +144,12 @@ class AppContainer(context: Context) {
         onTranscript = { transcription ->
             chats.add("user", transcription.text, "voice")
             val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
-            chats.add("assistant", reply.text, "voice-response")
-            speechOutput.speak(reply.text, languageTag = "bn-BD", characterId = "normal")
-            reply.text
+            val answer = if (reply.requiresModel) {
+                masterBrain.respond(transcription.text).text
+            } else reply.text
+            chats.add("assistant", answer, "voice-response")
+            speechOutput.speak(answer, languageTag = "bn-BD", characterId = "normal")
+            answer
         }
     )
 
