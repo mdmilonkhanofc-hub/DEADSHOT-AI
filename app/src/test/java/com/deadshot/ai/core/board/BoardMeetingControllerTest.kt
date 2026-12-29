@@ -69,6 +69,36 @@ class BoardMeetingControllerTest {
         assertEquals(1, restored.turns.size)
     }
 
+    @Test fun ownerCanInterruptOnlyAfterMemberPlaybackStopEvent() {
+        val controller = controller()
+        val id = meetingId()
+        controller.create(id, BoardTeamId.NORMAL, "Owner review", listOf(
+            BoardAgendaItem("review", "Review", "Owner asks for a clarification")
+        ))
+        controller.activate(id)
+        controller.beginMemberPlayback(id, "normal_n2", "video_editor")
+        controller.interruptMemberPlayback(id)
+        controller.recordOwnerTurn(id, "Pause and explain the engineering risk.")
+        assertEquals("speaker.owner", controller.get(id)!!.turns.single().speakerId)
+        assertNull(controller.get(id)!!.activeSpeakerId)
+    }
+
+    @Test fun processDeathRecoversActivePlaybackAsPausedWithoutStaleSpeaker() {
+        val store = MemoryPersistence()
+        val controller = controller(store)
+        val id = meetingId()
+        controller.create(id, BoardTeamId.DARK, "Recovery", listOf(
+            BoardAgendaItem("evidence", "Evidence", "Review supplied logs")
+        ))
+        controller.activate(id)
+        controller.beginMemberPlayback(id, "dark_d1", "cyber_intelligence")
+
+        val restored = controller(store).get(id)!!
+        assertEquals(BoardMeetingStatus.PAUSED, restored.status)
+        assertNull(restored.activeSpeakerId)
+        assertTrue(restored.memberStates.values.all { it == BoardMemberState.PAUSED })
+    }
+
     @Test fun refusesTwoConcurrentBoardMeetings() {
         val controller = controller()
         controller.create(meetingId(), BoardTeamId.NORMAL, "First", listOf(
