@@ -2,17 +2,17 @@
 
 Plan: Unified Master Architecture v4.0 — exactly 10 phases  
 Branch: implementation/v3.4-foundation  
-Latest Agent subsystem source commit: 21c58acb301203b7e849578f4ae258e440b93a12 (exact-head build/test deferred)  
+Latest unified brain / dynamic-agent source commit: 7f9a915f09fd40e7015c431ae87106f930381078 (exact-head build/test deferred)  
 Audit scope: current source tree, app composition root, screens, adapters, Android manifest/build configuration, motion bindings, cancellation/side-effect boundaries, live dashboard data wiring and test inventory. No exact-head build/test or target-device acceptance is claimed.
 
 ## Current implementation evidence (2026-12-29)
 
-- Current source implementation commit: `77c1a6f8297f50fd78dc3e957af37181be6cfd91`.
+- Current source implementation commit: `7f9a915f09fd40e7015c431ae87106f930381078`.
 - The Chat dashboard is live-state driven, compact by default, and exposes ten phase evidence rows. It does not mark a phase complete: Phase 10 explicitly shows integrated CI, physical Android 11 acceptance, signed release and rollback as not verified.
 - The dashboard reads ProviderSettingsViewModel, AudioRuntimeViewModel, MemoryRuntimeViewModel and McpServerSettingsViewModel state alongside capability, professional-skill, motion-binding and specialist-worker registries.
 - Cancellation/side-effect hardening added after the prior ledger snapshot: executable skill cancellation propagation; mission cancellation transitions and NonCancellable journal persistence; workflow terminal motion events; provider, voice, memory, MCP, GitHub and owner-authority view-model cancellation handling; cancellable Google OAuth token refresh; MCP secret rollback; cancellation-safe memory context retrieval; WorkManager schedule cancellation and NEEDS_REVIEW receipt handling.
 - Added three JVM test cases: two skill cancellation propagation cases and one mission cancellation-transition case. They are source additions only until an exact-head test run succeeds.
-- Current repository inventory at the source implementation HEAD: 173 production Kotlin files, 61 JVM test files and 7 Android instrumentation Kotlin files.
+- Current repository inventory at the source implementation HEAD: 177 production Kotlin files, 62 JVM test files and 7 Android instrumentation Kotlin files.
 - Personal Agent prompt hardening: `PersonalAgentIntelligence.kt` now applies a ten-step reasoning/execution protocol to all six role prompts, covering intent and constraint parsing, fact/assumption separation, dependency planning, exact skill matching, risk/privacy/cost/resource checks, Sentinel-governed execution, independent postcondition verification, bounded recovery, delegation accountability and evidence-based owner reporting. Added JVM test cases for all six role prompts and DARK inherited-skill readiness boundaries. These tests are source-only and have not been run.
 - Boardroom Stop now cancels the active meeting coroutine (including an in-flight cancellable model request), stops TTS and records STOPPED state instead of only setting a flag and waiting for the current generation to return. This source change has not been compiled or tested.
 - Advanced Personal Agent animation source: added `PersonalAgentAnimationSpec.kt` with six unique, bounded visual profiles and `PersonalAgentAnimationSpecTest.kt`; upgraded `AgentPortraitAvatar` with layered radial holographic aura, independent orbital arcs, per-role particles, state-driven scan sweep, shaded face/armor, eye highlights/brow/gaze/blink, role-specific insignia, app-clock summon entrance and EXITING fade/scale/translation. `ANIMATION_ACCEPTANCE.md` and v4.3 plan now distinguish this source-implemented 2D renderer from still-unimplemented rigged 3D and phoneme-level lip-sync. JVM tests have not been run; no physical-device acceptance is claimed.

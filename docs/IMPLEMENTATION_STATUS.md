@@ -23,7 +23,7 @@
 
 ## Source inventory at audited HEAD
 
-- 174 production Kotlin source files.
+- 177 production Kotlin source files.
 - 62 JVM test source files.
 - 7 Android instrumentation test source files.
 - 21 professional skill profiles: 18 engine-integrated source paths and 3 model-assisted text-only paths.
