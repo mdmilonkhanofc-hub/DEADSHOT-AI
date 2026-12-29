@@ -9,6 +9,7 @@ class OpenRouterFreeConfiguration(context: Context) {
     )
     fun isEnabled(): Boolean = preferences.getBoolean(KEY_ENABLED, false)
     fun allowPersonalData(): Boolean = preferences.getBoolean(KEY_ALLOW_PERSONAL, false)
+    fun allowImageDataTransfer(): Boolean = preferences.getBoolean(KEY_ALLOW_IMAGES, false)
     fun selectedModel(): String = preferences.getString(KEY_MODEL, "").orEmpty()
 
     fun setEnabled(enabled: Boolean) {
@@ -16,6 +17,9 @@ class OpenRouterFreeConfiguration(context: Context) {
     }
     fun setAllowPersonalData(enabled: Boolean) {
         check(preferences.edit().putBoolean(KEY_ALLOW_PERSONAL, enabled).commit()) { "Could not save privacy setting." }
+    }
+    fun setAllowImageDataTransfer(enabled: Boolean) {
+        check(preferences.edit().putBoolean(KEY_ALLOW_IMAGES, enabled).commit()) { "Could not save image privacy setting." }
     }
     fun setSelectedModel(modelId: String) {
         val normalized = modelId.trim()
@@ -28,6 +32,7 @@ class OpenRouterFreeConfiguration(context: Context) {
     companion object {
         private const val KEY_ENABLED = "enabled"
         private const val KEY_ALLOW_PERSONAL = "allow_personal_data"
+        private const val KEY_ALLOW_IMAGES = "allow_image_data_transfer"
         private const val KEY_MODEL = "selected_model"
         private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{1,180}:free$")
     }
