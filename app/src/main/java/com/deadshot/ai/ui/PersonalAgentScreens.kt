@@ -234,7 +234,8 @@ fun PersonalAgentBoardroomScreen(
     }
     var topic by rememberSaveable { mutableStateOf("") }
     var running by rememberSaveable { mutableStateOf(false) }
-    val busy = session?.status in setOf(AgentBoardroomStatus.DISCUSSING, AgentBoardroomStatus.SUMMARIZING)
+    val busy = session?.status == AgentBoardroomStatus.DISCUSSING ||
+        session?.status == AgentBoardroomStatus.SUMMARIZING
 
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
