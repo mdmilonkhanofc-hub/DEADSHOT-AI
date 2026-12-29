@@ -456,39 +456,55 @@ class ProviderSettingsViewModel(
         if (key.isBlank()) return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busyId = id, message = null)
-            runCatchingCancellable { vault.put(id, key) }
-                .onSuccess {
-                    mutableState.value = ProviderUiState(
-                        saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
-                        message = "API key encrypted local vault-এ রাখা হয়েছে। Inference এখনও disabled; free quota check ও explicit enable প্রয়োজন।"
-                    )
-                    if (id == "openrouter") refreshOpenRouterStatus()
-                }
-                .onFailure { mutableState.value = mutableState.value.copy(message = "API key secure storage-এ রাখা যায়নি।") }
-            mutableState.value = mutableState.value.copy(busyId = null)
+            try {
+                runCatchingCancellable { vault.put(id, key) }
+                    .onSuccess {
+                        mutableState.value = ProviderUiState(
+                            saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
+                            message = "API key encrypted local vault-এ রাখা হয়েছে। Inference এখনও disabled; free quota check ও explicit enable প্রয়োজন।"
+                        )
+                        if (id == "openrouter") refreshOpenRouterStatus()
+                    }
+                    .onFailure {
+                        mutableState.value = mutableState.value.copy(message = "API key secure storage-এ রাখা যায়নি।")
+                    }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(message = "Provider key save cancelled.")
+                throw cancelled
+            } finally {
+                mutableState.value = mutableState.value.copy(busyId = null)
+            }
         }
     }
 
     fun remove(id: String) {
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busyId = id, message = null)
-            runCatchingCancellable { vault.remove(id) }
-                .onSuccess {
-                    if (id == "openrouter") {
-                        openRouterConfig.setEnabled(false)
-                        openRouterConfig.setAllowPersonalData(false)
-                        openRouterConfig.setAllowImageDataTransfer(false)
+            try {
+                runCatchingCancellable { vault.remove(id) }
+                    .onSuccess {
+                        if (id == "openrouter") {
+                            openRouterConfig.setEnabled(false)
+                            openRouterConfig.setAllowPersonalData(false)
+                            openRouterConfig.setAllowImageDataTransfer(false)
+                        }
+                        mutableState.value = ProviderUiState(
+                            saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
+                            openRouterEnabled = false,
+                            allowPersonalData = false,
+                            allowImageDataTransfer = false,
+                            message = "সংরক্ষিত provider key মুছে ফেলা হয়েছে এবং inference বন্ধ করা হয়েছে।"
+                        )
                     }
-                    mutableState.value = ProviderUiState(
-                        saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
-                        openRouterEnabled = false,
-                        allowPersonalData = false,
-                        allowImageDataTransfer = false,
-                        message = "সংরক্ষিত provider key মুছে ফেলা হয়েছে এবং inference বন্ধ করা হয়েছে।"
-                    )
-                }
-                .onFailure { mutableState.value = mutableState.value.copy(message = "Provider key মুছে ফেলা যায়নি।") }
-            mutableState.value = mutableState.value.copy(busyId = null)
+                    .onFailure {
+                        mutableState.value = mutableState.value.copy(message = "Provider key মুছে ফেলা যায়নি।")
+                    }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(message = "Provider key removal cancelled.")
+                throw cancelled
+            } finally {
+                mutableState.value = mutableState.value.copy(busyId = null)
+            }
         }
     }
 
@@ -575,54 +591,84 @@ class ProviderSettingsViewModel(
     fun downloadLocalModel() {
         if (mutableState.value.localModelBusy) return
         viewModelScope.launch {
-            mutableState.value = mutableState.value.copy(localModelBusy = true, message = "Qwen3.5-2B text model downloading; no model is bundled in the APK.")
-            runCatchingCancellable { localRuntime.downloadQwen35MasterBrainBundle() }
-                .onSuccess {
-                    mutableState.value = mutableState.value.copy(
-                        message = "Qwen3.5-2B GGUF downloaded and SHA-256 verified in app-private storage.",
-                        localModelBusy = false
-                    )
-                    refreshLocalModel()
-                }
-                .onFailure {
-                    mutableState.value = mutableState.value.copy(
-                        message = "Local model download did not complete: " + (it.message ?: it.javaClass.simpleName),
-                        localModelBusy = false
-                    )
-                }
+            mutableState.value = mutableState.value.copy(
+                localModelBusy = true,
+                message = "Qwen3.5-2B text model downloading; no model is bundled in the APK."
+            )
+            try {
+                runCatchingCancellable { localRuntime.downloadQwen35MasterBrainBundle() }
+                    .onSuccess {
+                        mutableState.value = mutableState.value.copy(message = "Qwen3.5-2B GGUF downloaded and SHA-256 verified in app-private storage.")
+                        refreshLocalModel()
+                    }
+                    .onFailure {
+                        mutableState.value = mutableState.value.copy(
+                            message = "Local model download did not complete: " + (it.message ?: it.javaClass.simpleName)
+                        )
+                        refreshLocalModel()
+                    }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(message = "Local model operation cancelled.")
+                throw cancelled
+            } finally {
+                mutableState.value = mutableState.value.copy(localModelBusy = false)
+            }
         }
     }
 
     fun loadLocalModel() {
         if (mutableState.value.localModelBusy) return
         viewModelScope.launch {
-            mutableState.value = mutableState.value.copy(localModelBusy = true, message = "Checking model integrity and available RAM before loading llama.cpp.")
-            runCatchingCancellable { localRuntime.loadSelectedModel() }
-                .onSuccess {
-                    mutableState.value = mutableState.value.copy(message = "Qwen local Master Brain is loaded.", localModelBusy = false)
-                    refreshLocalModel()
-                }
-                .onFailure {
-                    mutableState.value = mutableState.value.copy(
-                        message = "Local model load was blocked or failed: " + (it.message ?: it.javaClass.simpleName),
-                        localModelBusy = false
-                    )
-                    refreshLocalModel()
-                }
+            mutableState.value = mutableState.value.copy(
+                localModelBusy = true,
+                message = "Checking model integrity and available RAM before loading llama.cpp."
+            )
+            try {
+                runCatchingCancellable { localRuntime.loadSelectedModel() }
+                    .onSuccess {
+                        mutableState.value = mutableState.value.copy(message = "Qwen local Master Brain is loaded.")
+                        refreshLocalModel()
+                    }
+                    .onFailure {
+                        mutableState.value = mutableState.value.copy(
+                            message = "Local model load was blocked or failed: " + (it.message ?: it.javaClass.simpleName)
+                        )
+                        refreshLocalModel()
+                    }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(message = "Local model operation cancelled.")
+                throw cancelled
+            } finally {
+                mutableState.value = mutableState.value.copy(localModelBusy = false)
+            }
         }
     }
 
     fun unloadLocalModel() {
+        if (mutableState.value.localModelBusy) return
         viewModelScope.launch {
-            mutableState.value = mutableState.value.copy(localModelBusy = true, message = "Unloading local model and releasing native RAM.")
-            runCatchingCancellable { localRuntime.unloadModel() }
-                .onSuccess {
-                    mutableState.value = mutableState.value.copy(localModelBusy = false, message = "Local model unloaded.")
-                    refreshLocalModel()
-                }
-                .onFailure {
-                    mutableState.value = mutableState.value.copy(localModelBusy = false, message = "Could not unload local model: " + (it.message ?: it.javaClass.simpleName))
-                }
+            mutableState.value = mutableState.value.copy(
+                localModelBusy = true,
+                message = "Unloading local model and releasing native RAM."
+            )
+            try {
+                runCatchingCancellable { localRuntime.unloadModel() }
+                    .onSuccess {
+                        mutableState.value = mutableState.value.copy(message = "Local model unloaded.")
+                        refreshLocalModel()
+                    }
+                    .onFailure {
+                        mutableState.value = mutableState.value.copy(
+                            message = "Could not unload local model: " + (it.message ?: it.javaClass.simpleName)
+                        )
+                        refreshLocalModel()
+                    }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(message = "Local model operation cancelled.")
+                throw cancelled
+            } finally {
+                mutableState.value = mutableState.value.copy(localModelBusy = false)
+            }
         }
     }
 
