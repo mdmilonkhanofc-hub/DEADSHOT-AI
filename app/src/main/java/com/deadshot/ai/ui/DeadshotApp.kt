@@ -690,7 +690,7 @@ class ChatViewModel(
         activeBoardJob = viewModelScope.launch {
             try {
                 speechOutput.stopPlayback()
-                val verified = boardMeetingVerifier.verify(meetingId)
+                val verified = boardMeetingVerifier.verify(meetingId, cleanMinutes)
                 if (verified.verification?.passed != true) {
                     chats.add(
                         "assistant",
