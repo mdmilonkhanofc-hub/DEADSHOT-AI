@@ -93,17 +93,20 @@ class TaskOrchestrator(
                 receipt == null -> BrainTaskResult(
                     task.id,
                     TaskStatus.SUCCEEDED_UNVERIFIED,
-                    "Skill execution returned output, but no independent artifact/postcondition verifier is registered."
+                    "Skill execution returned output, but no independent artifact/postcondition verifier is registered.",
+                    output = output
                 )
                 !receipt.matches(executionTask, output) -> BrainTaskResult(
                     task.id,
                     TaskStatus.FAILED,
-                    "Independent verifier returned a missing, stale or task/output-mismatched evidence receipt."
+                    "Independent verifier returned a missing, stale or task/output-mismatched evidence receipt.",
+                    output = output
                 )
                 else -> BrainTaskResult(
                     task.id,
                     TaskStatus.SUCCEEDED,
                     "Skill execution and independent verification both passed.",
+                    output = output,
                     verificationReceipt = receipt
                 )
             }
