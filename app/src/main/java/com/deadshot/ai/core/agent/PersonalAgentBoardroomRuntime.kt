@@ -6,6 +6,8 @@ import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -107,6 +109,7 @@ class PersonalAgentBoardroomRuntime(
     private val mutableState = MutableStateFlow(AgentBoardroomSessionState())
     val state: StateFlow<AgentBoardroomSessionState> = mutableState.asStateFlow()
     @Volatile private var stopRequested = false
+    @Volatile private var activeMeetingJob: Job? = null
 
     suspend fun convene(
         topic: String,
@@ -119,6 +122,7 @@ class PersonalAgentBoardroomRuntime(
         require(rounds in 1..6) { "A meeting request may run between one and six discussion rounds." }
         val participants = AgentBoardroomRosterPolicy.validate(mode, participantIds)
         stopRequested = false
+        activeMeetingJob = currentCoroutineContext()[Job]
         var session = AgentBoardroomSession(
             id = "board-${java.util.UUID.randomUUID()}",
             topic = cleanTopic,
@@ -242,11 +246,14 @@ class PersonalAgentBoardroomRuntime(
             )
             mutableState.value = AgentBoardroomSessionState(session = session, message = session.error)
             session
+        } finally {
+            if (activeMeetingJob === currentCoroutineContext()[Job]) activeMeetingJob = null
         }
     }
 
     fun stop() {
         stopRequested = true
+        activeMeetingJob?.cancel(CancellationException("Boardroom stopped by owner."))
         speech.stop()
         mutableState.value = mutableState.value.copy(
             session = mutableState.value.session?.copy(
