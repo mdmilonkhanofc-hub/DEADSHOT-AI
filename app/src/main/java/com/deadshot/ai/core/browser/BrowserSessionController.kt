@@ -7,6 +7,7 @@ import android.webkit.WebChromeClient
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.content.Context
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.deadshot.ai.core.domain.ActionKind
@@ -50,7 +51,8 @@ data class BrowserUiState(
  * There is no JavaScript bridge, file/content access, mixed content, or
  * automatic form submission. Financial DOM actions require a separate approval.
  */
-class BrowserSessionController {
+class BrowserSessionController(context: Context? = null) {
+    private val appContext = context?.applicationContext
     private val mutableState = MutableStateFlow(BrowserUiState())
     val state: StateFlow<BrowserUiState> = mutableState.asStateFlow()
     @Volatile private var webView: WebView? = null
@@ -208,9 +210,16 @@ class BrowserSessionController {
     suspend fun openAndInspect(rawAddress: String): String = navigationMutex.withLock {
         val normalized = normalizeAddress(rawAddress)
             ?: throw IllegalArgumentException("Only valid HTTPS URLs are permitted.")
-        val view = webView ?: throw IllegalStateException(
-            "Browser is not initialized. Open Browser once to attach the Android WebView."
-        )
+        val lease = withContext(Dispatchers.Main.immediate) {
+            webView?.let { it to false } ?: run {
+                val context = appContext
+                    ?: throw IllegalStateException("Background browser context is unavailable.")
+                val created = WebView(context)
+                attach(created)
+                created to true
+            }
+        }
+        val view = lease.first
         val waiter = CompletableDeferred<String>()
         pendingPageRead?.let { previous ->
             if (!previous.isCompleted) previous.cancel()
@@ -230,6 +239,11 @@ class BrowserSessionController {
             withTimeout(30_000L) { waiter.await() }
         } finally {
             if (pendingPageRead === waiter) pendingPageRead = null
+            if (lease.second) {
+                withContext(Dispatchers.Main.immediate) {
+                    if (webView === view) detach(view, destroy = true)
+                }
+            }
         }
     }
 
