@@ -1750,7 +1750,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-04", durationMillis = 460L) {
             Text("Live Screen Intelligence", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1809,7 +1809,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-05", durationMillis = 460L) {
             McpServerSettingsCard(
                 state = mcpState,
                 onServerId = mcpVm::setServerId,
@@ -1827,7 +1827,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-06", durationMillis = 460L) {
             Text("Google / YouTube Connector", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2099,7 +2099,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-07", durationMillis = 460L) {
             Text("Android Device Operator", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2135,7 +2135,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-08", durationMillis = 460L) {
             Text("AI model providers", style = MaterialTheme.typography.titleLarge)
             Text(
                 "Provider API key encrypted local vault-এ রাখা যাবে। Key সংরক্ষণ মানেই provider connection সফল হয়েছে—এমন নয়।",
@@ -2152,7 +2152,7 @@ private fun SettingsScreen(
         }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         item {
-            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-09", durationMillis = 460L) {
             Text("Local Master Brain · Qwen3.5-2B", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2195,7 +2195,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-10", durationMillis = 460L) {
             Text("OpenRouter free-only gateway", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2278,7 +2278,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-11", durationMillis = 460L) {
             Text("Encrypted personal memory", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2335,7 +2335,7 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-12", durationMillis = 460L) {
             Text("Offline voice & wake word", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(
@@ -2432,11 +2432,11 @@ private fun SettingsScreen(
             }
         }
         item {
-            MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
+            MotionEntrance(key = "settings-panel-13", durationMillis = 460L) {
             Text("Connectors", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Text(
-                    "GitHub · YouTube · Google services · MCP\nOAuth/PKCE adapters এখনো যুক্ত হয়নি। Connector authorization ও AI provider key পৃথক থাকবে।",
+                    "GitHub · YouTube · Google services · MCP\nYouTube uses Google Identity OAuth scopes; MCP uses owner-approved Streamable HTTP servers with encrypted credentials and tool allowlists. A GitHub connector and full Git object/history/PR automation are not integrated yet. AI-provider keys and connector credentials remain separate.",
                     Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodySmall
                 )
