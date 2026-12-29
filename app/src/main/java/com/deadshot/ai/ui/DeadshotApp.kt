@@ -666,12 +666,15 @@ class ChatViewModel(
         viewModelScope.launch {
             try {
                 if (activeBoardMeetingId == meetingId) {
-                    activeBoardJob?.cancel()
-                    activeBoardJob = null
+                    val running = activeBoardJob
                     activeBoardMeetingId = null
+                    activeBoardJob = null
+                    running?.cancelAndJoin()
                 }
-                speechOutput.stopPlayback()
+                stopBoardPlayback(meetingId)
                 boardMeetingController.pause(meetingId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: Exception) {
                 chats.add("assistant", "Board pause করা যায়নি: " + (failure.message ?: "unknown error"), "board-pause-error")
             }
@@ -694,12 +697,15 @@ class ChatViewModel(
         viewModelScope.launch {
             try {
                 if (activeBoardMeetingId == meetingId) {
-                    activeBoardJob?.cancel()
-                    activeBoardJob = null
+                    val running = activeBoardJob
                     activeBoardMeetingId = null
+                    activeBoardJob = null
+                    running?.cancelAndJoin()
                 }
-                speechOutput.stopPlayback()
+                stopBoardPlayback(meetingId)
                 boardMeetingController.stop(meetingId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: Exception) {
                 chats.add("assistant", "Board stop করা যায়নি: " + (failure.message ?: "unknown error"), "board-stop-error")
             }
