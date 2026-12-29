@@ -53,8 +53,6 @@ object AgentRoleCatalog {
             "Coordinate dependency-aware tasks and checkpoints.", "mission-runtime", "mission-receipt", "checkpoint-record"),
         role("android_device_operator", "Android Device Operator", AgentDomain.DEVICE,
             "Execute only owner-approved Android actions through supported APIs.", "device-broker", "permission-grant", "postcondition")
-        ,role("mcp_connector", "MCP Connector Operator", AgentDomain.OPERATIONS,
-            "Call only owner-approved MCP tools with schema validation, connector-specific privacy consent and host-defined risk classes.", "mcp-streamable-http-client", "tool-schema-validation", "connector-result", "origin-allowlist")
     )
 
     private fun role(
