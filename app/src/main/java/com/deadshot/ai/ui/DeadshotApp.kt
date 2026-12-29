@@ -131,6 +131,8 @@ import com.deadshot.ai.core.workflow.sha256
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.di.AppContainer
 import com.deadshot.ai.ui.McpServerSettingsViewModel
+import com.deadshot.ai.ui.LocalMotionIntensity
+import com.deadshot.ai.ui.rememberMotionIntensity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CoroutineStart
@@ -1572,6 +1574,7 @@ fun DeadshotApp(container: AppContainer) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val sharedBrowserView = remember(container) { WebView(context) }
+    val motionIntensity = rememberMotionIntensity()
     val motionFrames = rememberMotionFrameClock()
     DisposableEffect(container.browserSessionController, sharedBrowserView) {
         container.browserSessionController.attach(sharedBrowserView)
@@ -1584,7 +1587,7 @@ fun DeadshotApp(container: AppContainer) {
     val characterTheme = CharacterThemeCatalog.forMode(activeCharacterMode)
     val animatedThemeBackgroundTop by animateColorAsState(
         targetValue = Color(characterTheme.backgroundTopArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) androidx.compose.animation.core.snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-background-top"
     )
     val animatedThemeBackgroundBottom by animateColorAsState(
@@ -1694,7 +1697,10 @@ fun DeadshotApp(container: AppContainer) {
             errorContainer = animatedThemeMessageSurface
         )
     ) {
-    CompositionLocalProvider(LocalMotionFrame provides motionFrames) {
+    CompositionLocalProvider(
+        LocalMotionFrame provides motionFrames,
+        LocalMotionIntensity provides motionIntensity
+    ) {
     BackHandler(enabled = destination != Destination.CHAT || contextualSurface != ContextualSurface.NONE) {
         if (contextualSurface != ContextualSurface.NONE) {
             contextualSurface = ContextualSurface.NONE
@@ -4903,28 +4909,33 @@ private fun OrbCanvas(
     val angle = Math.toRadians(rotation.toDouble())
     val reverseRotation = -rotation * 1.37f
     val darkMode = characterMode == AssistantCharacterMode.DARK
-    val personaAccent = if (darkMode) Color(0xFFE54858) else Color(0xFF74D6E7)
+    val characterTheme = CharacterThemeCatalog.forMode(characterMode)
+    val motionIntensity = LocalMotionIntensity.current
+    val personaAccent = Color(characterTheme.primaryAccentArgb)
+    val accentSecondary = Color(characterTheme.secondaryAccentArgb)
+    val activeGlow = Color(characterTheme.activeGlowArgb)
     val targetColor = when (audioMode) {
-        AudioUiMode.LISTENING -> if (darkMode) Color(0xFFFF6978) else Color(0xFF68E0BD)
-        AudioUiMode.SPEAKING -> if (darkMode) Color(0xFFFF354F) else Color(0xFFB0A0FF)
-        AudioUiMode.ERROR -> Color(0xFFFF7B83)
-        AudioUiMode.THINKING -> if (darkMode) Color(0xFFC42E49) else Color(0xFFFFC66D)
+        AudioUiMode.LISTENING -> activeGlow
+        AudioUiMode.SPEAKING -> accentSecondary
+        AudioUiMode.ERROR -> MaterialTheme.colorScheme.error
+        AudioUiMode.THINKING -> accentSecondary
         AudioUiMode.IDLE -> when (state) {
             MotionState.COMPLETED -> personaAccent
-            MotionState.VERIFIED -> Color(0xFF68E0BD)
-            MotionState.FAILED, MotionState.CANCELLED -> Color(0xFFFF7B83)
+            MotionState.VERIFIED -> activeGlow
+            MotionState.FAILED, MotionState.CANCELLED -> MaterialTheme.colorScheme.error
             MotionState.AWAITING_APPROVAL -> Color(0xFFFFC66D)
-            MotionState.PAUSED -> if (darkMode) Color(0xFF9B263B) else Color(0xFFB0A0FF)
+            MotionState.PAUSED -> accentSecondary
             else -> personaAccent
         }
     }
     val color by animateColorAsState(
         targetValue = targetColor,
-        animationSpec = tween(durationMillis = if (darkMode) 520 else 420),
+        animationSpec = if (motionIntensity <= 0.12f) androidx.compose.animation.core.snap()
+            else tween(durationMillis = if (darkMode) 520 else 420),
         label = "character-orb-accent"
     )
-    val coreShell = if (darkMode) Color(0xFF1A0A11) else Color(0xFF101D31)
-    val coreHighlight = if (darkMode) Color(0xFF3A101C) else Color(0xFF1C3854)
+    val coreShell = Color(characterTheme.surfaceArgb)
+    val coreHighlight = Color(characterTheme.elevatedSurfaceArgb)
     Canvas(Modifier.size(148.dp).semantics {
         contentDescription = when (audioMode) {
             AudioUiMode.LISTENING -> "DEADSHOT শুনছে"
@@ -4948,7 +4959,7 @@ private fun OrbCanvas(
         val center = Offset(size.width / 2f, size.height / 2f)
         val radius = size.minDimension / 2f
         val outerGlow = Brush.radialGradient(
-            colors = listOf(color.copy(alpha = 0.30f), color.copy(alpha = 0.07f), Color.Transparent),
+            colors = listOf(color.copy(alpha = 0.30f), color.copy(alpha = 0.07f), color.copy(alpha = 0f)),
             center = center,
             radius = radius * 0.98f
         )
@@ -4995,7 +5006,7 @@ private fun OrbCanvas(
                 style = Stroke(width = radius * 0.022f, cap = StrokeCap.Round)
             )
             drawArc(
-                color = (if (darkMode) Color(0xFFFFCFD5) else Color(0xFFDAF7FF)).copy(alpha = 0.32f),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f),
                 startAngle = 28f,
                 sweepAngle = 38f,
                 useCenter = false,
@@ -5048,8 +5059,8 @@ private fun OrbCanvas(
 
         val coreBrush = Brush.radialGradient(
             colors = listOf(
-                Color(0xFFFFFFFF),
-                Color(0xFFEAFBFF),
+                MaterialTheme.colorScheme.onSurface,
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
                 color.copy(alpha = 0.92f),
                 coreHighlight
             ),
@@ -5064,7 +5075,7 @@ private fun OrbCanvas(
             style = Stroke(width = radius * 0.020f)
         )
         drawCircle(brush = coreBrush, radius = radius * 0.245f * scale, center = center)
-        drawCircle(Color.White.copy(alpha = 0.78f), radius * 0.046f * scale,
+        drawCircle(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), radius * 0.046f * scale,
             Offset(center.x - radius * 0.10f, center.y - radius * 0.12f))
     }
 }
