@@ -249,8 +249,9 @@ class DebateSessionController(
         ) { "Only the registered independent Verifier character may converge a Debate." }
         val verifiedEvidenceIds = validateEvidenceIds(evidenceIds)
         require(verifiedEvidenceIds.isNotEmpty()) { "Verifier evidence is required." }
-        require(verifiedEvidenceIds.all { evidenceId -> evidenceId in current.availableEvidenceIds }) {
-            "The verifier may cite only evidence attached to this Debate session."
+        val citedInTranscript = current.turns.flatMap { it.evidenceIds }.toSet()
+        require(verifiedEvidenceIds.all { evidenceId -> evidenceId in citedInTranscript }) {
+            "The verifier may cite only evidence actually cited by a Debate turn."
         }
         val normalizedSummary = summary?.trim()
         require(summary == null || !normalizedSummary.isNullOrBlank() &&
@@ -310,8 +311,11 @@ class DebateSessionController(
                 VERIFIER_ID !in session.participantIds
             ) { "Persisted Debate verifier identity is invalid." }
             val verifierEvidence = validateEvidenceIdSyntax(session.verifierEvidenceIds)
-            require(verifierEvidence.isNotEmpty() && verifierEvidence.all { it in available }) {
-                "Persisted Debate verifier evidence is invalid."
+            val citedInTranscript = session.turns.flatMap { it.evidenceIds }.toSet()
+            require(verifierEvidence.isNotEmpty() &&
+                verifierEvidence.all { it in available && it in citedInTranscript }
+            ) {
+                "Persisted Debate verifier evidence was not cited by the transcript."
             }
         } else {
             require(session.verifierEvidenceIds.isEmpty()) {
