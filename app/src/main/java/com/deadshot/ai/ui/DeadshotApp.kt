@@ -532,7 +532,12 @@ class ChatViewModel(
     }
 
     fun closeAgentConversation() {
-        personalAgentConversationRuntime.dismiss()
+        if (personalAgentConversationRuntime.activeAgentId.value == null) return
+        personalAgentConversationRuntime.beginDismiss()
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(360L)
+            personalAgentConversationRuntime.dismiss()
+        }
     }
 
     fun stopPersonalBoardroom() {
