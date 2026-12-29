@@ -5,7 +5,7 @@ enum class ActionRisk { ROUTINE_REVERSIBLE, SENSITIVE_EXTERNAL, DESTRUCTIVE_OR_I
 enum class ActionKind {
     OPEN_APP, NAVIGATE_UI, SCROLL_OR_SEARCH, CREATE_LOCAL_DRAFT, EDIT_LOCAL_DRAFT, READ_LOCAL_FILE,
     SEND_MESSAGE, PUBLISH_CONTENT, PURCHASE_OR_TRANSFER, CHANGE_ACCOUNT_SECURITY,
-    SHARE_PRIVATE_DATA, DELETE_OR_OVERWRITE_DATA, INSTALL_CODE_OR_APP, GRANT_PERMISSION, UNKNOWN
+    SHARE_PRIVATE_DATA, DELETE_OR_OVERWRITE_DATA, INSTALL_CODE_OR_APP, GRANT_PERMISSION, MCP_TOOL_CALL, UNKNOWN
 }
 
 data class ApprovalDecision(val required: Boolean, val risk: ActionRisk, val reason: String)
@@ -13,7 +13,8 @@ data class ApprovalDecision(val required: Boolean, val risk: ActionRisk, val rea
 object ActionRiskPolicy {
     fun classify(kind: ActionKind): ActionRisk = when (kind) {
         ActionKind.OPEN_APP, ActionKind.NAVIGATE_UI, ActionKind.SCROLL_OR_SEARCH,
-        ActionKind.CREATE_LOCAL_DRAFT, ActionKind.EDIT_LOCAL_DRAFT, ActionKind.READ_LOCAL_FILE ->
+        ActionKind.CREATE_LOCAL_DRAFT, ActionKind.EDIT_LOCAL_DRAFT, ActionKind.READ_LOCAL_FILE,
+        ActionKind.MCP_TOOL_CALL ->
             ActionRisk.ROUTINE_REVERSIBLE
         ActionKind.SEND_MESSAGE, ActionKind.PUBLISH_CONTENT, ActionKind.PURCHASE_OR_TRANSFER,
         ActionKind.CHANGE_ACCOUNT_SECURITY, ActionKind.SHARE_PRIVATE_DATA, ActionKind.GRANT_PERMISSION ->
