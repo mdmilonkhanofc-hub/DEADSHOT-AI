@@ -154,18 +154,33 @@ class OpenRouterFreeProvider(
                 val token = apiKey()?.trim().orEmpty()
                 require(token.isNotBlank()) { "OpenRouter API key is unavailable." }
                 val selected = gate.selectedModel ?: error("No verified :free model is selected.")
-                val body = JSONObject()
-                    .put("model", selected)
-                    .put("messages", JSONArray().put(
-                        JSONObject().put("role", "user").put("content", request.prompt)
-                    ))
-                    .put("max_tokens", MAX_OUTPUT_TOKENS)
-                    .put("stream", false)
-                    .put("provider", JSONObject()
-                        .put("allow_fallbacks", false)
-                        .put("data_collection", "deny")
-                    )
-                val response = postJson(CHAT_ENDPOINT, token, body)
+                val selectedMetadata = gate.freeModels.firstOrNull { it.id == selected }
+                    ?: error("Selected model is not present in the current verified catalogue.")
+                if (request.image != null) {
+                    require(selectedMetadata.supportsImages && supportsImages) {
+                        "The selected :free model does not advertise explicitly zero-cost image input."
+                    }
+                }
+                val body = if (request.image != null) {
+                    OpenRouterFreeVisionPolicy.buildResponsesImagePayload(selected, request.prompt, request.image)
+                } else {
+                    JSONObject()
+                        .put("model", selected)
+                        .put("messages", JSONArray().put(
+                            JSONObject().put("role", "user").put("content", request.prompt)
+                        ))
+                        .put("max_tokens", MAX_OUTPUT_TOKENS)
+                        .put("stream", false)
+                        .put("provider", JSONObject()
+                            .put("allow_fallbacks", false)
+                            .put("data_collection", "deny")
+                        )
+                }
+                val response = if (request.image != null) {
+                    postJson(RESPONSES_ENDPOINT, token, body)
+                } else {
+                    postJson(CHAT_ENDPOINT, token, body)
+                }
                 val actualModel = response.optString("model")
                 require(actualModel == selected && actualModel.endsWith(":free")) {
                     "Returned model identity does not match the selected :free endpoint."
