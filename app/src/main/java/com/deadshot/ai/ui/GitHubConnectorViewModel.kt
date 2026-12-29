@@ -56,8 +56,10 @@ class GitHubConnectorViewModel(
             return
         }
         if (mutableState.value.busy) return
-        mutableState.value = mutableState.value.copy(busy = true, message = "Saving token securely and verifying GitHub identity…")
+        val previousUiState = mutableState.value
+        mutableState.value = previousUiState.copy(busy = true, message = "Saving token securely and verifying GitHub identity…")
         viewModelScope.launch {
+            var preservedConnection: GitHubConnectionUiState? = null
             val result = try {
                 val previousToken = withContext(Dispatchers.IO) {
                     vault.getForAdapter(GITHUB_PROVIDER_ID)
@@ -81,6 +83,9 @@ class GitHubConnectorViewModel(
                             failure
                         )
                     }
+                    if (restore.isSuccess && previousToken != null && previousUiState.connected) {
+                        preservedConnection = previousUiState
+                    }
                     throw failure
                 }
                 Result.success(identity)
@@ -97,10 +102,14 @@ class GitHubConnectorViewModel(
                         message = "Connected as ${identity.login}. Token remains encrypted in Android Keystore-backed storage."
                     )
                 },
-                onFailure = {
-                    GitHubConnectionUiState(
+                onFailure = { failure ->
+                    preservedConnection?.copy(
+                        busy = false,
+                        message = "New token was rejected; previous encrypted connection was restored. " +
+                            (failure.message ?: "GitHub identity verification failed.")
+                    ) ?: GitHubConnectionUiState(
                         connected = false,
-                        message = it.message ?: "GitHub identity verification failed. Check token scopes and network."
+                        message = failure.message ?: "GitHub identity verification failed. Check token scopes and network."
                     )
                 }
             )
