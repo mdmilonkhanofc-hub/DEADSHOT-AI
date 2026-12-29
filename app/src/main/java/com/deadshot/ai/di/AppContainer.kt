@@ -5,6 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
 import com.deadshot.ai.core.brain.LocalCommandParser
+import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
+import com.deadshot.ai.core.audio.AudioModelPackInstaller
+import com.deadshot.ai.core.audio.DeadshotAudioSessionFactory
+import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.capability.CapabilityRegistry
 import com.deadshot.ai.core.capability.OfflineBehavior
 import com.deadshot.ai.core.capability.RiskLevel
@@ -36,12 +40,16 @@ import com.deadshot.ai.core.skills.SkillMotionTestVector
 import com.deadshot.ai.core.skills.SkillRegistrationService
 import com.deadshot.ai.ui.ChatViewModel
 import com.deadshot.ai.ui.ProviderSettingsViewModel
+import com.deadshot.ai.ui.AudioRuntimeViewModel
 
 class AppContainer(context: Context) {
     private val database = Room.databaseBuilder(
         context.applicationContext, DeadshotDatabase::class.java, "deadshot-local.db"
     ).build()
     val connectivityMonitor = ConnectivityMonitor(context.applicationContext)
+    val offlineAsrRuntime = OfflineAsrRuntime(context.applicationContext)
+    val audioModelPackInstaller = AudioModelPackInstaller(context.applicationContext)
+    val narrationEngine = AndroidPlatformNarrationEngine(context.applicationContext)
     val motionRuntime = MotionRuntime()
     val missionRuntime = MissionRuntime(EncryptedMissionJournal(context.applicationContext))
     val specialistWorkerRegistry = SpecialistWorkerRegistry()
@@ -99,6 +107,19 @@ class AppContainer(context: Context) {
     )
     val chatFactory = factory { ChatViewModel(chats, execution, connectivityMonitor, motionRuntime) }
     val settingsFactory = factory { ProviderSettingsViewModel(apiKeyVault) }
+    val audioSettingsFactory = factory {
+        AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, offlineAsrRuntime)
+    }
+    val audioSessionFactory = DeadshotAudioSessionFactory(
+        installer = audioModelPackInstaller,
+        asr = offlineAsrRuntime,
+        onTranscript = { transcription ->
+            chats.add("user", transcription.text, "voice")
+            val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
+            chats.add("assistant", reply.text, "voice-response")
+            reply.text
+        }
+    )
 
     private fun <T : ViewModel> factory(createViewModel: () -> T): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
