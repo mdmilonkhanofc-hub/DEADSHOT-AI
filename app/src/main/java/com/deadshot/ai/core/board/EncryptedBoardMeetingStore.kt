@@ -57,11 +57,12 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
         cipher.updateAAD(HEADER)
-        val encrypted = ByteBuffer.allocate(HEADER.size + 1 + cipher.iv.size + cipher.doFinal(plaintext).size)
+        val ciphertext = cipher.doFinal(plaintext)
+        val encrypted = ByteBuffer.allocate(HEADER.size + 1 + cipher.iv.size + ciphertext.size)
             .put(HEADER)
             .put(cipher.iv.size.toByte())
             .put(cipher.iv)
-            .put(cipher.doFinal(plaintext))
+            .put(ciphertext)
             .array()
         require(encrypted.size <= MAX_STORE_BYTES) {
             "Encrypted Board Meeting store exceeded its size limit."
@@ -191,7 +192,7 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
         }
     }
 
-    private fun strings(values: List<String>) = JSONArray().apply { values.forEach(::put) }
+    private fun strings(values: List<String>) = JSONArray().apply { values.forEach { value -> put(value) } }
 
     private fun readStrings(array: JSONArray, max: Int): List<String> {
         require(array.length() <= max)
