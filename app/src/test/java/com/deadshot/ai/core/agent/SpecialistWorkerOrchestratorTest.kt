@@ -27,13 +27,33 @@ class SpecialistWorkerOrchestratorTest {
             override val adapterId = "test.research"
             override val version = "1.0"
             override val requiredEngineId = "source-retrieval"
-            override suspend fun execute(task: AgentTask) = AgentWorkerResult(
-                task.id, task.roleId, AgentExecutionStatus.SUCCEEDED, "Found one source.",
-                adapterId, version, listOf(AgentClaim("claim-1", "value", "source:1"))
-            )
+            override suspend fun execute(task: AgentTask): AgentWorkerResult {
+                val output = "Found one source."
+                return AgentWorkerResult(
+                    task.id, task.roleId, AgentExecutionStatus.SUCCEEDED, output,
+                    adapterId, version, listOf(AgentClaim("claim-1", "value", "source:1")),
+                    verificationReceipt = verifiedReceipt(task, adapterId, version, output)
+                )
+            }
         })
         val result = SpecialistWorkerOrchestrator(registry).execute(listOf(task())).single()
         assertEquals(AgentExecutionStatus.SUCCEEDED, result.status)
+    }
+
+    @Test fun adapterCannotClaimVerifiedSuccessWithoutReceipt() = runBlocking {
+        val registry = SpecialistWorkerRegistry()
+        registry.register(object : SpecialistWorkerAdapter {
+            override val roleId = "research_evidence"
+            override val adapterId = "test.unverified-research"
+            override val version = "1.0"
+            override val requiredEngineId = "source-retrieval"
+            override suspend fun execute(task: AgentTask) = AgentWorkerResult(
+                task.id, task.roleId, AgentExecutionStatus.SUCCEEDED, "Claimed without proof.",
+                adapterId, version
+            )
+        })
+        val result = SpecialistWorkerOrchestrator(registry).execute(listOf(task())).single()
+        assertEquals(AgentExecutionStatus.FAILED, result.status)
     }
 
     @Test fun workerDeadlineReturnsTimedOutResult() = runBlocking {
@@ -85,15 +105,45 @@ class SpecialistWorkerOrchestratorTest {
     }
 
     @Test fun aggregatorPreservesConflictingClaims() {
+        val firstTask = task()
+        val secondTask = AgentTask(
+            id = "task-2",
+            roleId = "independent_qa",
+            instruction = "Check the claim.",
+            scope = AgentTaskScope(setOf("evidence-verifier"), AgentDataClass.PUBLIC, 1_000, false)
+        )
+        val firstOutput = "A"
+        val secondOutput = "B"
         val results = listOf(
-            AgentWorkerResult("a", "research_evidence", AgentExecutionStatus.SUCCEEDED, "A", "r1", "1",
-                listOf(AgentClaim("claim", "yes", "source:1"))),
-            AgentWorkerResult("b", "independent_qa", AgentExecutionStatus.SUCCEEDED, "B", "r2", "1",
-                listOf(AgentClaim("claim", "no", "source:2")))
+            AgentWorkerResult(
+                firstTask.id, firstTask.roleId, AgentExecutionStatus.SUCCEEDED, firstOutput, "r1", "1",
+                listOf(AgentClaim("claim", "yes", "source:1")),
+                verificationReceipt = verifiedReceipt(firstTask, "r1", "1", firstOutput)
+            ),
+            AgentWorkerResult(
+                secondTask.id, secondTask.roleId, AgentExecutionStatus.SUCCEEDED, secondOutput, "r2", "1",
+                listOf(AgentClaim("claim", "no", "source:2")),
+                verificationReceipt = verifiedReceipt(secondTask, "r2", "1", secondOutput)
+            )
         )
         val aggregated = IndependentResultAggregator.aggregate(results)
         assertTrue(aggregated.conflicts.containsKey("claim"))
     }
+
+    private fun verifiedReceipt(
+        task: AgentTask,
+        adapterId: String,
+        version: String,
+        output: String
+    ) = AgentVerificationReceipt.create(
+        task = task,
+        adapterId = adapterId,
+        adapterVersion = version,
+        artifactId = "artifact-" + task.id,
+        artifactSha256 = "a".repeat(64),
+        evidenceReference = "test-verifier:" + task.id,
+        output = output
+    )
 
     private fun task() = AgentTask(
         id = "task-1", roleId = "research_evidence", instruction = "Find evidence.",
