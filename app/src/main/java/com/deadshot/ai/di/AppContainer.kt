@@ -67,6 +67,7 @@ import com.deadshot.ai.core.mission.MissionRuntime
 import com.deadshot.ai.core.agent.SpecialistWorkerRegistry
 import com.deadshot.ai.core.agent.SpecialistWorkerOrchestrator
 import com.deadshot.ai.core.agent.AgentRoleCatalog
+import com.deadshot.ai.core.agent.AgentRoleSkillBindings
 import com.deadshot.ai.core.agent.ModelAssistedSpecialistWorkerAdapter
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.network.ConnectivityMonitor
@@ -478,25 +479,9 @@ class AppContainer(context: Context) {
         // registered professional skill; no profile is created for a catalogue-only item.
         professionalSkillMotionProvisioner.provisionRegisteredSkills(professionalSkillRegistry)
 
-        val productionAgentSkills = listOf(
-            "research_evidence" to "research_verification",
-            "documentary_architect" to "documentary_story_architect",
-            "documentary_scriptwriter" to "documentary_scriptwriter",
-            "visual_director" to "cinematic_storyboard_director",
-            "motion_graphics" to "motion_graphics_typography",
-            "voice_director" to "voice_director",
-            "sound_designer" to "sound_designer",
-            "video_editor" to "professional_video_editor",
-            "timeline_editor" to "creator_timeline_editor",
-            "thumbnail_metadata" to "thumbnail_metadata_strategist",
-            "copyright_auditor" to "copyright_licensing_auditor",
-            "independent_qa" to "documentary_quality_controller",
-            "youtube_strategist" to "youtube_channel_analyst",
-            "project_archivist" to "project_memory_archivist",
-            "workflow_orchestrator" to "workflow_orchestrator",
-            "android_device_operator" to "android_device_operator"
-        )
-        productionAgentSkills.forEach { (roleId, skillId) ->
+        AgentRoleSkillBindings.all.forEach { binding ->
+            val roleId = binding.roleId
+            val skillId = binding.skillId
             specialistWorkerRegistry.register(
                 SkillBackedSpecialistWorkerAdapter(
                     roleId = roleId,
