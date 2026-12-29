@@ -163,8 +163,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
                 if (ActionRiskPolicy.isFinancialOperation(ActionKind.NAVIGATE_UI, financialContext) && !ownerApproved) {
                     return AccessibilityActionReceipt(false, "Payment-related UI action withheld. It requires the workflow's explicit owner-approval step.")
                 }
-                val found = runCatching { root.findAccessibilityNodeInfosByText(target).orEmpty() }
-                    .getOrDefault(emptyList())
+                val found = findExactVisibleNodes(root, target, editableOnly = false)
                     .filter { node ->
                         node.isVisibleToUser && !node.isPassword && exactLabelMatch(node, target)
                     }
@@ -217,8 +216,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
                 if (ActionRiskPolicy.isFinancialOperation(ActionKind.EDIT_LOCAL_DRAFT, financialContext) && !ownerApproved) {
                     return AccessibilityActionReceipt(false, "Payment-related field entry withheld. It requires the workflow's explicit owner-approval step.")
                 }
-                val found = runCatching { root.findAccessibilityNodeInfosByText(label).orEmpty() }
-                    .getOrDefault(emptyList())
+                val found = findExactVisibleNodes(root, label, editableOnly = true)
                     .filter { node ->
                         node.isVisibleToUser && node.isEditable && node.isEnabled &&
                             !node.isPassword && exactLabelMatch(node, label)
@@ -273,6 +271,42 @@ class DeadshotAccessibilityService : AccessibilityService() {
             )
         }
 
+        /**
+         * Search the foreground accessibility tree by exact text, content
+         * description or editable-field hint. Bounds are copied so callers can
+         * safely release returned nodes without recycling the Android root.
+         */
+        private fun findExactVisibleNodes(
+            root: AccessibilityNodeInfo,
+            target: String,
+            editableOnly: Boolean
+        ): List<AccessibilityNodeInfo> {
+            val matches = mutableListOf<AccessibilityNodeInfo>()
+            var visited = 0
+            fun visit(node: AccessibilityNodeInfo, depth: Int) {
+                if (visited >= MAX_ACTION_TREE_NODES || depth > MAX_ACTION_TREE_DEPTH) return
+                visited++
+                if (node.isVisibleToUser &&
+                    (!editableOnly || node.isEditable) &&
+                    !node.isPassword &&
+                    exactLabelMatch(node, target)
+                ) {
+                    matches += AccessibilityNodeInfo.obtain(node)
+                }
+                val childCount = node.childCount.coerceAtMost(MAX_ACTION_CHILDREN)
+                for (index in 0 until childCount) {
+                    val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+                    try {
+                        visit(child, depth + 1)
+                    } finally {
+                        runCatching { child.recycle() }
+                    }
+                }
+            }
+            visit(root, 0)
+            return matches
+        }
+
         private fun exactLabelMatch(node: AccessibilityNodeInfo, target: String): Boolean {
             val text = node.text?.toString()?.trim().orEmpty()
             val description = node.contentDescription?.toString()?.trim().orEmpty()
@@ -324,6 +358,9 @@ class DeadshotAccessibilityService : AccessibilityService() {
         private const val MAX_ACTION_LABEL_CHARS = 120
         private const val MAX_TYPED_TEXT_CHARS = 2_000
         private const val MAX_ACTION_CONTEXT_CHARS = 2_500
+        private const val MAX_ACTION_TREE_NODES = 500
+        private const val MAX_ACTION_TREE_DEPTH = 16
+        private const val MAX_ACTION_CHILDREN = 80
         private val SENSITIVE_FIELD_LABEL = Regex(
             """(?i)(password|passcode|pin|otp|one.time.code|cvv|cvc|card number|account number|security code|পাসওয়ার্ড|পাসওয়ার্ড|পিন|ওটিপি|কার্ড নম্বর)"""
         )
