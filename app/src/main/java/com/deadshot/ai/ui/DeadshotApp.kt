@@ -149,7 +149,7 @@ class ProviderSettingsViewModel(
 ) : ViewModel() {
     val catalog = listOf(
         ProviderEntry("openrouter", "OpenRouter · Free models only",
-            "Only verified $0 :free model IDs are permitted. Paid fallback, tools and plugins are disabled.")
+            "Only verified \$0 :free model IDs are permitted. Paid fallback, tools and plugins are disabled.")
     )
     private val mutableState = MutableStateFlow(
         ProviderUiState(
@@ -565,7 +565,7 @@ private fun SettingsScreen(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Inference কেবল API quota handshake-এর পরে $0 :free model-এ যাবে। Paid fallback, paid model ID, web-search add-on এবং tool/plugin request পাঠানো হয় না। API key রাখা মানেই inference চালু নয়।",
+                        "Inference কেবল API quota handshake-এর পরে \$0 :free model-এ যাবে। Paid fallback, paid model ID, web-search add-on এবং tool/plugin request পাঠানো হয় না। API key রাখা মানেই inference চালু নয়।",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {

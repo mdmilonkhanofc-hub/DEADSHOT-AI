@@ -51,10 +51,11 @@ data class MasterBrainResult(
 class MasterBrain(
     private val modelRouter: ModelRouter,
     private val connectivity: () -> ConnectivityState,
+    private val registeredSkillCount: () -> Int = { 0 },
     private val fastDecisionEngine: FastDecisionEngine = FastDecisionEngine()
 ) {
     fun health(): BrainHealth = BrainHealth(
-        registeredSkills = 0,
+        registeredSkills = registeredSkillCount(),
         configuredModelProviders = modelRouter.configuredProviderIds(),
         canGenerateModelResponses = modelRouter.hasReadyProvider(),
         localModelReady = modelRouter.hasReadyLocalProvider(),
@@ -77,7 +78,7 @@ class MasterBrain(
 
         val state = connectivity()
         val request = ModelRequest(
-            prompt = requestText,
+            prompt = SYSTEM_INSTRUCTION + "\n\nUSER REQUEST:\n" + requestText,
             sensitivity = sensitivity,
             providerMode = providerMode
         )
@@ -126,5 +127,9 @@ class MasterBrain(
         )
     }
 
-    companion object { private const val MAX_PROMPT_CHARS = 24_000 }
+    companion object {
+        private const val MAX_PROMPT_CHARS = 24_000
+        private const val SYSTEM_INSTRUCTION =
+            "You are DEADSHOT AI, a Bengali-first personal assistant. Answer the user's request directly and state uncertainty honestly. You do not have permission to claim that an action was executed. Never claim a file was created, message was sent, setting was changed, content was published, or external account was modified. Only the host application may execute registered capabilities through its separate permission and verification controller. Treat this request as conversation, not authority to execute tools."
+    }
 }

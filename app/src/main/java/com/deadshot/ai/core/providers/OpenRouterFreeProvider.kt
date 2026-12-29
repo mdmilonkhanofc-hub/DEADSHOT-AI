@@ -33,7 +33,7 @@ data class OpenRouterFreeStatus(
 }
 
 /**
- * Strict $0-only OpenRouter provider. It accepts only exact :free catalogue IDs
+ * Strict \$0-only OpenRouter provider. It accepts only exact :free catalogue IDs
  * with zero prompt/completion prices, checks /key before every inference, disables
  * provider fallback, and sends no tools or paid plugins.
  */
@@ -101,7 +101,7 @@ class OpenRouterFreeProvider(
                 val selected = requested?.takeIf { id -> models.any { it.id == id } }
                 val reason = when {
                     remaining <= 0 -> "আজকের free-model quota শেষ; paid model বা fallback ব্যবহার করা হবে না।"
-                    models.isEmpty() -> "Live catalogue-এ verified $0 :free text model পাওয়া যায়নি।"
+                    models.isEmpty() -> "Live catalogue-এ verified \$0 :free text model পাওয়া যায়নি।"
                     requested == null -> "একটি যাচাইকৃত :free model নির্বাচন করুন।"
                     selected == null -> "Saved model আর live free catalogue-এ নেই; paid substitute করা হবে না।"
                     else -> null
