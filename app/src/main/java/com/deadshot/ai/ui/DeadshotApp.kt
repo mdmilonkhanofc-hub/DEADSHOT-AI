@@ -147,6 +147,7 @@ data class ProviderUiState(
     val openRouterStatus: com.deadshot.ai.core.providers.OpenRouterFreeStatus? = null,
     val openRouterEnabled: Boolean = false,
     val allowPersonalData: Boolean = false,
+    val allowImageDataTransfer: Boolean = false,
     val openRouterChecking: Boolean = false,
     val localModelInstalled: Boolean = false,
     val localModelLoaded: Boolean = false,
@@ -171,7 +172,8 @@ class ProviderSettingsViewModel(
     private val mutableState = MutableStateFlow(
         ProviderUiState(
             openRouterEnabled = openRouterConfig.isEnabled(),
-            allowPersonalData = openRouterConfig.allowPersonalData()
+            allowPersonalData = openRouterConfig.allowPersonalData(),
+            allowImageDataTransfer = openRouterConfig.allowImageDataTransfer()
         )
     )
     val state = mutableState.asStateFlow()
@@ -212,11 +214,13 @@ class ProviderSettingsViewModel(
                     if (id == "openrouter") {
                         openRouterConfig.setEnabled(false)
                         openRouterConfig.setAllowPersonalData(false)
+                        openRouterConfig.setAllowImageDataTransfer(false)
                     }
                     mutableState.value = ProviderUiState(
                         saved = runCatching { vault.listProviderIds() }.getOrDefault(emptySet()),
                         openRouterEnabled = false,
                         allowPersonalData = false,
+                        allowImageDataTransfer = false,
                         message = "সংরক্ষিত provider key মুছে ফেলা হয়েছে এবং inference বন্ধ করা হয়েছে।"
                     )
                 }
@@ -249,6 +253,21 @@ class ProviderSettingsViewModel(
         }
     }
 
+    fun setAllowImageDataTransfer(enabled: Boolean) {
+        viewModelScope.launch {
+            openRouterConfig.setAllowImageDataTransfer(enabled)
+            mutableState.value = mutableState.value.copy(
+                allowImageDataTransfer = enabled,
+                message = if (enabled) {
+                    "Image transfer owner opt-in-এ enabled হয়েছে। শুধুমাত্র explicit CLOUD_ONLY request, live image-capable :free model এবং zero image-price gate পাস করলে image পাঠানো হবে."
+                } else {
+                    "Image data transfer বন্ধ; image bytes cloud provider-এ পাঠানো হবে না."
+                }
+            )
+            if (openRouterConfig.isEnabled()) refreshOpenRouterStatus()
+        }
+    }
+
     fun selectOpenRouterModel(modelId: String) {
         viewModelScope.launch {
             runCatching { openRouterConfig.setSelectedModel(modelId) }
@@ -267,6 +286,7 @@ class ProviderSettingsViewModel(
                     openRouterChecking = false,
                     openRouterEnabled = openRouterConfig.isEnabled(),
                     allowPersonalData = openRouterConfig.allowPersonalData(),
+                    allowImageDataTransfer = openRouterConfig.allowImageDataTransfer(),
                     message = status.reason
                 )
             }.onFailure {
