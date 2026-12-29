@@ -49,8 +49,10 @@ object ActionRiskPolicy {
         val activeIntent = normalized
             .replace(NEGATED_INTENT, " ")
             .replace(BENGALI_NEGATED_INTENT, " ")
-        val destructive = DESTRUCTIVE_INTENT.containsMatchIn(activeIntent)
-        val sensitive = SENSITIVE_INTENT.containsMatchIn(activeIntent)
+        val destructive = DESTRUCTIVE_INTENT.containsMatchIn(activeIntent) ||
+            BENGALI_DESTRUCTIVE_INTENT.containsMatchIn(activeIntent)
+        val sensitive = SENSITIVE_INTENT.containsMatchIn(activeIntent) ||
+            BENGALI_SENSITIVE_INTENT.containsMatchIn(activeIntent)
         if (!destructive && !sensitive) return declared
 
         return if (destructive) {
@@ -77,7 +79,13 @@ object ActionRiskPolicy {
     private val NEGATED_INTENT = Regex(
         """\b(do not|don't|dont|never|without|not to|avoid)\s+(?:[a-z]+\s+){0,3}(?:publish|post|upload|schedule|pay|purchase|buy|transfer|send|share|grant|revoke|delete|remove|erase|overwrite)\b"""
     )
+    private val BENGALI_SENSITIVE_INTENT = Regex(
+        """(?:পাবলিশ|প্রকাশ কর|আপলোড|পোস্ট কর|শিডিউল কর|পেমেন্ট|পে কর|কিনে ফেল|ট্রান্সফার|টাকা পাঠা|পাঠিয়ে দাও|পাঠিয়ে দাও|শেয়ার|শেয়ার|কমেন্টের উত্তর|পাসওয়ার্ড বদল|পাসওয়ার্ড বদল|অ্যাকাউন্ট সেটিংস বদল|অনুমতি দাও)"""
+    )
+    private val BENGALI_DESTRUCTIVE_INTENT = Regex(
+        """(?:ডিলিট|মুছে ফেল|মুছে দাও|স্থায়ীভাবে মুছে|স্থায়ীভাবে মুছে|ওভাররাইট|আনইনস্টল)"""
+    )
     private val BENGALI_NEGATED_INTENT = Regex(
-        """(?:করবে না|করবেন না|করো না|কোরো না|করার দরকার নেই|দিও না|দেবেন না|পাঠাবে না|পাঠাবেন না).{0,32}(?:পাবলিশ|প্রকাশ|আপলোড|ডিলিট|মুছে|পেমেন্ট|ট্রান্সফার|শেয়ার|শেয়ার|পাঠা)"""
+        """(?:(?:করবে না|করবেন না|করো না|কোরো না|করার দরকার নেই|দিও না|দেবেন না|পাঠাবে না|পাঠাবেন না).{0,32}(?:পাবলিশ|প্রকাশ|আপলোড|ডিলিট|মুছে|পেমেন্ট|ট্রান্সফার|শেয়ার|শেয়ার|পাঠা)|(?:পাবলিশ|প্রকাশ|আপলোড|ডিলিট|মুছে|পেমেন্ট|ট্রান্সফার|শেয়ার|শেয়ার|পাঠা).{0,24}(?:করবে না|করবেন না|করো না|কোরো না|করার দরকার নেই|দিও না|দেবেন না|পাঠাবে না|পাঠাবেন না))"""
     )
 }
