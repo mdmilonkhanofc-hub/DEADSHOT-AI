@@ -13,6 +13,9 @@ interface InferenceEngine {
      */
     val state: StateFlow<State>
 
+    /** Actual native llama.cpp model-load progress (0f..1f). */
+    val loadProgress: StateFlow<Float>
+
     /**
      * Load a model from the given path.
      *

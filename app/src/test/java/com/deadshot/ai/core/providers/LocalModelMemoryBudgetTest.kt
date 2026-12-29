@@ -21,11 +21,11 @@ class LocalModelMemoryBudgetTest {
         )
         val largerContext = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
             modelBytes = modelBytes,
-            contextTokens = LocalModelMemoryBudget.MAX_CONTEXT_TOKENS,
+            contextTokens = 32_768,
             concurrentAudioWorkers = 0
         )
         assertEquals(24L * 1024L * 1024L, withAudio - base)
-        assertEquals(128L * 1024L * 1024L, largerContext - base)
+        assertEquals(480L * 1024L * 1024L, largerContext - base)
     }
 
     @Test
@@ -34,8 +34,9 @@ class LocalModelMemoryBudgetTest {
         val required = LocalModelMemoryBudget.requiredRamBytes(modelBytes)
         val expected = modelBytes + modelBytes / 16L +
             192L * 1024L * 1024L +
-            2_048L * 64L * 1024L +
-            96L * 1024L * 1024L
+            2_048L * 16L * 1024L +
+            96L * 1024L * 1024L +
+            384L * 1024L * 1024L
         assertEquals(expected, required)
     }
 

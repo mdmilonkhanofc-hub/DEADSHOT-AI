@@ -27,6 +27,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import java.security.MessageDigest
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -871,6 +872,11 @@ data class ProviderUiState(
     val localModelLoaded: Boolean = false,
     val localModelName: String = "No local model",
     val localModelBusy: Boolean = false,
+    val localModelDownloadProgress: Float? = null,
+    val localModelDownloadBytes: Long = 0L,
+    val localModelDownloadTotalBytes: Long = 0L,
+    val localModelLoadProgress: Float = 0f,
+    val localModelLoading: Boolean = false,
     val localAvailableRamBytes: Long = 0L,
     val dynamicAgents: List<DynamicAgentRecord> = emptyList(),
     val geminiSlots: List<GeminiSlotState> = emptyList()
@@ -1251,8 +1257,8 @@ class ProviderSettingsViewModel(
         val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         val memory = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
         mutableState.value = mutableState.value.copy(
-            localModelInstalled = localRuntime.isQwen35Installed,
-            localModelLoaded = localRuntime.isQwen35Loaded,
+            localModelInstalled = localRuntime.isQwen25Installed,
+            localModelLoaded = localRuntime.isQwen25Loaded,
             localModelName = localRuntime.selectedModelDisplayName,
             localAvailableRamBytes = memory.availMem
         )
@@ -1263,12 +1269,31 @@ class ProviderSettingsViewModel(
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(
                 localModelBusy = true,
-                message = "Qwen3.5-2B text model downloading; no model is bundled in the APK."
+                localModelDownloadProgress = 0f,
+                localModelDownloadBytes = 0L,
+                localModelDownloadTotalBytes = 0L,
+                localModelLoading = false,
+                message = "Qwen2.5-1.5B-Instruct Q4_K_M downloading. GGUF weights are not bundled in the APK."
             )
             try {
-                runCatchingCancellable { localRuntime.downloadQwen35MasterBrainBundle() }
+                runCatchingCancellable {
+                    localRuntime.downloadQwen25MasterBrainModel { downloaded, total ->
+                        mutableState.update { current ->
+                            current.copy(
+                                localModelDownloadProgress = if (total > 0L) {
+                                    (downloaded.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f)
+                                } else null,
+                                localModelDownloadBytes = downloaded,
+                                localModelDownloadTotalBytes = total
+                            )
+                        }
+                    }
+                }
                     .onSuccess {
-                        mutableState.value = mutableState.value.copy(message = "Qwen3.5-2B GGUF downloaded and SHA-256 verified in app-private storage.")
+                        mutableState.value = mutableState.value.copy(
+                            localModelDownloadProgress = 1f,
+                            message = "Qwen2.5-1.5B-Instruct Q4_K_M downloaded, GGUF-checked and SHA-256 verified."
+                        )
                         refreshLocalModel()
                     }
                     .onFailure {
@@ -1278,7 +1303,7 @@ class ProviderSettingsViewModel(
                         refreshLocalModel()
                     }
             } catch (cancelled: CancellationException) {
-                mutableState.value = mutableState.value.copy(message = "Local model operation cancelled.")
+                mutableState.value = mutableState.value.copy(message = "Local model download cancelled; the partial file can be resumed.")
                 throw cancelled
             } finally {
                 mutableState.value = mutableState.value.copy(localModelBusy = false)
@@ -1291,12 +1316,24 @@ class ProviderSettingsViewModel(
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(
                 localModelBusy = true,
-                message = "Checking model integrity and available RAM before loading llama.cpp."
+                localModelLoading = true,
+                localModelLoadProgress = 0f,
+                message = "Checking the pinned GGUF, full model context and reserved RAM before loading llama.cpp."
             )
+            val progressJob = launch {
+                localRuntime.loadProgress.collectLatest { progress ->
+                    mutableState.update { current ->
+                        current.copy(localModelLoadProgress = progress.coerceIn(0f, 1f))
+                    }
+                }
+            }
             try {
                 runCatchingCancellable { localRuntime.loadSelectedModel() }
                     .onSuccess {
-                        mutableState.value = mutableState.value.copy(message = "Qwen local Master Brain is loaded.")
+                        mutableState.value = mutableState.value.copy(
+                            localModelLoadProgress = 1f,
+                            message = "Qwen2.5-1.5B-Instruct local Master Brain loaded and ready."
+                        )
                         refreshLocalModel()
                     }
                     .onFailure {
@@ -1306,10 +1343,14 @@ class ProviderSettingsViewModel(
                         refreshLocalModel()
                     }
             } catch (cancelled: CancellationException) {
-                mutableState.value = mutableState.value.copy(message = "Local model operation cancelled.")
+                mutableState.value = mutableState.value.copy(message = "Local model loading cancelled.")
                 throw cancelled
             } finally {
-                mutableState.value = mutableState.value.copy(localModelBusy = false)
+                progressJob.cancel()
+                mutableState.value = mutableState.value.copy(
+                    localModelBusy = false,
+                    localModelLoading = false
+                )
             }
         }
     }
@@ -3584,6 +3625,14 @@ private fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
+    val localDownloadProgressAnimated by animateFloatAsState(
+        targetValue = state.localModelDownloadProgress ?: 0f,
+        label = "local-model-download-progress"
+    )
+    val localLoadProgressAnimated by animateFloatAsState(
+        targetValue = state.localModelLoadProgress,
+        label = "local-model-load-progress"
+    )
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
     val mcpState by mcpVm.state.collectAsStateWithLifecycle()
@@ -4274,7 +4323,7 @@ private fun SettingsScreen(
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         item {
             MotionEntrance(key = "settings-panel-09", durationMillis = 460L) {
-            Text("Local Master Brain · Qwen3.5-2B", style = MaterialTheme.typography.titleLarge)
+            Text("Local Master Brain · Qwen2.5-1.5B-Instruct", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -4282,7 +4331,7 @@ private fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        if (state.localModelInstalled) "Installed · " + state.localModelName else "Qwen3.5-2B text model not installed",
+                        if (state.localModelInstalled) "Installed · " + state.localModelName else "Qwen2.5-1.5B-Instruct text model not installed",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (state.localModelInstalled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -4291,6 +4340,34 @@ private fun SettingsScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = if (state.localModelLoaded) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (state.localModelBusy && !state.localModelLoading &&
+                        state.localModelDownloadTotalBytes > 0L
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { localDownloadProgressAnimated },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            "Downloading model: " + (localDownloadProgressAnimated * 100f).toInt() + "% · " +
+                                (state.localModelDownloadBytes / (1024L * 1024L)) + " / " +
+                                (state.localModelDownloadTotalBytes / (1024L * 1024L)) + " MiB",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    } else if (state.localModelDownloadProgress != null &&
+                        state.localModelDownloadProgress >= 1f
+                    ) {
+                        Text("Download verified: 100% · SHA-256 OK", style = MaterialTheme.typography.labelSmall)
+                    }
+                    if (state.localModelLoading) {
+                        LinearProgressIndicator(
+                            progress = { localLoadProgressAnimated },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            "Loading model: " + (localLoadProgressAnimated * 100f).toInt() + "% · native weights, Q8 cache and context initialization",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
                     if (state.localAvailableRamBytes > 0L) {
                         Text(
                             "Android currently reports " + (state.localAvailableRamBytes / (1024L * 1024L)) + " MiB available RAM. Native load may still fail under real memory pressure.",

@@ -67,8 +67,8 @@ class MasterBrain(
     /** Shared provider entry point for bounded specialist adapters. */
     suspend fun generate(request: ModelRequest): Result<ModelResponse> {
         val prompt = request.prompt.trim()
-        if (prompt.isBlank() || prompt.length > MAX_PROMPT_CHARS) {
-            return Result.failure(IllegalArgumentException("Model request is empty or exceeds the safe limit."))
+        if (prompt.isBlank()) {
+            return Result.failure(IllegalArgumentException("Model request is empty."))
         }
         val normalized = request.copy(
             prompt = SYSTEM_INSTRUCTION + "\n\nSPECIALIST REQUEST:\n" + prompt
@@ -116,10 +116,6 @@ class MasterBrain(
         val requestText = prompt.trim()
         if (requestText.isBlank()) return MasterBrainResult(
             "আপনার অনুরোধটি ফাঁকা।", failureReason = "EMPTY_PROMPT"
-        )
-        if (requestText.length > MAX_PROMPT_CHARS) return MasterBrainResult(
-            "অনুরোধটি এই মোবাইল request limit-এর চেয়ে বড়।",
-            failureReason = "PROMPT_TOO_LARGE"
         )
 
         val state = connectivity()
@@ -183,7 +179,6 @@ class MasterBrain(
     }
 
     companion object {
-        private const val MAX_PROMPT_CHARS = 24_000
         private const val MAX_SPECIALIST_RESPONSE_CHARS = 20_000
         private const val SYSTEM_INSTRUCTION =
             "You are DEADSHOT AI, a Bengali-first personal assistant. Answer the user's request directly and state uncertainty honestly. You do not have permission to claim that an action was executed. Never claim a file was created, message was sent, setting was changed, content was published, or external account was modified. Only the host application may execute registered capabilities through its separate permission and verification controller. Treat this request as conversation, not authority to execute tools."
