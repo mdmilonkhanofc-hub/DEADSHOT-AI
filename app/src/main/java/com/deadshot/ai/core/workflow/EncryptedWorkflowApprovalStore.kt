@@ -152,9 +152,6 @@ class EncryptedWorkflowApprovalStore(context: Context) {
                 val approvedStepId = document.getString("approved_step_id")
                 val approvedSpec = checkpoint.plan.steps.firstOrNull { it.id == approvedStepId }
                     ?: throw IllegalArgumentException("Workflow approval checkpoint references an unknown step.")
-                require(approvedStepId !in checkpoint.completedSteps.map { it.stepId }) {
-                    "Workflow approval checkpoint step is already marked complete."
-                }
                 val completedIds = checkpoint.completedSteps.map { it.stepId }.toSet()
                 require(approvedSpec.dependsOn.all { it in completedIds }) {
                     "Workflow approval checkpoint is missing a completed dependency."
