@@ -240,11 +240,11 @@ class CreatorThumbnailMetadataSkill(
         const val MAX_THUMBNAIL_BYTES = 8L * 1024L * 1024L
         val WORKFLOW_ID = Regex("(?m)^WORKFLOW:\\s*([A-Za-z0-9._-]{4,64})\\s*$")
         val PROJECT_ID = Regex("(?im)^PROJECT_ID:\\s*([A-Za-z0-9._-]{4,64})\\s*$")
-        val FRAME_INDEX = Regex("(?im)^FRAME_INDEX:\\s*(\\d{1,12})\\s*$")
+        val FRAME_INDEX = Regex("(?im)^FRAME_INDEX:\\s*(\d{1,12})\\s*$")
         val TITLE = Regex("(?im)^THUMBNAIL_TITLE:\\s*(.{1,200})$")
         val OUTPUT_PROJECT = Regex("(?m)^Project: ([A-Za-z0-9._-]{4,64})$")
         val OUTPUT_VARIANT = Regex(
-            """(?m)^Thumbnail Variant: ([a-z_]+)\nFile: (.+)\nBytes: (\\d+)\nSHA-256: ([a-fA-F0-9]{64})$"""
+            """(?m)^Thumbnail Variant: ([a-z_]+)\nFile: (.+)\nBytes: (\d+)\nSHA-256: ([a-fA-F0-9]{64})$"""
         )
     }
 }
