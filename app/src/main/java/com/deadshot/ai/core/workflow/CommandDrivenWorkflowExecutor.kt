@@ -337,7 +337,7 @@ class CommandDrivenWorkflowExecutor(
                         emit(MotionEventType.ACTION_STARTED, step.skillId)
                     }
                     WorkflowStepStatus.NEEDS_APPROVAL -> {
-                        emit(MotionEventType.REQUEST_RECEIVED)
+                        emit(MotionEventType.REQUEST_RECEIVED, step.skillId)
                         emit(MotionEventType.APPROVAL_REQUIRED, step.skillId)
                     }
                     WorkflowStepStatus.SUCCEEDED -> {
