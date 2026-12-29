@@ -28,6 +28,7 @@ import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.CommandDrivenWorkflowExecutor
+import com.deadshot.ai.core.workflow.EncryptedWorkflowApprovalStore
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
@@ -147,6 +148,7 @@ class AppContainer(context: Context) {
     val ownerAutonomyGrantStore = OwnerAutonomyGrantStore(context.applicationContext)
     val ownerScheduledTaskStore = EncryptedOwnerScheduleStore(context.applicationContext)
     val ownerTaskScheduler = OwnerTaskScheduler(context.applicationContext, ownerScheduledTaskStore)
+    val workflowApprovalStore = EncryptedWorkflowApprovalStore(context.applicationContext)
     val browserSessionController = BrowserSessionController(context.applicationContext)
     val mcpServerRegistry = McpServerRegistry(
         EncryptedMcpServerConfigurationStore(context.applicationContext)
@@ -514,6 +516,7 @@ class AppContainer(context: Context) {
         workflows = workflowOrchestrator,
         skills = professionalSkillRegistry,
         profiles = professionalSkillProfiles,
+        workflowApprovalStore = workflowApprovalStore,
         mcpGateway = mcpToolGateway,
         motionRuntime = motionRuntime,
         skillMotionBindings = professionalSkillMotionBindings
