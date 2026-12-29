@@ -109,13 +109,13 @@ object ActionRiskPolicy {
         """\b(pay(?:ment)?|purchase(?:d)?|buy|checkout|transfer|withdraw(?:al)?|deposit|donat(?:e|ion)|subscription|renew(?:al)?|charge|billing|bill payment|refund|send money|bank transfer|money transfer|autopay)\b"""
     )
     private val BENGALI_PAYMENT_INTENT = Regex(
-        """(?:পেমেন্ট|পে কর|পরিশোধ|টাকা পাঠ|টাকা ট্রান্সফার|ট্রান্সফার কর|টাকা তুল|উত্তোলন|জমা দাও|কিনে ফেল|কেনাকাটা কর|সাবস্ক্রিপশন|রিচার্জ|চার্জ কর|বিল পরিশোধ|রিফান্ড|দান কর|অনুদান|অর্ডার কর)"""
+        """(?:পেমেন্ট|পে কর|পরিশোধ|টাকা পাঠ|টাকা ট্রান্সফার|ট্রান্সফার কর|টাকা তুল|উত্তোলন|জমা দাও|কিনে ফেল|কেনাকাটা কর|সাবস্ক্রিপশন|রিচার্জ|চার্জ কর|বিল পরিশোধ|বিলটা? (?:দিয়ে|দিয়ে) দাও|বিদ্যুৎ বিল (?:দিয়ে|দিয়ে) দাও|রিফান্ড|দান কর|অনুদান|অর্ডার কর|বিকাশ.{0,32}(?:পাঠা|ট্রান্সফার|পেমেন্ট)|নগদ.{0,32}(?:পাঠা|ট্রান্সফার|পেমেন্ট)|রকেট.{0,32}(?:পাঠা|ট্রান্সফার|পেমেন্ট))"""
     )
     private val NEGATED_FINANCIAL_INTENT = Regex(
         """\b(do not|don't|dont|never|without|not to|avoid)\s+(?:[a-z]+\s+){0,3}(?:pay(?:ment)?|purchase|buy|transfer|withdraw|deposit|donate|checkout|refund|send money)\b"""
     )
     private val MONEY_AMOUNT_ACTION = Regex(
-        """\b(send|transfer|wire|pay|purchase|buy|deposit|withdraw|donate|refund)\b.{0,48}(?:[$৳€£]\s?\d|\b\d+(?:[,.]\d{1,2})?\s?(?:bdt|taka|tk)\b)|(?:[০-৯0-9][০-৯0-9,.\s]{0,12}টাকা.{0,24}(?:পাঠা|ট্রান্সফার))"""
+        """\b(send|transfer|wire|pay|purchase|buy|deposit|withdraw|donate|refund)\b.{0,48}(?:[$৳€£]\s?\d|\b\d+(?:[,.]\d{1,2})?\s?(?:bdt|taka|tk)\b)|(?:[০-৯0-9][০-৯0-9,.\s]{0,12}\s?(?:টাকা|taka|tk|bdt).{0,28}(?:পাঠা|পাঠাও|ট্রান্সফার|দাও|দিয়ে দাও|দিয়ে দাও|পরিশোধ))|(?:(?:পাঠা|পাঠাও|ট্রান্সফার|পরিশোধ).{0,28}[০-৯0-9][০-৯0-9,.\s]{0,12}\s?(?:টাকা|taka|tk|bdt))"""
     )
     private val PAYMENT_REMINDER_INTENT = Regex(
         """\b(remind me to|set a reminder to|reminder to|notify me before|alert me before)\b"""
