@@ -28,7 +28,9 @@ class CreatorResearchDebateEvidenceResolver(
                     sourceTitle = record.sourceTitle,
                     sourceUrl = record.sourceUrl,
                     supportingExcerpt = record.supportingExcerpt,
-                    publishedDate = record.publishedDate
+                    publishedDate = record.publishedDate,
+                    reviewedBy = record.reviewedBy,
+                    reviewedAtEpochMillis = record.reviewedAtEpochMillis
                 )
             }
         }
