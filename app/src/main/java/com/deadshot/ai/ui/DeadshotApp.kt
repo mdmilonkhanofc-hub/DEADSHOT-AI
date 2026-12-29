@@ -1414,13 +1414,31 @@ fun DeadshotApp(container: AppContainer) {
                         selected = destination == item,
                         onClick = {
                             when (contextualSurface) {
-                                ContextualSurface.AGENT_CONVERSATION -> chat.closeAgentConversation()
-                                ContextualSurface.BOARDROOM -> chat.stopPersonalBoardroom()
-                                else -> Unit
+                                ContextualSurface.AGENT_CONVERSATION -> {
+                                    chat.closeAgentConversation()
+                                    scope.launch {
+                                        kotlinx.coroutines.delay(360L)
+                                        contextualSurface = ContextualSurface.NONE
+                                        destination = item
+                                        drawer.close()
+                                    }
+                                }
+                                ContextualSurface.BOARDROOM -> {
+                                    chat.stopPersonalBoardroom()
+                                    boardroomExiting = true
+                                    scope.launch {
+                                        kotlinx.coroutines.delay(360L)
+                                        contextualSurface = ContextualSurface.NONE
+                                        destination = item
+                                        drawer.close()
+                                    }
+                                }
+                                else -> {
+                                    contextualSurface = ContextualSurface.NONE
+                                    destination = item
+                                    scope.launch(DeadshotMotionDurationScale) { drawer.close() }
+                                }
                             }
-                            contextualSurface = ContextualSurface.NONE
-                            destination = item
-                            scope.launch(DeadshotMotionDurationScale) { drawer.close() }
                         },
                         icon = { Icon(icon, contentDescription = null) }
                     )
