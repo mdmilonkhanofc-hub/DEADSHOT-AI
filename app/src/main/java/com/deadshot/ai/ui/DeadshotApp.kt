@@ -91,6 +91,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
 import com.deadshot.ai.core.workflow.sha256
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.di.AppContainer
+import com.deadshot.ai.ui.McpServerSettingsViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -477,6 +478,7 @@ fun DeadshotApp(container: AppContainer) {
     val settings: ProviderSettingsViewModel = viewModel(factory = container.settingsFactory)
     val audioSettings: AudioRuntimeViewModel = viewModel(factory = container.audioSettingsFactory)
     val memorySettings: MemoryRuntimeViewModel = viewModel(factory = container.memoryFactory)
+    val mcpSettings: McpServerSettingsViewModel = viewModel(factory = container.mcpSettingsFactory)
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -517,7 +519,7 @@ fun DeadshotApp(container: AppContainer) {
                 Destination.CHAT -> ChatScreen(chat, Modifier.padding(padding))
                 Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                 Destination.SETTINGS -> SettingsScreen(
-                    settings, audioSettings, memorySettings, container.connectivityMonitor,
+                    settings, audioSettings, memorySettings, mcpSettings, container.connectivityMonitor,
                     container.youtubeOAuthSession, container.youtubeApiClient,
                     container.youtubePublishCoordinator, Modifier.padding(padding)
                 )
@@ -908,6 +910,151 @@ private fun DebateTurnCard(turn: com.deadshot.ai.core.character.DebateTurn) {
 private const val MAX_VISIBLE_DEBATE_TURNS = 6
 
 @Composable
+private fun McpServerSettingsCard(
+    state: McpServerSettingsState,
+    onServerId: (String) -> Unit,
+    onEndpoint: (String) -> Unit,
+    onToken: (String) -> Unit,
+    onApprovedTools: (String) -> Unit,
+    onReadOnlyTools: (String) -> Unit,
+    onLowRiskTools: (String) -> Unit,
+    onPersonalData: (Boolean) -> Unit,
+    onSaveAndConnect: () -> Unit,
+    onConnect: (String) -> Unit,
+    onDisable: (String) -> Unit,
+    onRemove: (String) -> Unit
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("MCP CONNECTORS", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Owner-approved remote tools are connected through MCP Streamable HTTP. Only listed server/tool IDs are callable. Bearer credentials are encrypted in Android Keystore-backed storage and are never shown again.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedTextField(
+                value = state.serverId,
+                onValueChange = onServerId,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Server ID (stable name)") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = state.endpoint,
+                onValueChange = onEndpoint,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("MCP HTTPS endpoint") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+            )
+            OutlinedTextField(
+                value = state.bearerToken,
+                onValueChange = onToken,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Bearer token (optional)") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+            )
+            OutlinedTextField(
+                value = state.approvedToolIds,
+                onValueChange = onApprovedTools,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Approved tool IDs (comma separated)") },
+                minLines = 2,
+                supportingText = { Text("Exact allowlist. Do not paste wildcard or tool patterns.") }
+            )
+            OutlinedTextField(
+                value = state.readOnlyToolIds,
+                onValueChange = onReadOnlyTools,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Read-only tool IDs") },
+                minLines = 1
+            )
+            OutlinedTextField(
+                value = state.lowRiskToolIds,
+                onValueChange = onLowRiskTools,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Low-risk write tool IDs") },
+                minLines = 1,
+                supportingText = { Text("Unclassified tools remain high-risk and require exact owner approval.") }
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = state.allowPersonalData, onCheckedChange = onPersonalData)
+                Column(Modifier.weight(1f)) {
+                    Text("Allow personal data transfer to this server")
+                    Text(
+                        "Separate consent per server. Confidential data is never sent.",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+            Button(
+                onClick = onSaveAndConnect,
+                enabled = !state.busy && state.serverId.isNotBlank() && state.endpoint.isNotBlank() &&
+                    state.approvedToolIds.isNotBlank()
+            ) {
+                if (state.busy) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(7.dp))
+                Text("Save encrypted allowlist & connect")
+            }
+            state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (state.servers.isNotEmpty()) {
+                Divider()
+                Text("Saved owner-approved servers", style = MaterialTheme.typography.titleSmall)
+                state.servers.forEach { server ->
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(server.serverId, style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    server.endpoint,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                if (server.enabled) "ENABLED" else "DISABLED",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (server.enabled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            "Approved: ${server.approvedToolIds.size} · Read-only: ${server.readOnlyToolIds.size} · Low-risk: ${server.lowRiskToolIds.size} · Personal data: ${server.allowPersonalData}",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            OutlinedButton(enabled = !state.busy, onClick = { onConnect(server.serverId) }) { Text("Connect") }
+                            OutlinedButton(enabled = !state.busy && server.enabled, onClick = { onDisable(server.serverId) }) { Text("Disable") }
+                            TextButton(enabled = !state.busy, onClick = { onRemove(server.serverId) }) { Text("Remove") }
+                        }
+                    }
+                }
+            }
+            if (state.connectedTools.isNotEmpty()) {
+                Divider()
+                Text("Live discovered tools", style = MaterialTheme.typography.titleSmall)
+                state.connectedTools.forEach { tool ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(tool.serverId + " / " + tool.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                tool.risk.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = when (tool.risk) {
+                                    com.deadshot.ai.core.mcp.McpToolRisk.HIGH_RISK -> Color(0xFFFFC66D)
+                                    else -> Color(0xFF68E0BD)
+                                }
+                            )
+                        }
+                        Text(tool.description.take(240), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun WorkflowApprovalCard(
     approval: PendingWorkflowApproval,
     busy: Boolean,
@@ -1049,6 +1196,7 @@ private fun SettingsScreen(
     vm: ProviderSettingsViewModel,
     audioVm: AudioRuntimeViewModel,
     memoryVm: MemoryRuntimeViewModel,
+    mcpVm: McpServerSettingsViewModel,
     connectivityMonitor: ConnectivityMonitor,
     youtubeOAuthSession: GoogleYouTubeOAuthSession,
     youtubeApiClient: CreatorYouTubeApiClient,
@@ -1059,6 +1207,7 @@ private fun SettingsScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
+    val mcpState by mcpVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
     val youtubeConnected by youtubeOAuthSession.connectedState
@@ -1202,6 +1351,22 @@ private fun SettingsScreen(
                     )
                 }
             }
+        }
+        item {
+            McpServerSettingsCard(
+                state = mcpState,
+                onServerId = mcpVm::setServerId,
+                onEndpoint = mcpVm::setEndpoint,
+                onToken = mcpVm::setBearerToken,
+                onApprovedTools = mcpVm::setApprovedToolIds,
+                onReadOnlyTools = mcpVm::setReadOnlyToolIds,
+                onLowRiskTools = mcpVm::setLowRiskToolIds,
+                onPersonalData = mcpVm::setAllowPersonalData,
+                onSaveAndConnect = mcpVm::saveAndConnect,
+                onConnect = mcpVm::connect,
+                onDisable = mcpVm::disable,
+                onRemove = mcpVm::remove
+            )
         }
         item {
             Text("Google / YouTube Connector", style = MaterialTheme.typography.titleLarge)
