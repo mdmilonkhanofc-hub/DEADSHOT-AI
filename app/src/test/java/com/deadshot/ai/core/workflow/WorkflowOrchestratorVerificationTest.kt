@@ -1,0 +1,107 @@
+package com.deadshot.ai.core.workflow
+
+import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.SkillVerificationReceipt
+import com.deadshot.ai.core.brain.TaskOrchestrator
+import com.deadshot.ai.core.brain.TaskStatus
+import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.skills.DeadshotSkill
+import com.deadshot.ai.core.skills.SkillRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WorkflowOrchestratorVerificationTest {
+    @Test fun workflowDoesNotFinishAsVerifiedWithoutIndependentReceipts() = runBlocking {
+        val registry = SkillRegistry().apply { register(fakeSkill(null)) }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+
+        val result = workflow.execute(plan())
+
+        assertEquals(WorkflowStatus.COMPLETED_WITH_UNVERIFIED_STEPS, result.status)
+        assertEquals(WorkflowStepStatus.EXECUTED_UNVERIFIED, result.steps.single().status)
+        assertFalse(result.independentlyVerified)
+        assertTrue(result.summary().contains("INDEPENDENT VERIFICATION PENDING"))
+    }
+
+    @Test fun workflowFinishesAsVerifiedOnlyWhenEveryStepHasMatchingReceipt() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(fakeSkill { task, output ->
+                SkillVerificationReceipt.create(
+                    task = task,
+                    output = output,
+                    verifierId = "test.artifact-readback",
+                    verifierVersion = "1.0.0",
+                    artifactId = "artifact-verified-1",
+                    artifactSha256 = "d".repeat(64),
+                    evidenceReference = "readback:artifact-verified-1"
+                )
+            })
+        }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+
+        val result = workflow.execute(plan())
+
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertEquals(WorkflowStepStatus.SUCCEEDED, result.steps.single().status)
+        assertTrue(result.independentlyVerified)
+    }
+
+    @Test fun unverifiedStepOutputCanFlowAsUntrustedDependencyDataButCannotPassAcceptance() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(fakeSkill(null))
+        }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+        val twoStepPlan = WorkflowPlan(
+            id = "workflow-dependency",
+            title = "Two-step source workflow",
+            steps = listOf(
+                WorkflowStepSpec("first", "test.skill", "Create draft."),
+                WorkflowStepSpec("second", "test.skill", "Review the previous step.", listOf("first"))
+            )
+        )
+
+        val result = workflow.execute(twoStepPlan)
+
+        assertEquals(2, result.steps.size)
+        assertTrue(result.steps.all { it.status == WorkflowStepStatus.EXECUTED_UNVERIFIED })
+        assertEquals(WorkflowStatus.COMPLETED_WITH_UNVERIFIED_STEPS, result.status)
+        assertFalse(result.independentlyVerified)
+    }
+
+    private fun plan() = WorkflowPlan(
+        id = "workflow-verification",
+        title = "Verifier contract",
+        steps = listOf(WorkflowStepSpec("draft", "test.skill", "Create a local draft."))
+    )
+
+    private fun fakeSkill(
+        verifier: (suspend (BrainTask, String) -> SkillVerificationReceipt?)?
+    ) = object : DeadshotSkill {
+        override val id = "test.skill"
+        override val displayName = "Verification test skill"
+
+        override suspend fun execute(task: BrainTask): Result<String> =
+            Result.success("A bounded draft was returned.")
+
+        override suspend fun verifyExecution(
+            task: BrainTask,
+            output: String
+        ): SkillVerificationReceipt? = verifier?.invoke(task, output)
+    }
+}
