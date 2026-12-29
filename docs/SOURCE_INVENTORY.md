@@ -43,9 +43,10 @@
 
 ## Current branch source inventory (2026-12-29)
 
-- Audited code HEAD before documentation-only refresh: `fb974b6e2458ab0b9e872fb6d3b4dcd8233bbcb2`.
-- 156 production Kotlin files, 44 JVM test files and 2 Android instrumentation files.
-- Motion, Chat microphone, contextual navigation, GitHub REST connector, BM25 re-ranking and bounded Office import/export code paths exist in source; no exact-head build or device pass is claimed.
+- Audited code HEAD before this documentation-only refresh: `a13240da0207e874cbbc7cb666287313dd219418`.
+- 156 production Kotlin files, 45 JVM test files and 2 Android instrumentation files.
+- Motion, Chat microphone, contextual navigation, GitHub REST connector, BM25 re-ranking, bounded Office import/export, ten-phase live dashboard and explicit cancellation-safe execution paths exist in source. The dashboard distinguishes registered/runtime evidence from accepted phase completion.
+- Owner cancellation is propagated through skills, missions, workflow motion, provider/voice/memory/MCP/GitHub/owner authority and Google OAuth refresh. Scheduled jobs persist cancellation or NEEDS_REVIEW state to prevent automatic replay after uncertain side effects. Source additions include three JVM cancellation tests; they are not verified until run.
 - No APK has been produced from this HEAD. Current manual Actions dispatch has not been run.
 
 ## Ongoing intake policy
