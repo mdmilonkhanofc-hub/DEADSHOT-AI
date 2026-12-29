@@ -46,6 +46,8 @@ class CreatorResearchDebateEvidenceResolverTest {
         assertEquals(verified.claimText, resolved.claimText)
         assertEquals(verified.sourceUrl, resolved.sourceUrl)
         assertEquals(verified.supportingExcerpt, resolved.supportingExcerpt)
+        assertEquals("owner", resolved.reviewedBy)
+        assertEquals(1_700_000_000_000L, resolved.reviewedAtEpochMillis)
     }
 
     @Test fun duplicateClaimIdsAcrossProjectsAreRejectedAsAmbiguous() {

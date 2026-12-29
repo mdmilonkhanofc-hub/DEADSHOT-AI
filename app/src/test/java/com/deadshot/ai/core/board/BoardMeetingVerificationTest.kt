@@ -155,6 +155,34 @@ class BoardMeetingVerificationTest {
     }
 
     @Test
+    fun evidenceWithoutOwnerReviewIdentityOrTimestampCannotEnterBoardSession() {
+        val unreviewedResolver = DebateEvidenceResolver { evidenceId ->
+            if (evidenceId != "source-unreviewed") null else DebateEvidenceSource(
+                evidenceId = "source-unreviewed",
+                projectId = "project-1",
+                claimText = "A claim with incomplete owner review provenance.",
+                sourceTitle = "Unreviewed provenance fixture",
+                sourceUrl = "https://example.com/unreviewed",
+                supportingExcerpt = "An excerpt that is present but lacks a reviewer timestamp.",
+                publishedDate = "2026-12-01",
+                reviewedBy = null,
+                reviewedAtEpochMillis = null
+            )
+        }
+        val controller = controller(unreviewedResolver)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.create(
+                meetingId(),
+                BoardTeamId.NORMAL,
+                "Reject incomplete provenance",
+                listOf(BoardAgendaItem("review", "Review", "Reject source without review metadata")),
+                evidenceIds = listOf("source-unreviewed")
+            )
+        }
+    }
+
+    @Test
     fun attachingAnotherOwnerReviewedSourceInvalidatesPriorVerification() {
         val controller = controller(evidenceResolver())
         val id = createMeeting(controller)
