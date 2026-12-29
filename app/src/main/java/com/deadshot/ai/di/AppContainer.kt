@@ -90,6 +90,7 @@ import com.deadshot.ai.core.skills.DebateExecutionSkill
 import com.deadshot.ai.core.skills.MotionProfileCatalog
 import com.deadshot.ai.core.skills.MotionProfileClass
 import com.deadshot.ai.core.skills.SkillMotionCompiler
+import com.deadshot.ai.core.skills.SkillMotionAutoProvisioner
 import com.deadshot.ai.core.skills.SkillMotionEvent
 import com.deadshot.ai.core.skills.SkillMotionManifest
 import com.deadshot.ai.core.skills.SkillMotionState
@@ -222,6 +223,7 @@ class AppContainer(context: Context) {
     val capabilityRegistry = CapabilityRegistry(emptyList())
     val executableSkillRegistry = ExecutableSkillRegistry(capabilityRegistry, motionProfiles, SentinelPolicyGateway())
     private val skillRegistration = SkillRegistrationService(SkillMotionCompiler(), motionProfiles, capabilityRegistry)
+    private val skillMotionAutoProvisioner = SkillMotionAutoProvisioner(SkillMotionCompiler(), motionProfiles, capabilityRegistry)
     private val deviceOwnerCommandExecutor = DeviceOwnerCommandExecutor(context.applicationContext)
 
     init {
@@ -456,6 +458,10 @@ class AppContainer(context: Context) {
                 )
             )
         }
+
+        // Bind any capability registered without a profile. Existing risk,
+        // approval and offline policy fields remain unchanged by provisioning.
+        skillMotionAutoProvisioner.provisionUnboundCapabilities()
     }
 
     /** Plans directly from each owner command; no fixed YouTube/documentary workflow is selected. */
