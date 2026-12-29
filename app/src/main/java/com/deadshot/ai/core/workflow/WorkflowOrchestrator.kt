@@ -236,11 +236,12 @@ class WorkflowOrchestrator(
                 TaskStatus.NEEDS_APPROVAL -> WorkflowStepStatus.NEEDS_APPROVAL
                 else -> WorkflowStepStatus.FAILED
             }
+            val safeOutput = taskResult.output.orEmpty().take(MAX_DEPENDENCY_OUTPUT_CHARS)
             val message = when {
                 status == WorkflowStepStatus.NEEDS_APPROVAL ->
                     "Paused safely. This step needs explicit owner approval before any external or sensitive action."
                 status == WorkflowStepStatus.EXECUTED_UNVERIFIED ->
-                    "EXECUTED BUT NOT VERIFIED · The adapter returned output, but no independent verifier receipt was provided. Do not treat this as a completed deliverable. Verification state: ${taskResult.message} Output: ${taskResult.output.orEmpty()}"
+                    "EXECUTED BUT NOT VERIFIED · The adapter returned output, but no independent verifier receipt was provided. Do not treat this as a completed deliverable. Verification state: ${taskResult.message} Output: ${safeOutput}"
                 status == WorkflowStepStatus.SUCCEEDED && step.skillId == "research_verification" ->
                     "LIVE OPEN SCHOLARLY METADATA RETRIEVED · Crossref/Europe PMC records were fetched and attached. This is not general-web research or independent verification of every claim. No media was rendered. Output: ${taskResult.output.orEmpty()}"
                 status == WorkflowStepStatus.SUCCEEDED &&
