@@ -64,7 +64,7 @@ class BoardMeetingVerificationTest {
 
         controller.recordOwnerTurn(id, "Add a new issue to the review.")
         assertNull(controller.get(id)!!.verification)
-        assertThrows(IllegalArgumentException::class.java) {
+        assertThrows(IllegalStateException::class.java) {
             controller.finish(id, "Unverified minutes")
         }
     }
