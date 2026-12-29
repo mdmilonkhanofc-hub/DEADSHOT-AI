@@ -1484,6 +1484,7 @@ private fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
+            MotionEntrance(key = "settings-panel-01", durationMillis = 460L) {
             Text("Connectivity", style = MaterialTheme.typography.titleLarge)
             Text(
                 when (network) {
@@ -1492,8 +1493,10 @@ private fun SettingsScreen(
                     ConnectivityState.OFFLINE_LOCAL -> "Offline: only tested local-capable features may run."
                 }
             )
+            }
         }
         item {
+            MotionEntrance(key = "settings-panel-02", durationMillis = 460L) {
             Text("Owner authority", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1534,8 +1537,10 @@ private fun SettingsScreen(
                     }
                 }
             }
+            }
         }
         item {
+            MotionEntrance(key = "settings-panel-03", durationMillis = 460L) {
             Text("Live Screen Intelligence", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1591,8 +1596,10 @@ private fun SettingsScreen(
                     )
                 }
             }
+            }
         }
         item {
+            MotionEntrance(key = "settings-panel-04", durationMillis = 460L) {
             McpServerSettingsCard(
                 state = mcpState,
                 onServerId = mcpVm::setServerId,
@@ -1607,8 +1614,10 @@ private fun SettingsScreen(
                 onDisable = mcpVm::disable,
                 onRemove = mcpVm::remove
             )
+            }
         }
         item {
+            MotionEntrance(key = "settings-panel-05", durationMillis = 460L) {
             Text("Google / YouTube Connector", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1877,8 +1886,10 @@ private fun SettingsScreen(
                     )
                 }
             }
+            }
         }
         item {
+            MotionEntrance(key = "settings-panel-06", durationMillis = 460L) {
             Text("Android Device Operator", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1911,13 +1922,16 @@ private fun SettingsScreen(
                     )
                 }
             }
+            }
         }
         item {
+            MotionEntrance(key = "settings-panel-07", durationMillis = 460L) {
             Text("AI model providers", style = MaterialTheme.typography.titleLarge)
             Text(
                 "Provider API key encrypted local vault-এ রাখা যাবে। Key সংরক্ষণ মানেই provider connection সফল হয়েছে—এমন নয়।",
                 style = MaterialTheme.typography.bodySmall
             )
+            }
         }
         items(vm.catalog, key = { it.id }) { provider ->
             ProviderCard(
@@ -1928,6 +1942,7 @@ private fun SettingsScreen(
         }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         item {
+            MotionEntrance(key = "settings-panel-08", durationMillis = 460L) {
             Text("Local Master Brain · Qwen3.5-2B", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1967,8 +1982,10 @@ private fun SettingsScreen(
                     }
                 }
             }
+            }
         }
         item {
+            MotionEntrance(key = "settings-panel-09", durationMillis = 460L) {
             Text("OpenRouter free-only gateway", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2048,8 +2065,10 @@ private fun SettingsScreen(
                     }
                 }
             }
+            }
         }
         item {
+            MotionEntrance(key = "settings-panel-10", durationMillis = 460L) {
             Text("Encrypted personal memory", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2103,8 +2122,10 @@ private fun SettingsScreen(
                     }
                 }
             }
+            }
         }
         item {
+            MotionEntrance(key = "settings-panel-11", durationMillis = 460L) {
             Text("Offline voice & wake word", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(
@@ -2198,8 +2219,10 @@ private fun SettingsScreen(
                     }
                 }
             }
+            }
         }
         item {
+            MotionEntrance(key = "settings-panel-12", durationMillis = 460L) {
             Text("Connectors", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Text(
@@ -2208,8 +2231,10 @@ private fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+            }
         }
         item {
+            MotionEntrance(key = "settings-panel-13", durationMillis = 460L) {
             Text("Privacy & security", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Text(
@@ -2217,6 +2242,7 @@ private fun SettingsScreen(
                     Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
             }
         }
     }
