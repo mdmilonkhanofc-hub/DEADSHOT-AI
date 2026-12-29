@@ -94,6 +94,8 @@ import com.deadshot.ai.core.skills.MotionProfileCatalog
 import com.deadshot.ai.core.skills.MotionProfileClass
 import com.deadshot.ai.core.skills.SkillMotionCompiler
 import com.deadshot.ai.core.skills.SkillMotionAutoProvisioner
+import com.deadshot.ai.core.skills.SkillMotionBindingRegistry
+import com.deadshot.ai.core.skills.ProfessionalSkillMotionProvisioner
 import com.deadshot.ai.core.skills.SkillMotionEvent
 import com.deadshot.ai.core.skills.SkillMotionManifest
 import com.deadshot.ai.core.skills.SkillMotionState
@@ -167,6 +169,12 @@ class AppContainer(context: Context) {
         memoryContextCompiler = localMemoryContextCompiler
     )
     val motionProfiles = MotionProfileCatalog()
+    val professionalSkillMotionBindings = SkillMotionBindingRegistry()
+    private val professionalSkillMotionProvisioner = ProfessionalSkillMotionProvisioner(
+        SkillMotionCompiler(),
+        motionProfiles,
+        professionalSkillMotionBindings
+    )
     val characterRegistry = CharacterRegistry()
     val debateSessionController = DebateSessionController(characterRegistry)
     val debateRuntime = DebateRuntime(characterRegistry, debateSessionController, masterBrain, speechOutput)
@@ -425,6 +433,10 @@ class AppContainer(context: Context) {
             excludedSkillIds = integratedProductionSkillIds + modelAssistedTextSkillIds +
                 setOf("android_device_operator")
         )
+        // Compile and bind a version-matched motion profile for every real
+        // registered professional skill; no profile is created for a catalogue-only item.
+        professionalSkillMotionProvisioner.provisionRegisteredSkills(professionalSkillRegistry)
+
         val productionAgentSkills = listOf(
             "research_evidence" to "research_verification",
             "documentary_architect" to "documentary_story_architect",
@@ -478,7 +490,8 @@ class AppContainer(context: Context) {
         skills = professionalSkillRegistry,
         profiles = professionalSkillProfiles,
         mcpGateway = mcpToolGateway,
-        motionRuntime = motionRuntime
+        motionRuntime = motionRuntime,
+        skillMotionBindings = professionalSkillMotionBindings
     )
 
     private val execution = ExecutionController(
