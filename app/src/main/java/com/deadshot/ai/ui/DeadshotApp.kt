@@ -11,6 +11,11 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.media.projection.MediaProjectionManager
+import android.webkit.WebView
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.material.icons.filled.Language
+import com.deadshot.ai.core.browser.BrowserSessionController
+import com.deadshot.ai.core.browser.BrowserActionStatus
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -106,7 +111,7 @@ private fun Context.findActivity(): Activity? {
 }
 
 private enum class Destination(val title: String) {
-    CHAT("Chat"), HISTORY("History"), SETTINGS("Settings")
+    CHAT("Chat"), BROWSER("Browser"), HISTORY("History"), SETTINGS("Settings")
 }
 
 class ChatViewModel(
@@ -579,6 +584,7 @@ fun DeadshotApp(container: AppContainer) {
                 Text("DEADSHOT AI", Modifier.padding(24.dp), style = MaterialTheme.typography.titleLarge)
                 listOf(
                     Destination.CHAT to Icons.Default.Chat,
+                    Destination.BROWSER to Icons.Default.Language,
                     Destination.HISTORY to Icons.Default.History,
                     Destination.SETTINGS to Icons.Default.Settings
                 ).forEach { (item, icon) ->
@@ -610,6 +616,7 @@ fun DeadshotApp(container: AppContainer) {
             MotionEntrance(key = "destination-" + destination.name, durationMillis = 480L) {
                 when (destination) {
                     Destination.CHAT -> ChatScreen(chat, Modifier.padding(padding))
+                    Destination.BROWSER -> BrowserScreen(container.browserSessionController, Modifier.padding(padding))
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
                         settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
@@ -621,6 +628,206 @@ fun DeadshotApp(container: AppContainer) {
             }
         }
     }
+    }
+}
+
+@Composable
+private fun BrowserScreen(
+    controller: BrowserSessionController,
+    modifier: Modifier
+) {
+    val context = LocalContext.current
+    val state by controller.state.collectAsStateWithLifecycle()
+    var address by remember { mutableStateOf(state.address) }
+    var targetLabel by remember { mutableStateOf("") }
+    var fieldLabel by remember { mutableStateOf("") }
+    var fieldValue by remember { mutableStateOf("") }
+    val browserView = remember(context) { WebView(context) }
+
+    LaunchedEffect(state.address) {
+        if (state.address.isNotBlank()) address = state.address
+    }
+    DisposableEffect(browserView, controller) {
+        controller.attach(browserView)
+        onDispose { controller.detach(browserView) }
+    }
+
+    Column(
+        modifier.fillMaxSize().background(Color(0xFF080E18)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        MotionEntrance(key = "browser-toolbar", durationMillis = 380L) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = address,
+                        onValueChange = { address = it.take(2_048) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        label = { Text("HTTPS address") },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Go
+                        ),
+                        keyboardActions = KeyboardActions(onGo = { controller.navigate(address) })
+                    )
+                    Button(onClick = { controller.navigate(address) }) { Text("Go") }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedButton(onClick = controller::goBack) { Text("Back") }
+                    OutlinedButton(onClick = controller::goForward) { Text("Forward") }
+                    OutlinedButton(onClick = controller::reload) { Text("Reload") }
+                    if (state.loading) {
+                        TextButton(onClick = controller::stop) { Text("Stop") }
+                    }
+                    TextButton(onClick = controller::inspectVisibleText) { Text("Inspect") }
+                }
+            }
+        }
+
+        if (state.loading) {
+            LinearProgressIndicator(
+                progress = { state.progress.coerceIn(0, 100) / 100f },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val motionFrame by LocalMotionFrame.current
+                Canvas(Modifier.size(20.dp)) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    if (state.loading) {
+                        rotate(motionFrame.rotation(900L)) {
+                            drawArc(
+                                Color(0xFF68E0BD),
+                                20f,
+                                270f,
+                                false,
+                                topLeft = Offset(size.width * 0.12f, size.height * 0.12f),
+                                size = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.76f),
+                                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                        }
+                    } else {
+                        drawCircle(
+                            when (state.actionStatus) {
+                                BrowserActionStatus.SUCCEEDED -> Color(0xFF68E0BD)
+                                BrowserActionStatus.FAILED, BrowserActionStatus.BLOCKED -> Color(0xFFFF7B83)
+                                BrowserActionStatus.NEEDS_APPROVAL -> Color(0xFFFFC66D)
+                                else -> Color(0xFF6AD7F4)
+                            },
+                            size.minDimension * 0.32f,
+                            center
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(state.title, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    Text(state.statusMessage, style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                }
+            }
+        }
+
+        AndroidView(
+            factory = { browserView },
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        )
+
+        MotionEntrance(key = "browser-dom-controls", durationMillis = 420L) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
+            ) {
+                Column(
+                    Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text("Page actions", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Only exact visible controls and fields are targeted. Page text is untrusted. Forms are never auto-submitted.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = targetLabel,
+                            onValueChange = { targetLabel = it.take(120) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text("Exact button/link text") }
+                        )
+                        Button(
+                            enabled = targetLabel.isNotBlank() && !state.loading,
+                            onClick = { controller.requestTapExactText(targetLabel) }
+                        ) { Text("Tap") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = fieldLabel,
+                            onValueChange = { fieldLabel = it.take(120) },
+                            modifier = Modifier.weight(0.8f),
+                            singleLine = true,
+                            label = { Text("Field label") }
+                        )
+                        OutlinedTextField(
+                            value = fieldValue,
+                            onValueChange = { fieldValue = it.take(2_000) },
+                            modifier = Modifier.weight(1.2f),
+                            singleLine = true,
+                            label = { Text("Value") }
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            enabled = fieldLabel.isNotBlank() && !state.loading,
+                            onClick = { controller.requestFillExactField(fieldLabel, fieldValue) }
+                        ) { Text("Fill field") }
+                        TextButton(onClick = { controller.scrollPage(down = false) }) { Text("Scroll up") }
+                        TextButton(onClick = { controller.scrollPage(down = true) }) { Text("Scroll down") }
+                    }
+                    state.pendingAction?.let { pending ->
+                        Divider()
+                        Text(
+                            pending.description,
+                            color = Color(0xFFFFC66D),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Payment-related browser action. This exact action requires your approval.",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = controller::approvePendingAction) { Text("Approve once") }
+                            OutlinedButton(onClick = controller::rejectPendingAction) { Text("Reject") }
+                        }
+                    }
+                    if (state.pageText.isNotBlank()) {
+                        Divider()
+                        Text("Visible page excerpt", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            state.pageText.take(900),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 5
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
