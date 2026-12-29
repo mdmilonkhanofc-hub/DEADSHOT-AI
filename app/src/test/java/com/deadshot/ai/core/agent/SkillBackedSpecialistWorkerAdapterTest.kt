@@ -1,0 +1,106 @@
+package com.deadshot.ai.core.agent
+
+import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.TaskStatus
+import com.deadshot.ai.core.skills.DeadshotSkill
+import com.deadshot.ai.core.skills.SkillRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SkillBackedSpecialistWorkerAdapterTest {
+    @Test
+    fun runsOnlyTheMappedRegisteredProductionSkill() = runBlocking {
+        val registry = SkillRegistry()
+        registry.register(object : DeadshotSkill {
+            override val id = "voice_director"
+            override val displayName = "Offline voiceover"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                assertEquals("voice_director", task.skillId)
+                return Result.success("WAV manifest SHA-256 verified.")
+            }
+        })
+        val adapter = SkillBackedSpecialistWorkerAdapter(
+            roleId = "voice_director",
+            adapterId = "production.voice_director",
+            skillId = "voice_director",
+            skills = registry
+        )
+        val task = AgentTask(
+            id = "voice-task-1",
+            roleId = "voice_director",
+            instruction = "WORKFLOW: project_1234\nNARRATION: Hello world.",
+            scope = AgentTaskScope(
+                allowedEngineIds = setOf("tts-engine"),
+                dataClass = AgentDataClass.PERSONAL,
+                maxOutputChars = 2_000,
+                allowNetwork = false
+            )
+        )
+
+        val result = adapter.execute(task)
+        assertEquals(AgentExecutionStatus.SUCCEEDED, result.status)
+        assertEquals("WAV manifest SHA-256 verified.", result.output)
+        assertEquals("production.voice_director", result.adapterId)
+        assertTrue(result.provenance.contains("skill:voice_director"))
+        assertTrue(result.claims.isEmpty())
+    }
+
+    @Test
+    fun refusesEngineOutsideTaskAllowlist() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill {
+                override val id = "voice_director"
+                override val displayName = "Voice"
+                override suspend fun execute(task: BrainTask) = Result.success("should not run")
+            })
+        }
+        val adapter = SkillBackedSpecialistWorkerAdapter(
+            "voice_director", "production.voice_director", "voice_director", registry
+        )
+        val result = runCatching {
+            adapter.execute(
+                AgentTask(
+                    "task-2",
+                    "voice_director",
+                    "generate narration",
+                    AgentTaskScope(emptySet(), AgentDataClass.PERSONAL, 1_000, false)
+                )
+            )
+        }
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun scholarlyResearchRequiresPublicDataAndBothOriginAllowlistEntries() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill {
+                override val id = "research_verification"
+                override val displayName = "Research"
+                override suspend fun execute(task: BrainTask): Result<String> =
+                    Result.success("Pending evidence records: 0")
+            })
+        }
+        val adapter = SkillBackedSpecialistWorkerAdapter(
+            "research_evidence", "production.research", "research_verification", registry
+        )
+        val result = runCatching {
+            adapter.execute(
+                AgentTask(
+                    "research-task",
+                    "research_evidence",
+                    "RESEARCH QUERY: public astronomy",
+                    AgentTaskScope(
+                        allowedEngineIds = setOf("source-retrieval"),
+                        dataClass = AgentDataClass.PUBLIC,
+                        maxOutputChars = 2_000,
+                        allowNetwork = true,
+                        allowedOrigins = setOf("api.crossref.org")
+                    )
+                )
+            )
+        }
+        assertTrue(result.isFailure)
+    }
+}
