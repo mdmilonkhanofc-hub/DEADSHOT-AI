@@ -2,7 +2,6 @@ package com.deadshot.ai.core.agent
 
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,8 +22,11 @@ class AgentRoleSkillBindingsTest {
             AgentRoleSkillBindings.all.map { it.skillId }.distinct().size
         )
         AgentRoleSkillBindings.all.forEach { binding ->
-            assertNotNull("Missing skill profile for ${binding.roleId} -> ${binding.skillId}",
-                ProfessionalSkillCatalog.find(binding.skillId))
+            val role = requireNotNull(AgentRoleCatalog.find(binding.roleId))
+            val profile = requireNotNull(ProfessionalSkillCatalog.find(binding.skillId))
+            assertTrue("Missing engine mapping for ${binding.roleId}", role.requiredEngines.isNotEmpty())
+            assertTrue("Missing skill engine contract for ${binding.skillId}", profile.requiredEngines.isNotEmpty())
+            assertEquals(role.requiredEngines.first(), binding.requiredEngineId)
         }
     }
 
