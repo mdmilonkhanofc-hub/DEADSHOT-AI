@@ -560,12 +560,27 @@ class ChatViewModel(
                 ).find(input)?.let { it.groupValues[1].ifBlank { it.groupValues[2] } }
                 if (cancelId != null) {
                     val cancelled = ownerTaskScheduler.cancel(cancelId)
-                    chats.add(
-                        "assistant",
-                        if (cancelled) "Scheduled task বন্ধ করা হয়েছে: " + cancelId
-                        else "এই Task ID-তে কোনো active schedule পাওয়া যায়নি।",
-                        "scheduled-task-cancelled"
-                    )
+                    if (cancelled) {
+                        val approval = pendingApproval.value
+                        if (approval?.scheduleId == cancelId) {
+                            // The schedule was atomically cancelled first, so the
+                            // old approval token can no longer claim a runnable task.
+                            commandExecutor.rejectPending(approval.requestId)
+                        }
+                    }
+                    val current = ownerTaskScheduler.get(cancelId)
+                    val message = when {
+                        cancelled ->
+                            "Scheduled task বাতিল করা হয়েছে: $cancelId. আগে কোনো external side effect হয়ে থাকলে নতুন task তৈরির আগে সেটি পরীক্ষা করুন।"
+                        current == null -> "এই Task ID-তে কোনো schedule পাওয়া যায়নি।"
+                        current.status == OwnerScheduleStatus.APPROVAL_EXECUTING ->
+                            "এই task-এর owner-approved action ইতিমধ্যে execution state-এ আছে। সাধারণ cancel দিয়ে এটিকে stopped বলা যাবে না; Stop control ব্যবহার করে ফলাফল review করুন।"
+                        current.status == OwnerScheduleStatus.NEEDS_REVIEW ->
+                            "এই task NEEDS_REVIEW অবস্থায় আছে। External result পরীক্ষা করে Recovery Review card acknowledge করুন; নতুন side effect চালানো হয়নি।"
+                        else ->
+                            "এই task এখন cancel করা যাবে না। বর্তমান অবস্থা: " + current.status.name
+                    }
+                    chats.add("assistant", message, "scheduled-task-cancelled")
                     motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
                     return@launch
                 }
