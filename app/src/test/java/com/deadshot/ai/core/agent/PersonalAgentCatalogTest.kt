@@ -54,23 +54,25 @@ class PersonalAgentCatalogTest {
             })
         }
         val directory = PersonalAgentCatalog.Directory(registry)
+        val forge = PersonalAgentCatalog.find("forge")!!
+        val phantom = PersonalAgentCatalog.find("phantom")!!
+        val atlas = PersonalAgentCatalog.find("atlas")!!
+        val forgeOwnIds = forge.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }.toSet()
+        val atlasOwnIds = atlas.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }.toSet()
         assertEquals(
-            PersonalAgentCatalog.find("forge")!!.inheritedBackendSkillIds,
-            directory.availableBackendSkillIds(PersonalAgentCatalog.find("forge")!!)
+            forgeOwnIds + forge.inheritedBackendSkillIds,
+            directory.availableBackendSkillIds(forge)
         )
+        assertEquals(phantom.inheritedBackendSkillIds, directory.availableBackendSkillIds(phantom))
         assertEquals(
-            PersonalAgentCatalog.find("phantom")!!.inheritedBackendSkillIds,
-            directory.availableBackendSkillIds(PersonalAgentCatalog.find("phantom")!!)
-        )
-        assertEquals(
-            PersonalAgentCatalog.find("atlas")!!.inheritedBackendSkillIds,
-            directory.availableBackendSkillIds(PersonalAgentCatalog.find("atlas")!!)
+            atlasOwnIds + atlas.inheritedBackendSkillIds,
+            directory.availableBackendSkillIds(atlas)
         )
         assertTrue(PersonalAgentCatalog.forMode(PersonalAgentMode.NORMAL).all {
             it.inheritedAgentIds.isEmpty() && it.inheritedBackendSkillIds.isEmpty()
         })
-        assertFalse(directory.availableBackendSkillIds(PersonalAgentCatalog.find("phantom")!!)
-            .contains("youtube_channel_analytics"))
+        assertFalse(directory.availableBackendSkillIds(phantom).contains("youtube_channel_analyst"))
+        assertFalse(directory.availableBackendSkillIds(phantom).contains("documentary_scriptwriter"))
     }
 
     @Test fun darkAndNormalModesHaveDifferentDomainsAndVisualIdentities() {
