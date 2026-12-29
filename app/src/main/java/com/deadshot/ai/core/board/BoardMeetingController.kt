@@ -624,7 +624,7 @@ class BoardMeetingController(
         const val MAX_MINUTES_CHARS = 20_000
         const val MAX_VERIFIER_SUMMARY_CHARS = 1_200
         const val INDEPENDENT_VERIFIER_ID = "verifier"
-        private val EVIDENCE_MARKER = Regex("\\\\[EVIDENCE:([A-Za-z0-9_-]{1,64})\\\\]")
+        private val EVIDENCE_MARKER = Regex("""\[EVIDENCE:([A-Za-z0-9_-]{1,64})\]""")
         private val SHA256 = Regex("^[a-fA-F0-9]{64}$")
         private val ACTIVE_STATUSES = setOf(BoardMeetingStatus.CREATED, BoardMeetingStatus.ACTIVE, BoardMeetingStatus.PAUSED)
     }
