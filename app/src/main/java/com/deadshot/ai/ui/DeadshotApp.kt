@@ -104,6 +104,9 @@ import com.deadshot.ai.core.scheduling.ScheduledCommandParser
 import com.deadshot.ai.core.scheduling.OwnerScheduleStatus
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.agent.AgentRoleCatalog
+import com.deadshot.ai.core.agent.PersonalAgentCommandRouter
+import com.deadshot.ai.core.agent.PersonalAgentCatalog
+import com.deadshot.ai.core.agent.PersonalAgentMode
 import com.deadshot.ai.core.acceptance.PhaseAcceptanceLedger
 import com.deadshot.ai.core.workflow.PendingWorkflowApproval
 import com.deadshot.ai.core.workflow.PendingWorkflowRecovery
@@ -178,7 +181,8 @@ private enum class Destination(val title: String) {
 }
 
 private enum class ContextualSurface(val title: String) {
-    NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio")
+    NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio"),
+    AGENT_CENTER("Personal Agents"), BOARDROOM("AI Boardroom")
 }
 
 class ChatViewModel(
@@ -189,7 +193,8 @@ class ChatViewModel(
     private val motionRuntime: MotionRuntime,
     private val commandExecutor: CommandDrivenWorkflowExecutor,
     private val debateRuntime: DebateRuntime,
-    private val ownerTaskScheduler: OwnerTaskScheduler
+    private val ownerTaskScheduler: OwnerTaskScheduler,
+    private val personalAgentCommandRouter: PersonalAgentCommandRouter
 ) : ViewModel() {
     val messages: StateFlow<List<ChatMessage>> = chats.observeRecent().stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
@@ -510,9 +515,67 @@ class ChatViewModel(
             .onFailure { viewModelScope.launch { chats.add("assistant", "Debate stop হয়নি: " + (it.message ?: "unknown error"), "debate-control-error") } }
     }
 
+    fun saveBoardroomMinutes(minutes: String) {
+        val content = minutes.trim()
+        if (content.isBlank()) return
+        viewModelScope.launch {
+            chats.add("assistant", content, "personal-agent-boardroom-minutes")
+        }
+    }
+
+    fun sendToAgent(agentId: String, command: String) {
+        val input = command.trim()
+        if (input.isBlank() || busy.value) return
+        if (!recoveryReady.value) {
+            val reason = recoveryError.value ?: "আগের কাজের recovery যাচাই শেষ হয়নি।"
+            viewModelScope.launch {
+                chats.add("assistant", "Direct Agent Command শুরু হয়নি: $reason", "agent-command-recovery-gate")
+            }
+            return
+        }
+        activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            mutableBusy.value = true
+            val taskId = UUID.randomUUID().toString()
+            activeTaskId = taskId
+            try {
+                val profile = PersonalAgentCatalog.find(agentId)
+                chats.add("user", "[DIRECT AGENT: ${profile?.displayName ?: agentId}] $input", "personal-agent-command")
+                motionRuntime.dispatch(MotionEvent(taskId, 1, MotionEventType.REQUEST_RECEIVED))
+                val result = personalAgentCommandRouter.execute(
+                    agentId = agentId,
+                    ownerCommand = input,
+                    screenContext = LiveScreenShareSession.assistantContext()
+                )
+                chats.add("assistant", result.text, "personal-agent-response")
+                motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
+            } catch (cancelled: CancellationException) {
+                motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
+                throw cancelled
+            } catch (failure: Exception) {
+                chats.add(
+                    "assistant",
+                    "Direct Agent কাজটি সম্পন্ন হয়নি: " + (failure.message ?: failure.javaClass.simpleName),
+                    "personal-agent-error"
+                )
+                motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
+            } finally {
+                mutableBusy.value = false
+                activeSendJob = null
+                activeTaskId = null
+            }
+        }
+        activeSendJob?.start()
+    }
+
     fun send(text: String) {
         val input = text.trim()
         if (input.isBlank() || busy.value) return
+        val directAgent = Regex("""(?is)^@?(NEXA|MUSE|PULSE|FORGE|PHANTOM|ATLAS)\s*[:,]\s*(.+)$""")
+            .find(input)
+        if (directAgent != null) {
+            sendToAgent(directAgent.groupValues[1].lowercase(), directAgent.groupValues[2])
+            return
+        }
         if (!recoveryReady.value) {
             val reason = recoveryError.value
             viewModelScope.launch {
@@ -1286,6 +1349,8 @@ fun DeadshotApp(container: AppContainer) {
                             mcpVm = mcpSettings,
                             onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
                             onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO },
+                            onOpenAgents = { contextualSurface = ContextualSurface.AGENT_CENTER },
+                            onOpenBoardroom = { contextualSurface = ContextualSurface.BOARDROOM },
                             dashboard = dashboard,
                             onRefreshDashboard = {
                                 dashboardRefresh += 1
@@ -1301,6 +1366,26 @@ fun DeadshotApp(container: AppContainer) {
                             Modifier.padding(padding)
                         )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
+                        ContextualSurface.AGENT_CENTER -> PersonalAgentWorkspaceScreen(
+                            directory = container.personalAgentDirectory,
+                            onDirectCommand = { agentId, command ->
+                                chat.sendToAgent(agentId, command)
+                                contextualSurface = ContextualSurface.NONE
+                            },
+                            modifier = Modifier.padding(padding)
+                        )
+                        ContextualSurface.BOARDROOM -> PersonalAgentBoardroomScreen(
+                            runtime = container.personalAgentBoardroomRuntime,
+                            localModelReady = container.masterBrain.health().localModelReady,
+                            onSaveMinutes = { chat.saveBoardroomMinutes(it) },
+                            onStartBoardroom = { topic, participantIds, onFinished ->
+                                scope.launch {
+                                    val meeting = container.personalAgentBoardroomRuntime.convene(topic, participantIds)
+                                    onFinished(meeting.minutes())
+                                }
+                            },
+                            modifier = Modifier.padding(padding)
+                        )
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
@@ -2092,6 +2177,8 @@ private fun ChatScreen(
     mcpVm: McpServerSettingsViewModel,
     onOpenBrowser: () -> Unit,
     onOpenStudio: () -> Unit,
+    onOpenAgents: () -> Unit,
+    onOpenBoardroom: () -> Unit,
     dashboard: DashboardReadiness,
     onRefreshDashboard: () -> Unit
 ) {
@@ -2197,6 +2284,14 @@ private fun ChatScreen(
                 workflowRecoveryError = vm.recoveryError.collectAsStateWithLifecycle().value,
                 onRefresh = onRefreshDashboard
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onOpenAgents) { Text("Agents") }
+                TextButton(onClick = onOpenBoardroom) { Text("AI Boardroom") }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
