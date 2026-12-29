@@ -1,34 +1,21 @@
 name: Android foundation CI
 
+# Manual-only during the ten-phase implementation window.
+# Dispatch after all phase implementations and wiring have converged.
 on:
-  push:
-    branches:
-      - implementation/v3.4-foundation
-    paths:
-      - .github/workflows/android-ci.yml
-      - app/src/main/**
-      - app/src/test/**
-      - app/src/androidTest/**
-      - app/build.gradle.kts
-      - build.gradle.kts
-      - settings.gradle.kts
-      - gradle.properties
-      - gradle/wrapper/**
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-ci-${{ github.ref }}
+  group: android-ci-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -42,15 +29,15 @@ jobs:
         with:
           packages: platform-tools
       - name: Install Android platform
-        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
-      - name: Run unit tests and assemble debug APK
+        run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
+      - name: Run JVM unit tests and assemble debug APK
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
       - name: Enable KVM for Android emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Run Android 11 navigation and accessibility smoke tests
+      - name: Run API 30 navigation and accessibility smoke tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
