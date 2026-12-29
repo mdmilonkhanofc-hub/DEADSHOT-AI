@@ -76,6 +76,7 @@ class CreatorTimelineMaterializerSkillTest {
                     "headline":"Venus has an extremely dense atmosphere.",
                     "supporting_text":"",
                     "motion_description":"A layered atmosphere ring sweeps into view and settles.",
+                    "motion_code":{"schema_version":1,"commands":[{"op":"circle","x":0.72,"y":0.46,"radius":0.18,"color":"#2A86DE","enter":"scale","easing":"ease_out"}]},
                     "claim_ids":["clm_venus_atmosphere"]
                   },
                   {
@@ -84,6 +85,7 @@ class CreatorTimelineMaterializerSkillTest {
                     "headline":"It is covered with thick clouds.",
                     "supporting_text":"",
                     "motion_description":"A dense cloud layer rotates around a glowing planetary sphere.",
+                    "motion_code":{"schema_version":1,"commands":[{"op":"circle","x":0.69,"y":0.48,"radius":0.25,"color":"#67BCFF","enter":"fade","easing":"ease_out"}]},
                     "claim_ids":["clm_venus_atmosphere"]
                   }
                 ]}

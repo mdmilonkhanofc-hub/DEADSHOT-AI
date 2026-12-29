@@ -8,8 +8,8 @@ import org.json.JSONObject
  * It contains IDs and timing, never arbitrary file paths or executable content.
  */
 object CreatorTimelineProjectCodec {
-    const val SCHEMA_VERSION = 1
-    const val MAX_JSON_CHARS = 240_000
+    const val SCHEMA_VERSION = 2
+    const val MAX_JSON_CHARS = 1_100_000
     private const val MAX_BEATS = 20_000
     private const val MAX_ASSETS = 10_000
     private const val MAX_CLIPS = 50_000
@@ -63,7 +63,8 @@ object CreatorTimelineProjectCodec {
                 .put("narration_role", clip.narrationRole?.name ?: JSONObject.NULL)
                 .put("attribution", clip.attribution ?: JSONObject.NULL)
                 .put("headline_text", clip.headlineText ?: JSONObject.NULL)
-                .put("supporting_text", clip.supportingText ?: JSONObject.NULL))
+                .put("supporting_text", clip.supportingText ?: JSONObject.NULL)
+                .put("motion_code", clip.motionCode ?: JSONObject.NULL))
         }
 
         val json = JSONObject()
@@ -79,7 +80,7 @@ object CreatorTimelineProjectCodec {
             .toString()
 
         require(json.length <= MAX_JSON_CHARS && json.toByteArray(Charsets.UTF_8).size <= MAX_JSON_CHARS) {
-            "Timeline JSON exceeds the encrypted 240 KB project limit."
+            "Timeline JSON exceeds the encrypted 1.1 MB project limit."
         }
         return json
     }
@@ -87,10 +88,11 @@ object CreatorTimelineProjectCodec {
     fun decode(source: String): CreatorTimelineProject {
         require(source.isNotBlank() && source.length <= MAX_JSON_CHARS &&
             source.toByteArray(Charsets.UTF_8).size <= MAX_JSON_CHARS) {
-            "Timeline JSON is empty or exceeds the encrypted 240 KB project limit."
+            "Timeline JSON is empty or exceeds the encrypted 1.1 MB project limit."
         }
         val root = JSONObject(source)
-        require(root.getInt("schema_version") == SCHEMA_VERSION) {
+        val schemaVersion = root.getInt("schema_version")
+        require(schemaVersion in 1..SCHEMA_VERSION) {
             "Unsupported timeline schema version."
         }
 
@@ -149,7 +151,8 @@ object CreatorTimelineProjectCodec {
                     ?.let { enumValueOf<CreatorNarrationRole>(it) },
                 attribution = item.nullableString("attribution"),
                 headlineText = item.nullableString("headline_text"),
-                supportingText = item.nullableString("supporting_text")
+                supportingText = item.nullableString("supporting_text"),
+                motionCode = if (schemaVersion >= 2) item.nullableString("motion_code") else null
             )
         }
 

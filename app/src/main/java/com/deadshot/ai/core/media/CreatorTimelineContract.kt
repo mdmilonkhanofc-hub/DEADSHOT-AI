@@ -72,7 +72,9 @@ data class CreatorTimelineClip(
     val attribution: String? = null,
     /** Visible on-canvas copy; never inferred from internal claim or asset IDs. */
     val headlineText: String? = null,
-    val supportingText: String? = null
+    val supportingText: String? = null,
+    /** Validated declarative Motion Code DSL; never executable source code. */
+    val motionCode: String? = null
 )
 
 data class CreatorTimelineProject(
@@ -220,6 +222,14 @@ object CreatorTimelineValidator {
             }
             if ((clip.supportingText?.length ?: 0) > 600) {
                 blocker("CLIP_SUPPORTING_TEXT_TOO_LONG", clip.id, "Visible supporting text must be at most 600 characters.")
+            }
+            if (!clip.motionCode.isNullOrBlank()) {
+                if (!clip.track.isVisual) {
+                    blocker("AUDIO_CLIP_HAS_MOTION_CODE", clip.id, "Audio-only tracks cannot contain visual Motion Code.")
+                } else {
+                    runCatching { CreatorMotionCodeCompiler.decode(clip.motionCode) }
+                        .onFailure { blocker("MOTION_CODE_INVALID", clip.id, "Motion Code failed validation: ${it.message ?: \"invalid command\"}") }
+                }
             }
             val end = safeEnd(clip.startFrame, clip.durationFrames)
             if (clip.startFrame < 0L || clip.durationFrames <= 0L ||
