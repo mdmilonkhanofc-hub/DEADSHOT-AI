@@ -56,8 +56,7 @@ object AgentRoleCatalog {
         role("workflow_orchestrator", "Production Workflow Orchestrator", AgentDomain.OPERATIONS,
             "Coordinate dependency-aware tasks and checkpoints.", "mission-runtime", "mission-receipt", "checkpoint-record"),
         role("android_device_operator", "Android Device Operator", AgentDomain.DEVICE,
-            "Execute only owner-approved Android actions through supported APIs.", "device-broker", "permission-grant", "postcondition")
-,
+            "Execute only owner-approved Android actions through supported APIs.", "device-broker", "permission-grant", "postcondition"),
         role("timeline_materializer", "Creator Timeline Materializer", AgentDomain.CREATOR,
             "Materialize the approved narration and storyboard into an encrypted editable timeline.", "offline_narration_manifest", "scene-timeline", "coverage-map"),
         role("cyber_intelligence", "Dark Board · Cyber Intelligence", AgentDomain.SECURITY,

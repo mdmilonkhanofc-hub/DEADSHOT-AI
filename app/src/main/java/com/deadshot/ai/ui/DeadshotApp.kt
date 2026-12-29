@@ -2270,24 +2270,32 @@ private fun ChatScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(50),
+                tonalElevation = 1.dp
             ) {
-                Text("চরিত্র:", style = MaterialTheme.typography.labelSmall)
-                TextButton(
-                    enabled = characterMode != AssistantCharacterMode.NORMAL,
-                    onClick = { vm.selectCharacterMode(AssistantCharacterMode.NORMAL) }
-                ) { Text("Normal") }
-                TextButton(
-                    enabled = characterMode != AssistantCharacterMode.DARK,
-                    onClick = { vm.selectCharacterMode(AssistantCharacterMode.DARK) }
-                ) { Text("Dark") }
-                Text(
-                    "Active: ${characterMode.labelBn}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        Modifier.size(7.dp),
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.tertiary
+                    ) {}
+                    Text(
+                        if (characterMode == AssistantCharacterMode.DARK) "DARK CHARACTER" else "NORMAL CHARACTER",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "· ${characterMode.labelBn}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             Spacer(Modifier.height(2.dp))
             Orb(motion, audioState.mode)

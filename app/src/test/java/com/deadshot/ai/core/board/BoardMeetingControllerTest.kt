@@ -1,0 +1,112 @@
+package com.deadshot.ai.core.board
+
+import com.deadshot.ai.core.agent.AgentRoleSkillBindings
+import com.deadshot.ai.core.agent.AgentTask
+import com.deadshot.ai.core.agent.AgentWorkerResult
+import com.deadshot.ai.core.agent.SpecialistWorkerAdapter
+import com.deadshot.ai.core.agent.SpecialistWorkerRegistry
+import com.deadshot.ai.core.character.CharacterRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class BoardMeetingControllerTest {
+    @Test fun createsThreeMemberBoardAndUsesOnePlaybackBoundSpeaker() {
+        val controller = controller()
+        val id = meetingId()
+        val created = controller.create(id, BoardTeamId.NORMAL, "Ship a release", listOf(
+            BoardAgendaItem("architecture", "Architecture", "Review constraints")
+        ))
+        assertEquals(listOf("normal_n1", "normal_n2", "normal_n3"), created.participantIds)
+        controller.activate(id)
+        val started = controller.beginMemberPlayback(id, "normal_n1", "research_evidence")
+        assertEquals("speaker.normal.n1", started.activeSpeakerId)
+        assertEquals(BoardMemberState.SPEAKING, started.memberStates["normal_n1"])
+        assertEquals(BoardMemberState.LISTENING, started.memberStates["normal_n2"])
+        controller.recordMemberTurn(id, "normal_n1", "research_evidence", "Evidence-backed summary")
+        controller.endMemberPlayback(id, "normal_n1")
+        assertNull(controller.get(id)!!.activeSpeakerId)
+    }
+
+    @Test fun rejectsUnassignedRoleAndConcurrentSpeaker() {
+        val controller = controller()
+        val id = meetingId()
+        controller.create(id, BoardTeamId.DARK, "Incident triage", listOf(
+            BoardAgendaItem("scope", "Scope", "Inspect supplied evidence")
+        ))
+        controller.activate(id)
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.beginMemberPlayback(id, "dark_d1", "forensics_defense")
+        }
+        controller.beginMemberPlayback(id, "dark_d1", "cyber_intelligence")
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.beginMemberPlayback(id, "dark_d2", "security_engineering")
+        }
+    }
+
+    @Test fun storesOwnerTurnsDecisionsDissentAndFinalMinutes() {
+        val store = MemoryPersistence()
+        val controller = controller(store)
+        val id = meetingId()
+        controller.create(id, BoardTeamId.DARK, "Defensive review", listOf(
+            BoardAgendaItem("review", "Review", "Review owner-supplied code")
+        ))
+        controller.activate(id)
+        controller.recordOwnerTurn(id, "D2, check the supplied code.")
+        controller.addDecision(id, "Use offline static review.")
+        controller.addDisagreement(id, "Severity needs contextual review.")
+        controller.addUnresolvedItem(id, "No runtime artifact was provided.")
+        controller.pause(id)
+        controller.resume(id)
+        controller.finish(id, "Decision and dissent preserved.")
+        val restored = controller(store).get(id)!!
+        assertEquals(BoardMeetingStatus.ENDED, restored.status)
+        assertEquals("Decision and dissent preserved.", restored.minutes)
+        assertEquals(1, restored.decisions.size)
+        assertEquals(1, restored.disagreements.size)
+        assertEquals(1, restored.unresolvedItems.size)
+        assertEquals(1, restored.turns.size)
+    }
+
+    @Test fun refusesTwoConcurrentBoardMeetings() {
+        val controller = controller()
+        controller.create(meetingId(), BoardTeamId.NORMAL, "First", listOf(
+            BoardAgendaItem("a", "A", "First agenda")
+        ))
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.create("board-00000000-0000-0000-0000-000000000002", BoardTeamId.DARK, "Second", listOf(
+                BoardAgendaItem("b", "B", "Second agenda")
+            ))
+        }
+    }
+
+    private fun controller(store: BoardMeetingPersistence? = null) =
+        BoardMeetingController(BoardRosterResolver(CharacterRegistry(), workerRegistry()), store)
+
+    private fun workerRegistry(): SpecialistWorkerRegistry {
+        val registry = SpecialistWorkerRegistry()
+        BoardTeamCatalog.definitions().flatMap { it.members }.flatMap { it.roleIds }.distinct().forEach { roleId ->
+            registry.register(FakeWorker(roleId, AgentRoleSkillBindings.find(roleId)!!.requiredEngineId))
+        }
+        return registry
+    }
+
+    private class FakeWorker(
+        override val roleId: String,
+        override val requiredEngineId: String
+    ) : SpecialistWorkerAdapter {
+        override val adapterId = "board-test-$roleId"
+        override val version = "test"
+        override suspend fun execute(task: AgentTask): AgentWorkerResult =
+            error("Controller test must not dispatch worker tasks.")
+    }
+
+    private class MemoryPersistence : BoardMeetingPersistence {
+        private var sessions: List<BoardMeetingSession> = emptyList()
+        override fun loadAll() = sessions
+        override fun saveAll(sessions: List<BoardMeetingSession>) { this.sessions = sessions.toList() }
+    }
+
+    private fun meetingId() = "board-00000000-0000-0000-0000-000000000001"
+}
