@@ -13,6 +13,11 @@ import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToLong
 
 /**
@@ -29,7 +34,8 @@ class CreatorTimelineEditorSkill(
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
-    override suspend fun execute(task: BrainTask): Result<String> = runCatching {
+    override suspend fun execute(task: BrainTask): Result<String> = try {
+        currentCoroutineContext().ensureActive()
         require(task.skillId == id) { "Timeline editor received a task for a different skill." }
         val projectId = PROJECT_ID.find(task.instruction)?.groupValues?.get(1)
             ?: throw IllegalArgumentException("WORKFLOW must contain a safe Creator project ID.")
@@ -38,12 +44,18 @@ class CreatorTimelineEditorSkill(
         val project = requireNotNull(timelineStore.load(projectId)) {
             "Encrypted timeline does not exist for project $projectId."
         }
+        currentCoroutineContext().ensureActive()
         val currentHash = sha256(CreatorTimelineProjectCodec.encode(project))
-        when (operation) {
+        val output = when (operation) {
             "inspect" -> inspect(project, currentHash)
             "apply" -> apply(task.instruction, project, currentHash)
             else -> error("Unsupported timeline operation.")
         }
+        Result.success(output)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
     }
 
     override suspend fun verifyExecution(task: BrainTask, output: String): SkillVerificationReceipt? {
@@ -84,7 +96,7 @@ class CreatorTimelineEditorSkill(
         appendLine("Use TIMELINE_OPERATION: apply with the exact Timeline SHA-256 above and TIMELINE_EDITS_JSON.")
     }
 
-    private fun apply(instruction: String, project: CreatorTimelineProject, currentHash: String): String {
+    private suspend fun apply(instruction: String, project: CreatorTimelineProject, currentHash: String): String {
         val expectedHash = EXPECTED_HASH.find(instruction)?.groupValues?.get(1)
             ?: throw IllegalArgumentException("TIMELINE_OPERATION apply requires EXPECTED_TIMELINE_SHA256.")
         require(expectedHash.equals(currentHash, ignoreCase = true)) {
@@ -140,8 +152,15 @@ class CreatorTimelineEditorSkill(
         require(validation.blockers.isEmpty()) {
             "Edited timeline is blocked: " + validation.blockers.joinToString { "${it.code}(${it.subjectId})" }
         }
-        val newHash = timelineStore.save(updated)
-        previewApprovalStore.revoke(project.id)
+        currentCoroutineContext().ensureActive()
+        // Persist the new timeline revision and invalidate the prior preview approval
+        // as one non-cancellable local commit, so Stop cannot leave a stale approval
+        // attached to a partially committed edit.
+        val newHash = withContext(NonCancellable) {
+            val savedHash = timelineStore.save(updated)
+            previewApprovalStore.revoke(project.id)
+            savedHash
+        }
         return buildString {
             appendLine("Timeline operation: apply")
             appendLine("Project: ${project.id}")
