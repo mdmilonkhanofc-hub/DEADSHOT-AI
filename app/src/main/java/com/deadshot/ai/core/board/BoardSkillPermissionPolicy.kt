@@ -6,6 +6,7 @@ object BoardSkillPermissionPolicy {
         "defensive_threat_intelligence",
         "defensive_static_security_review",
         "dark_security_modules",
+        "dark_advanced_coding",
         "defensive_incident_evidence_triage"
     )
 

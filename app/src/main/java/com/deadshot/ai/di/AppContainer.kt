@@ -10,6 +10,7 @@ import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.DefensiveThreatIntelligenceSkill
 import com.deadshot.ai.core.skills.StaticSecurityReviewSkill
 import com.deadshot.ai.core.skills.DarkSecurityModuleSkill
+import com.deadshot.ai.core.skills.DarkAdvancedCodingSkill
 import com.deadshot.ai.core.skills.IncidentEvidenceTriageSkill
 import com.deadshot.ai.core.skills.YouTubeChannelAnalyticsSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
@@ -453,11 +454,13 @@ class AppContainer(context: Context) {
                 browserSessionController
             )
         )
+        val githubRepositorySkill = GitHubRepositorySkill(
+            profile("github_repository"),
+            githubRestClient
+        )
+        professionalSkillRegistry.register(githubRepositorySkill)
         professionalSkillRegistry.register(
-            GitHubRepositorySkill(
-                profile("github_repository"),
-                githubRestClient
-            )
+            DarkAdvancedCodingSkill(profile("dark_advanced_coding"), githubRepositorySkill)
         )
 
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(

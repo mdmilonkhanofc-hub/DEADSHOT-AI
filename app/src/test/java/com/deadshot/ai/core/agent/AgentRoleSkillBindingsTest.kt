@@ -7,8 +7,8 @@ import org.junit.Test
 
 class AgentRoleSkillBindingsTest {
     @Test fun everyCataloguedRoleHasOneRealCatalogSkillMapping() {
-        assertEquals(21, AgentRoleCatalog.all.size)
-        assertEquals(21, AgentRoleSkillBindings.all.size)
+        assertEquals(22, AgentRoleCatalog.all.size)
+        assertEquals(22, AgentRoleSkillBindings.all.size)
         assertEquals(AgentRoleCatalog.all.map { it.id }.toSet(), AgentRoleSkillBindings.all.map { it.roleId }.toSet())
         assertEquals(AgentRoleSkillBindings.all.size, AgentRoleSkillBindings.all.map { it.roleId }.distinct().size)
         assertEquals(AgentRoleSkillBindings.all.size, AgentRoleSkillBindings.all.map { it.skillId }.distinct().size)
@@ -32,6 +32,7 @@ class AgentRoleSkillBindingsTest {
         assertTrue(ProfessionalSkillCatalog.find("defensive_threat_intelligence") != null)
         assertTrue(ProfessionalSkillCatalog.find("defensive_static_security_review") != null)
         assertTrue(ProfessionalSkillCatalog.find("dark_security_modules") != null)
+        assertTrue(ProfessionalSkillCatalog.find("dark_advanced_coding") != null)
         assertTrue(ProfessionalSkillCatalog.find("defensive_incident_evidence_triage") != null)
     }
 }

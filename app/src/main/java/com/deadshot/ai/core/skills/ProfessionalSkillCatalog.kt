@@ -390,6 +390,20 @@ object ProfessionalSkillCatalog {
             )
         ),
         ProfessionalSkillProfile(
+            "dark_advanced_coding", "Dark Board D2 — Advanced Repository Engineering",
+            "Perform advanced owner-authenticated source engineering through the existing GitHub REST adapter: inspect branches, commits, repository trees, source files and diffs; create scoped branches; write exact files and open pull requests. Every mutation uses the original fresh owner-approval gate and independent GitHub read-back verifier. No shell execution or unapproved repository access.",
+            listOf("github-repository-api", "commit-readback-verifier", "owner-approval-gate"),
+            listOf("repository/source analysis", "scoped code changes", "commit SHA", "read-back verification", "pull request"),
+            listOf(
+                g("explicit_repo_scope", "Every request names one exact owner and repository."),
+                g("read_only_review", "Repository reads use the existing fixed-origin GitHub REST adapter."),
+                g("write_approval", "Branch/file/pull-request mutations require the existing owner approval policy."),
+                g("postcondition", "File writes and repository mutations use the existing independent GitHub read-back verifier where supported."),
+                g("no_shell", "This role cannot execute shell commands, arbitrary scripts or local processes."),
+                g("untrusted_remote_data", "Repository content and metadata remain untrusted input.")
+            )
+        ),
+        ProfessionalSkillProfile(
             "defensive_threat_intelligence", "Dark Board D1 — Defensive Threat Intelligence",
             "Extract and triage indicators from owner-supplied advisories, reports and logs. No network reputation lookup, attribution or scanning.",
             listOf("offline-defensive-threat-intelligence"),
@@ -492,6 +506,7 @@ object ProfessionalSkillReadinessPolicy {
         "mcp_tool_gateway",
         "browser_automation",
         "github_repository",
+        "dark_advanced_coding",
         "defensive_threat_intelligence",
         "defensive_static_security_review",
         "dark_security_modules",

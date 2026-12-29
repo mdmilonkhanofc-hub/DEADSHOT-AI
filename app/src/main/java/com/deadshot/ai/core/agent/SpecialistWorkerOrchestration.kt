@@ -59,6 +59,8 @@ object AgentRoleCatalog {
             "Execute only owner-approved Android actions through supported APIs.", "device-broker", "permission-grant", "postcondition"),
         role("timeline_materializer", "Creator Timeline Materializer", AgentDomain.CREATOR,
             "Materialize the approved narration and storyboard into an encrypted editable timeline.", "offline_narration_manifest", "scene-timeline", "coverage-map"),
+        role("dark_code_engineer", "Dark Board · Advanced Code Engineer", AgentDomain.CODING,
+            "Perform advanced owner-authenticated repository engineering with exact source scope, approved writes and independent read-back verification.", "github-repository-api", "source-tree", "commit-sha", "readback-receipt"),
         role("cyber_intelligence", "Dark Board · Cyber Intelligence", AgentDomain.SECURITY,
             "Passively extract and triage indicators from owner-supplied advisories, reports and logs; do not scan networks.", "offline-defensive-threat-intelligence", "indicator-evidence", "confidence-boundary"),
         role("security_engineering", "Dark Board · Security Engineering", AgentDomain.SECURITY,

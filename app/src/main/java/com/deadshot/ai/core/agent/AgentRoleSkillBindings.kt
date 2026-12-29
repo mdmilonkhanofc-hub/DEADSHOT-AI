@@ -37,6 +37,7 @@ object AgentRoleSkillBindings {
         AgentRoleSkillBinding("workflow_orchestrator", "workflow_orchestrator"),
         AgentRoleSkillBinding("android_device_operator", "android_device_operator"),
         AgentRoleSkillBinding("timeline_materializer", "creator_timeline_materializer"),
+        AgentRoleSkillBinding("dark_code_engineer", "dark_advanced_coding"),
         AgentRoleSkillBinding("cyber_intelligence", "defensive_threat_intelligence"),
         AgentRoleSkillBinding("security_engineering", "defensive_static_security_review"),
         AgentRoleSkillBinding("security_module_analyst", "dark_security_modules"),

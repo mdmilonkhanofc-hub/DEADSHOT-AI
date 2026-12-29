@@ -58,7 +58,7 @@ object BoardTeamCatalog {
         )),
         BoardTeamDefinition(BoardTeamId.DARK, listOf(
             BoardMemberBinding("dark_d1", listOf("cyber_intelligence"), 1),
-            BoardMemberBinding("dark_d2", listOf("security_engineering", "security_module_analyst"), 2),
+            BoardMemberBinding("dark_d2", listOf("security_engineering", "security_module_analyst", "dark_code_engineer"), 2),
             BoardMemberBinding("dark_d3", listOf("forensics_defense"), 3)
         ))
     )
