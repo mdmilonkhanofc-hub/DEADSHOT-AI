@@ -464,6 +464,41 @@ class CommandDrivenWorkflowExecutor(
         return true
     }
 
+    /**
+     * Expires an unconsumed owner approval while the app remains open.
+     * It creates a review-only state and never starts the protected action.
+     */
+    suspend fun expirePendingApproval(requestId: String): PendingWorkflowRecovery? {
+        val approval = mutablePendingApproval.value ?: return null
+        val suspended = suspendedWorkflow ?: return null
+        if (!approval.requestId.equals(requestId, ignoreCase = true) ||
+            !suspended.requestId.equals(requestId, ignoreCase = true) ||
+            System.currentTimeMillis() < approval.expiresAtEpochMillis
+        ) {
+            return null
+        }
+        val saved = workflowApprovalStore.load(workflows.knownSkillIds()) ?: return null
+        if (!saved.requestId.equals(requestId, ignoreCase = true) || saved.executionInProgress) {
+            return null
+        }
+        val spec = suspended.plan.steps.first { it.id == suspended.approvedStepId }
+        val recovery = PendingWorkflowRecovery(
+            requestId = requestId,
+            workflowTitle = suspended.plan.title,
+            stepId = spec.id,
+            skillId = spec.skillId,
+            actionKind = spec.actionKind.name,
+            instruction = spec.instruction,
+            approvalCreatedAtEpochMillis = suspended.createdAtEpochMillis,
+            actionMayHaveExecuted = false,
+            scheduleId = suspended.scheduleId
+        )
+        workflowApprovalStore.clear()
+        mutableRecoveryReview.value = recovery
+        clearPendingApproval()
+        return recovery
+    }
+
     /** Acknowledge an interrupted approved action only after checking its external postcondition. */
     suspend fun acknowledgeInterruptedExecution(requestId: String): Boolean {
         val current = mutableRecoveryReview.value ?: return false
