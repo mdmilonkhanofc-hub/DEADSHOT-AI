@@ -281,7 +281,7 @@ class AppContainer(context: Context) {
                 profileClass = MotionProfileClass.FILE,
                 states = SkillMotionState.entries.toSet(), events = SkillMotionEvent.entries.toSet(),
                 progressSource = "execution-controller-events;room-readback-receipt",
-                accessibilityLabels = labels, reducedMotionFallback = MotionIntensity.STATIC,
+                accessibilityLabels = labels, reducedMotionFallback = MotionIntensity.REDUCED,
                 lowResourceProfile = MotionIntensity.REDUCED,
                 testVectors = listOf(SkillMotionTestVector(
                     listOf(SkillMotionEvent.START, SkillMotionEvent.STEP_STARTED,
