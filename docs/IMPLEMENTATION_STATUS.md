@@ -1,28 +1,39 @@
-# Implementation status
+# Implementation status — evidence based
 
-Status is recorded against a commit; it is not inferred from a plan or UI element.
+**Observed baseline:** implementation branch \`implementation/v3.4-foundation\`, commit \`af3aa9ddf2fd5fb8af5cc16712b699160c53074d\`. This file is updated as code/evidence changes; a plan or UI element is not proof.
 
-| Area | State | Evidence / limitation |
+| Area | State at audited head | Evidence / limitation |
 |---|---|---|
-| Kotlin/Compose project | Source added; build not run | Requires JDK 17 and Android SDK platform 36 |
-| Chat / History / Settings | Implemented in source | Only these three permanent destinations exist |
-| Chat persistence | Implemented in source | Room entities, DAO, repository |
-| Local note command | Implemented in source | Deterministic parser, capability registry and low-risk policy |
-| Execution receipt | Implemented in source | Note read-back result persisted |
-| Connectivity | Implemented in source | Android validated-network callback |
-| Provider key vault | Implemented in source | AES-GCM with Android Keystore; no provider connection implied |
-| Motion reducer | Implemented in source | Verified state requires prior verification state |
-| Unit tests | Added, not run | Android build environment required |
-| Physical-device tests | Not run | Requires target phone |
-| Cloud model adapters | Not implemented | No provider represented as connected |
-| Voice / ASR / TTS / wake | Not implemented | Engine, packs, licensing and device tests required |
-| OAuth / MCP / Git / browser / screen | Not implemented | Separate phases and external authorization required |
-| Creator pipelines | Not implemented | No output engine claimed |
-| Signed APK | Not produced | Release gates remain open |
+| Android project/build scaffold | Source present; last CI failed | AGP 9.4.0, Gradle 9.6.0, JDK 17. AAR metadata failed because 13 AndroidX artifacts require compile SDK 37 while app/CI used 36. Phase 1 corrects the SDK pin. |
+| App frontend | Source present | Three permanent destinations: Chat, History, Settings. Current theme/chat/Orb are initial implementations, not final UI acceptance. |
+| Room persistence | Implemented in source | Chat and local-note DAO/repositories. |
+| Bengali/English fast path | Implemented in source | Deterministic local note command and help/unknown response. |
+| Local executable skill | One registered | \`notes.create\` has a health-checked handler and Room read-back evidence. |
+| Capability/Sentinel foundation | Implemented in source | Unknown/unregistered capability is blocked; current policy safely allows only low-risk/non-approval capabilities. Full approval UI and full risk model remain incomplete. |
+| Skill catalogue | 16 profiles present | All professional specialist profiles remain \`SPECIFIED_ONLY\`; no production engine should be inferred. |
+| Specialist agents | 15 backend role definitions present | Worker orchestration supports bounded scopes; production adapters registered: 0. |
+| Motion | Foundation present | Shared reducer/runtime and one manifest-to-motion compiler/profile. Feature-wide templates, animation binding, process recreation, visual regression and device performance gates remain incomplete. |
+| Characters/Debate | Domain foundation present | Normal/Dark registry and 12-participant/unlimited-turn debate model; no avatar stage, Bengali speaker TTS, persistent session transcript or full independent evidence verifier. |
+| Mission runtime | Partial foundation | Keystore-encrypted journal, DAG validation, atomic sequence updates and note mission; no complete WorkManager scheduler, parallel DAG executor or process-death duplicate-side-effect proof. |
+| Provider key vault | Implemented in source | AES-GCM backed by Android Keystore. Saving a key is not a provider handshake. |
+| AI provider inference/router | Not implemented | No live model provider represented as connected; free quota and billing guard not operational. |
+| Voice/ASR/TTS/wake | Not implemented | No production speech adapter/model pack integrated in this target branch. |
+| Memory/RAG/knowledge graph | Not implemented | Notes and mission journal do not equal personal semantic memory. |
+| OAuth/MCP/connectors/Git | Not implemented | No live connector token, MCP server or real Git engine. |
+| Browser/device/screen | Not implemented | No operational browser or native phone-control matrix. |
+| Research/productivity/Creator/media | Not implemented | No integrated output engine in this target branch. |
+| Tests | 9 unit-test source files | They have not passed on an exact current head yet. |
+| APK/release/device | Not produced/verified | No signed APK, checksum-backed release, upgrade test or physical HOT 11S acceptance. |
+
+## CI evidence at audited baseline
+
+- Run #22 (\`52439191038\`) on \`af3aa9ddf2fd\`: **failed**, step \`:app:checkDebugAarMetadata\`; 13 dependency metadata checks require API 37. Checksum and artifact upload were skipped; no APK was delivered.
+- Runs #1–#6: failed. Runs #7–#21: cancelled when newer commits superseded them; they are not successful builds.
+- Next action: align \`compileSdk\` and installed CI platform to API 37.0, keep \`targetSdk=36\` and \`minSdk=30\`, then run a single integrated exact-head workflow after Phase 1 code/test wiring is finished.
 
 ## Build
 
-    ./gradlew :app:testDebugUnitTest
-    ./gradlew :app:assembleDebug
+    ./gradlew --no-daemon :app:testDebugUnitTest
+    ./gradlew --no-daemon :app:assembleDebug
 
-Use JDK 17 and Android SDK platform 36. Verify the exact commit and physical target device before release.
+Requirements: JDK 17, Gradle wrapper 9.6.0, AGP 9.4.0, Android SDK platform 37.0 and Build Tools 37.0.0.

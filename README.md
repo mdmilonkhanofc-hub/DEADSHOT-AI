@@ -1,29 +1,35 @@
 # DEADSHOT AI
 
-Single-owner, Bengali-first Android personal assistant. Canonical implementation baseline: Unified Master Architecture v4.0.
+Single-owner, Bengali-first Android personal assistant. Product and implementation source of truth: Unified Master Architecture v4.0 with its ten-phase execution plan.
 
-**Connectivity policy: online-capable by default, with capability-based local execution when disconnected.** DEADSHOT is not offline-first. When internet is available, eligible cloud models, live search, OAuth connectors, MCP, and external APIs may be used under privacy and spending policy. Without internet, only capabilities marked and tested as local-capable may execute. Network-dependent tasks must wait or fail honestly; cached data must never be presented as live.
+**Connectivity:** online-capable by default, with capability-based local execution when disconnected. DEADSHOT is not offline-first. On validated internet it may use policy-approved providers, live retrieval, OAuth, MCP and external APIs. Without internet, only tested local-capable features run. Network-required requests queue or fail honestly; cached content is never reported as live.
 
-Invariants:
-- Permanent navigation: Chat, History, Settings.
-- AI model-provider credentials and OAuth app connectors are separate systems.
-- Kotlin is the primary Android language; Jetpack Compose is the UI framework.
-- Android 11 / API 30 minimum; ARM64-first.
-- One Master Brain, capability registry, mission runtime, Sentinel policy gateway, evidence system, and shared motion runtime.
-- A screen, prompt, manifest, or interface is not proof of a complete feature.
-- Paid provider routing is disabled by default; no silent paid fallback.
-- Credentials must not appear in source, logs, prompts, build artifacts, or Git history.
-- Legacy source repositories are read-only migration inputs and require provenance, licensing, dependency, security, and test review.
+## System invariants
 
-## Foundation implementation
+- One Master Brain, capability registry, Sentinel, mission runtime, evidence layer and shared motion runtime.
+- Permanent navigation stays Chat, History and Settings. Studio, browser, Git, Debate, Boardroom, skills and agents are contextual/backend capabilities, not permanent duplicate menus.
+- Bengali default: \`bn-BD\`; timezone: \`Asia/Dhaka\`.
+- AI provider secrets and OAuth connector authorization are separate systems.
+- Paid routing is disabled by default; no silent paid fallback.
+- A planned skill/profile is not executable until a real adapter health check passes.
+- A generated artifact is not complete until independently validated.
+- Every skill's declarative motion manifest must compile, bind and test automatically.
+- Android 11 / API 30 minimum; ARM64-first; no root-only guarantees.
+- Legacy repositories are read-only migration candidates until provenance, licence, dependency, security and regression review is complete.
 
-This branch establishes the Android project/build, three-screen shell, Room-backed chat and note persistence, deterministic Bengali/English note command, low-risk policy check, database read-back verification and receipt, connectivity state, shared motion reducer, and Android Keystore-backed provider-key vault.
+## Current implementation slice
 
-Cloud model adapters, voice engines, connectors, browser automation, full Git operations, screen intelligence, creator pipelines, physical-device acceptance, and release signing are not claimed complete.
+The implementation branch contains the Kotlin/Compose app shell, Room chat and note persistence, deterministic Bengali/English note command, local note skill with database read-back evidence, connectivity classification, Android Keystore provider-key vault, a shared motion runtime and initial skill motion compiler, encrypted mission journal, specialist/character/debate domain foundations, and unit-test sources.
+
+This is not the complete product. Provider inference, voice, real specialist engines, OAuth/MCP, browser, Git, phone-control matrix, screen intelligence, full RAG and Creator pipelines, device acceptance and release signing remain gated by the ten-phase plan.
+
+## Ten-phase plan and current status
+
+See [docs/EXECUTION_PLAN_V4_0_BN.md](docs/EXECUTION_PLAN_V4_0_BN.md) and [docs/PHASE_EXECUTION_LEDGER.md](docs/PHASE_EXECUTION_LEDGER.md). Phase 1 is in progress. Current build correction: AndroidX dependency metadata requires compile SDK 37; CI previously used 36.
 
 ## Build
 
-Requirements: JDK 17, Android SDK platform 36, Build Tools 36.0.0.
+Requirements: JDK 17, Gradle wrapper 9.6.0, Android Gradle Plugin 9.4.0, Android SDK platform 37.0, Build Tools 37.0.0.
 
-    ./gradlew :app:testDebugUnitTest
-    ./gradlew :app:assembleDebug
+    ./gradlew --no-daemon :app:testDebugUnitTest
+    ./gradlew --no-daemon :app:assembleDebug
