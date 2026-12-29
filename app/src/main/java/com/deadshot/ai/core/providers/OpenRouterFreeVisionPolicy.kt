@@ -43,13 +43,14 @@ internal object OpenRouterFreeVisionPolicy {
                 continue
             }
             if (key !in priceFields) return false
+            // Separate image cost is irrelevant for text-only requests.
+            if (key == "image" && !requiresImageInput) continue
             val value = pricing.optString(key).toDoubleOrNull() ?: return false
             if (value != 0.0) return false
         }
 
-        // An image-specific rate, when published, is included in the zero-price gate above.
-        // A missing image rate means the model uses its published prompt-token rate.
-        return !requiresImageInput || !pricing.has("image") || pricing.optString("image").toDoubleOrNull() == 0.0
+        // Missing image pricing is not proof that image input is free.
+        return !requiresImageInput || (pricing.has("image") && pricing.optString("image").toDoubleOrNull() == 0.0)
     }
 
     fun buildResponsesImagePayload(model: String, prompt: String, image: ModelImage): JSONObject {
