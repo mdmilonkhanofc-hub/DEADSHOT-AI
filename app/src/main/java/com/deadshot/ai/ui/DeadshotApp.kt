@@ -910,16 +910,23 @@ private fun StudioScreen(modifier: Modifier) {
                         )
                     }
                 )
-                if (format == OfficeArtifactFormat.XLSX) {
-                    OutlinedButton(
-                        onClick = { officeImportPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv", "text/plain")) },
-                        enabled = !exporting,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Description, contentDescription = null)
-                        Spacer(Modifier.width(7.dp))
-                        Text("Import DOCX, XLSX, CSV or TXT")
-                    }
+                OutlinedButton(
+                    onClick = {
+                        officeImportPicker.launch(
+                            arrayOf(
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                "text/csv",
+                                "text/plain"
+                            )
+                        )
+                    },
+                    enabled = !exporting,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Description, contentDescription = null)
+                    Spacer(Modifier.width(7.dp))
+                    Text("Import DOCX, XLSX, CSV or TXT")
                 }
                 Text(
                     when (format) {
