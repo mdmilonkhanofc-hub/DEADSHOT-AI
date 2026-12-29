@@ -40,5 +40,16 @@ jobs:
         uses: android-actions/setup-android@v3
       - name: Install Android platform
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - name: Run unit tests and assemble
+      - name: Run unit tests and assemble debug APK
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Generate APK checksum
+        run: sha256sum app/build/outputs/apk/debug/app-debug.apk > app/build/outputs/apk/debug/SHA256SUMS.txt
+      - name: Upload debug APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: deadshot-android-debug
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
