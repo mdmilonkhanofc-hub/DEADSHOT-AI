@@ -1,15 +1,6 @@
 package com.deadshot.ai.core.skills
 
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Rect
-import android.graphics.RectF
-import android.graphics.Shader
-import android.graphics.Typeface
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.SkillVerificationReceipt
 import com.deadshot.ai.core.brain.DataSensitivity
@@ -77,11 +68,7 @@ class CreatorThumbnailMetadataSkill(
             CreatorThumbnailVariant.values().forEach { variant ->
                 val destination = File(outputDirectory, "thumbnail-$frameIndex-${variant.id}-$runId.jpg")
                 val temporary = File(outputDirectory, destination.name + ".part")
-                val image = try {
-                    CreatorThumbnailImageRenderer.render(rendered.bitmap, title, variant)
-                } finally {
-                    // The renderer owns its output bitmap; the source frame is closed below.
-                }
+                val image = CreatorThumbnailImageRenderer.render(rendered.bitmap, title, variant)
                 try {
                     FileOutputStream(temporary).use { output ->
                         check(image.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)) {
@@ -175,10 +162,10 @@ class CreatorThumbnailMetadataSkill(
         val projectId = OUTPUT_PROJECT.find(output)?.groupValues?.get(1) ?: return null
         val root = projectsRoot.canonicalFile
         val outputDirectory = File(root, "$projectId/thumbnails").canonicalFile
-        val begin = output.indexOf("THUMBNAIL_ARTIFACTS_BEGIN\\n")
-        val end = output.indexOf("\\nTHUMBNAIL_ARTIFACTS_END", begin + 1)
+        val begin = output.indexOf("THUMBNAIL_ARTIFACTS_BEGIN\n")
+        val end = output.indexOf("\nTHUMBNAIL_ARTIFACTS_END", begin + 1)
         require(begin >= 0 && end > begin) { "Thumbnail artifact manifest is missing." }
-        val manifest = output.substring(begin + "THUMBNAIL_ARTIFACTS_BEGIN\\n".length, end)
+        val manifest = output.substring(begin + "THUMBNAIL_ARTIFACTS_BEGIN\n".length, end)
         val records = OUTPUT_VARIANT.findAll(manifest).map { match ->
             val variant = match.groupValues[1]
             val rawPath = match.groupValues[2].trim()
@@ -210,7 +197,7 @@ class CreatorThumbnailMetadataSkill(
             records.map { it.first }.toSet() == expectedVariants) {
             "Thumbnail set is incomplete or contains duplicate variants."
         }
-        val aggregateManifest = records.sortedBy { it.first }.joinToString("\\n") {
+        val aggregateManifest = records.sortedBy { it.first }.joinToString("\n") {
             "${it.first}:${it.second.name}:${it.second.length()}:${it.third}"
         }
         val aggregateHash = sha256(aggregateManifest.toByteArray(Charsets.UTF_8))
@@ -257,7 +244,7 @@ class CreatorThumbnailMetadataSkill(
         val TITLE = Regex("(?im)^THUMBNAIL_TITLE:\\s*(.{1,200})$")
         val OUTPUT_PROJECT = Regex("(?m)^Project: ([A-Za-z0-9._-]{4,64})$")
         val OUTPUT_VARIANT = Regex(
-            """(?m)^Thumbnail Variant: ([a-z_]+)\\nFile: (.+)\\nBytes: (\\d+)\\nSHA-256: ([a-fA-F0-9]{64})$"""
+            """(?m)^Thumbnail Variant: ([a-z_]+)\nFile: (.+)\nBytes: (\\d+)\nSHA-256: ([a-fA-F0-9]{64})$"""
         )
     }
 }
