@@ -3207,7 +3207,7 @@ private fun SettingsScreen(
                     }
                     Divider()
                     Text(
-                        "Available: identity and repository listing, branch/commit listing, file read, file create/update, issue listing/creation, and pull-request listing/creation. File updates require the current file SHA. Repository mutations follow the app's owner-authority and approval rules. Native Git clone/object database, arbitrary diff/merge, and complete Actions management are not exposed by this mobile adapter.",
+                        "Available: identity/repository listing, branch and commit listing, branch creation, bounded repository-tree listing and branch comparison, file read/write, issue creation, and pull-request listing/creation. Updating a file requires its current SHA. Mutations follow owner-authority and approval rules. This REST adapter is not a local Git clone/object database or merge engine; GitHub Actions management is not exposed.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
