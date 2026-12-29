@@ -21,7 +21,10 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
         }
 
         // A model cannot grant itself permission by claiming approval in task text.
-        val approvalRequired = task.requiresApproval || ActionRiskPolicy.decision(task.actionKind).required
+        val approvalRequired = task.requiresApproval || ActionRiskPolicy.decision(
+            task.actionKind,
+            task.skillId + "\\n" + task.instruction
+        ).required
         if (approvalRequired && !ownerApproved) {
             return BrainTaskResult(task.id, TaskStatus.NEEDS_APPROVAL, "Owner approval is required before execution.")
         }
