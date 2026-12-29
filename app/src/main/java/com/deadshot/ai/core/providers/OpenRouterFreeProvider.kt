@@ -185,9 +185,19 @@ class OpenRouterFreeProvider(
                 require(actualModel == selected && actualModel.endsWith(":free")) {
                     "Returned model identity does not match the selected :free endpoint."
                 }
-                val choices = response.optJSONArray("choices") ?: error("OpenRouter response has no choices.")
-                val answer = choices.optJSONObject(0)?.optJSONObject("message")
-                    ?.optString("content")?.trim().orEmpty()
+                val usage = response.optJSONObject("usage")
+                val reportedCost = usage?.opt("cost") ?: usage?.opt("total_cost")
+                if (reportedCost != null && reportedCost != JSONObject.NULL) {
+                    require(reportedCost.toString().toDoubleOrNull() == 0.0) {
+                        "OpenRouter reported a non-zero cost for the selected :free request; result rejected."
+                    }
+                }
+                val answer = if (request.image != null) {
+                    OpenRouterFreeVisionPolicy.extractResponsesOutputText(response)
+                } else {
+                    val choices = response.optJSONArray("choices") ?: error("OpenRouter response has no choices.")
+                    choices.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.trim().orEmpty()
+                }
                 require(answer.isNotBlank()) { "OpenRouter returned empty text." }
                 Result.success(ModelResponse(answer, id))
             }
@@ -284,6 +294,7 @@ class OpenRouterFreeProvider(
         private const val KEY_ENDPOINT = "https://openrouter.ai/api/v1/key"
         private const val MODELS_ENDPOINT = "https://openrouter.ai/api/v1/models"
         private const val CHAT_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
+        private const val RESPONSES_ENDPOINT = "https://openrouter.ai/api/v1/responses"
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val STATUS_TIMEOUT_MS = 20_000
         private const val INFERENCE_TIMEOUT_MS = 90_000
