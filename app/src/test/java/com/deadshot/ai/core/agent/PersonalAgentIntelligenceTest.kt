@@ -9,8 +9,8 @@ class PersonalAgentIntelligenceTest {
     @Test fun ordinaryQuestionsStayInDirectConversation() {
         assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("What can you do?"))
         assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("তুমি কী কী করতে পারো?"))
-        assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("তুমি কি আমার জন্য একটা অ্যাপ তৈরি করে দিতে পারবে?"))
-        assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("Can you create an app for me?"))
+        assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("তুমি কী করতে পারো?"))
+        assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("Can you explain what an API is?"))
         assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("Explain the difference between an API and an SDK."))
     }
 
@@ -20,6 +20,9 @@ class PersonalAgentIntelligenceTest {
         assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("একটা logo বানাও।"))
         assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("আমার জন্য একটা প্ল্যান তৈরি করে দাও।"))
         assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("আমার জন্য একটা নোট তৈরি করে দাও।"))
+        assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("তুমি কি আমার জন্য একটা অ্যাপ তৈরি করে দিতে পারবে?"))
+        assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("Can you create an app for me?"))
+        assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("Could you please build this tool?"))
         assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("এই কোডটা পরীক্ষা করো।"))
     }
 
