@@ -44,7 +44,7 @@ Chat history-তে প্রতিটি Agent-এর message source আলা�
 - `DARK_ONLY`: FORGE, PHANTOM, ATLAS
 - `MIXED`: উভয় স্তরের অনুমোদিত Agent
 
-Boardroom-এ ১–৬টি discussion round, role-specific prompt, পূর্ববর্তী বক্তব্যের ওপর প্রতিক্রিয়া, disagreement, chairperson synthesis, minutes এবং proposed action plan থাকে। UI-তে এক সময়ে একজন active speaker দেখানো হয়। Boardroom আলোচনা বা consensus কোনো external action-এর অনুমোদন নয়। মালিকের পৃথক অনুমোদন এবং Sentinel policy অপরিবর্তিত।
+Boardroom-এ ১–৬টি discussion round, role-specific prompt, পূর্ববর্তী বক্তব্যের ওপর প্রতিক্রিয়া, disagreement, chairperson synthesis, minutes এবং proposed action plan থাকে। UI-তে এক সময়ে একজন active speaker দেখানো হয়। Boardroom আলোচনা বা consensus কোনো external action-এর অনুমোদন নয়। মালিকের পৃথক অনুমোদন এবং Sentinel policy অপরিবর্তিত। Owner Stop এখন সক্রিয় Boardroom coroutine/model inference cancel করে, TTS থামায় এবং session-কে STOPPED state-এ ফেরায়; কেবল stop flag দিয়ে দীর্ঘ inference শেষ হওয়ার অপেক্ষা করে না।
 
 Chat flow থেকেই `@BOARDROOM NORMAL:`, `@BOARDROOM DARK:` বা `@BOARDROOM MIXED:` command ব্যবহার করা যায়। আলাদা permanent navigation item যোগ করা হয়নি।
 
