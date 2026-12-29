@@ -185,14 +185,14 @@ class AppContainer(context: Context) {
         "documentary_quality_controller",
         "project_memory_archivist",
         "thumbnail_metadata_strategist",
-        "documentary_story_architect",
-        "documentary_scriptwriter",
-        "cinematic_storyboard_director",
         "workflow_orchestrator",
         "android_device_operator",
         "mcp_tool_gateway"
     )
     private val modelAssistedTextSkillIds = setOf(
+        "documentary_story_architect",
+        "documentary_scriptwriter",
+        "cinematic_storyboard_director"
     )
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles().map { profile ->
         when {
@@ -422,7 +422,8 @@ class AppContainer(context: Context) {
             registry = professionalSkillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> masterBrain.generate(request) },
-            excludedSkillIds = integratedProductionSkillIds + setOf("android_device_operator")
+            excludedSkillIds = integratedProductionSkillIds + modelAssistedTextSkillIds +
+                setOf("android_device_operator")
         )
         val productionAgentSkills = listOf(
             "research_evidence" to "research_verification",
@@ -448,7 +449,8 @@ class AppContainer(context: Context) {
                     adapterId = "production.$roleId",
                     skillId = skillId,
                     skills = professionalSkillRegistry,
-                    mcpGateway = mcpToolGateway
+                    mcpGateway = mcpToolGateway,
+                    readiness = profile(skillId).readiness
                 )
             )
         }
