@@ -279,8 +279,12 @@ fun PersonalAgentBoardroomScreen(
                     val participant = PersonalAgentCatalog.find(participantId)
                     if (participant != null) {
                         val active = current.activeAgentId == participantId
-                        val memberState = if (active) current.activeAgentState ?: AgentPresenceState.THINKING
-                            else AgentPresenceState.IDLE
+                        val memberState = when {
+                            active -> current.activeAgentState ?: AgentPresenceState.THINKING
+                            current.status == com.deadshot.ai.core.agent.AgentBoardroomStatus.DISCUSSING &&
+                                current.activeAgentId != null -> AgentPresenceState.LISTENING
+                            else -> AgentPresenceState.IDLE
+                        }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             AgentPortraitAvatar(
                                 participant,
@@ -315,8 +319,12 @@ fun PersonalAgentBoardroomScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                 profile?.let {
                                     val active = current.activeAgentId == turn.agentId
-                                    val memberState = if (active) current.activeAgentState ?: AgentPresenceState.THINKING
-                                        else AgentPresenceState.IDLE
+                                    val memberState = when {
+                                        active -> current.activeAgentState ?: AgentPresenceState.THINKING
+                                        current.status == com.deadshot.ai.core.agent.AgentBoardroomStatus.DISCUSSING &&
+                                            current.activeAgentId != null -> AgentPresenceState.LISTENING
+                                        else -> AgentPresenceState.IDLE
+                                    }
                                     AgentPortraitAvatar(
                                         it,
                                         speaking = memberState == AgentPresenceState.SPEAKING,
