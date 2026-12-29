@@ -168,6 +168,12 @@ class AndroidSpeechOutput(
 
     /** Stable, bounded pitch/speech-rate profile for each registered character. */
     private fun characterProsody(characterId: String): Pair<Float, Float> = when (characterId) {
+        "agent.nexa" -> 0.98f to 0.96f
+        "agent.muse" -> 1.12f to 1.05f
+        "agent.pulse" -> 1.04f to 1.02f
+        "agent.forge" -> 1.08f to 0.98f
+        "agent.phantom" -> 0.91f to 0.93f
+        "agent.atlas" -> 0.99f to 0.95f
         "normal" -> 1.00f to 1.00f
         "dark" -> 0.91f to 0.94f
         "researcher" -> 1.03f to 0.95f
