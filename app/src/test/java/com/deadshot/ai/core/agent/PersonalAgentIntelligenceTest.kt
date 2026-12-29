@@ -1,0 +1,44 @@
+package com.deadshot.ai.core.agent
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PersonalAgentIntelligenceTest {
+    @Test fun ordinaryQuestionsStayInDirectConversation() {
+        assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("What can you do?"))
+        assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("তুমি কী কী করতে পারো?"))
+        assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("Explain the difference between an API and an SDK."))
+    }
+
+    @Test fun clearActionRequestsEnterTheSkillPlanner() {
+        assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("Create an Android app for my notes."))
+        assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("আমার জন্য একটা নোট তৈরি করে দাও।"))
+        assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("এই কোডটা পরীক্ষা করো।"))
+    }
+
+    @Test fun promptsExposeRealRoleAndExecutableSkillBoundaries() {
+        val profile = PersonalAgentCatalog.find("forge")!!
+        val prompt = PersonalAgentPromptComposer.execution(
+            profile = profile,
+            availableSkillIds = setOf("github_repository"),
+            priorContext = "Earlier owner request",
+            ownerMessage = "Review this repository"
+        )
+        assertTrue(prompt.contains("FORGE"))
+        assertTrue(prompt.contains("github_repository"))
+        assertTrue(prompt.contains("NOT_CONNECTED"))
+        assertTrue(prompt.contains("Sentinel"))
+        assertTrue(prompt.contains("owner approval"))
+        assertFalse(prompt.contains("NO_REGISTERED_BACKEND:EXECUTABLE"))
+    }
+
+    @Test fun allCoreAgentsHaveUniqueMaleCharacterAndAnimationManifests() {
+        assertEquals(6, PersonalAgentCatalog.all.size)
+        assertTrue(PersonalAgentCatalog.all.all { it.genderPresentation == AgentGenderPresentation.MALE })
+        assertEquals(6, PersonalAgentCatalog.all.map { it.characterIdentityId }.distinct().size)
+        assertEquals(6, PersonalAgentCatalog.all.map { it.animationProfileId }.distinct().size)
+        assertEquals(6, PersonalAgentCatalog.all.map { it.voiceCharacterId }.distinct().size)
+    }
+}
