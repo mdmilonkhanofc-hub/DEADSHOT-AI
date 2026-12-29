@@ -57,6 +57,23 @@ data class GitHubIssueReceipt(
     val title: String
 )
 
+data class GitHubIssueDetails(
+    val number: Long,
+    val title: String,
+    val body: String,
+    val state: String,
+    val htmlUrl: String
+)
+
+data class GitHubPullRequestDetails(
+    val number: Long,
+    val title: String,
+    val headBranch: String,
+    val baseBranch: String,
+    val state: String,
+    val htmlUrl: String
+)
+
 data class GitHubPullRequestReceipt(
     val number: Long,
     val htmlUrl: String,
@@ -314,6 +331,44 @@ class GitHubRestClient(
             number = result.getLong("number"),
             htmlUrl = result.getString("html_url"),
             title = result.getString("title")
+        )
+    }
+
+    /** Reads back a newly created issue so the caller can verify exact persisted content. */
+    suspend fun readIssue(
+        owner: String,
+        repository: String,
+        number: Long
+    ): GitHubIssueDetails {
+        validateRepo(owner, repository)
+        require(number > 0L)
+        val result = requestJson("GET", "/repos/$owner/$repository/issues/$number")
+        require(!result.has("pull_request")) { "The requested GitHub issue number resolves to a pull request." }
+        return GitHubIssueDetails(
+            number = result.getLong("number"),
+            title = result.optString("title"),
+            body = result.optString("body"),
+            state = result.optString("state"),
+            htmlUrl = result.optString("html_url")
+        )
+    }
+
+    /** Reads back the exact pull request and its source/base refs after creation. */
+    suspend fun readPullRequest(
+        owner: String,
+        repository: String,
+        number: Long
+    ): GitHubPullRequestDetails {
+        validateRepo(owner, repository)
+        require(number > 0L)
+        val result = requestJson("GET", "/repos/$owner/$repository/pulls/$number")
+        return GitHubPullRequestDetails(
+            number = result.getLong("number"),
+            title = result.optString("title"),
+            headBranch = result.getJSONObject("head").optString("ref"),
+            baseBranch = result.getJSONObject("base").optString("ref"),
+            state = result.optString("state"),
+            htmlUrl = result.optString("html_url")
         )
     }
 
