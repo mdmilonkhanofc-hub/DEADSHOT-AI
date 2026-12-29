@@ -3,6 +3,7 @@ package com.deadshot.ai.core.agent
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.mcp.McpToolGateway
 import kotlinx.coroutines.CancellationException
 
@@ -18,7 +19,8 @@ class SkillBackedSpecialistWorkerAdapter(
     override val adapterId: String,
     private val skillId: String,
     private val skills: SkillRegistry,
-    private val mcpGateway: McpToolGateway? = null
+    private val mcpGateway: McpToolGateway? = null,
+    private val readiness: SkillReadiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED
 ) : SpecialistWorkerAdapter {
     override val version: String = "1.0.0-skill-backed"
     override val requiredEngineId: String =
@@ -110,11 +112,16 @@ class SkillBackedSpecialistWorkerAdapter(
             )
         }
 
+        val artifactBoundary = if (readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY) {
+            "[PERSISTED TEXT/PLANNING ARTIFACT ONLY — NOT RENDERED MEDIA OR DEVICE EXECUTION]\\n"
+        } else {
+            ""
+        }
         return AgentWorkerResult(
             taskId = task.id,
             roleId = roleId,
             status = AgentExecutionStatus.SUCCEEDED,
-            output = result.take(task.scope.maxOutputChars),
+            output = (artifactBoundary + result).take(task.scope.maxOutputChars),
             adapterId = adapterId,
             adapterVersion = version,
             claims = emptyList(),
@@ -122,7 +129,9 @@ class SkillBackedSpecialistWorkerAdapter(
                 "skill:" + skillId,
                 "engine:" + requiredEngineId,
                 "adapter:" + adapterId
-            )
+            ) + if (readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY) {
+                listOf("scope:text-artifact-only")
+            } else emptyList()
         )
     }
 
