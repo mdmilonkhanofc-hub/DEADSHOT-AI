@@ -536,7 +536,7 @@ class ChatViewModel(
         if (personalAgentConversationRuntime.activeAgentId.value == null) return
         personalAgentConversationRuntime.beginDismiss()
         viewModelScope.launch {
-            kotlinx.coroutines.delay(360L)
+            kotlinx.coroutines.delay(480L)
             personalAgentConversationRuntime.dismiss()
         }
     }
