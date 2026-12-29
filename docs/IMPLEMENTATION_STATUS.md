@@ -22,8 +22,8 @@
 
 ## Source inventory at audited HEAD
 
-- 164 production Kotlin source files.
-- 56 JVM test source files.
+- 165 production Kotlin source files.
+- 57 JVM test source files.
 - 6 Android instrumentation test source files.
 - 21 professional skill profiles: 18 engine-integrated source paths and 3 model-assisted text-only paths.
 - 16 specialist worker-role adapters.
@@ -45,8 +45,8 @@
 
 ## Verification truth
 
-GitHub Actions is configured for manual dispatch. The connected GitHub tool surface available in this session exposes repository and file operations but not workflow dispatch. No build, unit-test, instrumentation or APK task was executed for source implementation HEAD `5f20cee349010ffa47cb7afee7dca43a675b9a6b`. Historical run #25 was on an older SHA and failed Android-test compilation on an unresolved `assertExists` import; that import has since been removed and instrumentation coverage expanded, but no new pass is claimed.
+GitHub Actions is configured for manual dispatch. The connected GitHub tool surface available in this session exposes repository and file operations but not workflow dispatch. No build, unit-test, instrumentation or APK task was executed for source implementation HEAD `77c1a6f8297f50fd78dc3e957af37181be6cfd91`. Historical run #25 was on an older SHA and failed Android-test compilation on an unresolved `assertExists` import; that import has since been removed and instrumentation coverage expanded, but no new pass is claimed.
 
-No APK has been produced from source implementation HEAD `5f20cee349010ffa47cb7afee7dca43a675b9a6b`.
+No APK has been produced from source implementation HEAD `77c1a6f8297f50fd78dc3e957af37181be6cfd91`.
 
 The owner-required animation behavior is recorded in `docs/ANIMATION_ACCEPTANCE.md`. Android's global animation scales must not disable DEADSHOT-owned motion, but actual Android 11 scale-zero behavior, frame pacing, thermal/battery use, TalkBack and microphone operation still require a real-device acceptance pass.
