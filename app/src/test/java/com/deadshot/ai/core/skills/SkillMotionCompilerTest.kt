@@ -31,6 +31,21 @@ class SkillMotionCompilerTest {
         assertEquals(SkillMotionState.SUCCESS, profile.transitions[SkillMotionEvent.VERIFIED])
     }
 
+    @Test fun rejectsStaticFallbackBecauseEverySkillMustRemainAnimated() {
+        val invalid = manifest().copy(
+            reducedMotionFallback = MotionIntensity.STATIC
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            SkillMotionCompiler().compile(invalid)
+        }
+    }
+
+    @Test fun reducedMotionRetainsVisibleMotion() {
+        val profile = SkillMotionCompiler().compile(manifest())
+        assertEquals(MotionIntensity.REDUCED, profile.reducedMotionFallback)
+        assertEquals(MotionIntensity.REDUCED, profile.lowResourceProfile)
+    }
+
     @Test fun rejectsMissingRequiredState() {
         val invalid = manifest().copy(states = setOf(SkillMotionState.IDLE))
         assertThrows(IllegalArgumentException::class.java) { SkillMotionCompiler().compile(invalid) }
