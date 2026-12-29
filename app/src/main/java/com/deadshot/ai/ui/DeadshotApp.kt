@@ -76,6 +76,7 @@ import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.device.LiveScreenShareSnapshot
 import com.deadshot.ai.core.workflow.CommandDrivenWorkflowExecutor
+import com.deadshot.ai.core.workflow.PendingWorkflowApproval
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelProfile
@@ -117,8 +118,41 @@ class ChatViewModel(
     val connectivity = connectivityMonitor.state
     val motion = motionRuntime.state
     val audioState = AudioUiStateStore.state
+    val pendingApproval = commandExecutor.pendingApproval
     private val mutableBusy = MutableStateFlow(false)
     val busy = mutableBusy.asStateFlow()
+
+    fun approvePendingWorkflowAction() {
+        val request = pendingApproval.value ?: return
+        if (busy.value) return
+        viewModelScope.launch {
+            mutableBusy.value = true
+            try {
+                val result = commandExecutor.approvePending(request.requestId)
+                chats.add("assistant", result.text, "workflow-approval-result")
+            } catch (failure: Exception) {
+                chats.add(
+                    "assistant",
+                    "অনুমোদিত কাজটি সম্পন্ন করা যায়নি: " + (failure.message ?: failure.javaClass.simpleName),
+                    "workflow-approval-error"
+                )
+            } finally {
+                mutableBusy.value = false
+            }
+        }
+    }
+
+    fun rejectPendingWorkflowAction() {
+        val request = pendingApproval.value ?: return
+        if (!commandExecutor.rejectPending(request.requestId)) return
+        viewModelScope.launch {
+            chats.add(
+                "assistant",
+                "তুমি এই high-risk action প্রত্যাখ্যান করেছ। কোনো external পরিবর্তন করা হয়নি।",
+                "workflow-approval-rejected"
+            )
+        }
+    }
 
     fun send(text: String) {
         val input = text.trim()
@@ -476,6 +510,7 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
     val audioState by vm.audioState.collectAsStateWithLifecycle()
     val network by vm.connectivity.collectAsStateWithLifecycle()
     val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
+    val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
 
@@ -562,6 +597,16 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
                     }
                 }
                 items(messages, key = { it.id }) { MessageBubble(it) }
+                pendingApproval?.let { approval ->
+                    item(key = "pending-workflow-approval-" + approval.requestId) {
+                        WorkflowApprovalCard(
+                            approval = approval,
+                            busy = busy,
+                            onApprove = { vm.approvePendingWorkflowAction() },
+                            onReject = { vm.rejectPendingWorkflowAction() }
+                        )
+                    }
+                }
             }
             Surface(
                 color = Color(0xFF111B29),
@@ -600,6 +645,62 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
                         else Icon(Icons.Default.Send, contentDescription = "Send message")
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkflowApprovalCard(
+    approval: PendingWorkflowApproval,
+    busy: Boolean,
+    onApprove: () -> Unit,
+    onReject: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF332819))
+    ) {
+        Column(
+            Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("OWNER APPROVAL REQUIRED", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.weight(1f))
+                Text("HIGH RISK", color = Color(0xFFFFC66D), style = MaterialTheme.typography.labelSmall)
+            }
+            Text(approval.workflowTitle, style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Step: " + approval.stepId + " · Skill: " + approval.skillId +
+                    " · Action: " + approval.actionKind,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                approval.instruction,
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                "এই exact action অনুমোদন করলে workflow এখান থেকে resume হবে। অন্য কোনো step বা payload এই approval দিয়ে চালানো যাবে না।",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "Expires: " + java.text.DateFormat.getDateTimeInstance().format(
+                    java.util.Date(approval.expiresAtEpochMillis)
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = !busy,
+                    onClick = onApprove
+                ) { Text("Approve this action") }
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = onReject
+                ) { Text("Reject") }
             }
         }
     }
