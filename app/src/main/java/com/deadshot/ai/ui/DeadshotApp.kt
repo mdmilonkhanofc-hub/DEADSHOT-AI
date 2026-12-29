@@ -1,5 +1,12 @@
 package com.deadshot.ai.ui
 
+import android.provider.Settings
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +22,10 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -434,28 +445,96 @@ private fun ProviderCard(
 
 @Composable
 private fun Orb(state: MotionState) {
+    val context = LocalContext.current
+    val motionAllowed = remember {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) > 0f
+        }.getOrDefault(true)
+    }
+    val transition = rememberInfiniteTransition(label = "deadshot-orb")
+    val pulse by transition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = if (state == MotionState.IDLE) 3200 else 1350,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing
+            ),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "orb-breath"
+    )
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 18000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "orb-orbit"
+    )
+    val scale = if (motionAllowed) pulse else 1f
+    val angle = Math.toRadians(rotation.toDouble())
     val color = when (state) {
         MotionState.VERIFIED -> Color(0xFF68E0BD)
-        MotionState.FAILED -> Color(0xFFFF7B83)
+        MotionState.FAILED, MotionState.CANCELLED -> Color(0xFFFF7B83)
         MotionState.AWAITING_APPROVAL -> Color(0xFFFFC66D)
+        MotionState.PAUSED -> Color(0xFFB0A0FF)
         else -> Color(0xFF6AD7F4)
     }
-    Canvas(Modifier.size(116.dp).semantics {
+    Canvas(Modifier.size(148.dp).semantics {
         contentDescription = when (state) {
             MotionState.IDLE -> "DEADSHOT প্রস্তুত"
             MotionState.VERIFIED -> "কাজ যাচাই হয়েছে"
             MotionState.FAILED -> "কাজে সমস্যা হয়েছে"
+            MotionState.CANCELLED -> "কাজ বাতিল হয়েছে"
             MotionState.AWAITING_APPROVAL -> "অনুমতির অপেক্ষায়"
-            else -> "DEADSHOT কাজ করছে"
+            MotionState.PAUSED -> "কাজ বিরতিতে"
+            MotionState.VERIFYING -> "ফল যাচাই হচ্ছে"
+            MotionState.EXECUTING -> "কাজ চলছে"
+            else -> "DEADSHOT প্রস্তুতি নিচ্ছে"
         }
     }) {
         val center = Offset(size.width / 2f, size.height / 2f)
         val radius = size.minDimension / 2f
-        drawCircle(color.copy(alpha = 0.10f), radius * 0.98f, center)
-        drawCircle(color.copy(alpha = 0.22f), radius * 0.76f, center)
-        drawCircle(Color(0xFF182A42), radius * 0.63f, center)
-        drawCircle(color, radius * 0.38f, center,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(radius * 0.045f))
-        drawCircle(Color(0xFFE9FBFF), radius * 0.13f, center)
+        drawCircle(color.copy(alpha = 0.055f), radius * 0.98f, center)
+        drawCircle(color.copy(alpha = 0.12f), radius * 0.78f * scale, center)
+        drawCircle(Color(0xFF101D31), radius * 0.64f * scale, center)
+        drawCircle(
+            color.copy(alpha = 0.42f),
+            radius * 0.52f,
+            center,
+            style = Stroke(width = radius * 0.018f)
+        )
+        rotate(rotation) {
+            drawArc(
+                color = color,
+                startAngle = 0f,
+                sweepAngle = 104f,
+                useCenter = false,
+                topLeft = Offset(center.x - radius * 0.52f, center.y - radius * 0.52f),
+                size = androidx.compose.ui.geometry.Size(radius * 1.04f, radius * 1.04f),
+                style = Stroke(width = radius * 0.045f, cap = StrokeCap.Round)
+            )
+        }
+        val orbitRadius = radius * 0.52f
+        val orbitPoint = Offset(
+            center.x + kotlin.math.cos(angle).toFloat() * orbitRadius,
+            center.y + kotlin.math.sin(angle).toFloat() * orbitRadius
+        )
+        drawCircle(color.copy(alpha = 0.20f), radius * 0.105f, orbitPoint)
+        drawCircle(color, radius * 0.052f, orbitPoint)
+        drawCircle(Color(0xFF1C3854), radius * 0.36f * scale, center)
+        drawCircle(
+            color.copy(alpha = 0.9f),
+            radius * 0.30f * scale,
+            center,
+            style = Stroke(width = radius * 0.025f)
+        )
+        drawCircle(Color(0xFFE9FBFF), radius * 0.115f * scale, center)
     }
 }
