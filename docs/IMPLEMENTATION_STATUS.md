@@ -25,8 +25,8 @@
 - 164 production Kotlin source files.
 - 56 JVM test source files.
 - 6 Android instrumentation test source files.
-- 20 professional skill profiles, 17 engine-integrated source paths and 3 model-assisted text-only paths.
-- 15 specialist worker-role adapters.
+- 21 professional skill profiles: 18 engine-integrated source paths and 3 model-assisted text-only paths.
+- 16 specialist worker-role adapters.
 - Permanent destinations: Chat, History and Settings. Browser and Document Studio are contextual workspaces.
 - Motion contract and GitHub/Office UI wiring are present in source, but have not been proven on hardware.
 - Creator thumbnail rendering emits cinematic, editorial and minimal JPEG options from one validated frame; each file is read back and the skill receipt covers the aggregate three-file manifest.
