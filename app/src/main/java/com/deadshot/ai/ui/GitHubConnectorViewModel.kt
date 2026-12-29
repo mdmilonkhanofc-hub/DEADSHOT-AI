@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.deadshot.ai.core.github.GitHubRestClient
 import com.deadshot.ai.core.security.ApiKeyVault
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,9 +58,36 @@ class GitHubConnectorViewModel(
         if (mutableState.value.busy) return
         mutableState.value = mutableState.value.copy(busy = true, message = "Saving token securely and verifying GitHub identity…")
         viewModelScope.launch {
-            val result = runCatching {
+            val result = try {
+                val previousToken = withContext(Dispatchers.IO) {
+                    vault.getForAdapter(GITHUB_PROVIDER_ID)
+                }
                 withContext(Dispatchers.IO) { vault.put(GITHUB_PROVIDER_ID, value) }
-                client.verifyIdentity()
+                val identity = try {
+                    client.verifyIdentity()
+                } catch (failure: Exception) {
+                    val restore = withContext(NonCancellable + Dispatchers.IO) {
+                        runCatching {
+                            if (previousToken == null) {
+                                vault.remove(GITHUB_PROVIDER_ID)
+                            } else {
+                                vault.put(GITHUB_PROVIDER_ID, previousToken)
+                            }
+                        }
+                    }
+                    if (restore.isFailure) {
+                        throw IllegalStateException(
+                            "GitHub identity verification failed and the previous encrypted credential could not be restored.",
+                            failure
+                        )
+                    }
+                    throw failure
+                }
+                Result.success(identity)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Result.failure(failure)
             }
             mutableState.value = result.fold(
                 onSuccess = { identity ->
