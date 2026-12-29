@@ -582,7 +582,7 @@ class ChatViewModel(
             var createdMeetingId: String? = null
             try {
                 val session = boardMeetingController.create(
-                    meetingId = "board-" + UUID.randomUUID().toString(),
+                    id = "board-" + UUID.randomUUID().toString(),
                     team = teamId,
                     topic = cleanTopic,
                     agenda = listOf(
