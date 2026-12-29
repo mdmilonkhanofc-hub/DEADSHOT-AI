@@ -3,6 +3,7 @@ package com.deadshot.ai.core.skills
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorSoundtrackManifestLoader
+import com.deadshot.ai.core.media.CreatorSoundDesignReceipt
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
 import com.deadshot.ai.core.media.CreatorPcmPeakMaster
 import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
@@ -73,6 +74,12 @@ class CreatorSoundDesignerSkill(
             "Peak-mastered narration contains clipped PCM samples."
         }
         val digest = sha256(masteredOutput)
+        CreatorSoundDesignReceipt.issue(
+            projectsRoot = projectsRootDirectory,
+            projectId = projectId,
+            inputTracks = manifest.chunks + soundtrackStems,
+            masteredOutput = masteredOutput
+        )
         Result.success(
             buildString {
                 appendLine("[REAL LOCAL PCM SOUND MIX GENERATED]")

@@ -119,12 +119,6 @@ class CreatorTimelineEditorSkillTest {
                 narrationRole = CreatorNarrationRole.PRIMARY
             ),
             CreatorTimelineClip(
-                id = "visual-backdrop", track = CreatorTimelineTrack.GRAPHICS,
-                startFrame = 0, durationFrames = 120, beatIds = listOf("beat-1"),
-                visualTreatment = CreatorVisualTreatment.ANIMATED_GRAPHIC,
-                motionDescription = "A supporting background animation remains visible."
-            ),
-            CreatorTimelineClip(
                 id = "visual-1",
                 track = CreatorTimelineTrack.GRAPHICS,
                 startFrame = 0,

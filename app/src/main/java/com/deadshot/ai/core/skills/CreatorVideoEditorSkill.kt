@@ -58,31 +58,39 @@ class CreatorVideoEditorSkill(
             throw IllegalStateException("Could not create the app-private review preview directory.")
         }
         val destination = File(previewsDirectory, "review-preview.mp4")
+        val root = projectsRootDirectory.canonicalFile
+        val master = File(root, "$projectId/generated/audio/narration-master.wav").canonicalFile
+        require(master.toPath().startsWith(root.toPath())) {
+            "Sound-design master escaped app-private project storage."
+        }
+        val soundtrackStems = CreatorSoundtrackManifestLoader.loadOwnerApprovedStems(root, projectId)
+        var usesSoundDesignMaster = false
+        val previewAudioTracks = if (master.isFile &&
+            CreatorSoundDesignReceipt.verify(
+                projectsRoot = root,
+                projectId = projectId,
+                inputTracks = narration.chunks + soundtrackStems,
+                masteredOutput = master
+            )
+        ) {
+            val format = CreatorPcmWavReader.inspect(master)
+            require(format.sampleRate == 48_000 && format.channels == 2 && format.bitsPerSample == 16) {
+                "Sound-design master must be 48 kHz stereo 16-bit PCM before AAC encoding."
+            }
+            usesSoundDesignMaster = true
+            listOf(CreatorAudioMixTrack(master, CreatorAudioRole.NARRATION))
+        } else {
+            require(soundtrackStems.isEmpty()) {
+                "Current soundtrack stems do not match a verified sound-design receipt. Run sound_designer again before video preview."
+            }
+            narration.chunks
+        }
         val assetFrameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
         val artifact = try {
             previewPipeline.renderPreview(
                 project = project,
                 trust = trust,
-                audioTracks = run {
-                    val root = projectsRootDirectory.canonicalFile
-                    val master = File(root, "$projectId/generated/audio/narration-master.wav").canonicalFile
-                    require(master.toPath().startsWith(root.toPath())) {
-                        "Sound-design master escaped app-private project storage."
-                    }
-                    val stems = CreatorSoundtrackManifestLoader.loadOwnerApprovedStems(root, projectId)
-                    if (stems.isNotEmpty()) {
-                        require(master.isFile) {
-                            "Owner-approved soundtrack stems exist but have not been mixed. Run the sound_designer skill before video preview."
-                        }
-                    }
-                    if (master.isFile) {
-                        val format = CreatorPcmWavReader.inspect(master)
-                        require(format.sampleRate == 48_000 && format.channels == 2 && format.bitsPerSample == 16) {
-                            "Sound-design master must be 48 kHz stereo 16-bit PCM before AAC encoding."
-                        }
-                        listOf(CreatorAudioMixTrack(master, CreatorAudioRole.NARRATION))
-                    } else narration.chunks
-                },
+                audioTracks = previewAudioTracks,
                 destination = destination,
                 assetFrameProvider = assetFrameProvider
             )
@@ -101,7 +109,11 @@ class CreatorVideoEditorSkill(
                 appendLine("SHA-256: ${saved.sha256}")
                 appendLine("Timeline SHA-256: ${saved.timelineSha256}")
                 appendLine("Visual source: hash-verified imported video assets where selected, plus built-in procedural scenes.")
-                appendLine("Audio source: verified narration WAV only; no music, ambience or SFX stems are attached yet.")
+                appendLine(if (usesSoundDesignMaster) {
+                    "Audio source: verified sound-design master; ${soundtrackStems.size} owner-approved soundtrack stem(s) are included."
+                } else {
+                    "Audio source: hash-verified narration WAV chunks; no owner-approved soundtrack stems were present."
+                })
                 appendLine("Final export remains locked until the owner reviews this exact preview and all evidence/rights gates pass.")
                 append("Preview metadata is encrypted and can be reloaded by the Preview/Export screen.")
             }
