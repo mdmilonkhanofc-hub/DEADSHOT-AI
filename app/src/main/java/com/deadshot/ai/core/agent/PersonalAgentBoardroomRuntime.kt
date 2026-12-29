@@ -16,6 +16,39 @@ enum class AgentBoardroomStatus { IDLE, DISCUSSING, SUMMARIZING, COMPLETED, STOP
 
 enum class AgentBoardroomMode { NORMAL_ONLY, DARK_ONLY, MIXED }
 
+object AgentBoardroomRosterPolicy {
+    fun defaultParticipantIds(mode: AgentBoardroomMode): List<String> =
+        PersonalAgentCatalog.all.filter { profile ->
+            when (mode) {
+                AgentBoardroomMode.NORMAL_ONLY -> profile.mode == PersonalAgentMode.NORMAL
+                AgentBoardroomMode.DARK_ONLY -> profile.mode == PersonalAgentMode.DARK
+                AgentBoardroomMode.MIXED -> true
+            }
+        }.map { it.id }
+
+    fun validate(mode: AgentBoardroomMode, participantIds: List<String>): List<PersonalAgentProfile> {
+        require(participantIds.size in 2..PersonalAgentCatalog.all.size) {
+            "Choose between two and six Boardroom Agents."
+        }
+        require(participantIds.distinct().size == participantIds.size) {
+            "Duplicate Boardroom Agent."
+        }
+        val profiles = participantIds.map { id ->
+            PersonalAgentCatalog.find(id) ?: throw IllegalArgumentException("Unregistered Boardroom Agent: $id")
+        }
+        when (mode) {
+            AgentBoardroomMode.NORMAL_ONLY -> require(profiles.all { it.mode == PersonalAgentMode.NORMAL }) {
+                "NORMAL_ONLY meetings cannot include DARK Agents."
+            }
+            AgentBoardroomMode.DARK_ONLY -> require(profiles.all { it.mode == PersonalAgentMode.DARK }) {
+                "DARK_ONLY meetings cannot include NORMAL Agents."
+            }
+            AgentBoardroomMode.MIXED -> Unit
+        }
+        return profiles
+    }
+}
+
 data class AgentBoardroomTurn(
     val index: Int,
     val round: Int,
@@ -40,11 +73,13 @@ data class AgentBoardroomSession(
     fun minutes(): String = buildString {
         appendLine("DEADSHOT AI — PERSONAL AGENT BOARDROOM")
         appendLine("Topic: $topic")
+        appendLine("Mode: ${mode.name}")
+        appendLine("Rounds: ${roundsRequested}")
         appendLine("Participants: ${participantIds.joinToString(", ")}")
         appendLine("Status: ${status.name}")
         appendLine()
         turns.forEach { turn ->
-            appendLine("${turn.index}. ${turn.agentName}")
+            appendLine("Round ${turn.round} · ${turn.index}. ${turn.agentName}")
             appendLine(turn.statement)
             appendLine()
         }
@@ -79,21 +114,8 @@ class PersonalAgentBoardroomRuntime(
     ): AgentBoardroomSession = mutex.withLock {
         val cleanTopic = topic.trim()
         require(cleanTopic.isNotBlank() && cleanTopic.length <= 4_000) { "Boardroom topic is empty or too long." }
-        require(participantIds.size in 2..PersonalAgentCatalog.all.size) { "Choose between two and six Boardroom Agents." }
-        require(participantIds.distinct().size == participantIds.size) { "Duplicate Boardroom Agent." }
         require(rounds in 1..6) { "A meeting request may run between one and six discussion rounds." }
-        val participants = participantIds.map { id ->
-            PersonalAgentCatalog.find(id) ?: throw IllegalArgumentException("Unregistered Boardroom Agent: $id")
-        }
-        when (mode) {
-            AgentBoardroomMode.NORMAL_ONLY -> require(participants.all { it.mode == PersonalAgentMode.NORMAL }) {
-                "NORMAL_ONLY meetings cannot include DARK Agents."
-            }
-            AgentBoardroomMode.DARK_ONLY -> require(participants.all { it.mode == PersonalAgentMode.DARK }) {
-                "DARK_ONLY meetings cannot include NORMAL Agents."
-            }
-            AgentBoardroomMode.MIXED -> Unit
-        }
+        val participants = AgentBoardroomRosterPolicy.validate(mode, participantIds)
         stopRequested = false
         var session = AgentBoardroomSession(
             id = "board-${java.util.UUID.randomUUID()}",
