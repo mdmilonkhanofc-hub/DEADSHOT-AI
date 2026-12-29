@@ -136,6 +136,7 @@ private data class DashboardReadiness(
     val onlineProviderReady: Boolean,
     val configuredProviderCount: Int,
     val registeredSkillAdapters: Int,
+    val motionBoundSkills: Int,
     val totalSkillProfiles: Int,
     val sourceIntegratedProfiles: Int,
     val textOnlyProfiles: Int,
@@ -667,6 +668,7 @@ fun DeadshotApp(container: AppContainer) {
             onlineProviderReady = brain.optionalOnlineModelReady,
             configuredProviderCount = brain.configuredModelProviders.size,
             registeredSkillAdapters = registeredIds.size,
+            motionBoundSkills = container.professionalSkillMotionBindings.all().size,
             totalSkillProfiles = profiles.size,
             sourceIntegratedProfiles = profiles.count { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED },
             textOnlyProfiles = profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY },
@@ -1300,6 +1302,11 @@ private fun SystemDashboardCard(
                             "${readiness.registeredSkillAdapters} / ${readiness.totalSkillProfiles}",
                             readiness.registeredSkillAdapters == readiness.totalSkillProfiles &&
                                 readiness.unregisteredProfiles == 0
+                        )
+                        DashboardStatusRow(
+                            "Skills with compiled motion binding",
+                            "${readiness.motionBoundSkills} / ${readiness.registeredSkillAdapters}",
+                            readiness.motionBoundSkills == readiness.registeredSkillAdapters
                         )
                         DashboardStatusRow(
                             "Source-integrated profiles",
