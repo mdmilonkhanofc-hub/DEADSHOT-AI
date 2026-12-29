@@ -2,7 +2,7 @@
 
 Plan: Unified Master Architecture v4.0 — exactly 10 phases  
 Branch: implementation/v3.4-foundation  
-Audited source baseline before this ledger refresh: 01b7e0c85f21db9db7feb67d2f62373ab69df095  
+Audited source HEAD before this ledger refresh: 76237307a9dea5ab4e64e681cb57a6dd31865c2a  
 Audit scope: current source tree, app composition root, screens, adapters, Android manifest/build configuration, motion bindings, security boundaries and test inventory. The latest source changes are not yet built or tested on a device.
 
 ## Current phase assessment
@@ -24,13 +24,13 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 
 ## Repository inventory observed at audited HEAD
 
-- 151 production Kotlin source files.
-- 40 JVM test source files and 1 Android instrumentation test source file.
+- 153 production Kotlin source files.
+- 41 JVM test source files and 1 Android instrumentation test source file.
 - 18 professional skill profiles and concrete skill registrations; 15 specialist role definitions with matching worker registrations.
 - No bundled audio model weights were found under app/src/main/assets; the audio runtime uses verified model packs or platform-provided voices.
 - Permanent app destinations: Chat, History and Settings. Browser and Document Studio are temporary Chat-launched surfaces.
 - Current UI source includes a direct Chat microphone control and app-owned spinner/progress renderers. The motion frame clock and skill-specific renderer are wired in source but have not been measured for frame pacing, battery use or memory pressure on the target Android phone.
-- Current branch build, tests and APK have not been run for the latest source head.
+- Current branch build, unit tests, Android instrumentation and APK have not been run for source HEAD 76237307a9dea5ab4e64e681cb57a6dd31865c2a. GitHub Actions is manual-dispatch only; this session's GitHub connector does not expose a workflow-dispatch action, so no replacement run was triggered.
 
 ## Deferred verification register
 
@@ -44,6 +44,7 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 ## Execution notes
 
 - All changes remain on implementation/v3.4-foundation; main remains untouched.
+- This slice has passed repository/static source consistency review only. It has not passed Gradle compilation, emulator instrumentation, or physical-device acceptance.
 - GitHub Actions is manual-dispatch only during the implementation window.
 - Do not treat source presence, skill profile readiness, UI copy or generated plans as successful execution evidence.
 - System animator scale is not a kill switch for app-owned motion. This is a deliberate owner requirement; app-level low-resource/reduced-intensity motion remains active but restrained.
