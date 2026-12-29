@@ -104,7 +104,8 @@ class CharacterRegistry(initial: List<CharacterProfile> = builtIns()) {
                 "স্বাধীন evidence convergence review", null
             )
         )
-    }}
+    }
+}
 
 enum class DebateState { OPEN, PAUSED, CONVERGED, STOPPED }
 
