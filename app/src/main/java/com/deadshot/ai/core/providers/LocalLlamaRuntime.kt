@@ -180,14 +180,15 @@ class LocalLlamaRuntime private constructor(context: Context) {
         }
         if (partial.exists() && partial.length() > MAX_MODEL_BYTES) partial.delete()
 
+        val existingBytes = partial.length()
         val availableBytes = StatFs(modelDirectory.absolutePath).availableBytes
-        require(availableBytes >= EXPECTED_QWEN_FILE_BYTES + MINIMUM_FREE_SPACE_BYTES) {
-            "Not enough free storage for Qwen2.5-1.5B Q4_K_M. Keep at least 512 MiB free after download."
+        val remainingDownloadBytes = (EXPECTED_QWEN_FILE_BYTES - existingBytes).coerceAtLeast(0L)
+        require(availableBytes >= remainingDownloadBytes + MINIMUM_FREE_SPACE_BYTES) {
+            "Not enough free storage to finish Qwen2.5-1.5B Q4_K_M and keep 512 MiB free."
         }
 
         var connection: HttpURLConnection? = null
         try {
-            val existingBytes = partial.length()
             require(existingBytes in 0L..MAX_MODEL_BYTES) {
                 "The saved partial Qwen download exceeds the configured model-size limit."
             }
