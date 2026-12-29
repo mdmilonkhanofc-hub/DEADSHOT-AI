@@ -157,6 +157,19 @@ object MissionStateTransitions {
  * Centralizes step-state transitions so a step cannot resume from approval without
  * the mission-level owner grant being verified first.
  */
+/**
+ * Pausing a mission must not discard or bypass a pending owner approval.
+ * Any path into RUNNING while an approval is pending must validate the exact grant.
+ */
+object MissionApprovalTransitionPolicy {
+    fun requiresVerifiedGrant(
+        currentState: MissionState,
+        nextState: MissionState,
+        hasPendingApproval: Boolean
+    ): Boolean = nextState == MissionState.RUNNING &&
+        (currentState == MissionState.AWAITING_APPROVAL || hasPendingApproval)
+}
+
 object MissionStepTransitionPolicy {
     private val allowed = mapOf(
         MissionStepState.PENDING to setOf(MissionStepState.RUNNING, MissionStepState.BLOCKED, MissionStepState.CANCELLED),
@@ -458,7 +471,7 @@ class MissionRuntime(
                 pending = request
                 approvalIds = approvalIds + request.approvalId
             }
-            if (current.state == MissionState.AWAITING_APPROVAL && next == MissionState.RUNNING) {
+            if (MissionApprovalTransitionPolicy.requiresVerifiedGrant(current.state, next, current.pendingApproval != null)) {
                 val request = current.pendingApproval ?: error("No pending approval request exists.")
                 val grant = approvalGrant ?: error("An owner approval grant is required.")
                 val targetStep = current.steps.firstOrNull { it.id == request.stepId }
