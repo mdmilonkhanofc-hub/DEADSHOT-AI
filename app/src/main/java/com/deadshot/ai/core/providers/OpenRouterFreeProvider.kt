@@ -66,8 +66,13 @@ class OpenRouterFreeProvider(
                     "OpenRouter free-only inference is disabled."
                 ))
             }
-            val secret = try { apiKey()?.trim().orEmpty() }
-            catch (_: Exception) { "" }
+            val secret = try {
+                apiKey()?.trim().orEmpty()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ""
+            }
             if (secret.isBlank()) {
                 return@withContext publish(OpenRouterFreeStatus(
                     true, false, null, null, emptyList(),
