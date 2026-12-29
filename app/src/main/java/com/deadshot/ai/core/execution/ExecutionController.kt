@@ -14,6 +14,9 @@ import com.deadshot.ai.core.mission.MissionSideEffect
 import com.deadshot.ai.core.mission.MissionState
 import com.deadshot.ai.core.mission.MissionStepSpec
 import com.deadshot.ai.core.mission.MissionStepState
+import com.deadshot.ai.core.skills.SkillExecutionRequest
+import com.deadshot.ai.core.skills.SkillExecutionStatus
+import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.network.ConnectivityState
 import java.security.MessageDigest
 import java.util.UUID
@@ -30,14 +33,15 @@ class ExecutionController(
     private val policy: SentinelPolicyGateway,
     private val notes: LocalNoteRepository,
     private val receipts: TaskReceiptDao,
-    private val missions: MissionRuntime
+    private val missions: MissionRuntime,
+    private val skills: SkillRegistry
 ) {
     suspend fun handle(input: String, network: ConnectivityState): ExecutionReply =
         when (val command = parser.parse(input)) {
             is LocalCommand.CreateNote -> {
                 val content = command.content
                     ?: return ExecutionReply("নোটের লেখাটি দিন। উদাহরণ: “নোট তৈরি করো: কাল বিদ্যুৎ বিল দিতে হবে।”")
-                createNote(content)
+                createNote(content, network)
             }
             LocalCommand.Help -> ExecutionReply(
                 "এই build-এ যাচাইকৃত local note action উপলভ্য। “নোট তৈরি করো: আগামীকাল বাজার করতে হবে।” বলে পরীক্ষা করুন।"
@@ -54,7 +58,7 @@ class ExecutionController(
             )
         }
 
-    private suspend fun createNote(content: String): ExecutionReply {
+    private suspend fun createNote(content: String, network: ConnectivityState): ExecutionReply {
         val capability = registry.find("notes.create")
             ?: return ExecutionReply("নোট তৈরির capability নিবন্ধিত নেই।")
         if (capability.offlineBehavior != OfflineBehavior.FULL_LOCAL || !policy.allows(capability)) {
@@ -90,15 +94,20 @@ class ExecutionController(
             mission = missions.transition(missionId, mission.sequence, MissionState.RUNNING)
             mission = missions.updateStep(missionId, mission.sequence, "note.create", MissionStepState.RUNNING)
 
-            val saved = notes.create(content)
-            val readBack = notes.findById(saved.id)
-            val verified = readBack != null && readBack.id == saved.id && readBack.content == content
+            val skillResult = skills.execute(
+                SkillExecutionRequest(taskId, capability.id, content, network)
+            )
+            val artifactId = skillResult.artifactId
+            val readBack = artifactId?.let { notes.findById(it) }
+            val verified = skillResult.status == SkillExecutionStatus.SUCCEEDED &&
+                skillResult.verified && readBack != null &&
+                readBack.id == artifactId && readBack.content == content
 
             mission = missions.transition(missionId, mission.sequence, MissionState.VERIFYING)
             val evidence = if (verified) {
-                "db-readback:note:" + saved.id + ":" + payloadHash
+                skillResult.evidenceReference!!
             } else {
-                "db-readback-mismatch:note:" + saved.id
+                "independent-readback-mismatch:note:" + (artifactId ?: "no-artifact") + ":" + payloadHash
             }
 
             if (verified) {

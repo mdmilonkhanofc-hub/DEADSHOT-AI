@@ -24,6 +24,8 @@ import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.skills.MotionIntensity
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
+import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.LocalNoteSkill
 import com.deadshot.ai.core.skills.MotionProfileCatalog
 import com.deadshot.ai.core.skills.MotionProfileClass
 import com.deadshot.ai.core.skills.SkillMotionCompiler
@@ -52,6 +54,7 @@ class AppContainer(context: Context) {
     private val notes = LocalNoteRepository(database.notes())
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles()
     val capabilityRegistry = CapabilityRegistry(emptyList())
+    val executableSkillRegistry = SkillRegistry(capabilityRegistry, motionProfiles, SentinelPolicyGateway())
     private val skillRegistration = SkillRegistrationService(SkillMotionCompiler(), motionProfiles, capabilityRegistry)
 
     init {
@@ -87,10 +90,12 @@ class AppContainer(context: Context) {
             title = "Create local note", offlineBehavior = OfflineBehavior.FULL_LOCAL,
             riskLevel = RiskLevel.LOW, requiresOwnerApproval = false
         )
+        executableSkillRegistry.register(LocalNoteSkill(notes))
     }
 
     private val execution = ExecutionController(
-        LocalCommandParser(), capabilityRegistry, SentinelPolicyGateway(), notes, database.receipts(), missionRuntime
+        LocalCommandParser(), capabilityRegistry, SentinelPolicyGateway(), notes, database.receipts(), missionRuntime,
+        executableSkillRegistry
     )
     val chatFactory = factory { ChatViewModel(chats, execution, connectivityMonitor, motionRuntime) }
     val settingsFactory = factory { ProviderSettingsViewModel(apiKeyVault) }
