@@ -12,7 +12,7 @@ import org.junit.Test
 
 class SkillRegistryTest {
     @Test fun unknownAndUnregisteredSkillsAreBlocked() {
-        val registry = SkillRegistry(CapabilityRegistry(emptyList()), MotionProfileCatalog(), SentinelPolicyGateway())
+        val registry = ExecutableSkillRegistry(CapabilityRegistry(emptyList()), MotionProfileCatalog(), SentinelPolicyGateway())
         val result = kotlinx.coroutines.runBlocking {
             registry.execute(SkillExecutionRequest("task-1", "unknown.skill", "payload", ConnectivityState.ONLINE_READY))
         }
@@ -23,7 +23,7 @@ class SkillRegistryTest {
         val caps = CapabilityRegistry(listOf(
             CapabilityDescriptor("notes.create", "Notes", OfflineBehavior.FULL_LOCAL, RiskLevel.LOW, false)
         ))
-        val registry = SkillRegistry(caps, MotionProfileCatalog(), SentinelPolicyGateway())
+        val registry = ExecutableSkillRegistry(caps, MotionProfileCatalog(), SentinelPolicyGateway())
         val handler = object : ExecutableSkill {
             override val capabilityId = "notes.create"
             override suspend fun healthCheck() = SkillHealthResult(SkillAvailability.READY)

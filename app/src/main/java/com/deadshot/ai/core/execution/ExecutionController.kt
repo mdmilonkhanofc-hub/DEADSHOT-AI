@@ -16,7 +16,7 @@ import com.deadshot.ai.core.mission.MissionStepSpec
 import com.deadshot.ai.core.mission.MissionStepState
 import com.deadshot.ai.core.skills.SkillExecutionRequest
 import com.deadshot.ai.core.skills.SkillExecutionStatus
-import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.ExecutableSkillRegistry
 import com.deadshot.ai.core.network.ConnectivityState
 import java.security.MessageDigest
 import java.util.UUID
@@ -35,7 +35,7 @@ class ExecutionController(
     private val notes: LocalNoteRepository,
     private val receipts: TaskReceiptDao,
     private val missions: MissionRuntime,
-    private val skills: SkillRegistry
+    private val skills: ExecutableSkillRegistry
 ) {
     suspend fun handle(input: String, network: ConnectivityState): ExecutionReply =
         when (val command = parser.parse(input)) {

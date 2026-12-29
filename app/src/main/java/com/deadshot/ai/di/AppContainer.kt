@@ -41,7 +41,7 @@ import com.deadshot.ai.core.memory.LocalMemoryContextCompiler
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.skills.MotionIntensity
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
-import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.ExecutableSkillRegistry
 import com.deadshot.ai.core.skills.LocalNoteSkill
 import com.deadshot.ai.core.skills.MotionProfileCatalog
 import com.deadshot.ai.core.skills.MotionProfileClass
@@ -105,7 +105,7 @@ class AppContainer(context: Context) {
     private val notes = LocalNoteRepository(database.notes())
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles()
     val capabilityRegistry = CapabilityRegistry(emptyList())
-    val executableSkillRegistry = SkillRegistry(capabilityRegistry, motionProfiles, SentinelPolicyGateway())
+    val executableSkillRegistry = ExecutableSkillRegistry(capabilityRegistry, motionProfiles, SentinelPolicyGateway())
     private val skillRegistration = SkillRegistrationService(SkillMotionCompiler(), motionProfiles, capabilityRegistry)
 
     init {

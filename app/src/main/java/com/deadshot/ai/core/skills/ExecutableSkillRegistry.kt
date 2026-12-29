@@ -34,7 +34,7 @@ interface ExecutableSkill {
 }
 
 /** Only handlers registered against a real capability and compiled motion profile are executable. */
-class SkillRegistry(
+class ExecutableSkillRegistry(
     private val capabilities: CapabilityRegistry,
     private val motionProfiles: MotionProfileCatalog,
     private val sentinel: SentinelPolicyGateway
