@@ -1,6 +1,9 @@
 package com.deadshot.ai.ui
 
 import android.Manifest
+import android.os.Looper
+import android.os.Handler
+import android.database.ContentObserver
 import android.content.Context
 import android.content.ContextWrapper
 import android.app.Activity
@@ -2025,38 +2028,73 @@ private fun ProviderCard(
 @Composable
 private fun Orb(state: MotionState, audioMode: AudioUiMode = AudioUiMode.IDLE) {
     val context = LocalContext.current
-    val motionAllowed = remember {
-        runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f
-            ) > 0f
-        }.getOrDefault(true)
+    var motionAllowed by remember {
+        mutableStateOf(readSystemAnimationPreference(context))
     }
-    val transition = rememberInfiniteTransition(label = "deadshot-orb")
-    val pulse by transition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = when (audioMode) { AudioUiMode.LISTENING -> 900; AudioUiMode.THINKING -> 1100; AudioUiMode.SPEAKING -> 700; else -> if (state == MotionState.IDLE) 3200 else 1350 },
-                easing = androidx.compose.animation.core.FastOutSlowInEasing
+
+    // Re-read the system preference when the owner changes animation settings.
+    DisposableEffect(context) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                motionAllowed = readSystemAnimationPreference(context)
+            }
+        }
+        val preferenceUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        context.contentResolver.registerContentObserver(preferenceUri, false, observer)
+        onDispose { context.contentResolver.unregisterContentObserver(observer) }
+    }
+
+    if (motionAllowed) {
+        val transition = rememberInfiniteTransition(label = "deadshot-orb")
+        val pulse by transition.animateFloat(
+            initialValue = 0.94f,
+            targetValue = 1.06f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = when (audioMode) {
+                        AudioUiMode.LISTENING -> 900
+                        AudioUiMode.THINKING -> 1100
+                        AudioUiMode.SPEAKING -> 700
+                        else -> if (state == MotionState.IDLE) 3200 else 1350
+                    },
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                ),
+                repeatMode = RepeatMode.Reverse
             ),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "orb-breath"
-    )
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = if (audioMode == AudioUiMode.LISTENING || audioMode == AudioUiMode.SPEAKING) 540f else 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 18000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orb-orbit"
-    )
-    val scale = if (motionAllowed) pulse else 1f
+            label = "orb-breath"
+        )
+        val rotation by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = if (audioMode == AudioUiMode.LISTENING || audioMode == AudioUiMode.SPEAKING) 540f else 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 18000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "orb-orbit"
+        )
+        OrbCanvas(state, audioMode, pulse, rotation)
+    } else {
+        // Do not create an infinite transition when Android animations are disabled.
+        OrbCanvas(state, audioMode, 1f, 0f)
+    }
+}
+
+private fun readSystemAnimationPreference(context: Context): Boolean =
+    runCatching {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        ) > 0f
+    }.getOrDefault(true)
+
+@Composable
+private fun OrbCanvas(
+    state: MotionState,
+    audioMode: AudioUiMode,
+    scale: Float,
+    rotation: Float
+) {
     val angle = Math.toRadians(rotation.toDouble())
     val color = when (audioMode) {
         AudioUiMode.LISTENING -> Color(0xFF68E0BD)
@@ -2129,7 +2167,6 @@ private fun Orb(state: MotionState, audioMode: AudioUiMode = AudioUiMode.IDLE) {
         drawCircle(Color(0xFFE9FBFF), radius * 0.115f * scale, center)
     }
 }
-
 
 data class AudioRuntimeUiState(
     val asrInstalled: Boolean = false,
