@@ -8,6 +8,17 @@ enum class MotionState { IDLE, THINKING, EXECUTING, AWAITING_APPROVAL, VERIFYING
 enum class MotionEventType {
     REQUEST_RECEIVED, ACTION_STARTED, ACTION_COMPLETED, APPROVAL_REQUIRED, VERIFICATION_STARTED,
     VERIFICATION_PASSED, FAILED, PAUSED, RESUMED, CANCELLED, RESET
+    /** Keep duplicate/out-of-order protection bounded during long-lived app sessions. */
+    private fun trimSequenceHistory() {
+        while (lastSequenceByTask.size > MAX_TRACKED_TASKS) {
+            val oldestInactiveTask = lastSequenceByTask.keys.firstOrNull { it != activeTaskId } ?: break
+            lastSequenceByTask.remove(oldestInactiveTask)
+        }
+    }
+
+    private companion object {
+        const val MAX_TRACKED_TASKS = 256
+    }
 }
 
 data class MotionEvent(
@@ -44,8 +55,12 @@ class MotionRuntime {
     private val mutableSource = MutableStateFlow("")
     /** Exact registered skill/motion class associated with the active workflow event. */
     val source: StateFlow<String> = mutableSource.asStateFlow()
-    private val lastSequenceByTask = mutableMapOf<String, Long>()
+    private val lastSequenceByTask = LinkedHashMap<String, Long>()
     private var activeTaskId: String? = null
+
+    /** Number of task sequence records retained; exposed internally for boundedness tests. */
+    internal val trackedTaskCount: Int
+        get() = synchronized(this) { lastSequenceByTask.size }
 
     @Synchronized fun dispatch(event: MotionEvent): MotionState {
         if (event.taskId.isBlank() || event.sequence < 0L) return mutableState.value
@@ -55,6 +70,7 @@ class MotionRuntime {
         }
         if (event.type == MotionEventType.REQUEST_RECEIVED) activeTaskId = event.taskId
         lastSequenceByTask[event.taskId] = event.sequence
+        trimSequenceHistory()
         mutableState.value = MotionReducer.reduce(mutableState.value, event)
         if (event.type == MotionEventType.RESET) {
             mutableSource.value = ""
