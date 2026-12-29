@@ -598,11 +598,24 @@ fun AgentPortraitAvatar(
         else -> color
     }
     val leaving = presence == AgentPresenceState.EXITING
+    val presenceStartedAt = remember(agent.id, presence) { frame.elapsedMillis }
+    val exitProgress = if (leaving) {
+        ((frame.elapsedMillis - presenceStartedAt).toFloat() / 480f).coerceIn(0f, 1f)
+    } else 0f
+    val fade = if (leaving) 1f - exitProgress else 1f
+    MotionEntrance(key = "agent-avatar-entry-" + agent.id, durationMillis = 520L) {
     androidx.compose.foundation.Canvas(
-        Modifier.size(dimension.dp).semantics {
-            contentDescription = agent.displayName + " male animated character, " +
-                agent.domain + ", state " + presence.name
-        }
+        Modifier.size(dimension.dp)
+            .graphicsLayer {
+                alpha = fade
+                translationY = exitProgress * 18.dp.toPx()
+                scaleX = 1f - exitProgress * 0.08f
+                scaleY = 1f - exitProgress * 0.08f
+            }
+            .semantics {
+                contentDescription = agent.displayName + " male animated character, " +
+                    agent.domain + ", state " + presence.name
+            }
     ) {
         val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
         val unit = size.minDimension
@@ -825,6 +838,7 @@ fun AgentPortraitAvatar(
             drawArc(presenceTint, 35f, 110f, false,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.035f))
         }
+    }
     }
 }
 
