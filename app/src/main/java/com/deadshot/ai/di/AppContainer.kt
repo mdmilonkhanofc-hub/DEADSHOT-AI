@@ -432,7 +432,7 @@ class AppContainer(context: Context) {
             "storyboard_director" to "cinematic_storyboard_director",
             "workflow_orchestrator" to "workflow_orchestrator",
             "android_device_operator" to "android_device_operator",
-        "mcp_operator" to "mcp_tool_gateway"
+        "mcp_connector" to "mcp_tool_gateway"
         )
         productionAgentSkills.forEach { (roleId, skillId) ->
             specialistWorkerRegistry.register(
@@ -440,7 +440,8 @@ class AppContainer(context: Context) {
                     roleId = roleId,
                     adapterId = "production.$roleId",
                     skillId = skillId,
-                    skills = professionalSkillRegistry
+                    skills = professionalSkillRegistry,
+                    mcpGateway = mcpToolGateway
                 )
             )
         }
