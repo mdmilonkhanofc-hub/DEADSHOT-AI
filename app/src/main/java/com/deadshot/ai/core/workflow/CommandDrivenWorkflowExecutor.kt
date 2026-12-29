@@ -1,5 +1,7 @@
 package com.deadshot.ai.core.workflow
 
+import com.deadshot.ai.core.agent.PersonalAgentCatalog
+
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.ModelRequest
@@ -94,7 +96,9 @@ class CommandDrivenWorkflowExecutor(
         ownerCommand: String,
         screenContext: String = "",
         sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
-        originatingScheduleId: String? = null
+        originatingScheduleId: String? = null,
+        /** When set, a direct Personal Agent command can plan only with its own registered skills. */
+        allowedSkillIds: Set<String>? = null
     ): CommandDrivenResponse {
         val command = ownerCommand.trim()
         require(command.isNotBlank() && command.length <= MAX_COMMAND_CHARS) {
@@ -122,8 +126,13 @@ class CommandDrivenWorkflowExecutor(
             )
         }
 
-        val registered = skills.all()
+        val allRegistered = skills.all()
+        val registered = if (allowedSkillIds == null) allRegistered else
+            allRegistered.filter { it.id in allowedSkillIds }
         val availableIds = registered.map { it.id }.toSet()
+        if (allowedSkillIds != null && registered.isEmpty()) {
+            return CommandDrivenResponse("এই Agent-এর নির্ধারিত Skill allowlist-এ কোনো executable adapter নেই। কোনো কাজ চালানো হয়নি।")
+        }
         val catalog = registered.joinToString("\n") { skill ->
             val profile = profileById[skill.id]
             val readiness = profile?.readiness ?: SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED
@@ -196,6 +205,15 @@ class CommandDrivenWorkflowExecutor(
             appendLine("Interpret the owner's natural-language command. This is a command-driven assistant, not a menu of predefined workflows.")
             appendLine("For a normal question, explanation, or conversation, answer normally and DO NOT emit workflow markers.")
             appendLine("For a request that requires one or more registered capabilities, produce a minimal dependency-aware execution plan.")
+            appendLine("DEADSHOT has exactly six owner-only Personal Agents: NEXA (personal/device), MUSE (creative/content), PULSE (social operations), FORGE (software engineering), PHANTOM (authorized cybersecurity), and ATLAS (systems/automation). These are distinct from the twelve Debate characters and backend specialist roles.")
+            appendLine(PersonalAgentCatalog.all.joinToString("\n") { agent ->
+                "- ${agent.displayName} [${agent.mode}] — ${agent.domain}. ${agent.summary}"
+            })
+            if (allowedSkillIds != null) {
+                appendLine("DIRECT AGENT MODE: this request was addressed to one specific Agent. The exact allowed skill IDs are the only skills available in the filtered catalog below. Do not route or plan work outside that list.")
+            } else {
+                appendLine("MAIN BRAIN MODE: choose the relevant Personal Agent domain(s) and orchestrate only the exact registered skills shown below. Main Brain remains the central orchestrator, not a seventh Agent.")
+            }
             appendLine("Use only exact skill IDs from the live registered skill list below. Never invent a skill, adapter, connector, API, output file, or capability.")
             appendLine("Do not use a TEXT_OR_PLANNING_ARTIFACT_ONLY skill to claim image/video/audio rendering, live retrieval, device operation, publishing, or verification.")
             appendLine("If a requested operation has no matching registered real engine, state that limitation in visibleText and do not pretend it was executed.")
