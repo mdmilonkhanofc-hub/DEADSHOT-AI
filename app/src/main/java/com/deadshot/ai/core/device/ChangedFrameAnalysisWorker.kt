@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -28,6 +30,7 @@ class ChangedFrameAnalysisWorker(
     private var pending: PendingFrame? = null
     private var worker: Job? = null
     private var closed = false
+    private var lastProcessedAtNanos = 0L
 
     /** Takes ownership of frameBytes. */
     fun submit(frameBytes: ByteArray, capturedAtEpochMillis: Long) {
@@ -48,6 +51,12 @@ class ChangedFrameAnalysisWorker(
 
     private suspend fun drain() {
         while (true) {
+            val waitNanos = synchronized(lock) {
+                if (lastProcessedAtNanos == 0L) 0L
+                else (MIN_OCR_INTERVAL_NANOS - (System.nanoTime() - lastProcessedAtNanos)).coerceAtLeast(0L)
+            }
+            if (waitNanos > 0L) delay(waitNanos / 1_000_000L)
+
             val next = synchronized(lock) {
                 val value = pending
                 pending = null
@@ -59,6 +68,7 @@ class ChangedFrameAnalysisWorker(
                 if (isSessionActive()) {
                     val result = recognize(next.bytes)
                     if (isSessionActive()) onResult(next.capturedAtEpochMillis, result)
+                    lastProcessedAtNanos = System.nanoTime()
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -79,6 +89,17 @@ class ChangedFrameAnalysisWorker(
         }
     }
 
+    suspend fun closeAndJoin() {
+        val active = synchronized(lock) {
+            closed = true
+            pending?.bytes?.fill(0)
+            pending = null
+            worker.also { worker = null }
+        }
+        active?.cancelAndJoin()
+        scope.cancel()
+    }
+
     override fun close() {
         synchronized(lock) {
             if (closed) return
@@ -93,6 +114,7 @@ class ChangedFrameAnalysisWorker(
 
     private companion object {
         const val MAX_FRAME_BYTES = 2 * 1024 * 1024
+        const val MIN_OCR_INTERVAL_NANOS = 750_000_000L
         const val MAX_ERROR_CHARS = 180
     }
 }
