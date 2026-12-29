@@ -283,6 +283,9 @@ fun PersonalAgentBoardroomScreen(
                             active -> current.activeAgentState ?: AgentPresenceState.THINKING
                             current.status == com.deadshot.ai.core.agent.AgentBoardroomStatus.DISCUSSING &&
                                 current.activeAgentId != null -> AgentPresenceState.LISTENING
+                            current.status == com.deadshot.ai.core.agent.AgentBoardroomStatus.COMPLETED -> AgentPresenceState.SUCCESS
+                            current.status == com.deadshot.ai.core.agent.AgentBoardroomStatus.FAILED -> AgentPresenceState.ERROR
+                            current.status == com.deadshot.ai.core.agent.AgentBoardroomStatus.STOPPED -> AgentPresenceState.WAITING
                             else -> AgentPresenceState.IDLE
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -302,15 +305,24 @@ fun PersonalAgentBoardroomScreen(
                     }
                 }
             }
-            Text(
-                current.activeAgentId?.let { activeId ->
-                    val activeProfile = PersonalAgentCatalog.find(activeId)
-                    (activeProfile?.displayName ?: activeId) + " · " +
-                        (current.activeAgentState?.name ?: "ACTIVE")
-                } ?: ("Meeting status: " + current.status.name),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.secondary
-            )
+            MotionEntrance(
+                key = "boardroom-status-" + current.id + "-" + current.status.name,
+                durationMillis = 220L
+            ) {
+                Text(
+                    current.activeAgentId?.let { activeId ->
+                        val activeProfile = PersonalAgentCatalog.find(activeId)
+                        (activeProfile?.displayName ?: activeId) + " · " +
+                            (current.activeAgentState?.name ?: "ACTIVE")
+                    } ?: ("Meeting status: " + current.status.name),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = when (current.status) {
+                        com.deadshot.ai.core.agent.AgentBoardroomStatus.FAILED -> MaterialTheme.colorScheme.error
+                        com.deadshot.ai.core.agent.AgentBoardroomStatus.COMPLETED -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.secondary
+                    }
+                )
+            }
             current.turns.forEach { turn ->
                 val profile = PersonalAgentCatalog.find(turn.agentId)
                 MotionEntrance(key = "boardroom-turn-" + current.id + "-" + turn.index, durationMillis = 300L) {
@@ -323,6 +335,9 @@ fun PersonalAgentBoardroomScreen(
                                         active -> current.activeAgentState ?: AgentPresenceState.THINKING
                                         current.status == com.deadshot.ai.core.agent.AgentBoardroomStatus.DISCUSSING &&
                                             current.activeAgentId != null -> AgentPresenceState.LISTENING
+                                        current.status == com.deadshot.ai.core.agent.AgentBoardroomStatus.COMPLETED -> AgentPresenceState.SUCCESS
+                                        current.status == com.deadshot.ai.core.agent.AgentBoardroomStatus.FAILED -> AgentPresenceState.ERROR
+                                        current.status == com.deadshot.ai.core.agent.AgentBoardroomStatus.STOPPED -> AgentPresenceState.WAITING
                                         else -> AgentPresenceState.IDLE
                                     }
                                     AgentPortraitAvatar(
