@@ -9,6 +9,8 @@ class PersonalAgentIntelligenceTest {
     @Test fun ordinaryQuestionsStayInDirectConversation() {
         assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("What can you do?"))
         assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("তুমি কী কী করতে পারো?"))
+        assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("তুমি কি আমার জন্য একটা অ্যাপ তৈরি করে দিতে পারবে?"))
+        assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("Can you create an app for me?"))
         assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("Explain the difference between an API and an SDK."))
     }
 
