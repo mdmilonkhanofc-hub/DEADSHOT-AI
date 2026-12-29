@@ -208,6 +208,7 @@ fun MotionEntrance(
 ) {
     require(durationMillis in 120L..1_200L) { "Entrance duration is outside the supported range." }
     val progress = remember(key) { mutableStateOf(0f) }
+    val motionIntensity = LocalMotionIntensity.current
     LaunchedEffect(key, durationMillis) {
         val start = withFrameNanos { it }
         while (progress.value < 1f) {
@@ -221,9 +222,9 @@ fun MotionEntrance(
         modifier = androidx.compose.ui.Modifier.graphicsLayer {
             alpha = progress.value
             val inverse = 1f - progress.value
-            translationY = inverse * 16.dp.toPx()
-            scaleX = 0.985f + progress.value * 0.015f
-            scaleY = 0.985f + progress.value * 0.015f
+            translationY = inverse * 16.dp.toPx() * motionIntensity
+            scaleX = 1f - inverse * 0.015f * motionIntensity
+            scaleY = 1f - inverse * 0.015f * motionIntensity
         },
         content = { content() }
     )
