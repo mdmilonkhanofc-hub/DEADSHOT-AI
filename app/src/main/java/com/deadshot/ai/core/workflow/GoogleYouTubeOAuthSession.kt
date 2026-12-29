@@ -19,7 +19,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     @Volatile private var connected: Boolean = false
     @Volatile private var scopes: Set<String> = emptySet()
     @Volatile private var tokenExpiresAtMillis: Long = 0L
-    @Volatile private var requestedScopes: Set<String> = setOf(SCOPE_YOUTUBE_READ)
+    @Volatile private var requestedScopes: Set<String> = READ_ONLY_SCOPES
 
     val connectedState = androidx.compose.runtime.mutableStateOf(false)
     val statusState = androidx.compose.runtime.mutableStateOf("NOT CONNECTED")
@@ -34,7 +34,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         require(additionalScopes.all { it in OPTIONAL_SCOPES }) {
             "Only explicitly supported YouTube upload, management and analytics scopes can be requested."
         }
-        requestedScopes = setOf(SCOPE_YOUTUBE_READ) + additionalScopes
+        requestedScopes = READ_ONLY_SCOPES + additionalScopes
         statusState.value = "REQUESTING GOOGLE PERMISSION · " + requestedScopes.size + " SCOPES"
         Identity.getAuthorizationClient(activity).authorize(buildRequest())
             .addOnSuccessListener { result ->
@@ -52,13 +52,30 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
                 }
             }
             .addOnFailureListener { error ->
-                statusState.value = "GOOGLE AUTHORIZATION FAILED: ${error.message ?: "Unknown error"}"
-                connectedState.value = false
+                if (connected && SCOPE_YOUTUBE_READ in scopes) {
+                    requestedScopes = READ_ONLY_SCOPES + scopes.intersect(OPTIONAL_SCOPES)
+                    connectedState.value = true
+                    statusState.value = "OPTIONAL SCOPE NOT GRANTED · EXISTING READ-ONLY SESSION RETAINED"
+                } else {
+                    token = null
+                    scopes = emptySet()
+                    scopesState.value = emptySet()
+                    tokenExpiresAtMillis = 0L
+                    connected = false
+                    connectedState.value = false
+                    statusState.value = "GOOGLE AUTHORIZATION FAILED"
+                }
             }
     }
 
     fun completeAuthorization(activity: Activity, data: Intent?): Boolean {
         if (data == null) {
+            if (connected && SCOPE_YOUTUBE_READ in scopes && requestedScopes.any { it in OPTIONAL_SCOPES }) {
+                requestedScopes = READ_ONLY_SCOPES + scopes.intersect(OPTIONAL_SCOPES)
+                connectedState.value = true
+                statusState.value = "OPTIONAL SCOPE CANCELLED · EXISTING READ-ONLY SESSION RETAINED"
+                return true
+            }
             statusState.value = "GOOGLE AUTHORIZATION CANCELLED"
             token = null
             scopes = emptySet()
@@ -66,6 +83,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
             tokenExpiresAtMillis = 0L
             connectedState.value = false
             connected = false
+            requestedScopes = READ_ONLY_SCOPES
             return false
         }
         return runCatching {
@@ -118,21 +136,26 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         if (received == null || SCOPE_YOUTUBE_READ !in granted) {
             token = null
             scopes = granted
+            scopesState.value = granted
             tokenExpiresAtMillis = 0L
             connectedState.value = false
-            scopesState.value = granted
             connected = false
-            statusState.value = "CONNECTED PERMISSIONS INCOMPLETE — GRANT YOUTUBE READ ACCESS"
+            requestedScopes = READ_ONLY_SCOPES
+            statusState.value = "YOUTUBE READ ACCESS WAS NOT GRANTED"
             return
         }
         token = received
         scopes = granted
         scopesState.value = granted
-        // Google access tokens are short-lived; reacquire through authorize() before expiry.
+        requestedScopes = READ_ONLY_SCOPES + granted.intersect(OPTIONAL_SCOPES)
         tokenExpiresAtMillis = System.currentTimeMillis() + TOKEN_LIFETIME_MILLIS
         connectedState.value = true
         connected = true
-        statusState.value = "CONNECTED · ${granted.size} PERMISSIONS GRANTED"
+        statusState.value = if (requestedScopes.all { it in granted }) {
+            "CONNECTED · " + granted.size + " PERMISSIONS GRANTED"
+        } else {
+            "CONNECTED READ-ONLY · OPTIONAL SCOPE NOT GRANTED"
+        }
     }
 
     private fun buildRequest() = AuthorizationRequest.builder()
@@ -145,6 +168,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         const val SCOPE_YOUTUBE_MANAGE = "https://www.googleapis.com/auth/youtube"
         const val SCOPE_YOUTUBE_ANALYTICS = "https://www.googleapis.com/auth/yt-analytics.readonly"
         const val TOKEN_LIFETIME_MILLIS = 55L * 60L * 1000L
+        val READ_ONLY_SCOPES = setOf(SCOPE_YOUTUBE_READ)
         val OPTIONAL_SCOPES = setOf(SCOPE_YOUTUBE_UPLOAD, SCOPE_YOUTUBE_MANAGE, SCOPE_YOUTUBE_ANALYTICS)
     }
 }
