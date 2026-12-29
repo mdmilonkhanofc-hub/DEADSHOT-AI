@@ -43,7 +43,7 @@
 
 ## Current branch source inventory (2026-12-29)
 
-- Audited source HEAD: `ac0846c6fb3a0c579929e57a0e471313df830716`.
+- Audited code HEAD before documentation-only refresh: `fb974b6e2458ab0b9e872fb6d3b4dcd8233bbcb2`.
 - 156 production Kotlin files, 44 JVM test files and 2 Android instrumentation files.
 - Motion, Chat microphone, contextual navigation, GitHub REST connector, BM25 re-ranking and bounded Office import/export code paths exist in source; no exact-head build or device pass is claimed.
 - No APK has been produced from this HEAD. Current manual Actions dispatch has not been run.
