@@ -366,7 +366,13 @@ class ChatViewModel(
                 }
                 val result = commandExecutor.approvePending(request.requestId)
                 if (scheduleId != null) {
-                    ownerTaskScheduler.recordApprovalOutcome(scheduleId, result.execution)
+                    val nextApprovalPersisted =
+                        commandExecutor.pendingApproval.value?.scheduleId == scheduleId
+                    ownerTaskScheduler.recordApprovalOutcome(
+                        scheduleId,
+                        result.execution,
+                        approvalCheckpointPersisted = nextApprovalPersisted
+                    )
                 }
                 chats.add("assistant", result.text, "workflow-approval-result")
             } catch (cancelled: CancellationException) {
