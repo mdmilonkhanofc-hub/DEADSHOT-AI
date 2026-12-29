@@ -203,6 +203,7 @@ class AppContainer(context: Context) {
     val capabilityRegistry = CapabilityRegistry(emptyList())
     val executableSkillRegistry = ExecutableSkillRegistry(capabilityRegistry, motionProfiles, SentinelPolicyGateway())
     private val skillRegistration = SkillRegistrationService(SkillMotionCompiler(), motionProfiles, capabilityRegistry)
+    private val deviceOwnerCommandExecutor = DeviceOwnerCommandExecutor(context.applicationContext)
 
     init {
         // Live screen OCR is analyzed only by the on-device text Master Brain.
@@ -376,7 +377,6 @@ class AppContainer(context: Context) {
                 professionalSkillRegistry
             )
         )
-        val deviceOwnerCommandExecutor = DeviceOwnerCommandExecutor(context.applicationContext)
         professionalSkillRegistry.register(
             AndroidDeviceOperatorSkill(
                 profile("android_device_operator"),
