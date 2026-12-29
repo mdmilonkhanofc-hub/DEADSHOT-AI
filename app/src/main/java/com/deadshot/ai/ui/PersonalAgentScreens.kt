@@ -113,7 +113,7 @@ fun PersonalAgentWorkspaceScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        AgentAvatar(agent.avatarMonogram, agent.avatarAccentArgb)
+                        AgentPortraitAvatar(agent, dimension = 52)
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(agent.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(agent.domain, style = MaterialTheme.typography.bodySmall)
@@ -138,7 +138,7 @@ fun PersonalAgentWorkspaceScreen(
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            AgentAvatar(selected.avatarMonogram, selected.avatarAccentArgb, 48)
+                            AgentPortraitAvatar(selected, dimension = 48)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(selected.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                                 Text(selected.domain, style = MaterialTheme.typography.labelMedium)
@@ -267,19 +267,71 @@ fun PersonalAgentBoardroomScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text("Meeting status: ${current.status}", style = MaterialTheme.typography.labelMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                current.participantIds.forEach { participantId ->
+                    val participant = PersonalAgentCatalog.find(participantId)
+                    if (participant != null) {
+                        val active = current.activeAgentId == participantId
+                        val memberState = if (active) current.activeAgentState ?: AgentPresenceState.THINKING
+                            else AgentPresenceState.IDLE
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            AgentPortraitAvatar(
+                                participant,
+                                speaking = memberState == AgentPresenceState.SPEAKING,
+                                dimension = 42,
+                                presence = memberState
+                            )
+                            Text(
+                                participant.displayName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                current.activeAgentId?.let { activeId ->
+                    val activeProfile = PersonalAgentCatalog.find(activeId)
+                    (activeProfile?.displayName ?: activeId) + " · " +
+                        (current.activeAgentState?.name ?: "ACTIVE")
+                } ?: ("Meeting status: " + current.status.name),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary
+            )
             current.turns.forEach { turn ->
                 val profile = PersonalAgentCatalog.find(turn.agentId)
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            profile?.let { AgentPortraitAvatar(it, speaking = turn.voiceStarted, dimension = 48) }
-                            Column(Modifier.weight(1f)) {
-                                Text(turn.agentName, style = MaterialTheme.typography.titleSmall)
-                                Text("Round ${turn.round} · ${if (turn.voiceStarted) "Spoken" else "Text response"}", style = MaterialTheme.typography.labelSmall)
+                MotionEntrance(key = "boardroom-turn-" + current.id + "-" + turn.index, durationMillis = 300L) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                profile?.let {
+                                    val active = current.activeAgentId == turn.agentId
+                                    val memberState = if (active) current.activeAgentState ?: AgentPresenceState.THINKING
+                                        else AgentPresenceState.IDLE
+                                    AgentPortraitAvatar(
+                                        it,
+                                        speaking = memberState == AgentPresenceState.SPEAKING,
+                                        dimension = 48,
+                                        presence = memberState
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(turn.agentName, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "Round " + turn.round + " · " +
+                                            if (turn.voiceStarted) "Voice completed" else "Text / voice unavailable",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
                             }
+                            Text(turn.statement, style = MaterialTheme.typography.bodyMedium)
                         }
-                        Text(turn.statement, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
@@ -582,21 +634,6 @@ fun AgentPortraitAvatar(
             drawCircle(color.copy(alpha = 0.55f), unit * 0.021f,
                 androidx.compose.ui.geometry.Offset(markerX - unit * 0.07f, unit * 0.18f))
         }
-    }
-}
-
-@Composable
-private fun AgentAvatar(monogram: String, accent: Long, dimension: Int = 52) {
-    Box(
-        Modifier.size(dimension.dp).background(Color(accent), CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            monogram,
-            color = Color.White,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
 
