@@ -33,6 +33,15 @@ This overrides the earlier product-design preference to follow Android's global 
 - A test compile/build is required after the source slice converges. Historical run #25 failed Android-test compilation on an unresolved `assertExists` import; that import is removed from the current source. The current instrumentation suite is expanded but has not yet been compiled or executed on the current branch HEAD.
 - Automated emulator success is not physical-device acceptance. Target Android 11 frame pacing, battery/thermal impact, memory use, microphone permission/service behavior, TalkBack and real interaction must be checked on hardware before phase acceptance.
 
+## Creator visual-renderer acceptance contract
+
+- A thumbnail delivery contains three distinct 1280×720 JPEG variants (cinematic, editorial and minimal) derived from a trusted, hash-checked timeline frame. Each file is atomically committed and the skill receipt is issued only after filesystem read-back, dimension/MIME/size checks and SHA-256 verification of every variant.
+- An animated chart requires 2–12 bounded data points. Every value must link to a claim ID on the same timeline clip. The Canvas renderer progressively grows bars from a zero baseline and renders only values supplied in the structured timeline payload.
+- An animated map requires 2–24 distinct WGS84 points, each linked to a claim ID on the same clip. The renderer progressively reveals a coordinate route using an equirectangular plot and labels it as a coordinate plot, not a street map or basemap. Invalid coordinates, identical points and unsupported single-path antimeridian routes block rendering.
+- Timeline JSON stores chart/map payloads as optional fields so earlier version-1 projects without those keys remain readable. Point arrays are bounded during encode/decode.
+- Scene planning may request chart/map output only when exact data appear in owner-provided research/storyboard context; model-generated values and coordinates are not considered verified. Unverified linked claims remain preview warnings and block final export.
+- JVM and Android instrumentation test sources cover validation, claim links, codec round-trip/backward compatibility, payload limits and actual Canvas rendering. These are source-level checks only until they pass on the exact converged SHA.
+
 ## Current limitations
 
 The Chat list's final auto-scroll now uses the app-owned frame clock; it animates estimated distance and corrects against the measured target item. Physical-device scroll pacing remains an acceptance gate. Physical-device frame pacing, reduced-intensity tuning and full avatar/TTS lip-sync acceptance remain open.
