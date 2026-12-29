@@ -36,9 +36,17 @@ class GitHubConnectorViewModel(
         if (mutableState.value.busy) return
         mutableState.value = mutableState.value.copy(busy = true, message = null)
         viewModelScope.launch {
-            val hasKey = runCatching {
+            val hasKey = try {
                 withContext(Dispatchers.IO) { vault.getForAdapter(GITHUB_PROVIDER_ID) != null }
-            }.getOrDefault(false)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = GitHubConnectionUiState(
+                    message = "The encrypted GitHub credential could not be read: " +
+                        (failure.message ?: "Android Keystore access failed.")
+                )
+                return@launch
+            }
             if (!hasKey) {
                 mutableState.value = GitHubConnectionUiState(message = "GitHub is not connected.")
                 return@launch
@@ -120,7 +128,14 @@ class GitHubConnectorViewModel(
         if (mutableState.value.busy) return
         mutableState.value = mutableState.value.copy(busy = true, message = "Removing local GitHub token…")
         viewModelScope.launch {
-            val result = runCatching { withContext(Dispatchers.IO) { vault.remove(GITHUB_PROVIDER_ID) } }
+            val result = try {
+                withContext(Dispatchers.IO) { vault.remove(GITHUB_PROVIDER_ID) }
+                Result.success(Unit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Result.failure(failure)
+            }
             mutableState.value = result.fold(
                 onSuccess = {
                     GitHubConnectionUiState(message = "Local GitHub token removed. Any remote PAT must be revoked separately in GitHub settings.")
@@ -136,7 +151,13 @@ class GitHubConnectorViewModel(
     }
 
     private suspend fun verifySavedToken() {
-        val result = runCatching { client.verifyIdentity() }
+        val result = try {
+            Result.success(client.verifyIdentity())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
         mutableState.value = result.fold(
             onSuccess = { identity ->
                 GitHubConnectionUiState(
