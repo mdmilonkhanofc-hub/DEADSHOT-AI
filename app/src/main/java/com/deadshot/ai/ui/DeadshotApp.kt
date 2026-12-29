@@ -1530,7 +1530,8 @@ fun DeadshotApp(container: AppContainer) {
                                 }
                                 MotionExit(
                                     key = "agent-presence-${agent.id}",
-                                    exiting = agentPresenceStates[agent.id] == com.deadshot.ai.core.agent.AgentPresenceState.EXITING
+                                    exiting = agentPresenceStates[agent.id] == com.deadshot.ai.core.agent.AgentPresenceState.EXITING,
+                                    durationMillis = 480L
                                 ) {
                                     MotionEntrance(key = "agent-presence-${agent.id}") {
                                     PersonalAgentConversationScreen(
