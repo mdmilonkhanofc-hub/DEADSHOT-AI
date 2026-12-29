@@ -151,6 +151,7 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
                         put("verifierId", verification.verifierId)
                         put("evidenceIds", strings(verification.evidenceIds))
                         put("evidenceSha256", verification.evidenceSha256)
+                        put("minutesSha256", verification.minutesSha256)
                         put("passed", verification.passed)
                         put("summary", verification.summary)
                         put("transcriptSha256", verification.transcriptSha256)
@@ -249,6 +250,7 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
                             verifierId = verification.getString("verifierId"),
                             evidenceIds = readStrings(verification.getJSONArray("evidenceIds"), BoardMeetingController.MAX_EVIDENCE_IDS),
                             evidenceSha256 = verification.getString("evidenceSha256"),
+                            minutesSha256 = verification.getString("minutesSha256"),
                             passed = verification.getBoolean("passed"),
                             summary = verification.getString("summary"),
                             transcriptSha256 = verification.getString("transcriptSha256"),
