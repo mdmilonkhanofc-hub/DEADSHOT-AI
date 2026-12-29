@@ -310,32 +310,54 @@ class WorkflowOrchestrator(
             )) {
                 "Only completed execution results from the live in-memory approval sequence may be reused."
             }
+            val spec = ordered[result.stepId]
+                ?: throw IllegalArgumentException("In-memory continuation references unknown step ${result.stepId}.")
+            require(spec.skillId == result.skillId) {
+                "In-memory continuation specialist does not match step ${result.stepId}."
+            }
             val taskResult = requireNotNull(result.taskResult) {
                 "An in-memory continuation must include its original host task result."
             }
             require(taskResult.taskId == "${plan.id}.${result.stepId}") {
                 "In-memory continuation task identity does not match its workflow step."
             }
-            require(taskResult.output != null) {
+            val output = requireNotNull(taskResult.output) {
                 "In-memory continuation is missing the exact original adapter output."
             }
-            require(
-                (result.status == WorkflowStepStatus.SUCCEEDED &&
-                    taskResult.status == TaskStatus.SUCCEEDED &&
-                    taskResult.verificationReceipt?.let {
-                        it.taskId == taskResult.taskId && it.skillId == result.skillId
-                    } == true) ||
-                (result.status == WorkflowStepStatus.EXECUTED_UNVERIFIED &&
-                    taskResult.status == TaskStatus.SUCCEEDED_UNVERIFIED &&
-                    taskResult.verificationReceipt == null)
-            ) { "Workflow step state does not match its original verifier receipt." }
-            val spec = ordered[result.stepId]
-                ?: throw IllegalArgumentException("In-memory continuation references unknown step ${result.stepId}.")
-            require(spec.skillId == result.skillId) { "In-memory continuation specialist does not match step ${result.stepId}." }
-            require(
-                taskResult.output.length <= MAX_DEPENDENCY_OUTPUT_CHARS
-            ) {
+            require(output.length <= MAX_DEPENDENCY_OUTPUT_CHARS) {
                 "In-memory output for step ${result.stepId} exceeds the supported dependency limit."
+            }
+
+            when (result.status) {
+                WorkflowStepStatus.SUCCEEDED -> {
+                    require(taskResult.status == TaskStatus.SUCCEEDED) {
+                        "A verified workflow step must retain its successful host task result."
+                    }
+                    val receipt = requireNotNull(taskResult.verificationReceipt) {
+                        "A verified workflow step must retain its independent verifier receipt."
+                    }
+                    // Re-bind the receipt to the current immutable plan instruction and exact
+                    // adapter output. Merely matching task/skill IDs is not sufficient.
+                    val receiptTask = BrainTask(
+                        id = taskResult.taskId,
+                        instruction = spec.instruction,
+                        skillId = spec.skillId,
+                        actionKind = spec.actionKind,
+                        executionNonce = receipt.executionNonce
+                    )
+                    require(receipt.matches(receiptTask, output)) {
+                        "Verifier receipt does not match the exact workflow input, output or freshness window."
+                    }
+                }
+                WorkflowStepStatus.EXECUTED_UNVERIFIED -> {
+                    require(
+                        taskResult.status == TaskStatus.SUCCEEDED_UNVERIFIED &&
+                            taskResult.verificationReceipt == null
+                    ) {
+                        "An unverified workflow step cannot carry a verified task status or receipt."
+                    }
+                }
+                else -> error("Unreachable workflow continuation state.")
             }
         }
         resumeResults.forEach { result ->
