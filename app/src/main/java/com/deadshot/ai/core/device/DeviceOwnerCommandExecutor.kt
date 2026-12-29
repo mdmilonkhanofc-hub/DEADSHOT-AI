@@ -3,8 +3,6 @@ package com.deadshot.ai.core.device
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import com.deadshot.ai.core.domain.ActionKind
-import com.deadshot.ai.core.domain.ActionRiskPolicy
 
 data class DeviceOwnerCommandResult(
     val message: String,
