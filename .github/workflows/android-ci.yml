@@ -30,6 +30,16 @@ jobs:
           packages: platform-tools
       - name: Install Android platform
         run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
+      - name: Set up Python 3.12 for pinned audio model preprocessing
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned SentencePiece tokenizer
+        run: python -m pip install --disable-pip-version-check --no-input -r tools/ci/requirements-audio.txt
+      - name: Generate BPE keyword manifest without bundling model weights
+        run: python tools/ci/generate_deadshot_keywords.py --app-module app
+      - name: Run audio CI helper tests
+        run: python -m unittest discover -s tools/ci -p 'test_*.py' -v
       - name: Run JVM unit tests and assemble debug APK
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
       - name: Enable KVM for Android emulator
