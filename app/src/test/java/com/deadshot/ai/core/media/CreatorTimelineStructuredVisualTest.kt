@@ -1,0 +1,132 @@
+package com.deadshot.ai.core.media
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CreatorTimelineStructuredVisualTest {
+    @Test
+    fun chartDataValidatesAndSurvivesTimelineCodecRoundTrip() {
+        val project = projectWith(
+            CreatorTimelineClip(
+                id = "chart-1", track = CreatorTimelineTrack.GRAPHICS,
+                startFrame = 0, durationFrames = 60,
+                visualTreatment = CreatorVisualTreatment.ANIMATED_CHART,
+                motionDescription = "Bars grow upward in sequence from the zero baseline.",
+                claimIds = listOf("claim-1", "claim-2"),
+                chartData = CreatorChartData(
+                    title = "Published annual totals", unitLabel = "k",
+                    xAxisTitle = "Year", yAxisTitle = "Total",
+                    points = listOf(
+                        CreatorChartPoint("p1", "2024", 12.0, "claim-1"),
+                        CreatorChartPoint("p2", "2025", 18.5, "claim-2")
+                    )
+                )
+            )
+        )
+        val report = CreatorTimelineValidator.validate(project, CreatorTimelineTrustContext())
+        assertFalse(report.blockers.any { it.code.startsWith("CHART_") })
+        assertFalse(report.warnings.any { it.code == "VISUAL_RENDERER_PLACEHOLDER" })
+        assertEquals(project, CreatorTimelineProjectCodec.decode(CreatorTimelineProjectCodec.encode(project)))
+    }
+
+    @Test
+    fun chartWithoutStructuredDataIsBlockedInsteadOfRenderingFakeBars() {
+        val report = CreatorTimelineValidator.validate(
+            projectWith(
+                CreatorTimelineClip(
+                    id = "chart-missing", track = CreatorTimelineTrack.GRAPHICS,
+                    startFrame = 0, durationFrames = 60,
+                    visualTreatment = CreatorVisualTreatment.ANIMATED_CHART,
+                    motionDescription = "Bars animate from the baseline."
+                )
+            ), CreatorTimelineTrustContext()
+        )
+        assertTrue(report.blockers.any { it.code == "CHART_DATA_MISSING" })
+    }
+
+    @Test
+    fun chartPointMustLinkToAClaimOnItsOwnClip() {
+        val report = CreatorTimelineValidator.validate(
+            projectWith(
+                CreatorTimelineClip(
+                    id = "chart-unlinked", track = CreatorTimelineTrack.GRAPHICS,
+                    startFrame = 0, durationFrames = 60,
+                    visualTreatment = CreatorVisualTreatment.ANIMATED_CHART,
+                    motionDescription = "Bars animate from the baseline.",
+                    claimIds = listOf("claim-1"),
+                    chartData = CreatorChartData(
+                        "Evidence chart",
+                        points = listOf(
+                            CreatorChartPoint("p1", "A", 1.0, "claim-1"),
+                            CreatorChartPoint("p2", "B", 2.0, "claim-2")
+                        )
+                    )
+                )
+            ), CreatorTimelineTrustContext()
+        )
+        assertTrue(report.blockers.any { it.code == "CHART_POINT_EVIDENCE_LINK_MISSING" })
+    }
+
+    @Test
+    fun mapCoordinatesAreRangeCheckedAndCodecPreservesThem() {
+        val project = projectWith(
+            CreatorTimelineClip(
+                id = "map-1", track = CreatorTimelineTrack.GRAPHICS,
+                startFrame = 0, durationFrames = 60,
+                visualTreatment = CreatorVisualTreatment.ANIMATED_MAP,
+                motionDescription = "A route line draws from the first coordinate to the last.",
+                claimIds = listOf("claim-a", "claim-b"),
+                mapData = CreatorMapData(
+                    title = "Documented route",
+                    points = listOf(
+                        CreatorMapPoint("a", "Start", 23.8103, 90.4125, "claim-a"),
+                        CreatorMapPoint("b", "End", 22.3569, 91.7832, "claim-b")
+                    )
+                )
+            )
+        )
+        val report = CreatorTimelineValidator.validate(project, CreatorTimelineTrustContext())
+        assertFalse(report.blockers.any { it.code.startsWith("MAP_") })
+        assertEquals(project, CreatorTimelineProjectCodec.decode(CreatorTimelineProjectCodec.encode(project)))
+    }
+
+    @Test
+    fun outOfRangeMapCoordinatesAreBlocked() {
+        val report = CreatorTimelineValidator.validate(
+            projectWith(
+                CreatorTimelineClip(
+                    id = "map-invalid", track = CreatorTimelineTrack.GRAPHICS,
+                    startFrame = 0, durationFrames = 60,
+                    visualTreatment = CreatorVisualTreatment.ANIMATED_MAP,
+                    motionDescription = "A route line is revealed progressively.",
+                    claimIds = listOf("claim-a", "claim-b"),
+                    mapData = CreatorMapData(
+                        "Bad coordinates",
+                        listOf(
+                            CreatorMapPoint("a", "Start", 95.0, 90.0, "claim-a"),
+                            CreatorMapPoint("b", "End", 20.0, 91.0, "claim-b")
+                        )
+                    )
+                )
+            ), CreatorTimelineTrustContext()
+        )
+        assertTrue(report.blockers.any { it.code == "MAP_COORDINATE_INVALID" })
+    }
+
+    @Test
+    fun timelinesWithoutChartOrMapFieldsRemainReadable() {
+        val decoded = CreatorTimelineProjectCodec.decode(CreatorTimelineProjectCodec.encode(projectWith()))
+        assertNull(decoded.clips.firstOrNull()?.chartData)
+        assertNull(decoded.clips.firstOrNull()?.mapData)
+    }
+
+    private fun projectWith(vararg clips: CreatorTimelineClip) = CreatorTimelineProject(
+        id = "project-structured-001", title = "Structured visual test",
+        canvas = CreatorTimelineCanvas(1920, 1080), durationFrames = 60,
+        primaryNarratorId = "narrator-test", narrationBeats = emptyList(),
+        assets = emptyList(), clips = clips.toList()
+    )
+}

@@ -57,6 +57,34 @@ data class CreatorTimelineAsset(
     val sourceReference: String
 )
 
+data class CreatorChartPoint(
+    val id: String,
+    val label: String,
+    val value: Double,
+    val claimId: String
+)
+
+data class CreatorChartData(
+    val title: String,
+    val unitLabel: String = "",
+    val xAxisTitle: String = "",
+    val yAxisTitle: String = "",
+    val points: List<CreatorChartPoint>
+)
+
+data class CreatorMapPoint(
+    val id: String,
+    val label: String,
+    val latitude: Double,
+    val longitude: Double,
+    val claimId: String
+)
+
+data class CreatorMapData(
+    val title: String,
+    val points: List<CreatorMapPoint>
+)
+
 data class CreatorTimelineClip(
     val id: String,
     val track: CreatorTimelineTrack,
@@ -72,7 +100,9 @@ data class CreatorTimelineClip(
     val attribution: String? = null,
     /** Visible on-canvas copy; never inferred from internal claim or asset IDs. */
     val headlineText: String? = null,
-    val supportingText: String? = null
+    val supportingText: String? = null,
+    val chartData: CreatorChartData? = null,
+    val mapData: CreatorMapData? = null
 )
 
 data class CreatorTimelineProject(
@@ -256,16 +286,55 @@ object CreatorTimelineValidator {
                 ) {
                     blocker("MOTION_DESCRIPTION_MISSING", clip.id, "Moving visuals require an explicit motion direction.")
                 }
-                if (clip.visualTreatment == CreatorVisualTreatment.ANIMATED_CHART ||
-                    clip.visualTreatment == CreatorVisualTreatment.ANIMATED_MAP
-                ) {
-                    warning(
-                        "VISUAL_RENDERER_PLACEHOLDER",
-                        clip.id,
-                        "Chart/map treatments still render a data-required placeholder. They may appear in a review preview but must block final export until a real structured-data renderer is implemented."
-                    )
+                when (clip.visualTreatment) {
+                    CreatorVisualTreatment.ANIMATED_CHART -> {
+                        val chart = clip.chartData
+                        if (chart == null) blocker("CHART_DATA_MISSING", clip.id, "Animated charts require structured chart data.")
+                        if (clip.mapData != null) blocker("CHART_HAS_MAP_DATA", clip.id, "A chart clip cannot also carry map data.")
+                        if (chart != null) {
+                            if (chart.title.isBlank() || chart.title.length > 120 ||
+                                chart.unitLabel.length > 32 || chart.xAxisTitle.length > 48 ||
+                                chart.yAxisTitle.length > 48
+                            ) blocker("CHART_LABELS_INVALID", clip.id, "Chart title and axis labels must be bounded.")
+                            if (chart.points.size !in 2..12) blocker("CHART_POINT_COUNT_INVALID", clip.id, "Animated charts require 2–12 data points.")
+                            val ids = chart.points.map { it.id }
+                            val labels = chart.points.map { it.label }
+                            if (ids.any { !it.matches(Regex("[A-Za-z0-9._-]{1,40}")) } ||
+                                ids.distinct().size != ids.size || labels.any { it.isBlank() || it.length > 48 } ||
+                                labels.distinct().size != labels.size
+                            ) blocker("CHART_POINTS_INVALID", clip.id, "Chart point IDs and labels must be unique, non-empty and bounded.")
+                            chart.points.forEach { point ->
+                                if (!point.value.isFinite() || kotlin.math.abs(point.value) > 1.0e12) blocker("CHART_VALUE_INVALID", point.id, "Chart values must be finite and bounded.")
+                                if (point.claimId.isBlank() || point.claimId !in clip.claimIds) blocker("CHART_POINT_EVIDENCE_LINK_MISSING", point.id, "Every chart value must link to a claim attached to its clip.")
+                            }
+                        }
+                    }
+                    CreatorVisualTreatment.ANIMATED_MAP -> {
+                        val map = clip.mapData
+                        if (map == null) blocker("MAP_DATA_MISSING", clip.id, "Animated maps require structured coordinates.")
+                        if (clip.chartData != null) blocker("MAP_HAS_CHART_DATA", clip.id, "A map clip cannot also carry chart data.")
+                        if (map != null) {
+                            if (map.title.isBlank() || map.title.length > 120) blocker("MAP_TITLE_INVALID", clip.id, "Map title must contain 1–120 characters.")
+                            if (map.points.size !in 2..24) blocker("MAP_POINT_COUNT_INVALID", clip.id, "Coordinate plots require 2–24 points.")
+                            val ids = map.points.map { it.id }
+                            if (ids.any { !it.matches(Regex("[A-Za-z0-9._-]{1,40}")) } || ids.distinct().size != ids.size ||
+                                map.points.any { it.label.isBlank() || it.label.length > 48 }
+                            ) blocker("MAP_POINTS_INVALID", clip.id, "Map point IDs and labels must be unique, non-empty and bounded.")
+                            map.points.forEach { point ->
+                                if (!point.latitude.isFinite() || point.latitude !in -90.0..90.0 ||
+                                    !point.longitude.isFinite() || point.longitude !in -180.0..180.0
+                                ) blocker("MAP_COORDINATE_INVALID", point.id, "Coordinates must be finite WGS84 latitude/longitude values.")
+                                if (point.claimId.isBlank() || point.claimId !in clip.claimIds) blocker("MAP_POINT_EVIDENCE_LINK_MISSING", point.id, "Every coordinate must link to a claim attached to its clip.")
+                            }
+                        }
+                    }
+                    else -> if (clip.chartData != null || clip.mapData != null) {
+                        blocker("UNEXPECTED_STRUCTURED_VISUAL_DATA", clip.id, "Chart/map data is only valid for its matching visual treatment.")
+                    }
                 }
-            } else if (clip.visualTreatment != null || !clip.motionDescription.isNullOrBlank()) {
+            } else if (clip.visualTreatment != null || !clip.motionDescription.isNullOrBlank() ||
+                clip.chartData != null || clip.mapData != null
+            ) {
                 blocker("AUDIO_CLIP_HAS_VISUAL_FIELDS", clip.id, "Audio-only tracks cannot contain visual treatment fields.")
             }
 

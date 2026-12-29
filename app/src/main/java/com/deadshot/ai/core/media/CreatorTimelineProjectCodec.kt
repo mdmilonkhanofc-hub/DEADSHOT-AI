@@ -63,7 +63,31 @@ object CreatorTimelineProjectCodec {
                 .put("narration_role", clip.narrationRole?.name ?: JSONObject.NULL)
                 .put("attribution", clip.attribution ?: JSONObject.NULL)
                 .put("headline_text", clip.headlineText ?: JSONObject.NULL)
-                .put("supporting_text", clip.supportingText ?: JSONObject.NULL))
+                .put("supporting_text", clip.supportingText ?: JSONObject.NULL)
+                .put("chart_data", clip.chartData?.let { chart ->
+                    JSONObject()
+                        .put("title", chart.title)
+                        .put("unit_label", chart.unitLabel)
+                        .put("x_axis_title", chart.xAxisTitle)
+                        .put("y_axis_title", chart.yAxisTitle)
+                        .put("points", JSONArray().also { points ->
+                            chart.points.forEach { point ->
+                                points.put(JSONObject().put("id", point.id).put("label", point.label)
+                                    .put("value", point.value).put("claim_id", point.claimId))
+                            }
+                        })
+                } ?: JSONObject.NULL)
+                .put("map_data", clip.mapData?.let { map ->
+                    JSONObject()
+                        .put("title", map.title)
+                        .put("points", JSONArray().also { points ->
+                            map.points.forEach { point ->
+                                points.put(JSONObject().put("id", point.id).put("label", point.label)
+                                    .put("latitude", point.latitude).put("longitude", point.longitude)
+                                    .put("claim_id", point.claimId))
+                            }
+                        })
+                } ?: JSONObject.NULL))
         }
 
         val json = JSONObject()
@@ -149,7 +173,33 @@ object CreatorTimelineProjectCodec {
                     ?.let { enumValueOf<CreatorNarrationRole>(it) },
                 attribution = item.nullableString("attribution"),
                 headlineText = item.nullableString("headline_text"),
-                supportingText = item.nullableString("supporting_text")
+                supportingText = item.nullableString("supporting_text"),
+                chartData = item.optJSONObject("chart_data")?.let { chart ->
+                    val pointJson = chart.getJSONArray("points")
+                    CreatorChartData(
+                        title = chart.getString("title"),
+                        unitLabel = chart.optString("unit_label", ""),
+                        xAxisTitle = chart.optString("x_axis_title", ""),
+                        yAxisTitle = chart.optString("y_axis_title", ""),
+                        points = (0 until pointJson.length()).map { pointIndex ->
+                            val point = pointJson.getJSONObject(pointIndex)
+                            CreatorChartPoint(point.getString("id"), point.getString("label"),
+                                point.getDouble("value"), point.getString("claim_id"))
+                        }
+                    )
+                },
+                mapData = item.optJSONObject("map_data")?.let { map ->
+                    val pointJson = map.getJSONArray("points")
+                    CreatorMapData(
+                        title = map.getString("title"),
+                        points = (0 until pointJson.length()).map { pointIndex ->
+                            val point = pointJson.getJSONObject(pointIndex)
+                            CreatorMapPoint(point.getString("id"), point.getString("label"),
+                                point.getDouble("latitude"), point.getDouble("longitude"),
+                                point.getString("claim_id"))
+                        }
+                    )
+                }
             )
         }
 
