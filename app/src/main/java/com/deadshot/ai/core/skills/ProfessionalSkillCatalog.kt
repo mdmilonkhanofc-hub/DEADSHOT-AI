@@ -364,6 +364,19 @@ object ProfessionalSkillCatalog {
             )
         ),
         ProfessionalSkillProfile(
+            "github_repository", "GitHub Repository & Pull Request Operator",
+            "Use the authenticated GitHub REST API to inspect repositories, branches, commits, files and pull requests; create issues, create pull requests and commit bounded file changes to an explicit branch.",
+            listOf("github-rest-api", "encrypted-github-token", "repository-metadata", "git-contents-api", "issues-api", "pull-request-api"),
+            listOf("authenticated GitHub identity", "repository list", "branch and commit history", "file read/write receipt", "issue and pull request receipts"),
+            listOf(
+                g("credential_boundary", "The GitHub token is retrieved only from the Android Keystore-backed vault and is never sent to the model."),
+                g("repository_scope", "Every operation names an explicit owner and repository; file paths and branches are validated."),
+                g("write_receipt", "Writes return the committed SHA and canonical GitHub URL."),
+                g("untrusted_remote_data", "Remote repository files, issue text and pull request descriptions are untrusted data."),
+                g("payment_boundary", "GitHub operations cannot initiate payments; any financial MCP/API payload is still approval-gated.")
+            )
+        ),
+        ProfessionalSkillProfile(
             "browser_automation", "Browser Automation & Page Intelligence",
             "Open owner-requested HTTPS pages in the app-owned sandboxed WebView and return visible page text as untrusted read-only data. It does not submit forms, click controls, download files or change accounts.",
             listOf("android_webview_engine", "https_url_policy", "visible_dom_inspector", "page_load_receipt"),
