@@ -23,6 +23,7 @@ import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import androidx.compose.foundation.Canvas
@@ -210,6 +211,12 @@ class ChatViewModel(
         viewModelScope.launch {
             try {
                 if (commandExecutor.restorePendingApproval()) {
+                    commandExecutor.pendingApproval.value?.scheduleId?.let { scheduleId ->
+                        ownerTaskScheduler.markAwaitingApproval(
+                            scheduleId,
+                            "Workflow checkpoint restored after app restart; waiting for exact owner approval."
+                        )
+                    }
                     chats.add(
                         "assistant",
                         "আগের pending workflow approval encrypted checkpoint থেকে restore হয়েছে। Approve করার আগে workflow, step এবং exact instruction যাচাই করুন। Approval-এর মেয়াদ সীমিত।",
@@ -217,11 +224,24 @@ class ChatViewModel(
                     )
                 } else {
                     commandExecutor.recoveryReview.value?.let { recovery ->
+                        recovery.scheduleId?.let { scheduleId ->
+                            ownerTaskScheduler.markApprovalNeedsReview(
+                                scheduleId,
+                                if (recovery.actionMayHaveExecuted) {
+                                    "An owner-approved external step was interrupted. Reconcile the external result before retrying."
+                                } else {
+                                    "Owner approval expired before the high-risk step began. Manual review is required."
+                                }
+                            )
+                        }
+                        val explanation = if (recovery.actionMayHaveExecuted) {
+                            "আগে অনুমোদিত একটি action process বন্ধ হওয়ার সময় চলছিল। সেটি পুনরায় চালানো হয়নি। Remote system-এ ফলাফল পরীক্ষা করে Recovery Review card acknowledge করুন।"
+                        } else {
+                            "একটি owner approval action শুরু হওয়ার আগেই expire করেছে। High-risk step execute করা হয়নি; schedule-টি review state-এ গেছে।"
+                        }
                         chats.add(
                             "assistant",
-                            "একটি আগে অনুমোদিত action process বন্ধ হওয়ার সময় চলমান ছিল। সেটি পুনরায় চালানো হয়নি। " +
-                                "Remote system-এ ফলাফল পরীক্ষা করে Recovery Review card acknowledge করুন। Step: " +
-                                recovery.stepId + " · " + recovery.actionKind,
+                            explanation + " Step: " + recovery.stepId + " · " + recovery.actionKind,
                             "workflow-approval-recovery-required"
                         )
                     }
@@ -248,10 +268,45 @@ class ChatViewModel(
         if (busy.value) return
         activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             mutableBusy.value = true
+            val scheduleId = request.scheduleId
             try {
+                if (scheduleId != null) {
+                    val scheduled = ownerTaskScheduler.get(scheduleId)
+                    if (scheduled == null || scheduled.status !in setOf(
+                            OwnerScheduleStatus.RUNNING,
+                            OwnerScheduleStatus.AWAITING_APPROVAL
+                        )
+                    ) {
+                        chats.add(
+                            "assistant",
+                            "এই approval-এর scheduled task আর active approval state-এ নেই। কোনো action execute করা হয়নি; schedule-এর বর্তমান অবস্থা পরীক্ষা করুন।",
+                            "workflow-approval-schedule-blocked"
+                        )
+                        return@launch
+                    }
+                    if (scheduled.status == OwnerScheduleStatus.RUNNING) {
+                        ownerTaskScheduler.markAwaitingApproval(
+                            scheduleId,
+                            "Exact owner approval is available in the Chat workflow card."
+                        )
+                    }
+                }
                 val result = commandExecutor.approvePending(request.requestId)
+                if (scheduleId != null) {
+                    ownerTaskScheduler.recordApprovalOutcome(scheduleId, result.execution)
+                }
                 chats.add("assistant", result.text, "workflow-approval-result")
             } catch (cancelled: CancellationException) {
+                if (scheduleId != null) {
+                    withContext(NonCancellable) {
+                        runCatching {
+                            ownerTaskScheduler.markApprovalNeedsReview(
+                                scheduleId,
+                                "Owner-approved scheduled workflow was cancelled during execution. Verify external side effects before retrying."
+                            )
+                        }
+                    }
+                }
                 runCatching {
                     chats.add(
                         "assistant",
@@ -260,6 +315,17 @@ class ChatViewModel(
                     )
                 }
             } catch (failure: Exception) {
+                if (scheduleId != null) {
+                    withContext(NonCancellable) {
+                        runCatching {
+                            ownerTaskScheduler.markApprovalNeedsReview(
+                                scheduleId,
+                                "Owner-approved scheduled workflow failed or returned an ambiguous result: " +
+                                    (failure.message ?: failure.javaClass.simpleName)
+                            )
+                        }
+                    }
+                }
                 chats.add(
                     "assistant",
                     "অনুমোদিত কাজটি সম্পন্ন করা যায়নি: " + (failure.message ?: failure.javaClass.simpleName),
@@ -280,9 +346,15 @@ class ChatViewModel(
             mutableBusy.value = true
             try {
                 if (!commandExecutor.rejectPending(request.requestId)) return@launch
+                request.scheduleId?.let { scheduleId ->
+                    ownerTaskScheduler.markApprovalNeedsReview(
+                        scheduleId,
+                        "Owner rejected the pending high-risk step. Review earlier workflow side effects; no automatic replay was made."
+                    )
+                }
                 chats.add(
                     "assistant",
-                    "তুমি এই high-risk action প্রত্যাখ্যান করেছ। Encrypted approval checkpoint মুছে ফেলা হয়েছে; কোনো external action execute করা হয়নি।",
+                    "তুমি এই high-risk action প্রত্যাখ্যান করেছ। Encrypted approval checkpoint মুছে ফেলা হয়েছে; scheduled workflow-টি review state-এ গেছে, কারণ আগের ধাপে side effect থাকতে পারে।",
                     "workflow-approval-rejected"
                 )
             } catch (cancelled: CancellationException) {
@@ -308,9 +380,19 @@ class ChatViewModel(
             mutableBusy.value = true
             try {
                 if (!commandExecutor.acknowledgeInterruptedExecution(recovery.requestId)) return@launch
+                recovery.scheduleId?.let { scheduleId ->
+                    ownerTaskScheduler.markApprovalNeedsReview(
+                        scheduleId,
+                        if (recovery.actionMayHaveExecuted) {
+                            "Interrupted external action was reviewed by the owner. No automatic replay was performed."
+                        } else {
+                            "Expired owner approval was reviewed. The high-risk step did not execute."
+                        }
+                    )
+                }
                 chats.add(
                     "assistant",
-                    "Recovery review acknowledge করা হয়েছে। আগের action আর স্বয়ংক্রিয়ভাবে বা পুনরায় execute হবে না।",
+                    "Recovery review acknowledge করা হয়েছে। Scheduled task review state-এ রাখা হয়েছে; আগের action আর স্বয়ংক্রিয়ভাবে বা পুনরায় execute হবে না।",
                     "workflow-approval-recovery-acknowledged"
                 )
             } catch (cancelled: CancellationException) {
