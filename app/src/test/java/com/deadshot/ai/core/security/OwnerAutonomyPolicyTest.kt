@@ -105,6 +105,47 @@ class OwnerAutonomyPolicyTest {
         }
     }
 
+    @Test fun normalMessagesAndFileTransfersAreNotMistakenForPayments() {
+        listOf(
+            "Send an email to my colleague.",
+            "Transfer the PDF from Downloads to the project folder.",
+            "Move this video to the archive."
+        ).forEach { command ->
+            assertFalse(
+                command,
+                OwnerAutonomyPolicy.isFinancialOperation(
+                    ActionKind.CREATE_LOCAL_DRAFT,
+                    command
+                )
+            )
+            assertFalse(
+                command,
+                OwnerAutonomyPolicy.requiresOwnerApproval(
+                    ActionKind.SEND_MESSAGE,
+                    command,
+                    standingAuthorityEnabled = true
+                )
+            )
+        }
+    }
+
+    @Test fun bankTransferAndCurrencyAmountRemainFinancial() {
+        listOf(
+            "Make a bank transfer to the supplier.",
+            "Transfer ৳1,250 to my bank.",
+            "Send $50 to the account."
+        ).forEach { command ->
+            assertTrue(
+                command,
+                OwnerAutonomyPolicy.requiresOwnerApproval(
+                    ActionKind.CREATE_LOCAL_DRAFT,
+                    command,
+                    standingAuthorityEnabled = true
+                )
+            )
+        }
+    }
+
     @Test fun negatedPaymentDoesNotBecomeAnExecutedPayment() {
         assertFalse(
             OwnerAutonomyPolicy.isFinancialOperation(
