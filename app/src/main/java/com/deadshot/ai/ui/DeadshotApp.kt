@@ -1,5 +1,9 @@
 package com.deadshot.ai.ui
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -7,6 +11,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -43,6 +49,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.deadshot.ai.core.audio.AudioCaptureController
+import com.deadshot.ai.core.audio.AudioModelPackInstaller
+import com.deadshot.ai.core.audio.AudioMonitoringPreferences
+import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.data.ChatMessage
 import com.deadshot.ai.core.data.ChatRepository
 import com.deadshot.ai.core.execution.ExecutionController
@@ -195,6 +205,7 @@ fun DeadshotApp(container: AppContainer) {
     val scope = rememberCoroutineScope()
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
     val settings: ProviderSettingsViewModel = viewModel(factory = container.settingsFactory)
+    val audioSettings: AudioRuntimeViewModel = viewModel(factory = container.audioSettingsFactory)
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -234,7 +245,7 @@ fun DeadshotApp(container: AppContainer) {
             when (destination) {
                 Destination.CHAT -> ChatScreen(chat, Modifier.padding(padding))
                 Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
-                Destination.SETTINGS -> SettingsScreen(settings, container.connectivityMonitor, Modifier.padding(padding))
+                Destination.SETTINGS -> SettingsScreen(settings, audioSettings, container.connectivityMonitor, Modifier.padding(padding))
             }
         }
     }
@@ -419,11 +430,21 @@ private fun HistoryScreen(vm: ChatViewModel, modifier: Modifier) {
 @Composable
 private fun SettingsScreen(
     vm: ProviderSettingsViewModel,
+    audioVm: AudioRuntimeViewModel,
     connectivityMonitor: ConnectivityMonitor,
     modifier: Modifier
 ) {
+    val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
+    val audioState by audioVm.state.collectAsStateWithLifecycle()
+    val listening by audioVm.listening.collectAsStateWithLifecycle()
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
+    val microphonePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        if (result[Manifest.permission.RECORD_AUDIO] == true) audioVm.startListening(context)
+        else audioVm.setMessage("মাইক্রোফোন অনুমতি না থাকায় voice listening শুরু হয়নি।")
+    }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -454,6 +475,92 @@ private fun SettingsScreen(
             )
         }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+        item {
+            Text("Offline voice & wake word", style = MaterialTheme.typography.titleLarge)
+            Card(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "বাংলা/English voice command-এর জন্য Whisper Tiny ASR, English “Deadshot” wake-word model এবং optional Silero VAD ফোনে install হবে। Model download শুধু এই button চাপলে হবে; install-এর আগে কোনো microphone capture চালু হবে না।",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "Whisper ASR: " + if (audioState.asrInstalled) "verified and installed" else "not installed",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (audioState.asrInstalled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "Wake word: " + if (audioState.wakeWordInstalled) "verified and installed" else "not installed",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (audioState.wakeWordInstalled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "Silero VAD: " + if (audioState.sileroInstalled) "verified and installed" else "optional / not installed",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (audioState.sileroInstalled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = { audioVm.installRequiredModels() },
+                        enabled = !audioState.installing
+                    ) {
+                        if (audioState.installing) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(if (audioState.installing) "Installing and verifying…" else "Install voice models")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = !listening && audioState.asrInstalled && audioState.wakeWordInstalled && !audioState.installing,
+                            onClick = {
+                                if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    audioVm.startListening(context)
+                                } else {
+                                    val requested = buildList {
+                                        add(Manifest.permission.RECORD_AUDIO)
+                                        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                                    }.toTypedArray()
+                                    microphonePermissionLauncher.launch(requested)
+                                }
+                            }
+                        ) { Text("Start listening") }
+                        OutlinedButton(
+                            enabled = listening,
+                            onClick = { audioVm.stopListening(context) }
+                        ) { Text("Stop") }
+                    }
+                    Text(
+                        if (listening) "মাইক্রোফোন foreground service চালু। Stop চাপলে capture বন্ধ হবে।"
+                        else "Listening বন্ধ। Start listening চাপা না পর্যন্ত audio capture হয় না।",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = audioState.environmentMonitoringEnabled,
+                            onCheckedChange = { audioVm.setEnvironmentMonitoring(context, it) },
+                            enabled = audioState.environmentInstalled
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text("Environmental sound monitoring", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                if (audioState.environmentInstalled) "Optional, default off; enable explicitly."
+                                else "Optional AudioSet model is not installed.",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                        TextButton(
+                            enabled = !audioState.installing && !audioState.environmentInstalled,
+                            onClick = { audioVm.installEnvironmentalModel() }
+                        ) { Text("Install") }
+                    }
+                    audioState.message?.let {
+                        Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
         item {
             Text("Connectors", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
@@ -610,5 +717,143 @@ private fun Orb(state: MotionState) {
             style = Stroke(width = radius * 0.025f)
         )
         drawCircle(Color(0xFFE9FBFF), radius * 0.115f * scale, center)
+    }
+}
+
+
+data class AudioRuntimeUiState(
+    val asrInstalled: Boolean = false,
+    val wakeWordInstalled: Boolean = false,
+    val sileroInstalled: Boolean = false,
+    val environmentInstalled: Boolean = false,
+    val environmentMonitoringEnabled: Boolean = false,
+    val installing: Boolean = false,
+    val message: String? = null
+)
+
+/** Owner-controlled installation and microphone lifecycle for the local audio stack. */
+class AudioRuntimeViewModel(
+    private val context: Context,
+    private val installer: AudioModelPackInstaller,
+    private val asr: OfflineAsrRuntime
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(
+        AudioRuntimeUiState(
+            environmentMonitoringEnabled = AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)
+        )
+    )
+    val state = mutableState.asStateFlow()
+    val listening = AudioCaptureController.activeState
+
+    init { refresh() }
+
+    fun refresh() {
+        viewModelScope.launch {
+            val asrReady = runCatching { asr.verifyInstalled() }.getOrDefault(false)
+            val wakeReady = runCatching { installer.installedWakeWordModelOrNull() != null }.getOrDefault(false)
+            val sileroReady = runCatching { installer.installedSileroVadModelOrNull() != null }.getOrDefault(false)
+            val environmentReady = runCatching { installer.installedEnvironmentalSoundModelOrNull() != null }.getOrDefault(false)
+            mutableState.value = mutableState.value.copy(
+                asrInstalled = asrReady,
+                wakeWordInstalled = wakeReady,
+                sileroInstalled = sileroReady,
+                environmentInstalled = environmentReady,
+                environmentMonitoringEnabled = AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)
+            )
+        }
+    }
+
+    fun installRequiredModels() {
+        if (mutableState.value.installing) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(installing = true, message = "ফোনে hash-verified voice models install করা হচ্ছে…")
+            try {
+                if (!asr.verifyInstalled()) {
+                    asr.downloadModel()
+                    check(asr.verifyInstalled()) { "Whisper ASR model verification failed." }
+                }
+                if (installer.installedWakeWordModelOrNull() == null) {
+                    installer.installWakeWordPack()
+                }
+                val sileroReady = installer.installedSileroVadModelOrNull() != null ||
+                    runCatching { installer.installSileroVadPack() }.isSuccess
+                mutableState.value = mutableState.value.copy(
+                    asrInstalled = asr.verifyInstalled(),
+                    wakeWordInstalled = installer.installedWakeWordModelOrNull() != null,
+                    sileroInstalled = sileroReady,
+                    installing = false,
+                    message = if (sileroReady) {
+                        "Whisper, wake-word এবং Silero model files install ও integrity-check হয়েছে।"
+                    } else {
+                        "Whisper ও wake-word model verified; Silero VAD install হয়নি। Bounded energy-gate fallback থাকবে।"
+                    }
+                )
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    asrInstalled = runCatching { asr.verifyInstalled() }.getOrDefault(false),
+                    wakeWordInstalled = runCatching { installer.installedWakeWordModelOrNull() != null }.getOrDefault(false),
+                    sileroInstalled = runCatching { installer.installedSileroVadModelOrNull() != null }.getOrDefault(false),
+                    installing = false,
+                    message = "Voice model setup সম্পূর্ণ হয়নি: " + (failure.message ?: failure.javaClass.simpleName)
+                )
+            }
+        }
+    }
+
+    fun installEnvironmentalModel() {
+        if (mutableState.value.installing) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(installing = true, message = "Optional environmental sound model install হচ্ছে…")
+            runCatching { installer.installEnvironmentalSoundPack() }
+                .onSuccess {
+                    mutableState.value = mutableState.value.copy(
+                        installing = false,
+                        environmentInstalled = true,
+                        message = "Environmental sound model integrity-check হয়েছে। Monitoring এখনো বন্ধ।"
+                    )
+                }
+                .onFailure {
+                    mutableState.value = mutableState.value.copy(
+                        installing = false,
+                        environmentInstalled = false,
+                        message = "Environmental model install হয়নি: " + (it.message ?: it.javaClass.simpleName)
+                    )
+                }
+        }
+    }
+
+    fun setEnvironmentMonitoring(context: Context, enabled: Boolean) {
+        if (enabled && !mutableState.value.environmentInstalled) {
+            setMessage("আগে optional environmental model install করতে হবে।")
+            return
+        }
+        AudioMonitoringPreferences.setEnvironmentMonitoringEnabled(context, enabled)
+        mutableState.value = mutableState.value.copy(
+            environmentMonitoringEnabled = enabled,
+            message = if (enabled) {
+                "Sound monitoring opt-in হয়েছে। বর্তমান session-এ প্রয়োগ করতে microphone service restart করুন।"
+            } else {
+                "Environmental sound monitoring বন্ধ করা হয়েছে।"
+            }
+        )
+    }
+
+    fun startListening(context: Context) {
+        val current = mutableState.value
+        if (!current.asrInstalled || !current.wakeWordInstalled) {
+            setMessage("আগে verified Whisper ও wake-word model install করতে হবে।")
+            return
+        }
+        AudioCaptureController.start(context)
+        setMessage("Foreground microphone service start request পাঠানো হয়েছে। Permission/service state যাচাই হচ্ছে।")
+    }
+
+    fun stopListening(context: Context) {
+        AudioCaptureController.stop(context)
+        setMessage("Microphone capture বন্ধ করার request পাঠানো হয়েছে।")
+    }
+
+    fun setMessage(message: String) {
+        mutableState.value = mutableState.value.copy(message = message)
     }
 }
