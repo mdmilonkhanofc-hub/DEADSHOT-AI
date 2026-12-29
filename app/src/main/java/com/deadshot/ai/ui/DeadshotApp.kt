@@ -63,6 +63,9 @@ import com.deadshot.ai.core.data.ChatMessage
 import com.deadshot.ai.core.data.ChatRepository
 import com.deadshot.ai.core.execution.ExecutionController
 import com.deadshot.ai.core.brain.MasterBrain
+import com.deadshot.ai.core.character.DebateRuntime
+import com.deadshot.ai.core.character.DebateRuntimeState
+import com.deadshot.ai.core.character.DebateState
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.motion.MotionEvent
 import com.deadshot.ai.core.motion.MotionEventType
@@ -110,7 +113,8 @@ class ChatViewModel(
     private val masterBrain: MasterBrain,
     connectivityMonitor: ConnectivityMonitor,
     private val motionRuntime: MotionRuntime,
-    private val commandExecutor: CommandDrivenWorkflowExecutor
+    private val commandExecutor: CommandDrivenWorkflowExecutor,
+    private val debateRuntime: DebateRuntime
 ) : ViewModel() {
     val messages: StateFlow<List<ChatMessage>> = chats.observeRecent().stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
@@ -119,6 +123,7 @@ class ChatViewModel(
     val motion = motionRuntime.state
     val audioState = AudioUiStateStore.state
     val pendingApproval = commandExecutor.pendingApproval
+    val debateState = debateRuntime.state
     private val mutableBusy = MutableStateFlow(false)
     val busy = mutableBusy.asStateFlow()
 
@@ -152,6 +157,24 @@ class ChatViewModel(
                 "workflow-approval-rejected"
             )
         }
+    }
+
+    fun pauseDebate() {
+        val session = debateState.value.session ?: return
+        runCatching { debateRuntime.pause(session.id) }
+            .onFailure { viewModelScope.launch { chats.add("assistant", "Debate pause হয়নি: " + (it.message ?: "unknown error"), "debate-control-error") } }
+    }
+
+    fun resumeDebate() {
+        val session = debateState.value.session ?: return
+        runCatching { debateRuntime.resume(session.id) }
+            .onFailure { viewModelScope.launch { chats.add("assistant", "Debate resume হয়নি: " + (it.message ?: "unknown error"), "debate-control-error") } }
+    }
+
+    fun stopDebate() {
+        val session = debateState.value.session ?: return
+        runCatching { debateRuntime.stop(session.id) }
+            .onFailure { viewModelScope.launch { chats.add("assistant", "Debate stop হয়নি: " + (it.message ?: "unknown error"), "debate-control-error") } }
     }
 
     fun send(text: String) {
@@ -511,6 +534,7 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
     val network by vm.connectivity.collectAsStateWithLifecycle()
     val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
     val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
+    val debateState by vm.debateState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
 
@@ -571,6 +595,15 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
             }
             Spacer(Modifier.height(10.dp))
             ScreenIntelligenceCard(screenState)
+            debateState.session?.let { session ->
+                Spacer(Modifier.height(8.dp))
+                DebateSessionCard(
+                    state = debateState,
+                    onPause = { vm.pauseDebate() },
+                    onResume = { vm.resumeDebate() },
+                    onStop = { vm.stopDebate() }
+                )
+            }
             Spacer(Modifier.height(8.dp))
             LazyColumn(
                 state = listState,
@@ -645,6 +678,98 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
                         else Icon(Icons.Default.Send, contentDescription = "Send message")
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DebateSessionCard(
+    state: DebateRuntimeState,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onStop: () -> Unit
+) {
+    val session = state.session ?: return
+    val pulse = rememberInfiniteTransition(label = "debate-session-pulse")
+    val glow by pulse.animateFloat(
+        initialValue = 0.68f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "debate-speaker-glow"
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF172235))
+    ) {
+        Column(
+            Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("DEBATE ROOM", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    session.state.name.replace('_', ' '),
+                    color = if (session.state == DebateState.OPEN) Color(0xFF68E0BD) else Color(0xFFFFC66D),
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+            Text(session.topic, style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                if (state.speakingCharacterId != null) {
+                    Surface(
+                        modifier = Modifier.size(9.dp),
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFF68E0BD).copy(alpha = glow)
+                    ) {}
+                    Text(
+                        "Speaking: " + state.speakingCharacterId,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                } else {
+                    Text("Participants: " + session.participantIds.joinToString(" · "), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Text(
+                "Rounds: " + (session.turns.lastOrNull()?.round ?: 0L) +
+                    " · Turns: " + session.turns.size +
+                    " · Participants: " + session.participantIds.size,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            session.turns.lastOrNull()?.let { last ->
+                Text(last.statement, style = MaterialTheme.typography.bodySmall, maxLines = 4)
+                Text(
+                    last.characterId + " · " + last.speakerId,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            state.lastVoiceMessage?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            state.lastError?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF7B83))
+            }
+            Text(
+                "Convergence requires an independent verifier and source-backed evidence. Session rounds have no lifetime cap.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (session.state == DebateState.OPEN) {
+                    OutlinedButton(enabled = !state.busy, onClick = onPause) { Text("Pause") }
+                } else if (session.state == DebateState.PAUSED) {
+                    Button(enabled = !state.busy, onClick = onResume) { Text("Resume") }
+                }
+                OutlinedButton(
+                    enabled = session.state != DebateState.STOPPED && session.state != DebateState.CONVERGED,
+                    onClick = onStop
+                ) { Text("Stop") }
             }
         }
     }
