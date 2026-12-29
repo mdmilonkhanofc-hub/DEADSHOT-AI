@@ -258,10 +258,17 @@ class AndroidSpeechOutput(
 
         if (started == null) {
             onState(SpeechOutputState.IDLE)
+            val agentVoiceNotConfigured = PersonalAgentVoiceAssignmentPolicy.isPersonalAgent(characterId) &&
+                appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(characterId + ".voice", null).isNullOrBlank()
             return@withLock SpeechPlaybackResult(
                 false,
                 languageTag = languageTag,
-                reason = "কোনো compatible offline $languageTag voice এই ফোনে পাওয়া যায়নি। Android Text-to-Speech settings-এ offline voice install করুন।"
+                reason = if (agentVoiceNotConfigured) {
+                    "এই Agent-এর জন্য Settings থেকে পৃথক offline Bengali voice নির্বাচন করে Save & audition করতে হবে।"
+                } else {
+                    "কোনো compatible offline $languageTag voice এই ফোনে পাওয়া যায়নি, অথবা সংরক্ষিত voice আর এই TTS engine-এ নেই। Android Text-to-Speech settings থেকে voice install/refresh করুন।"
+                }
             )
         }
         val (voice, deferred) = started
