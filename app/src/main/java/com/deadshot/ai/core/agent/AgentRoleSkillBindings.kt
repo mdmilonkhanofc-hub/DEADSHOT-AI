@@ -7,7 +7,12 @@ package com.deadshot.ai.core.agent
 data class AgentRoleSkillBinding(
     val roleId: String,
     val skillId: String
-)
+) {
+    val requiredEngineId: String
+        get() = requireNotNull(AgentRoleCatalog.find(roleId)?.requiredEngines?.firstOrNull()) {
+            "Specialist role has no executable engine mapping: " + roleId
+        }
+}
 
 /**
  * The composition root and contract tests consume the same mapping so a new
