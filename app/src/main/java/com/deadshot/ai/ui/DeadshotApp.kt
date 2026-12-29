@@ -51,7 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiMode
-import com.deadshot.ai.core.audio.AudioUiState
+import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.AudioModelPackInstaller
 import com.deadshot.ai.core.audio.AudioMonitoringPreferences
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
@@ -128,7 +128,8 @@ data class ProviderEntry(val id: String, val title: String, val note: String)
 data class ProviderUiState(
     val saved: Set<String> = emptySet(),
     val busyId: String? = null,
-    val message: String? = null
+    val message: String? = null,
+    val banglaOfflineVoices: List<String> = emptyList()
 )
 
 class ProviderSettingsViewModel(private val vault: ApiKeyVault) : ViewModel() {
@@ -505,6 +506,15 @@ private fun SettingsScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = if (audioState.sileroInstalled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Text(
+                        if (audioState.banglaOfflineVoices.isNotEmpty()) {
+                            "Offline Bengali TTS voices: " + audioState.banglaOfflineVoices.joinToString()
+                        } else {
+                            "Offline Bengali TTS voice পাওয়া যায়নি। Android Text-to-Speech settings-এ Bengali offline voice install করুন।"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (audioState.banglaOfflineVoices.isNotEmpty()) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Button(
                         onClick = { audioVm.installRequiredModels() },
                         enabled = !audioState.installing
@@ -751,7 +761,8 @@ data class AudioRuntimeUiState(
 class AudioRuntimeViewModel(
     private val context: Context,
     private val installer: AudioModelPackInstaller,
-    private val asr: OfflineAsrRuntime
+    private val asr: OfflineAsrRuntime,
+    private val speechOutput: com.deadshot.ai.core.audio.AndroidSpeechOutput
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
         AudioRuntimeUiState(
@@ -769,12 +780,14 @@ class AudioRuntimeViewModel(
             val wakeReady = runCatching { installer.installedWakeWordModelOrNull() != null }.getOrDefault(false)
             val sileroReady = runCatching { installer.installedSileroVadModelOrNull() != null }.getOrDefault(false)
             val environmentReady = runCatching { installer.installedEnvironmentalSoundModelOrNull() != null }.getOrDefault(false)
+            val offlineVoices = runCatching { speechOutput.availableOfflineVoices("bn-BD").map { it.name } }.getOrDefault(emptyList())
             mutableState.value = mutableState.value.copy(
                 asrInstalled = asrReady,
                 wakeWordInstalled = wakeReady,
                 sileroInstalled = sileroReady,
                 environmentInstalled = environmentReady,
-                environmentMonitoringEnabled = AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)
+                environmentMonitoringEnabled = AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context),
+                banglaOfflineVoices = offlineVoices
             )
         }
     }

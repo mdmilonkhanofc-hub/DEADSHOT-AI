@@ -164,8 +164,10 @@ object AudioUiStateStore {
 
         if (mutable.value.interactionId == id) {
             mutable.value = mutable.value.copy(
-                mode = AudioUiMode.IDLE,
-                status = if (source == "voice") {
+                mode = if (AudioCaptureController.isActive) AudioUiMode.LISTENING else AudioUiMode.IDLE,
+                status = if (AudioCaptureController.isActive) {
+                    "Wake-word listener is active."
+                } else if (source == "voice") {
                     "Voice command processed."
                 } else {
                     "Environmental sound event processed."

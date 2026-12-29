@@ -8,6 +8,7 @@ import com.deadshot.ai.core.brain.LocalCommandParser
 import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
 import com.deadshot.ai.core.audio.AudioCaptureController
+import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.SpeechOutputState
 import com.deadshot.ai.core.audio.AudioModelPackInstaller
@@ -58,7 +59,15 @@ class AppContainer(context: Context) {
     val narrationEngine = AndroidPlatformNarrationEngine(context.applicationContext)
     private val mutableSpeechOutputState = MutableStateFlow(SpeechOutputState.IDLE)
     val speechOutputState = mutableSpeechOutputState.asStateFlow()
-    val speechOutput = AndroidSpeechOutput(context.applicationContext) { mutableSpeechOutputState.value = it }
+    val speechOutput = AndroidSpeechOutput(context.applicationContext) { state ->
+        mutableSpeechOutputState.value = state
+        when (state) {
+            SpeechOutputState.SPEAKING -> AudioUiStateStore.speaking()
+            SpeechOutputState.IDLE -> if (AudioCaptureController.isActive) AudioUiStateStore.armed() else AudioUiStateStore.idle()
+            SpeechOutputState.UNAVAILABLE -> Unit
+            SpeechOutputState.ERROR -> AudioUiStateStore.error("Offline speech output failed.")
+        }
+    }
     val motionRuntime = MotionRuntime()
     val missionRuntime = MissionRuntime(EncryptedMissionJournal(context.applicationContext))
     val specialistWorkerRegistry = SpecialistWorkerRegistry()
@@ -117,7 +126,7 @@ class AppContainer(context: Context) {
     val chatFactory = factory { ChatViewModel(chats, execution, connectivityMonitor, motionRuntime) }
     val settingsFactory = factory { ProviderSettingsViewModel(apiKeyVault) }
     val audioSettingsFactory = factory {
-        AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, offlineAsrRuntime)
+        AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, offlineAsrRuntime, speechOutput)
     }
     val audioSessionFactory = DeadshotAudioSessionFactory(
         installer = audioModelPackInstaller,
