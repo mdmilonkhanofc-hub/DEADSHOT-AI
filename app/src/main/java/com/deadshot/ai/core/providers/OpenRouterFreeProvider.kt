@@ -208,10 +208,6 @@ class OpenRouterFreeProvider(
         }
     }
 
-    private fun isZeroPriceFreeModel(id: String, prompt: String, completion: String): Boolean =
-        MODEL_ID.matches(id) && id.endsWith(":free") &&
-            prompt.toDoubleOrNull() == 0.0 && completion.toDoubleOrNull() == 0.0
-
     private fun enforceLocalRateLimit() {
         val now = System.currentTimeMillis()
         synchronized(recentRequestTimes) {
