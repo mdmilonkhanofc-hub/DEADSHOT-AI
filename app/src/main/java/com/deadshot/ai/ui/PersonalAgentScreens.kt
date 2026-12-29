@@ -40,6 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.deadshot.ai.core.agent.AgentBoardroomStatus
@@ -49,6 +51,7 @@ import com.deadshot.ai.core.agent.PersonalAgentAvailability
 import com.deadshot.ai.core.agent.PersonalAgentBoardroomRuntime
 import com.deadshot.ai.core.agent.PersonalAgentCatalog
 import com.deadshot.ai.core.agent.PersonalAgentMode
+import com.deadshot.ai.core.agent.AgentPresenceState
 
 @Composable
 fun PersonalAgentWorkspaceScreen(
@@ -309,6 +312,7 @@ fun PersonalAgentConversationScreen(
     agent: com.deadshot.ai.core.agent.PersonalAgentProfile,
     messages: List<com.deadshot.ai.core.data.ChatMessage>,
     busy: Boolean,
+    presence: AgentPresenceState = AgentPresenceState.IDLE,
     audioVm: AudioRuntimeViewModel,
     onSend: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -334,7 +338,12 @@ fun PersonalAgentConversationScreen(
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AgentPortraitAvatar(agent, speaking = listening.not() && !busy, dimension = 76)
+            val visiblePresence = when {
+                listening -> AgentPresenceState.LISTENING
+                busy && presence == AgentPresenceState.IDLE -> AgentPresenceState.THINKING
+                else -> presence
+            }
+            AgentPortraitAvatar(agent, speaking = visiblePresence == AgentPresenceState.SPEAKING, dimension = 76, presence = visiblePresence)
             Column(Modifier.weight(1f)) {
                 Text(agent.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(agent.domain, style = MaterialTheme.typography.labelMedium)
@@ -356,21 +365,23 @@ fun PersonalAgentConversationScreen(
                 }
             }
             items(messages, key = { it.id }) { message ->
-                val owner = message.source.endsWith(":user")
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (owner) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant
-                    )
-                ) {
-                    Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            if (owner) "YOU · OWNER" else agent.displayName,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
+                MotionEntrance(key = "agent-message-" + message.id, durationMillis = 280L) {
+                    val owner = message.source.endsWith(":user")
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (owner) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant
                         )
-                        Text(message.content, style = MaterialTheme.typography.bodyMedium)
+                    ) {
+                        Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                if (owner) "YOU · OWNER" else agent.displayName,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(message.content, style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
             }
@@ -437,50 +448,140 @@ fun PersonalAgentConversationScreen(
 @Composable
 fun AgentPortraitAvatar(
     agent: com.deadshot.ai.core.agent.PersonalAgentProfile,
-    speaking: Boolean,
-    dimension: Int = 60
+    speaking: Boolean = false,
+    dimension: Int = 60,
+    presence: AgentPresenceState = if (speaking) AgentPresenceState.SPEAKING else AgentPresenceState.IDLE
 ) {
     val frame = LocalMotionFrame.current.value
     val color = Color(agent.avatarAccentArgb)
-    androidx.compose.foundation.Canvas(Modifier.size(dimension.dp)) {
+    val breath = frame.oscillation(2_800L)
+    val bob = (breath - 0.5f) * 2.4f
+    val orbit = frame.rotation(
+        when (presence) {
+            AgentPresenceState.SPEAKING -> 2_600L
+            AgentPresenceState.THINKING, AgentPresenceState.WORKING -> 3_800L
+            else -> 9_000L
+        }
+    )
+    val speakingPulse = frame.oscillation(280L)
+    val blinking = frame.elapsedMillis % 4_300L in 0L..130L
+    val active = presence in setOf(
+        AgentPresenceState.LISTENING,
+        AgentPresenceState.THINKING,
+        AgentPresenceState.SPEAKING,
+        AgentPresenceState.WORKING,
+        AgentPresenceState.DELEGATING
+    )
+    val leaving = presence == AgentPresenceState.EXITING
+    androidx.compose.foundation.Canvas(
+        Modifier.size(dimension.dp).semantics {
+            contentDescription = agent.displayName + " male animated character, " +
+                agent.domain + ", state " + presence.name
+        }
+    ) {
         val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-        val radius = size.minDimension * 0.46f
-        drawCircle(color.copy(alpha = 0.12f), radius = radius)
+        val unit = size.minDimension
+        val radius = unit * 0.46f
+        val faceColor = Color(0xFFE8C5A8)
+        val hairColor = Color(0xFF202630)
+        val headBob = bob * size.height / 100f
+        val accentAlpha = if (active) 0.42f + breath * 0.38f else 0.16f + breath * 0.08f
+        val fade = if (leaving) 0.48f else 1f
+
+        // Ambient reactor and orbital identity ring.
+        drawCircle(color.copy(alpha = accentAlpha * fade), radius = radius)
+        drawCircle(color.copy(alpha = 0.10f * fade), radius = radius * 0.78f)
         drawArc(
-            color = color.copy(alpha = if (speaking) 0.95f else 0.55f),
-            startAngle = frame.rotation(if (speaking) 2_800L else 9_000L),
-            sweepAngle = if (speaking) 235f else 150f,
+            color = color.copy(alpha = if (active) 0.98f else 0.58f),
+            startAngle = orbit,
+            sweepAngle = if (active) 250f else 165f,
             useCenter = false,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.minDimension * 0.045f)
-        )
-        drawCircle(color.copy(alpha = 0.22f), radius = radius * 0.72f)
-        // Stylized masculine head, hairline, neck and shoulders; each Agent keeps
-        // its own role palette and monogram while the orbital ring is frame animated.
-        drawRoundRect(
-            color.copy(alpha = 0.95f),
-            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.24f, size.height * 0.62f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.52f, size.height * 0.28f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.minDimension * 0.14f)
-        )
-        drawRoundRect(
-            Color(0xFFE0B99B),
-            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.42f, size.height * 0.47f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.16f, size.height * 0.19f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.minDimension * 0.04f)
-        )
-        drawCircle(
-            Color(0xFFE8C5A8),
-            radius = radius * 0.34f,
-            center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.36f)
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.045f)
         )
         drawArc(
-            Color(0xFF202630),
+            color = color.copy(alpha = 0.28f * fade),
+            startAngle = -orbit * 0.45f,
+            sweepAngle = 85f,
+            useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(unit * 0.14f, unit * 0.14f),
+            size = androidx.compose.ui.geometry.Size(unit * 0.72f, unit * 0.72f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.018f)
+        )
+        for (index in 0..2) {
+            val angle = Math.toRadians((orbit + index * 120f).toDouble())
+            val dotCenter = androidx.compose.ui.geometry.Offset(
+                center.x + kotlin.math.cos(angle).toFloat() * radius * 0.91f,
+                center.y + kotlin.math.sin(angle).toFloat() * radius * 0.91f
+            )
+            drawCircle(color.copy(alpha = 0.9f * fade), radius = unit * 0.025f, center = dotCenter)
+        }
+
+        // Distinct male head, shoulders, neck and role-colored collar.
+        drawRoundRect(
+            color.copy(alpha = 0.96f * fade),
+            topLeft = androidx.compose.ui.geometry.Offset(unit * 0.22f, unit * (0.66f + bob * 0.002f)),
+            size = androidx.compose.ui.geometry.Size(unit * 0.56f, unit * 0.27f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(unit * 0.16f)
+        )
+        drawRoundRect(
+            color.copy(alpha = 0.75f * fade),
+            topLeft = androidx.compose.ui.geometry.Offset(unit * 0.37f, unit * 0.65f),
+            size = androidx.compose.ui.geometry.Size(unit * 0.26f, unit * 0.11f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(unit * 0.04f)
+        )
+        drawRoundRect(
+            faceColor.copy(alpha = fade),
+            topLeft = androidx.compose.ui.geometry.Offset(unit * 0.43f, unit * 0.49f + headBob),
+            size = androidx.compose.ui.geometry.Size(unit * 0.14f, unit * 0.20f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(unit * 0.035f)
+        )
+        drawOval(
+            faceColor.copy(alpha = fade),
+            topLeft = androidx.compose.ui.geometry.Offset(unit * 0.32f, unit * 0.19f + headBob),
+            size = androidx.compose.ui.geometry.Size(unit * 0.36f, unit * 0.43f)
+        )
+        // Hair silhouette and brow line; role accents remain unique per Agent.
+        drawArc(
+            hairColor.copy(alpha = fade),
             startAngle = 180f,
             sweepAngle = 180f,
             useCenter = true,
-            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.30f, size.height * 0.18f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.40f, size.height * 0.28f)
+            topLeft = androidx.compose.ui.geometry.Offset(unit * 0.29f, unit * 0.12f + headBob),
+            size = androidx.compose.ui.geometry.Size(unit * 0.42f, unit * 0.32f)
         )
+        val eyeY = unit * 0.405f + headBob
+        if (blinking) {
+            drawLine(hairColor, androidx.compose.ui.geometry.Offset(unit * 0.405f, eyeY),
+                androidx.compose.ui.geometry.Offset(unit * 0.455f, eyeY), unit * 0.018f)
+            drawLine(hairColor, androidx.compose.ui.geometry.Offset(unit * 0.545f, eyeY),
+                androidx.compose.ui.geometry.Offset(unit * 0.595f, eyeY), unit * 0.018f)
+        } else {
+            drawCircle(hairColor.copy(alpha = fade), unit * 0.014f,
+                androidx.compose.ui.geometry.Offset(unit * 0.43f, eyeY))
+            drawCircle(hairColor.copy(alpha = fade), unit * 0.014f,
+                androidx.compose.ui.geometry.Offset(unit * 0.57f, eyeY))
+        }
+        // Voice-driven speaking state has a real animated mouth shape, not a false lip-sync claim.
+        val mouthWidth = unit * if (presence == AgentPresenceState.SPEAKING) 0.065f + speakingPulse * 0.035f else 0.055f
+        val mouthHeight = unit * if (presence == AgentPresenceState.SPEAKING) 0.012f + speakingPulse * 0.026f else 0.008f
+        drawOval(
+            hairColor.copy(alpha = fade),
+            topLeft = androidx.compose.ui.geometry.Offset(center.x - mouthWidth / 2f, unit * 0.525f + headBob),
+            size = androidx.compose.ui.geometry.Size(mouthWidth, mouthHeight)
+        )
+
+        if (presence == AgentPresenceState.LISTENING) {
+            drawArc(color, -55f, 110f, false,
+                topLeft = androidx.compose.ui.geometry.Offset(unit * 0.10f, unit * 0.29f),
+                size = androidx.compose.ui.geometry.Size(unit * 0.80f, unit * 0.36f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = unit * 0.025f))
+        }
+        if (presence == AgentPresenceState.THINKING || presence == AgentPresenceState.WORKING) {
+            val markerX = unit * (0.77f + frame.oscillation(1_100L) * 0.06f)
+            drawCircle(color, unit * 0.035f, androidx.compose.ui.geometry.Offset(markerX, unit * 0.24f))
+            drawCircle(color.copy(alpha = 0.55f), unit * 0.021f,
+                androidx.compose.ui.geometry.Offset(markerX - unit * 0.07f, unit * 0.18f))
+        }
     }
 }
 
