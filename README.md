@@ -25,7 +25,7 @@ The skill catalog reports 18 source-integrated capabilities as `INTEGRATED_NOT_D
 
 Normal and Dark are connected to persisted conversation mode, Chat text and voice commands. Both keep identical tool authority and privacy/approval rules. Character-aware Android TTS uses installed offline voices and stable voice-profile locks. When a device exposes only one compatible offline voice, characters share that timbre; separate voices are not claimed without evidence.
 
-The Debate runtime is distinct from Board Meeting. It supports registered participants, verified research-ledger citations, independent local-only verification, bounded evidence/transcript context, encrypted Android Keystore AES-GCM session persistence and Pause/Resume/Stop controls. An incomplete transcript cannot be accepted as converged.
+The Debate runtime is distinct from Board Meeting. It supports registered participants, verified research-ledger citations, a local-only model-assessed non-participant verifier, with host-checked evidence IDs and transcript completeness; semantic source-support is a model assessment, not cryptographic proof, encrypted Android Keystore AES-GCM session persistence and Pause/Resume/Stop controls. An incomplete transcript cannot be accepted as converged.
 
 The inspected source provides monogram/presentation fallback but no character avatar image assets. Actual offline Bangla TTS availability, audible character distinction and Keystore recovery still require an Android 11+ physical-device test.
 
