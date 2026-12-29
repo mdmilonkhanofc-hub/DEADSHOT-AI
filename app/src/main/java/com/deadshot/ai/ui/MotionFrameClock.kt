@@ -8,6 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
@@ -44,13 +47,16 @@ val LocalMotionFrame = staticCompositionLocalOf<State<MotionFrame>> {
 @Composable
 fun rememberMotionFrameClock(): State<MotionFrame> {
     val state = remember { mutableStateOf(MotionFrame()) }
-    LaunchedEffect(Unit) {
-        var originNanos = 0L
-        while (true) {
-            withFrameNanos { frameNanos ->
-                if (originNanos == 0L) originNanos = frameNanos
-                val elapsed = ((frameNanos - originNanos).coerceAtLeast(0L)) / 1_000_000L
-                state.value = MotionFrame(elapsed)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var originNanos = 0L
+            while (true) {
+                withFrameNanos { frameNanos ->
+                    if (originNanos == 0L) originNanos = frameNanos
+                    val elapsed = ((frameNanos - originNanos).coerceAtLeast(0L)) / 1_000_000L
+                    state.value = MotionFrame(elapsed)
+                }
             }
         }
     }
