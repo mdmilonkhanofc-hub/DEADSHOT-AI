@@ -31,6 +31,23 @@ class CharacterPresentationCatalogTest {
         assertEquals("speaker.dark", requireNotNull(profiles.firstOrNull { it.characterId == "dark" }).speakerId)
     }
 
+    @Test fun sixBoardAgentsHaveUniqueSpeakerVoiceAndPresentationIdentities() {
+        val boardIds = listOf(
+            "normal_n1", "normal_n2", "normal_n3",
+            "dark_d1", "dark_d2", "dark_d3"
+        )
+        val profiles = CharacterRegistry().all().filter { it.characterId in boardIds }
+        assertEquals(6, profiles.size)
+        assertEquals(6, profiles.map { it.speakerId }.distinct().size)
+        assertEquals(6, profiles.map { it.voiceProfileId }.distinct().size)
+        profiles.forEach { profile ->
+            val presentation = CharacterPresentationCatalog.forId(profile.characterId)
+            assertTrue(presentation.displayNameBn.isNotBlank())
+            assertTrue(presentation.roleBn.isNotBlank())
+            assertTrue(presentation.monogram.isNotBlank())
+        }
+    }
+
     @Test fun customRegisteredCharactersReceiveSafeFallbackPresentation() {
         val custom = CharacterPresentationCatalog.forId("specialist.audit")
         assertEquals("বিশেষজ্ঞ", custom.displayNameBn)
