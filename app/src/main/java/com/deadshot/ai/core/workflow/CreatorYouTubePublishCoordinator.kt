@@ -285,17 +285,22 @@ class CreatorYouTubePublishCoordinator(
         )
         try {
             youtube.changeVideoVisibility(videoId, jobPending.visibility, actionApproval)
-            return jobs.markPublished(jobId)
         } catch (cancelled: CancellationException) {
             // The remote visibility change may have succeeded. Keep the pending state for reconciliation.
             throw cancelled
         } catch (failure: Exception) {
-            jobs.markVisibilityFailed(
+            jobs.recordVisibilityUncertain(
                 jobId,
                 failure.message ?: failure.javaClass.simpleName
             )
-            throw failure
+            throw IOException(
+                "YouTube visibility outcome is uncertain. The job remains pending and will not be retried automatically. Read the channel state before any further change.",
+                failure
+            )
         }
+        // If local persistence fails after YouTube confirmed success, keep the job
+        // pending; never rewrite the local journal to claim the remote state is still private.
+        jobs.markPublished(jobId)
     }
 
     fun pendingReconciliation(): List<CreatorYouTubePublishJob> =
