@@ -47,8 +47,12 @@ class PersonalAgentPerformanceTracker {
     ) = update(agentId) { current ->
         val safeLatency = latencyMillis.coerceIn(0L, MAX_LATENCY_MILLIS)
         val verified = execution?.independentlyVerified == true
+        val workflowStatus = execution?.status?.name
         val completedWithoutVerification =
-            execution?.status?.name?.startsWith("COMPLETED") == true && !verified
+            workflowStatus?.startsWith("COMPLETED") == true && !verified
+        val workflowFailed = workflowStatus == "FAILED"
+        val blockedOrApproval = execution == null ||
+            workflowStatus == "BLOCKED" || workflowStatus == "PAUSED_FOR_APPROVAL"
         current.copy(
             requestsReceived = current.requestsReceived + 1,
             conversationReplies = current.conversationReplies +
@@ -60,7 +64,8 @@ class PersonalAgentPerformanceTracker {
             completedUnverifiedTasks = current.completedUnverifiedTasks +
                 if (intent == AgentRequestIntent.EXECUTION && completedWithoutVerification) 1 else 0,
             blockedOrApprovalTasks = current.blockedOrApprovalTasks +
-                if (intent == AgentRequestIntent.EXECUTION && !verified && !completedWithoutVerification) 1 else 0,
+                if (intent == AgentRequestIntent.EXECUTION && blockedOrApproval) 1 else 0,
+            failedRequests = current.failedRequests + if (intent == AgentRequestIntent.EXECUTION && workflowFailed) 1 else 0,
             voiceRepliesCompleted = current.voiceRepliesCompleted +
                 if (voiceAttempted && voiceCompleted) 1 else 0,
             voiceRepliesUnavailable = current.voiceRepliesUnavailable +
