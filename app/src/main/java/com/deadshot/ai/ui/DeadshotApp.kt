@@ -2204,17 +2204,18 @@ private fun OrbCanvas(
     rotation: Float
 ) {
     val angle = Math.toRadians(rotation.toDouble())
+    val reverseRotation = -rotation * 1.37f
     val color = when (audioMode) {
         AudioUiMode.LISTENING -> Color(0xFF68E0BD)
         AudioUiMode.SPEAKING -> Color(0xFFB0A0FF)
         AudioUiMode.ERROR -> Color(0xFFFF7B83)
         AudioUiMode.THINKING -> Color(0xFFFFC66D)
         AudioUiMode.IDLE -> when (state) {
-        MotionState.VERIFIED -> Color(0xFF68E0BD)
-        MotionState.FAILED, MotionState.CANCELLED -> Color(0xFFFF7B83)
-        MotionState.AWAITING_APPROVAL -> Color(0xFFFFC66D)
-        MotionState.PAUSED -> Color(0xFFB0A0FF)
-        else -> Color(0xFF6AD7F4)
+            MotionState.VERIFIED -> Color(0xFF68E0BD)
+            MotionState.FAILED, MotionState.CANCELLED -> Color(0xFFFF7B83)
+            MotionState.AWAITING_APPROVAL -> Color(0xFFFFC66D)
+            MotionState.PAUSED -> Color(0xFFB0A0FF)
+            else -> Color(0xFF6AD7F4)
         }
     }
     Canvas(Modifier.size(148.dp).semantics {
@@ -2224,55 +2225,139 @@ private fun OrbCanvas(
             AudioUiMode.THINKING -> "DEADSHOT voice command প্রক্রিয়া করছে"
             AudioUiMode.ERROR -> "Voice system-এ সমস্যা হয়েছে"
             AudioUiMode.IDLE -> when (state) {
-            MotionState.IDLE -> "DEADSHOT প্রস্তুত"
-            MotionState.VERIFIED -> "কাজ যাচাই হয়েছে"
-            MotionState.FAILED -> "কাজে সমস্যা হয়েছে"
-            MotionState.CANCELLED -> "কাজ বাতিল হয়েছে"
-            MotionState.AWAITING_APPROVAL -> "অনুমতির অপেক্ষায়"
-            MotionState.PAUSED -> "কাজ বিরতিতে"
-            MotionState.VERIFYING -> "ফল যাচাই হচ্ছে"
-            MotionState.EXECUTING -> "কাজ চলছে"
-            else -> "DEADSHOT প্রস্তুতি নিচ্ছে"
+                MotionState.IDLE -> "DEADSHOT প্রস্তুত"
+                MotionState.VERIFIED -> "কাজ যাচাই হয়েছে"
+                MotionState.FAILED -> "কাজে সমস্যা হয়েছে"
+                MotionState.CANCELLED -> "কাজ বাতিল হয়েছে"
+                MotionState.AWAITING_APPROVAL -> "অনুমতির অপেক্ষায়"
+                MotionState.PAUSED -> "কাজ বিরতিতে"
+                MotionState.VERIFYING -> "ফল যাচাই হচ্ছে"
+                MotionState.EXECUTING -> "কাজ চলছে"
+                else -> "DEADSHOT প্রস্তুতি নিচ্ছে"
             }
         }
     }) {
         val center = Offset(size.width / 2f, size.height / 2f)
         val radius = size.minDimension / 2f
-        drawCircle(color.copy(alpha = 0.055f), radius * 0.98f, center)
-        drawCircle(color.copy(alpha = 0.12f), radius * 0.78f * scale, center)
-        drawCircle(Color(0xFF101D31), radius * 0.64f * scale, center)
+        val outerGlow = Brush.radialGradient(
+            colors = listOf(color.copy(alpha = 0.30f), color.copy(alpha = 0.07f), Color.Transparent),
+            center = center,
+            radius = radius * 0.98f
+        )
+        drawCircle(brush = outerGlow, radius = radius * 0.98f, center = center)
+
+        // Layered energy shell with independent counter-rotating rings.
+        drawCircle(color.copy(alpha = 0.055f), radius * 0.97f, center)
+        drawCircle(color.copy(alpha = 0.105f), radius * 0.79f * scale, center)
+        drawCircle(Color(0xFF101D31), radius * 0.655f * scale, center)
         drawCircle(
-            color.copy(alpha = 0.42f),
-            radius * 0.52f,
+            color.copy(alpha = 0.26f),
+            radius * 0.585f,
             center,
-            style = Stroke(width = radius * 0.018f)
+            style = Stroke(width = radius * 0.012f)
         )
         rotate(rotation) {
             drawArc(
-                color = color,
-                startAngle = 0f,
-                sweepAngle = 104f,
+                color = color.copy(alpha = 0.95f),
+                startAngle = 15f,
+                sweepAngle = 112f,
                 useCenter = false,
-                topLeft = Offset(center.x - radius * 0.52f, center.y - radius * 0.52f),
-                size = androidx.compose.ui.geometry.Size(radius * 1.04f, radius * 1.04f),
-                style = Stroke(width = radius * 0.045f, cap = StrokeCap.Round)
+                topLeft = Offset(center.x - radius * 0.56f, center.y - radius * 0.56f),
+                size = androidx.compose.ui.geometry.Size(radius * 1.12f, radius * 1.12f),
+                style = Stroke(width = radius * 0.035f, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = color.copy(alpha = 0.38f),
+                startAngle = 196f,
+                sweepAngle = 74f,
+                useCenter = false,
+                topLeft = Offset(center.x - radius * 0.56f, center.y - radius * 0.56f),
+                size = androidx.compose.ui.geometry.Size(radius * 1.12f, radius * 1.12f),
+                style = Stroke(width = radius * 0.014f, cap = StrokeCap.Round)
             )
         }
-        val orbitRadius = radius * 0.52f
-        val orbitPoint = Offset(
-            center.x + kotlin.math.cos(angle).toFloat() * orbitRadius,
-            center.y + kotlin.math.sin(angle).toFloat() * orbitRadius
+        rotate(reverseRotation) {
+            drawArc(
+                color = color.copy(alpha = 0.42f),
+                startAngle = 206f,
+                sweepAngle = 88f,
+                useCenter = false,
+                topLeft = Offset(center.x - radius * 0.465f, center.y - radius * 0.465f),
+                size = androidx.compose.ui.geometry.Size(radius * 0.93f, radius * 0.93f),
+                style = Stroke(width = radius * 0.022f, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = Color(0xFFDAF7FF).copy(alpha = 0.32f),
+                startAngle = 28f,
+                sweepAngle = 38f,
+                useCenter = false,
+                topLeft = Offset(center.x - radius * 0.465f, center.y - radius * 0.465f),
+                size = androidx.compose.ui.geometry.Size(radius * 0.93f, radius * 0.93f),
+                style = Stroke(width = radius * 0.009f, cap = StrokeCap.Round)
+            )
+        }
+
+        // Sixteen orbiting particles create depth without allocating objects per frame.
+        val particleOrbit = radius * 0.535f
+        for (index in 0 until 16) {
+            val particleAngle = angle + (index * (2.0 * Math.PI / 16.0))
+            val x = center.x + kotlin.math.cos(particleAngle).toFloat() * particleOrbit
+            val y = center.y + kotlin.math.sin(particleAngle).toFloat() * particleOrbit
+            val leading = index == 0 || index == 1
+            val particleRadius = if (leading) radius * 0.034f else radius * 0.012f
+            val alpha = if (leading) 0.92f else 0.18f + (index % 4) * 0.07f
+            drawCircle(
+                color.copy(alpha = alpha),
+                particleRadius,
+                Offset(x, y)
+            )
+        }
+
+        // State-specific energy spokes: listening reacts with a wider audio halo,
+        // thinking contracts into a focused core, and verification brightens it.
+        if (audioMode == AudioUiMode.LISTENING || audioMode == AudioUiMode.SPEAKING) {
+            val audioRadius = if (audioMode == AudioUiMode.LISTENING) radius * 0.44f else radius * 0.39f
+            drawCircle(
+                color.copy(alpha = if (audioMode == AudioUiMode.LISTENING) 0.20f else 0.14f),
+                audioRadius * scale,
+                center,
+                style = Stroke(width = radius * 0.012f)
+            )
+        }
+        if (audioMode == AudioUiMode.THINKING || state == MotionState.VERIFYING) {
+            rotate(rotation * 1.8f) {
+                drawArc(
+                    color = color.copy(alpha = 0.75f),
+                    startAngle = 0f,
+                    sweepAngle = 248f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - radius * 0.405f, center.y - radius * 0.405f),
+                    size = androidx.compose.ui.geometry.Size(radius * 0.81f, radius * 0.81f),
+                    style = Stroke(width = radius * 0.018f, cap = StrokeCap.Round)
+                )
+            }
+        }
+
+        val coreBrush = Brush.radialGradient(
+            colors = listOf(
+                Color(0xFFFFFFFF),
+                Color(0xFFEAFBFF),
+                color.copy(alpha = 0.92f),
+                Color(0xFF1C3854)
+            ),
+            center = Offset(center.x - radius * 0.12f, center.y - radius * 0.14f),
+            radius = radius * 0.48f * scale
         )
-        drawCircle(color.copy(alpha = 0.20f), radius * 0.105f, orbitPoint)
-        drawCircle(color, radius * 0.052f, orbitPoint)
-        drawCircle(Color(0xFF1C3854), radius * 0.36f * scale, center)
+        drawCircle(Color(0xFF1C3854), radius * 0.355f * scale, center)
         drawCircle(
-            color.copy(alpha = 0.9f),
-            radius * 0.30f * scale,
+            color.copy(alpha = 0.88f),
+            radius * 0.305f * scale,
             center,
-            style = Stroke(width = radius * 0.025f)
+            style = Stroke(width = radius * 0.020f)
         )
-        drawCircle(Color(0xFFE9FBFF), radius * 0.115f * scale, center)
+        drawCircle(brush = coreBrush, radius = radius * 0.245f * scale, center = center)
+        drawCircle(Color.White.copy(alpha = 0.78f), radius * 0.046f * scale,
+            Offset(center.x - radius * 0.10f, center.y - radius * 0.12f))
     }
 }
 
