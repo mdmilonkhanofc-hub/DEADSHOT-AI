@@ -62,6 +62,7 @@ import com.deadshot.ai.core.character.CharacterRegistry
 import com.deadshot.ai.core.character.ConversationCharacterModeStore
 import com.deadshot.ai.core.character.DebateSessionController
 import com.deadshot.ai.core.character.DebateRuntime
+import com.deadshot.ai.core.research.CreatorResearchDebateEvidenceResolver
 import com.deadshot.ai.core.motion.MotionRuntime
 import com.deadshot.ai.core.mission.EncryptedMissionJournal
 import com.deadshot.ai.core.mission.MissionRuntime
@@ -191,18 +192,23 @@ class AppContainer(context: Context) {
         motionProfiles,
         professionalSkillMotionBindings
     )
+    private val creatorProjectsRoot = File(context.applicationContext.filesDir, "creator-projects")
     val characterRegistry = CharacterRegistry()
     val characterModeStore = ConversationCharacterModeStore(
         context.applicationContext,
         ConversationCharacterModeStore.DEFAULT_CONVERSATION_ID
     )
-    val debateSessionController = DebateSessionController(characterRegistry)
-    val debateRuntime = DebateRuntime(characterRegistry, debateSessionController, masterBrain, speechOutput)
+    val debateEvidenceResolver = CreatorResearchDebateEvidenceResolver(creatorProjectsRoot)
+    val debateSessionController = DebateSessionController(characterRegistry) { evidenceId ->
+        debateEvidenceResolver.resolve(evidenceId) != null
+    }
+    val debateRuntime = DebateRuntime(
+        characterRegistry, debateSessionController, masterBrain, speechOutput, debateEvidenceResolver
+    )
     private val chats = ChatRepository(database.messages())
     private val notes = LocalNoteRepository(database.notes())
     val professionalSkillProfiles =
         ProfessionalSkillReadinessPolicy.applyAll(ProfessionalSkillCatalog.runtimeProfiles())
-    private val creatorProjectsRoot = File(context.applicationContext.filesDir, "creator-projects")
     private val creatorProjectProtector = AndroidKeystoreCreatorProjectDataProtector(
         alias = "deadshot.creator.v4.project-store.aes.v1"
     )
