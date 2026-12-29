@@ -191,3 +191,42 @@ fun MotionEntrance(
         content = { content() }
     )
 }
+
+/**
+ * Bounded reverse presence transition for contextual surfaces. The parent keeps
+ * the surface composed until the exit window finishes; no global animator scale
+ * or UI lifecycle setting is allowed to skip the owner-requested transition.
+ */
+@Composable
+fun MotionExit(
+    key: String,
+    exiting: Boolean,
+    durationMillis: Long = 360L,
+    content: @Composable () -> Unit
+) {
+    require(durationMillis in 120L..1_200L) { "Exit duration is outside the supported range." }
+    val progress = remember(key) { mutableStateOf(1f) }
+    LaunchedEffect(key, exiting, durationMillis) {
+        if (!exiting) {
+            progress.value = 1f
+        } else {
+            val start = withFrameNanos { it }
+            while (progress.value > 0f) {
+                withFrameNanos { now ->
+                    val elapsedMillis = ((now - start).coerceAtLeast(0L)) / 1_000_000L
+                    progress.value = 1f - MotionFrame(elapsedMillis).entranceProgress(durationMillis)
+                }
+            }
+        }
+    }
+    androidx.compose.foundation.layout.Box(
+        modifier = Modifier.graphicsLayer {
+            alpha = progress.value.coerceIn(0f, 1f)
+            val inverse = 1f - progress.value.coerceIn(0f, 1f)
+            translationY = inverse * 18.dp.toPx()
+            scaleX = 0.985f + progress.value.coerceIn(0f, 1f) * 0.015f
+            scaleY = 0.985f + progress.value.coerceIn(0f, 1f) * 0.015f
+        },
+        content = { content() }
+    )
+}
