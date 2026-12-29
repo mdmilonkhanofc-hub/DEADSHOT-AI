@@ -91,7 +91,8 @@ data class AgentTaskScope(
     val maxOutputChars: Int,
     val allowNetwork: Boolean,
     val allowedOrigins: Set<String> = emptySet(),
-    val ownerApprovedDataTransfer: Boolean = false
+    val ownerApprovedDataTransfer: Boolean = false,
+    val ownerApprovedAction: Boolean = false
 )
 
 data class AgentTask(
@@ -176,6 +177,7 @@ data class AgentVerificationReceipt(
                 add(task.scope.maxOutputChars.toString())
                 add(task.scope.allowNetwork.toString())
                 add(task.scope.ownerApprovedDataTransfer.toString())
+                add(task.scope.ownerApprovedAction.toString())
                 task.scope.allowedEngineIds.sorted().forEach { add("engine:$it") }
                 task.scope.allowedOrigins.map { it.lowercase() }.sorted().forEach { add("origin:$it") }
             }

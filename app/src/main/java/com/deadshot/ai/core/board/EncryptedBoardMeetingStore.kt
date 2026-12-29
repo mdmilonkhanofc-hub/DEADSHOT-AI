@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.board
 
 import android.content.Context
+import com.deadshot.ai.core.agent.AgentExecutionStatus
+import com.deadshot.ai.core.agent.AgentVerificationReceipt
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.system.Os
@@ -105,6 +107,25 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
                         put("text", turn.text)
                         put("evidenceIds", strings(turn.evidenceIds))
                         put("createdAtEpochMillis", turn.createdAtEpochMillis)
+                        put("taskId", turn.taskId ?: JSONObject.NULL)
+                        put("executionStatus", turn.executionStatus?.name ?: JSONObject.NULL)
+                        put("adapterId", turn.adapterId ?: JSONObject.NULL)
+                        put("adapterVersion", turn.adapterVersion ?: JSONObject.NULL)
+                        val receipt = turn.verificationReceipt
+                        put("verificationReceipt", if (receipt == null) JSONObject.NULL else JSONObject().apply {
+                            put("taskId", receipt.taskId)
+                            put("roleId", receipt.roleId)
+                            put("executionNonce", receipt.executionNonce)
+                            put("adapterId", receipt.adapterId)
+                            put("adapterVersion", receipt.adapterVersion)
+                            put("artifactId", receipt.artifactId)
+                            put("artifactSha256", receipt.artifactSha256)
+                            put("evidenceReference", receipt.evidenceReference)
+                            put("inputSha256", receipt.inputSha256)
+                            put("taskSha256", receipt.taskSha256)
+                            put("outputSha256", receipt.outputSha256)
+                            put("verifiedAtEpochMillis", receipt.verifiedAtEpochMillis)
+                        })
                     })
                 }
             }
@@ -159,7 +180,28 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
                     roleId = value.optString("roleId").takeIf { it.isNotBlank() && it != "null" },
                     text = value.getString("text"),
                     evidenceIds = readStrings(value.getJSONArray("evidenceIds"), BoardMeetingController.MAX_EVIDENCE_IDS),
-                    createdAtEpochMillis = value.getLong("createdAtEpochMillis")
+                    createdAtEpochMillis = value.getLong("createdAtEpochMillis"),
+                    taskId = value.optString("taskId").takeIf { it.isNotBlank() && it != "null" },
+                    executionStatus = value.optString("executionStatus").takeIf { it.isNotBlank() && it != "null" }
+                        ?.let(AgentExecutionStatus::valueOf),
+                    adapterId = value.optString("adapterId").takeIf { it.isNotBlank() && it != "null" },
+                    adapterVersion = value.optString("adapterVersion").takeIf { it.isNotBlank() && it != "null" },
+                    verificationReceipt = value.optJSONObject("verificationReceipt")?.let { receipt ->
+                        AgentVerificationReceipt(
+                            taskId = receipt.getString("taskId"),
+                            roleId = receipt.getString("roleId"),
+                            executionNonce = receipt.getString("executionNonce"),
+                            adapterId = receipt.getString("adapterId"),
+                            adapterVersion = receipt.getString("adapterVersion"),
+                            artifactId = receipt.getString("artifactId"),
+                            artifactSha256 = receipt.getString("artifactSha256"),
+                            evidenceReference = receipt.getString("evidenceReference"),
+                            inputSha256 = receipt.getString("inputSha256"),
+                            taskSha256 = receipt.getString("taskSha256"),
+                            outputSha256 = receipt.getString("outputSha256"),
+                            verifiedAtEpochMillis = receipt.getLong("verifiedAtEpochMillis")
+                        )
+                    }
                 )
             }
             val stateObject = item.getJSONObject("memberStates")
@@ -224,7 +266,7 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "deadshot.board.meetings.v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val SCHEMA_VERSION = 1
+        private const val SCHEMA_VERSION = 2
         private const val MAX_SESSIONS = 20
         private const val MAX_STORE_BYTES = 16 * 1024 * 1024
         private const val MIN_STORE_BYTES = 6 + 1 + 12 + 16

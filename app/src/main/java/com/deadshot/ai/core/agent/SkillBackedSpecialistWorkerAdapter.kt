@@ -62,6 +62,19 @@ class SkillBackedSpecialistWorkerAdapter(
             require(CROSSREF_ORIGIN in origins && EUROPE_PMC_ORIGIN in origins) {
                 "Scholarly research requires explicit Crossref and Europe PMC origin allowlists."
             }
+        } else if (roleId == DARK_CODE_ROLE) {
+            require(task.scope.allowNetwork) {
+                "Dark repository engineering requires an explicit task-scoped GitHub network grant."
+            }
+            val permittedOrigins = task.scope.allowedOrigins.map { it.lowercase() }.toSet()
+            require(permittedOrigins == setOf(GITHUB_API_ORIGIN)) {
+                "Dark repository engineering is restricted to the api.github.com origin."
+            }
+            if (sensitivity == DataSensitivity.PERSONAL) {
+                require(task.scope.ownerApprovedDataTransfer) {
+                    "Private/personal repository transfer requires explicit owner consent."
+                }
+            }
         } else if (roleId == MCP_CONNECTOR_ROLE) {
             require(task.scope.allowNetwork) {
                 "MCP connector work requires an explicit task-scoped origin allowlist."
@@ -92,6 +105,10 @@ class SkillBackedSpecialistWorkerAdapter(
             skillId = skillId,
             sensitivity = sensitivity
         )
+        if (skill.requiresOwnerApproval(brainTask) && !task.scope.ownerApprovedAction) {
+            return blocked(task, "This specialist action requires a fresh, explicit owner approval.")
+        }
+
         val result = try {
             skill.execute(brainTask).getOrElse { failure ->
                 if (failure is CancellationException) throw failure
@@ -203,6 +220,8 @@ class SkillBackedSpecialistWorkerAdapter(
     private companion object {
         const val RESEARCH_ROLE = "research_evidence"
         const val MCP_CONNECTOR_ROLE = "mcp_connector"
+        const val DARK_CODE_ROLE = "dark_code_engineer"
+        const val GITHUB_API_ORIGIN = "api.github.com"
         val MCP_SERVER_ID = Regex("(?im)^MCP_SERVER_ID:\\s*([A-Za-z0-9._-]{3,80})\\s*$")
         const val CROSSREF_ORIGIN = "api.crossref.org"
         const val EUROPE_PMC_ORIGIN = "www.ebi.ac.uk"
