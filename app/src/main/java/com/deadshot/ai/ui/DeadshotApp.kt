@@ -2298,7 +2298,7 @@ private fun ChatScreen(
                 }
             }
             Spacer(Modifier.height(2.dp))
-            Orb(motion, audioState.mode)
+            Orb(motion, audioState.mode, characterMode)
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = RoundedCornerShape(50),
@@ -4502,7 +4502,11 @@ private fun ProviderCard(
 }
 
 @Composable
-private fun Orb(state: MotionState, audioMode: AudioUiMode = AudioUiMode.IDLE) {
+private fun Orb(
+    state: MotionState,
+    audioMode: AudioUiMode = AudioUiMode.IDLE,
+    characterMode: AssistantCharacterMode = AssistantCharacterMode.NORMAL
+) {
     val motionFrame by LocalMotionFrame.current
     val pulsePeriod = when (audioMode) {
         AudioUiMode.LISTENING -> 900L
@@ -4514,32 +4518,42 @@ private fun Orb(state: MotionState, audioMode: AudioUiMode = AudioUiMode.IDLE) {
     val pulse = 0.94f + motionFrame.oscillation(pulsePeriod) * 0.12f
     val orbitSpeed = if (audioMode == AudioUiMode.LISTENING || audioMode == AudioUiMode.SPEAKING) 540f else 360f
     val rotation = motionFrame.rotation(18_000L, orbitSpeed)
-    OrbCanvas(state, audioMode, pulse, rotation)
+    OrbCanvas(state, audioMode, characterMode, pulse, rotation)
 }
 
 @Composable
 private fun OrbCanvas(
     state: MotionState,
     audioMode: AudioUiMode,
+    characterMode: AssistantCharacterMode,
     scale: Float,
     rotation: Float
 ) {
     val angle = Math.toRadians(rotation.toDouble())
     val reverseRotation = -rotation * 1.37f
-    val color = when (audioMode) {
-        AudioUiMode.LISTENING -> Color(0xFF68E0BD)
-        AudioUiMode.SPEAKING -> Color(0xFFB0A0FF)
+    val darkMode = characterMode == AssistantCharacterMode.DARK
+    val personaAccent = if (darkMode) Color(0xFFE54858) else Color(0xFF74D6E7)
+    val targetColor = when (audioMode) {
+        AudioUiMode.LISTENING -> if (darkMode) Color(0xFFFF6978) else Color(0xFF68E0BD)
+        AudioUiMode.SPEAKING -> if (darkMode) Color(0xFFFF354F) else Color(0xFFB0A0FF)
         AudioUiMode.ERROR -> Color(0xFFFF7B83)
-        AudioUiMode.THINKING -> Color(0xFFFFC66D)
+        AudioUiMode.THINKING -> if (darkMode) Color(0xFFC42E49) else Color(0xFFFFC66D)
         AudioUiMode.IDLE -> when (state) {
-            MotionState.COMPLETED -> Color(0xFF6AD7F4)
+            MotionState.COMPLETED -> personaAccent
             MotionState.VERIFIED -> Color(0xFF68E0BD)
             MotionState.FAILED, MotionState.CANCELLED -> Color(0xFFFF7B83)
             MotionState.AWAITING_APPROVAL -> Color(0xFFFFC66D)
-            MotionState.PAUSED -> Color(0xFFB0A0FF)
-            else -> Color(0xFF6AD7F4)
+            MotionState.PAUSED -> if (darkMode) Color(0xFF9B263B) else Color(0xFFB0A0FF)
+            else -> personaAccent
         }
     }
+    val color by animateColorAsState(
+        targetValue = targetColor,
+        animationSpec = tween(durationMillis = if (darkMode) 520 else 420),
+        label = "character-orb-accent"
+    )
+    val coreShell = if (darkMode) Color(0xFF1A0A11) else Color(0xFF101D31)
+    val coreHighlight = if (darkMode) Color(0xFF3A101C) else Color(0xFF1C3854)
     Canvas(Modifier.size(148.dp).semantics {
         contentDescription = when (audioMode) {
             AudioUiMode.LISTENING -> "DEADSHOT শুনছে"
@@ -4572,7 +4586,7 @@ private fun OrbCanvas(
         // Layered energy shell with independent counter-rotating rings.
         drawCircle(color.copy(alpha = 0.055f), radius * 0.97f, center)
         drawCircle(color.copy(alpha = 0.105f), radius * 0.79f * scale, center)
-        drawCircle(Color(0xFF101D31), radius * 0.655f * scale, center)
+        drawCircle(coreShell, radius * 0.655f * scale, center)
         drawCircle(
             color.copy(alpha = 0.26f),
             radius * 0.585f,
@@ -4610,7 +4624,7 @@ private fun OrbCanvas(
                 style = Stroke(width = radius * 0.022f, cap = StrokeCap.Round)
             )
             drawArc(
-                color = Color(0xFFDAF7FF).copy(alpha = 0.32f),
+                color = (if (darkMode) Color(0xFFFFCFD5) else Color(0xFFDAF7FF)).copy(alpha = 0.32f),
                 startAngle = 28f,
                 sweepAngle = 38f,
                 useCenter = false,
@@ -4666,12 +4680,12 @@ private fun OrbCanvas(
                 Color(0xFFFFFFFF),
                 Color(0xFFEAFBFF),
                 color.copy(alpha = 0.92f),
-                Color(0xFF1C3854)
+                coreHighlight
             ),
             center = Offset(center.x - radius * 0.12f, center.y - radius * 0.14f),
             radius = radius * 0.48f * scale
         )
-        drawCircle(Color(0xFF1C3854), radius * 0.355f * scale, center)
+        drawCircle(coreHighlight, radius * 0.355f * scale, center)
         drawCircle(
             color.copy(alpha = 0.88f),
             radius * 0.305f * scale,
