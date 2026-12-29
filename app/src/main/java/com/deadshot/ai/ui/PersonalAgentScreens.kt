@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -624,7 +625,6 @@ fun AgentPortraitAvatar(
         val hairColor = Color(0xFF202630)
         val headBob = bob * size.height / 100f
         val accentAlpha = if (active) 0.42f + breath * 0.38f else 0.16f + breath * 0.08f
-        val fade = if (leaving) 0.48f else 1f
 
         // Multi-layer holographic aura: radial depth, reactor core and rotating identity rings.
         drawCircle(
