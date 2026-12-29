@@ -432,6 +432,23 @@ class MissionRuntime(
                 "Mission is not executing."
             }
             val step = current.steps.firstOrNull { it.id == stepId } ?: error("Mission step not found.")
+            val allowedStepTransitions = mapOf(
+                MissionStepState.PENDING to setOf(MissionStepState.RUNNING, MissionStepState.BLOCKED, MissionStepState.CANCELLED),
+                MissionStepState.RUNNING to setOf(MissionStepState.AWAITING_APPROVAL, MissionStepState.VERIFIED, MissionStepState.FAILED, MissionStepState.BLOCKED, MissionStepState.CANCELLED),
+                MissionStepState.AWAITING_APPROVAL to setOf(MissionStepState.RUNNING, MissionStepState.BLOCKED, MissionStepState.CANCELLED),
+                MissionStepState.VERIFIED to emptySet(),
+                MissionStepState.FAILED to emptySet(),
+                MissionStepState.BLOCKED to emptySet(),
+                MissionStepState.CANCELLED to emptySet()
+            )
+            require(next in allowedStepTransitions[step.state].orEmpty()) {
+                "Illegal step transition from " + step.state + " to " + next + "."
+            }
+            if (next == MissionStepState.RUNNING) {
+                require(step.dependencies.all { dependency ->
+                    current.steps.first { it.id == dependency }.state == MissionStepState.VERIFIED
+                }) { "Step dependencies are not verified." }
+            }
             if (next == MissionStepState.VERIFIED) {
                 require(!evidenceReference.isNullOrBlank()) { "Verified steps require an evidence reference." }
                 require(step.dependencies.all { dependency ->
