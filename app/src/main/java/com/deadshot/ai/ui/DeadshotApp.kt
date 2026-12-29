@@ -1190,7 +1190,7 @@ private fun ChatScreen(
     var draft by remember { mutableStateOf("") }
 
     LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+        if (messages.isNotEmpty()) listState.animateScrollToItemWithAppFrames(messages.lastIndex)
     }
 
     Box(
