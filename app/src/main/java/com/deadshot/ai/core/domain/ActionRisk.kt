@@ -24,7 +24,8 @@ object ActionRiskPolicy {
             !IMMEDIATE_PAYMENT_INTENT.containsMatchIn(activeIntent)
         if (reminderOnly) return false
         return PAYMENT_INTENT.containsMatchIn(activeIntent) ||
-            BENGALI_PAYMENT_INTENT.containsMatchIn(activeIntent)
+            BENGALI_PAYMENT_INTENT.containsMatchIn(activeIntent) ||
+            MONEY_AMOUNT_ACTION.containsMatchIn(activeIntent)
     }
     fun classify(kind: ActionKind): ActionRisk = when (kind) {
         ActionKind.OPEN_APP, ActionKind.NAVIGATE_UI, ActionKind.SCROLL_OR_SEARCH,
@@ -112,6 +113,9 @@ object ActionRiskPolicy {
     )
     private val NEGATED_FINANCIAL_INTENT = Regex(
         """\b(do not|don't|dont|never|without|not to|avoid)\s+(?:[a-z]+\s+){0,3}(?:pay(?:ment)?|purchase|buy|transfer|withdraw|deposit|donate|checkout|refund|send money)\b"""
+    )
+    private val MONEY_AMOUNT_ACTION = Regex(
+        """\\b(send|transfer|wire|pay|purchase|buy|deposit|withdraw|donate|refund)\\b.{0,48}(?:[$৳€£]\\s?\\d|\\b\\d+(?:[,.]\\d{1,2})?\\s?(?:bdt|taka|tk)\\b)|(?:[০-৯0-9][০-৯0-9,.\\s]{0,12}টাকা.{0,24}(?:পাঠা|ট্রান্সফার))"""
     )
     private val PAYMENT_REMINDER_INTENT = Regex(
         """\b(remind me to|set a reminder to|reminder to|notify me before|alert me before)\b"""
