@@ -75,7 +75,7 @@ object PersonalAgentCatalog {
             avatarMonogram = "N",
             avatarAccentArgb = 0xFF3B82F6,
             avatarArchetype = "নীল-রূপালি, পরিষ্কার ও মানবিক Personal Operations avatar",
-            voiceCharacterId = "normal",
+            voiceCharacterId = "agent.nexa",
             skillGroups = listOf(
                 group("device", "Device & Phone Operations", "Owner-approved Android and device operations.",
                     skill("android-control", "Android Device Control", "Supported no-root device actions.", "android_device_operator"),
@@ -104,7 +104,7 @@ object PersonalAgentCatalog {
             avatarMonogram = "M",
             avatarAccentArgb = 0xFFA855F7,
             avatarArchetype = "বেগুনি-সোনালি Creative Intelligence holographic avatar",
-            voiceCharacterId = "creator",
+            voiceCharacterId = "agent.muse",
             skillGroups = listOf(
                 group("research-writing", "Research & Writing", "Research-led planning and written content.",
                     skill("research", "Content & Source Research", "Research and evidence-backed source collection.", "research_verification"),
@@ -136,7 +136,7 @@ object PersonalAgentCatalog {
             avatarMonogram = "P",
             avatarAccentArgb = 0xFF06B6D4,
             avatarArchetype = "সায়ান-নীল, সংযুক্ত নেটওয়ার্ক ও pulse-ring digital avatar",
-            voiceCharacterId = "normal",
+            voiceCharacterId = "agent.pulse",
             skillGroups = listOf(
                 group("social-accounts", "Social Account Operations", "Account-level operations for the owner's authorized accounts.",
                     skill("accounts", "Account Management", "Authorized account setup and status; platform OAuth required.", null),
@@ -165,7 +165,7 @@ object PersonalAgentCatalog {
             avatarMonogram = "F",
             avatarAccentArgb = 0xFF8B5CF6,
             avatarArchetype = "অবসিডিয়ান-বেগুনি industrial engineering hologram",
-            voiceCharacterId = "technologist",
+            voiceCharacterId = "agent.forge",
             inheritedAgentIds = normalAgentIds,
             skillGroups = listOf(
                 group("engineering", "Software Engineering", "Advanced engineering work; engine availability is checked independently.",
@@ -195,7 +195,7 @@ object PersonalAgentCatalog {
             avatarMonogram = "PH",
             avatarAccentArgb = 0xFFDC2626,
             avatarArchetype = "কালো-ক্রিমসন defensive cyber guardian avatar",
-            voiceCharacterId = "skeptic",
+            voiceCharacterId = "agent.phantom",
             inheritedAgentIds = normalAgentIds,
             skillGroups = listOf(
                 group("assessment", "Authorized Security Assessment", "Security testing is restricted to owned or explicitly authorized targets.",
@@ -221,7 +221,7 @@ object PersonalAgentCatalog {
             avatarMonogram = "A",
             avatarAccentArgb = 0xFF0F9D8A,
             avatarArchetype = "টিল-সিলভার orbital systems architect hologram",
-            voiceCharacterId = "strategist",
+            voiceCharacterId = "agent.atlas",
             inheritedAgentIds = normalAgentIds,
             skillGroups = listOf(
                 group("orchestration", "Complex Workflow & Multi-Agent Orchestration", "Coordinate dependencies and bounded execution.",
