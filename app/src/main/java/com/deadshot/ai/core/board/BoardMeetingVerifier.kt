@@ -100,13 +100,21 @@ class BoardMeetingVerifier(
             )
         ).getOrThrow()
         val payload = parseVerifierJson(response.text)
-        val requestedEvidenceIds = payload?.optJSONArray("evidenceIds")?.let { array ->
+        val rawRequestedEvidenceIds = payload?.optJSONArray("evidenceIds")?.let { array ->
             (0 until array.length()).mapNotNull { index ->
                 array.optString(index).takeIf(String::isNotBlank)
-            }.distinct()
+            }
         }.orEmpty()
+        val requestedEvidenceIds = rawRequestedEvidenceIds.distinct()
         val idsAreValid = requestedEvidenceIds.isNotEmpty() &&
+            rawRequestedEvidenceIds.size == requestedEvidenceIds.size &&
             requestedEvidenceIds.all { it in citedIds && it in session.availableEvidenceIds }
+        val acceptedEvidenceIds = requestedEvidenceIds.filter {
+            it in citedIds && it in session.availableEvidenceIds
+        }
+        require(acceptedEvidenceIds.isNotEmpty()) {
+            "Independent verifier did not return a valid host-reviewed evidence reference."
+        }
         val summary = payload?.optString("summary")?.trim()
             ?.takeIf(String::isNotBlank)
             ?.take(BoardMeetingController.MAX_VERIFIER_SUMMARY_CHARS)
@@ -126,7 +134,7 @@ class BoardMeetingVerifier(
         return controller.recordVerification(
             id = meetingId,
             verifierId = verifier.characterId,
-            evidenceIds = requestedEvidenceIds.filter { it in citedIds && it in session.availableEvidenceIds },
+            evidenceIds = acceptedEvidenceIds,
             passed = passed,
             summary = finalSummary,
             transcriptSha256 = controller.transcriptDigest(session)
