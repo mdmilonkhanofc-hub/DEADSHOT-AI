@@ -24,7 +24,8 @@ import java.util.UUID
 data class ExecutionReply(
     val text: String,
     val verified: Boolean = false,
-    val taskId: String? = null
+    val taskId: String? = null,
+    val requiresModel: Boolean = false
 )
 
 class ExecutionController(
@@ -47,14 +48,8 @@ class ExecutionController(
                 "এই build-এ যাচাইকৃত local note action উপলভ্য। “নোট তৈরি করো: আগামীকাল বাজার করতে হবে।” বলে পরীক্ষা করুন।"
             )
             LocalCommand.Unknown -> ExecutionReply(
-                when (network) {
-                    ConnectivityState.ONLINE_READY ->
-                        "ইন্টারনেট সংযোগ আছে, কিন্তু অনুরোধটির জন্য কোনো সক্রিয় ও অনুমোদিত online capability এখনো নিবন্ধিত নেই।"
-                    ConnectivityState.ONLINE_DEGRADED ->
-                        "Network আছে, কিন্তু internet validation সম্পূর্ণ নয়। এই অনুরোধের জন্য local handler নেই।"
-                    ConnectivityState.OFFLINE_LOCAL ->
-                        "ইন্টারনেট নেই। এই অনুরোধের জন্য যাচাইকৃত local handler নেই।"
-                }
+                text = "",
+                requiresModel = true
             )
         }
 

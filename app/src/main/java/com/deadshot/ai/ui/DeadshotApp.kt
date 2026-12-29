@@ -58,6 +58,8 @@ import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.data.ChatMessage
 import com.deadshot.ai.core.data.ChatRepository
 import com.deadshot.ai.core.execution.ExecutionController
+import com.deadshot.ai.core.brain.MasterBrain
+import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.motion.MotionEvent
 import com.deadshot.ai.core.motion.MotionEventType
 import com.deadshot.ai.core.motion.MotionRuntime
@@ -77,6 +79,7 @@ private enum class Destination(val title: String) {
 class ChatViewModel(
     private val chats: ChatRepository,
     private val execution: ExecutionController,
+    private val masterBrain: MasterBrain,
     connectivityMonitor: ConnectivityMonitor,
     private val motionRuntime: MotionRuntime
 ) : ViewModel() {
@@ -100,9 +103,12 @@ class ChatViewModel(
                 motionRuntime.dispatch(MotionEvent(taskId, 1, MotionEventType.REQUEST_RECEIVED))
                 motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.ACTION_STARTED))
                 val reply = execution.handle(input, connectivity.value)
+                val answer = if (reply.requiresModel) {
+                    masterBrain.respond(input, DataSensitivity.PERSONAL).text
+                } else reply.text
                 chats.add(
-                    "assistant", reply.text,
-                    if (reply.verified) "verified-local-execution" else "local-foundation"
+                    "assistant", answer,
+                    if (reply.verified) "verified-local-execution" else "assistant-response"
                 )
                 if (reply.verified) {
                     motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.VERIFICATION_STARTED))
@@ -129,16 +135,28 @@ data class ProviderUiState(
     val saved: Set<String> = emptySet(),
     val busyId: String? = null,
     val message: String? = null,
-    val banglaOfflineVoices: List<String> = emptyList()
+    val banglaOfflineVoices: List<String> = emptyList(),
+    val openRouterStatus: com.deadshot.ai.core.providers.OpenRouterFreeStatus? = null,
+    val openRouterEnabled: Boolean = false,
+    val allowPersonalData: Boolean = false,
+    val openRouterChecking: Boolean = false
 )
 
-class ProviderSettingsViewModel(private val vault: ApiKeyVault) : ViewModel() {
+class ProviderSettingsViewModel(
+    private val vault: ApiKeyVault,
+    private val openRouter: com.deadshot.ai.core.providers.OpenRouterFreeProvider,
+    private val openRouterConfig: com.deadshot.ai.core.providers.OpenRouterFreeConfiguration
+) : ViewModel() {
     val catalog = listOf(
-        ProviderEntry("gemini", "Google Gemini", "Provider adapter ও live quota handshake এখনো যুক্ত হয়নি।"),
-        ProviderEntry("groq", "Groq", "Provider adapter ও Bangladesh account eligibility এখনো যাচাই হয়নি।"),
-        ProviderEntry("openrouter", "OpenRouter", "Free-only model routing ও paid-fallback guard এখনো যুক্ত হয়নি।")
+        ProviderEntry("openrouter", "OpenRouter · Free models only",
+            "Only verified $0 :free model IDs are permitted. Paid fallback, tools and plugins are disabled.")
     )
-    private val mutableState = MutableStateFlow(ProviderUiState())
+    private val mutableState = MutableStateFlow(
+        ProviderUiState(
+            openRouterEnabled = openRouterConfig.isEnabled(),
+            allowPersonalData = openRouterConfig.allowPersonalData()
+        )
+    )
     val state = mutableState.asStateFlow()
     init { refresh() }
 
@@ -147,6 +165,7 @@ class ProviderSettingsViewModel(private val vault: ApiKeyVault) : ViewModel() {
             runCatching { vault.listProviderIds() }
                 .onSuccess { mutableState.value = mutableState.value.copy(saved = it) }
                 .onFailure { mutableState.value = mutableState.value.copy(message = "Secure vault পড়া যায়নি।") }
+            if (openRouterConfig.isEnabled()) refreshOpenRouterStatus()
         }
     }
 
@@ -158,8 +177,9 @@ class ProviderSettingsViewModel(private val vault: ApiKeyVault) : ViewModel() {
                 .onSuccess {
                     mutableState.value = ProviderUiState(
                         saved = runCatching { vault.listProviderIds() }.getOrDefault(emptySet()),
-                        message = "API key encrypted local vault-এ রাখা হয়েছে; provider connection এখনো test করা হয়নি।"
+                        message = "API key encrypted local vault-এ রাখা হয়েছে। Inference এখনও disabled; free quota check ও explicit enable প্রয়োজন।"
                     )
+                    if (id == "openrouter") refreshOpenRouterStatus()
                 }
                 .onFailure { mutableState.value = mutableState.value.copy(message = "API key secure storage-এ রাখা যায়নি।") }
             mutableState.value = mutableState.value.copy(busyId = null)
@@ -171,9 +191,15 @@ class ProviderSettingsViewModel(private val vault: ApiKeyVault) : ViewModel() {
             mutableState.value = mutableState.value.copy(busyId = id, message = null)
             runCatching { vault.remove(id) }
                 .onSuccess {
+                    if (id == "openrouter") {
+                        openRouterConfig.setEnabled(false)
+                        openRouterConfig.setAllowPersonalData(false)
+                    }
                     mutableState.value = ProviderUiState(
                         saved = runCatching { vault.listProviderIds() }.getOrDefault(emptySet()),
-                        message = "সংরক্ষিত provider key মুছে ফেলা হয়েছে।"
+                        openRouterEnabled = false,
+                        allowPersonalData = false,
+                        message = "সংরক্ষিত provider key মুছে ফেলা হয়েছে এবং inference বন্ধ করা হয়েছে।"
                     )
                 }
                 .onFailure { mutableState.value = mutableState.value.copy(message = "Provider key মুছে ফেলা যায়নি।") }
@@ -181,6 +207,61 @@ class ProviderSettingsViewModel(private val vault: ApiKeyVault) : ViewModel() {
         }
     }
 }
+
+    fun setOpenRouterEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            openRouterConfig.setEnabled(enabled)
+            mutableState.value = mutableState.value.copy(openRouterEnabled = enabled)
+            if (enabled) refreshOpenRouterStatus()
+            else mutableState.value = mutableState.value.copy(
+                openRouterStatus = null,
+                message = "OpenRouter free-only inference বন্ধ করা হয়েছে।"
+            )
+        }
+    }
+
+    fun setAllowPersonalData(enabled: Boolean) {
+        viewModelScope.launch {
+            openRouterConfig.setAllowPersonalData(enabled)
+            mutableState.value = mutableState.value.copy(
+                allowPersonalData = enabled,
+                message = if (enabled) "Personal-data transfer owner opt-in-এ enabled হয়েছে; model route এখনও free-only quota gate মানবে."
+                else "Personal-data transfer বন্ধ।"
+            )
+            if (openRouterConfig.isEnabled()) refreshOpenRouterStatus()
+        }
+    }
+
+    fun selectOpenRouterModel(modelId: String) {
+        viewModelScope.launch {
+            runCatching { openRouterConfig.setSelectedModel(modelId) }
+                .onSuccess { refreshOpenRouterStatus() }
+                .onFailure { mutableState.value = mutableState.value.copy(message = it.message) }
+        }
+    }
+
+    fun refreshOpenRouterStatus() {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(openRouterChecking = true, message = null)
+            val result = runCatching { openRouter.refreshStatus() }
+            result.onSuccess { status ->
+                mutableState.value = mutableState.value.copy(
+                    openRouterStatus = status,
+                    openRouterChecking = false,
+                    openRouterEnabled = openRouterConfig.isEnabled(),
+                    allowPersonalData = openRouterConfig.allowPersonalData(),
+                    message = status.reason
+                )
+            }.onFailure {
+                mutableState.value = mutableState.value.copy(
+                    openRouterChecking = false,
+                    message = "Live free quota check failed closed: " + (it.message ?: it.javaClass.simpleName)
+                )
+            }
+        }
+    }
+
+
 
 @Composable
 fun DeadshotTheme(content: @Composable () -> Unit) {

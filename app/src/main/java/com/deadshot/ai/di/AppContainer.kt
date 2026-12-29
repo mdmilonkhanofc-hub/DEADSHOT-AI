@@ -5,9 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
 import com.deadshot.ai.core.brain.LocalCommandParser
+import com.deadshot.ai.core.brain.ModelRouter
+import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
-import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.SpeechOutputState
@@ -31,6 +32,8 @@ import com.deadshot.ai.core.agent.SpecialistWorkerRegistry
 import com.deadshot.ai.core.agent.SpecialistWorkerOrchestrator
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
+import com.deadshot.ai.core.providers.OpenRouterFreeConfiguration
+import com.deadshot.ai.core.providers.OpenRouterFreeProvider
 import com.deadshot.ai.core.skills.MotionIntensity
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillRegistry
@@ -73,6 +76,13 @@ class AppContainer(context: Context) {
     val specialistWorkerRegistry = SpecialistWorkerRegistry()
     val specialistWorkerOrchestrator = SpecialistWorkerOrchestrator(specialistWorkerRegistry)
     val apiKeyVault = ApiKeyVault(context.applicationContext)
+    val openRouterConfig = OpenRouterFreeConfiguration(context.applicationContext)
+    val openRouterProvider = OpenRouterFreeProvider(
+        apiKey = { apiKeyVault.getForAdapter("openrouter") },
+        configuration = openRouterConfig
+    )
+    val modelRouter = ModelRouter(listOf(openRouterProvider))
+    val masterBrain = MasterBrain(modelRouter) { connectivityMonitor.state.value }
     val motionProfiles = MotionProfileCatalog()
     val characterRegistry = CharacterRegistry()
     val debateSessionController = DebateSessionController(characterRegistry)
@@ -123,8 +133,8 @@ class AppContainer(context: Context) {
         LocalCommandParser(), capabilityRegistry, SentinelPolicyGateway(), notes, database.receipts(), missionRuntime,
         executableSkillRegistry
     )
-    val chatFactory = factory { ChatViewModel(chats, execution, connectivityMonitor, motionRuntime) }
-    val settingsFactory = factory { ProviderSettingsViewModel(apiKeyVault) }
+    val chatFactory = factory { ChatViewModel(chats, execution, masterBrain, connectivityMonitor, motionRuntime) }
+    val settingsFactory = factory { ProviderSettingsViewModel(apiKeyVault, openRouterProvider, openRouterConfig) }
     val audioSettingsFactory = factory {
         AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, offlineAsrRuntime, speechOutput)
     }
