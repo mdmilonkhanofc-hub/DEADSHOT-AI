@@ -29,7 +29,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.deadshot.ai.core.*
+import com.deadshot.ai.core.data.ChatMessage
+import com.deadshot.ai.core.data.ChatRepository
+import com.deadshot.ai.core.execution.ExecutionController
+import com.deadshot.ai.core.motion.MotionEvent
+import com.deadshot.ai.core.motion.MotionEventType
+import com.deadshot.ai.core.motion.MotionReducer
+import com.deadshot.ai.core.motion.MotionState
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.security.ApiKeyVault
