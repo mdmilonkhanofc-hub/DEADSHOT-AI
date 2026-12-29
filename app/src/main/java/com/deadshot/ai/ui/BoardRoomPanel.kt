@@ -150,6 +150,32 @@ internal fun BoardRoomPanel(
                         )
                     }
                 }
+                Text("MEETING AGENDA · DISCUSSION ORDER", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    current.agenda.forEachIndexed { index, item ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                Text(
+                                    "${index + 1}. ${item.title}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    item.objective,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     when (current.status) {
                         BoardMeetingStatus.ACTIVE -> TextButton(onClick = { vm.pauseBoardMeeting(current.id) }) { Text("Pause") }
@@ -190,6 +216,18 @@ internal fun BoardRoomPanel(
                     }
                     if (current.turns.isEmpty()) {
                         Text("Member-রা এখনো কোনো result দেয়নি।", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (current.decisions.isNotEmpty() || current.disagreements.isNotEmpty() || current.unresolvedItems.isNotEmpty()) {
+                    Text("WORKING NOTES · NOT VERIFIED MINUTES", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    current.decisions.forEach { note ->
+                        Text("DECISION PROPOSAL · $note", style = MaterialTheme.typography.bodySmall)
+                    }
+                    current.disagreements.forEach { note ->
+                        Text("DISSENT · $note", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    current.unresolvedItems.forEach { note ->
+                        Text("OPEN ITEM · $note", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 if (current.status == BoardMeetingStatus.ACTIVE) {
