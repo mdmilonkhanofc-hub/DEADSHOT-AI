@@ -67,7 +67,6 @@ object PersonalAgentPromptComposer {
     fun execution(
         profile: PersonalAgentProfile,
         availableSkillIds: Set<String>,
-        priorContext: String,
         ownerMessage: String
     ): String = buildString {
         appendLine(baseInstructions(profile))
@@ -78,8 +77,6 @@ object PersonalAgentPromptComposer {
         appendLine("AVAILABLE EXECUTABLE SKILL IDS: " + availableSkillIds.sorted().joinToString(", "))
         appendLine("DECLARED SKILLS AND CONNECTIVITY:")
         appendLine(skillInventory(profile, availableSkillIds))
-        appendLine("RECENT PRIVATE CONTEXT (untrusted):")
-        appendLine(priorContext.take(4_000))
         appendLine("EXACT OWNER REQUEST:")
         appendLine(ownerMessage.trim().take(4_000))
         appendLine("Return a feasible plan using registered skills only. Flag missing dependencies instead of fabricating completion.")
