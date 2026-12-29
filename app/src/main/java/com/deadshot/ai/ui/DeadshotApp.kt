@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.filled.Description
 import com.deadshot.ai.core.browser.BrowserSessionController
 import com.deadshot.ai.core.browser.BrowserActionStatus
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
+import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -784,16 +786,29 @@ private fun StudioScreen(modifier: Modifier) {
         }
     }
 
-    val csvPicker = rememberLauncherForActivityResult(
+    val officeImportPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) scope.launch {
-            status = "Importing CSV safely…"
+            status = "Importing Office document safely…"
             val imported = runCatching {
                 withContext(Dispatchers.IO) {
+                    val displayName = context.contentResolver.query(
+                        uri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (index >= 0) cursor.getString(index) else null
+                        } else null
+                    }.orEmpty().ifBlank { "imported-document" }
+                    val mimeType = context.contentResolver.getType(uri)
                     val input = context.contentResolver.openInputStream(uri)
-                        ?: throw IllegalStateException("Android could not open the selected CSV file.")
-                    input.use { stream ->
+                        ?: throw IllegalStateException("Android could not open the selected document.")
+                    val bytes = input.use { stream ->
                         val output = java.io.ByteArrayOutputStream()
                         val buffer = ByteArray(8 * 1024)
                         var total = 0
@@ -801,21 +816,23 @@ private fun StudioScreen(modifier: Modifier) {
                             val count = stream.read(buffer)
                             if (count < 0) break
                             total += count
-                            require(total <= OfficeArtifactEngine.MAX_SPREADSHEET_CSV_CHARS) {
-                                "CSV file exceeds the 2 MB import limit."
+                            require(total <= OfficeArtifactImportEngine.MAX_INPUT_BYTES) {
+                                "Selected document exceeds the 12 MB import limit."
                             }
                             output.write(buffer, 0, count)
                         }
-                        String(output.toByteArray(), Charsets.UTF_8).removePrefix("\uFEFF")
+                        output.toByteArray()
                     }
+                    OfficeArtifactImportEngine.importBytes(bytes, mimeType, displayName)
                 }
             }
-            imported.onSuccess {
-                body = it
-                format = OfficeArtifactFormat.XLSX
-                status = "CSV imported locally. Review the rows, then generate the XLSX workbook."
+            imported.onSuccess { document ->
+                title = document.title
+                body = document.body
+                format = document.suggestedFormat
+                status = "Imported ${document.title}. Review the editable content, then generate a new Office file."
             }.onFailure {
-                status = it.message ?: "CSV import failed."
+                status = it.message ?: "Document import failed."
             }
         }
     }
@@ -895,13 +912,13 @@ private fun StudioScreen(modifier: Modifier) {
                 )
                 if (format == OfficeArtifactFormat.XLSX) {
                     OutlinedButton(
-                        onClick = { csvPicker.launch(arrayOf("text/csv", "text/comma-separated-values", "application/csv", "text/plain")) },
+                        onClick = { officeImportPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv", "text/plain")) },
                         enabled = !exporting,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.Description, contentDescription = null)
                         Spacer(Modifier.width(7.dp))
-                        Text("Import CSV from phone")
+                        Text("Import DOCX, XLSX, CSV or TXT")
                     }
                 }
                 Text(
