@@ -60,7 +60,8 @@ class AndroidSpeechOutput(
     suspend fun speak(
         text: String,
         languageTag: String = "bn-BD",
-        characterId: String = "normal"
+        characterId: String = "normal",
+        voiceProfileId: String = characterId
     ): SpeechPlaybackResult = playbackMutex.withLock {
         val normalized = text.trim()
         if (normalized.isBlank()) {
@@ -69,8 +70,10 @@ class AndroidSpeechOutput(
         if (normalized.length > MAX_SPEECH_CHARS) {
             return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Speech text exceeds the safe limit.")
         }
-        if (!characterId.matches(Regex("[a-z][a-z0-9._-]{1,48}"))) {
-            return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Invalid character voice profile.")
+        if (!characterId.matches(Regex("[a-z][a-z0-9._-]{1,63}")) ||
+            !voiceProfileId.matches(Regex("[A-Za-z0-9._-]{1,80}"))
+        ) {
+            return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Invalid character or voice profile.")
         }
         val initStatus = try {
             withTimeout(INIT_TIMEOUT_MS) { initResult.await() }
@@ -98,7 +101,7 @@ class AndroidSpeechOutput(
                 return@withContext null
             }
 
-            val selected = selectLockedVoice(voices, characterId, locale)
+            val selected = selectLockedVoice(voices, characterId, locale, voiceProfileId)
             if (selected == null || tts.setVoice(selected) != TextToSpeech.SUCCESS) {
                 onState(SpeechOutputState.UNAVAILABLE)
                 return@withContext null
@@ -166,11 +169,16 @@ class AndroidSpeechOutput(
         onState(SpeechOutputState.IDLE)
     }
 
-    private fun selectLockedVoice(voices: List<Voice>, characterId: String, locale: Locale): Voice? {
+    private fun selectLockedVoice(
+        voices: List<Voice>,
+        characterId: String,
+        locale: Locale,
+        voiceProfileId: String
+    ): Voice? {
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val key = characterId + ".voice"
-        val engineKey = characterId + ".engine"
-        val localeKey = characterId + ".locale"
+        val key = voiceProfileId + ".voice"
+        val engineKey = voiceProfileId + ".engine"
+        val localeKey = voiceProfileId + ".locale"
         val engine = tts.defaultEngine.orEmpty()
         val locked = prefs.getString(key, null)
         if (locked != null) {
