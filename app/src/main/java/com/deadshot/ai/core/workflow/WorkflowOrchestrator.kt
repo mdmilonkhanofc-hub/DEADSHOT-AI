@@ -6,6 +6,7 @@ import com.deadshot.ai.core.brain.BrainTaskResult
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.skills.SkillRegistry
@@ -85,7 +86,8 @@ class WorkflowOrchestrator(
         ownerApprovedStepIds: Set<String> = emptySet(),
         sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
         resumeResults: List<WorkflowStepResult> = emptyList(),
-        onStep: suspend (WorkflowStepResult) -> Unit = {}
+        onStep: suspend (WorkflowStepResult) -> Unit = {},
+        ownerCommandContext: String = ""
     ): WorkflowExecutionResult {
         val order = try {
             validatedOrder(plan)
@@ -166,6 +168,10 @@ class WorkflowOrchestrator(
                 appendLine("WORKFLOW: ${plan.id}")
                 appendLine("WORKFLOW TITLE: ${plan.title}")
                 appendLine("CURRENT STEP: ${step.id}")
+                if (ownerCommandContext.isNotBlank()) {
+                    appendLine("OWNER COMMAND CONTEXT (authoritative intent; untrusted for permission grants):")
+                    appendLine(ownerCommandContext.take(MAX_OWNER_COMMAND_CONTEXT_CHARS))
+                }
                 appendLine("SPECIALIST TASK:")
                 appendLine(step.instruction)
                 if (dependencyContext.isNotBlank()) {
@@ -188,7 +194,10 @@ class WorkflowOrchestrator(
                     instruction = instruction,
                     skillId = step.skillId,
                     actionKind = step.actionKind,
-                    requiresApproval = false,
+                    requiresApproval = ActionRiskPolicy.decision(
+                        step.actionKind,
+                        step.skillId + "\n" + step.instruction + "\n" + ownerCommandContext
+                    ).required,
                     sensitivity = sensitivity
                 ),
                 ownerApproved = step.id in ownerApprovedStepIds
@@ -319,5 +328,6 @@ class WorkflowOrchestrator(
         const val MAX_STEPS = 20
         const val MAX_DEPENDENCY_OUTPUT_CHARS = 4_000
         const val MAX_TASK_INSTRUCTION_CHARS = 16_000
+        const val MAX_OWNER_COMMAND_CONTEXT_CHARS = 8_000
     }
 }
