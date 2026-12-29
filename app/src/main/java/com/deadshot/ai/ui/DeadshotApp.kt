@@ -4294,6 +4294,16 @@ private fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (audioState.banglaOfflineVoices.isNotEmpty()) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { audioVm.openOfflineVoiceInstaller(context) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Install offline voices") }
+                        TextButton(onClick = { audioVm.refresh() }) { Text("Refresh") }
+                    }
                     Divider()
                     Text("Six Personal Agent voice identities", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -4925,6 +4935,19 @@ class AudioRuntimeViewModel(
                 agentVoiceAssignments = agentVoiceAssignments
             )
         }
+    }
+
+    fun openOfflineVoiceInstaller(context: Context) {
+        val intent = Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+        if (intent.resolveActivity(context.packageManager) == null) {
+            setMessage("এই ফোনে Android TTS voice-data installer পাওয়া যায়নি। Settings → System → Languages & input → Text-to-speech output থেকে Bengali offline voice install করুন।")
+            return
+        }
+        runCatching { context.startActivity(intent) }
+            .onFailure {
+                setMessage("TTS voice installer খোলা যায়নি: " +
+                    (it.message ?: it.javaClass.simpleName))
+            }
     }
 
     fun installRequiredModels() {
