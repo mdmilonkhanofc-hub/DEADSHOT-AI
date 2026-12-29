@@ -155,32 +155,34 @@ class ExecutionController(
             } else {
                 "execution-error:" + failure.javaClass.simpleName
             }
+            // Cancellation has already cancelled the caller's Job. Persist the terminal
+            // mission state in a NonCancellable context so the journal is not left RUNNING.
             withContext(NonCancellable) {
                 runCatching {
                     val current = missions.find(missionId)
-                if (current != null && current.state in setOf(MissionState.RUNNING, MissionState.VERIFYING)) {
-                    val step = current.steps.firstOrNull { it.id == "note.create" }
-                    var latest = current
-                    if (step != null && step.state in setOf(
-                            MissionStepState.PENDING,
-                            MissionStepState.RUNNING,
-                            MissionStepState.AWAITING_APPROVAL
-                        )) {
-                        latest = missions.updateStep(
+                    if (current != null && current.state in setOf(MissionState.RUNNING, MissionState.VERIFYING)) {
+                        val step = current.steps.firstOrNull { it.id == "note.create" }
+                        var latest = current
+                        if (step != null && step.state in setOf(
+                                MissionStepState.PENDING,
+                                MissionStepState.RUNNING,
+                                MissionStepState.AWAITING_APPROVAL
+                            )) {
+                            latest = missions.updateStep(
+                                missionId,
+                                latest.sequence,
+                                "note.create",
+                                if (cancelled) MissionStepState.CANCELLED else MissionStepState.FAILED,
+                                evidence
+                            )
+                        }
+                        val afterStep = missions.find(missionId) ?: latest
+                        missions.transition(
                             missionId,
-                            latest.sequence,
-                            "note.create",
-                            if (cancelled) MissionStepState.CANCELLED else MissionStepState.FAILED,
-                            evidence
+                            afterStep.sequence,
+                            if (cancelled) MissionState.CANCELLED else MissionState.FAILED,
+                            evidenceReference = evidence
                         )
-                    }
-                    val afterStep = missions.find(missionId) ?: latest
-                    missions.transition(
-                        missionId,
-                        afterStep.sequence,
-                        if (cancelled) MissionState.CANCELLED else MissionState.FAILED,
-                        evidenceReference = evidence
-                    )
                     }
                 }
             }
