@@ -561,7 +561,7 @@ class AppContainer(context: Context) {
         ChatViewModel(
             chats, execution, masterBrain, connectivityMonitor, motionRuntime,
             commandDrivenWorkflowExecutor, debateRuntime, ownerTaskScheduler,
-            personalAgentCommandRouter, personalAgentConversationRuntime
+            personalAgentCommandRouter, personalAgentConversationRuntime, personalAgentBoardroomRuntime
         )
     }
     val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
@@ -576,10 +576,12 @@ class AppContainer(context: Context) {
         installer = audioModelPackInstaller,
         asr = offlineAsrRuntime,
         onTranscript = { transcription ->
-            chats.add("user", transcription.text, "voice")
-            val activePersonalAgent = personalAgentConversationRuntime.activeAgentId()
-            val directAgentPrefix = Regex("""(?is)^@?(NEXA|MUSE|PULSE|FORGE|PHANTOM|ATLAS)\\s*[:,]\\s*(.+)$""")
+            val activePersonalAgent = personalAgentConversationRuntime.activeAgentId.value
+            val directAgentPrefix = Regex("""(?is)^@?(NEXA|MUSE|PULSE|FORGE|PHANTOM|ATLAS)\s*[:,]\s*(.+)$""")
                 .find(transcription.text)
+            if (activePersonalAgent == null && directAgentPrefix == null) {
+                chats.add("user", transcription.text, "voice")
+            }
             val answer = when {
                 directAgentPrefix != null -> personalAgentConversationRuntime.send(
                     directAgentPrefix.groupValues[1].lowercase(),
