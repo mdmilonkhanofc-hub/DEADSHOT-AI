@@ -57,9 +57,6 @@ class CreatorThumbnailMetadataSkill(
         if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
             throw IllegalStateException("Could not create the private thumbnail output directory.")
         }
-        val destination = File(outputDirectory, "thumbnail-$frameIndex-${System.currentTimeMillis()}.jpg")
-        val temporary = File(outputDirectory, destination.name + ".part")
-
         val assets = CreatorTrustedAssetLibrary(File(root, "$projectId/assets"))
         val trust = CreatorResearchEvidenceLedger(File(root, projectId)).timelineTrustContext(assets)
         val provider = CreatorAndroidAssetFrameProvider(assets)
@@ -68,34 +65,56 @@ class CreatorThumbnailMetadataSkill(
         } finally {
             provider.close()
         }
-        val image = try {
-            renderThumbnail(rendered.bitmap, title)
+
+        // The skill contract requires three distinct thumbnail directions. Render each
+        // from the same validated project frame so every option is reproducible.
+        val runId = "${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(8)}"
+        val artifacts = mutableListOf<Triple<CreatorThumbnailVariant, File, String>>()
+        try {
+            require(CreatorThumbnailVariant.values().size >= 3) {
+                "At least three thumbnail variants are required by the skill contract."
+            }
+            CreatorThumbnailVariant.values().forEach { variant ->
+                val destination = File(outputDirectory, "thumbnail-$frameIndex-${variant.id}-$runId.jpg")
+                val temporary = File(outputDirectory, destination.name + ".part")
+                val image = try {
+                    CreatorThumbnailImageRenderer.render(rendered.bitmap, title, variant)
+                } finally {
+                    // The renderer owns its output bitmap; the source frame is closed below.
+                }
+                try {
+                    FileOutputStream(temporary).use { output ->
+                        check(image.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)) {
+                            "Android failed to encode the ${variant.id} thumbnail."
+                        }
+                        output.flush()
+                        output.fd.sync()
+                    }
+                    require(temporary.length() in MIN_THUMBNAIL_BYTES..MAX_THUMBNAIL_BYTES) {
+                        "Thumbnail ${variant.id} is empty or exceeds the bounded file size."
+                    }
+                    check(temporary.renameTo(destination)) {
+                        "Could not atomically commit the ${variant.id} thumbnail."
+                    }
+                    artifacts += Triple(variant, destination, sha256(destination))
+                } finally {
+                    image.recycle()
+                    temporary.delete()
+                }
+            }
+        } catch (failure: Exception) {
+            artifacts.forEach { (_, file, _) -> file.delete() }
+            throw failure
         } finally {
             rendered.close()
         }
-        try {
-            FileOutputStream(temporary).use { output ->
-                check(image.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)) {
-                    "Android failed to encode the generated thumbnail."
-                }
-                output.flush()
-                output.fd.sync()
-            }
-            require(temporary.length() in MIN_THUMBNAIL_BYTES..MAX_THUMBNAIL_BYTES) {
-                "Thumbnail is empty or exceeds the bounded file size."
-            }
-            check(temporary.renameTo(destination)) { "Could not atomically commit the thumbnail." }
-        } finally {
-            image.recycle()
-            temporary.delete()
-        }
 
-        val hash = sha256(destination)
         val metadata = try {
             generate(
                 ModelRequest(
-                    prompt = "Create factual Bengali-first YouTube metadata suggestions for project '${project.title}'. " +
-                        "Return alternative titles, an accurate description and non-misleading tags. " +
+                    prompt = "Create factual Bengali-first YouTube packaging for project '${project.title}'. " +
+                        "Return at least three distinct thumbnail/title directions, an accurate description and non-misleading tags. " +
+                        "The three rendered image variants are cinematic, editorial and minimal; explain the trade-offs. " +
                         "Do not invent claims or metrics. Do not upload or publish. Owner request: " +
                         task.instruction.take(2_000),
                     sensitivity = DataSensitivity.PERSONAL,
@@ -111,25 +130,31 @@ class CreatorThumbnailMetadataSkill(
         if (metadata.isBlank()) {
             // Do not leave a partial image behind and report the combined thumbnail/
             // metadata task as successful when the required local metadata engine is absent.
-            destination.delete()
+            artifacts.forEach { (_, file, _) -> file.delete() }
             throw IllegalStateException(
-                "Thumbnail pixels were rendered, but local metadata generation was unavailable. " +
+                "Three thumbnail variants were rendered, but local metadata generation was unavailable. " +
                     "The combined thumbnail/metadata task is incomplete."
             )
         }
 
         Result.success(buildString {
-            appendLine("[REAL THUMBNAIL IMAGE GENERATED]")
+            appendLine("[REAL THUMBNAIL SET GENERATED]")
             appendLine("Project: $projectId")
             appendLine("Frame: $frameIndex / ${project.durationFrames - 1L}")
-            appendLine("File: ${destination.canonicalPath}")
             appendLine("Dimensions: ${THUMBNAIL_WIDTH}x${THUMBNAIL_HEIGHT} JPEG")
-            appendLine("Bytes: ${destination.length()}")
-            appendLine("SHA-256: $hash")
+            appendLine("Variant count: ${artifacts.size}")
             appendLine("Overlay title: $title")
-            appendLine("Metadata: ${if (metadata.isBlank()) "not generated (local model unavailable)" else "generated by local model"}")
-            if (metadata.isNotBlank()) appendLine(metadata)
-            appendLine("This creates a local image file; publishing remains a separate high-risk action.")
+            appendLine("Metadata: generated by local model")
+            appendLine(metadata)
+            appendLine("THUMBNAIL_ARTIFACTS_BEGIN")
+            artifacts.forEach { (variant, file, hash) ->
+                appendLine("Thumbnail Variant: ${variant.id}")
+                appendLine("File: ${file.canonicalPath}")
+                appendLine("Bytes: ${file.length()}")
+                appendLine("SHA-256: $hash")
+            }
+            appendLine("THUMBNAIL_ARTIFACTS_END")
+            appendLine("Three local image files were created. Publishing remains a separate high-risk action.")
         })
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -148,90 +173,61 @@ class CreatorThumbnailMetadataSkill(
     ): SkillVerificationReceipt? {
         require(task.skillId == id) { "Thumbnail verification task skill ID mismatch." }
         val projectId = OUTPUT_PROJECT.find(output)?.groupValues?.get(1) ?: return null
-        val rawPath = OUTPUT_PATH.find(output)?.groupValues?.get(1)?.trim() ?: return null
-        val expectedHash = OUTPUT_SHA.find(output)?.groupValues?.get(1)?.lowercase() ?: return null
-        val expectedBytes = OUTPUT_BYTES.find(output)?.groupValues?.get(1)?.toLongOrNull() ?: return null
         val root = projectsRoot.canonicalFile
-        val file = File(rawPath).canonicalFile
-        require(file.path.startsWith(File(root, "$projectId/thumbnails").canonicalPath + File.separator) ||
-            file.parentFile == File(root, "$projectId/thumbnails").canonicalFile) {
-            "Thumbnail verification path escaped its project directory."
+        val outputDirectory = File(root, "$projectId/thumbnails").canonicalFile
+        val begin = output.indexOf("THUMBNAIL_ARTIFACTS_BEGIN\\n")
+        val end = output.indexOf("\\nTHUMBNAIL_ARTIFACTS_END", begin + 1)
+        require(begin >= 0 && end > begin) { "Thumbnail artifact manifest is missing." }
+        val manifest = output.substring(begin + "THUMBNAIL_ARTIFACTS_BEGIN\\n".length, end)
+        val records = OUTPUT_VARIANT.findAll(manifest).map { match ->
+            val variant = match.groupValues[1]
+            val rawPath = match.groupValues[2].trim()
+            val expectedBytes = match.groupValues[3].toLongOrNull()
+                ?: throw IllegalArgumentException("Thumbnail byte count is invalid.")
+            val expectedHash = match.groupValues[4].lowercase()
+            val file = File(rawPath).canonicalFile
+            require(file.parentFile == outputDirectory) {
+                "Thumbnail verification path escaped its project directory."
+            }
+            require(file.isFile && file.canRead() && file.length() == expectedBytes &&
+                file.length() in MIN_THUMBNAIL_BYTES..MAX_THUMBNAIL_BYTES) {
+                "Generated thumbnail $variant is missing, changed or outside the allowed size."
+            }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            require(bounds.outWidth == THUMBNAIL_WIDTH && bounds.outHeight == THUMBNAIL_HEIGHT &&
+                bounds.outMimeType.equals("image/jpeg", ignoreCase = true)) {
+                "Generated thumbnail $variant is not the expected 1280x720 JPEG."
+            }
+            val actualHash = sha256(file)
+            require(actualHash.equals(expectedHash, ignoreCase = true)) {
+                "Generated thumbnail $variant checksum changed after rendering."
+            }
+            Triple(variant, file, actualHash)
+        }.toList()
+        val expectedVariants = CreatorThumbnailVariant.values().map { it.id }.toSet()
+        require(records.size == expectedVariants.size &&
+            records.map { it.first }.toSet() == expectedVariants) {
+            "Thumbnail set is incomplete or contains duplicate variants."
         }
-        require(file.isFile && file.canRead() && file.length() == expectedBytes &&
-            file.length() in MIN_THUMBNAIL_BYTES..MAX_THUMBNAIL_BYTES) {
-            "Generated thumbnail is missing, changed or outside the allowed size."
+        val aggregateManifest = records.sortedBy { it.first }.joinToString("\\n") {
+            "${it.first}:${it.second.name}:${it.second.length()}:${it.third}"
         }
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        require(bounds.outWidth == THUMBNAIL_WIDTH && bounds.outHeight == THUMBNAIL_HEIGHT &&
-            bounds.outMimeType.equals("image/jpeg", ignoreCase = true)) {
-            "Generated thumbnail bytes do not decode as the expected 1280x720 JPEG."
-        }
-        val actualHash = sha256(file)
-        require(actualHash.equals(expectedHash, ignoreCase = true)) {
-            "Generated thumbnail checksum changed after the renderer reported success."
-        }
+        val aggregateHash = sha256(aggregateManifest.toByteArray(Charsets.UTF_8))
         return SkillVerificationReceipt.create(
             task = task,
             output = output,
-            verifierId = "creator.thumbnail-filesystem-readback",
+            verifierId = "creator.thumbnail-set-filesystem-readback",
             verifierVersion = "1.0.0",
-            artifactId = "$projectId:${file.name}",
-            artifactSha256 = actualHash,
-            evidenceReference = "thumbnail-jpeg-readback:$projectId:${file.name}:$actualHash"
+            artifactId = "$projectId:thumbnail-set",
+            artifactSha256 = aggregateHash,
+            evidenceReference = "thumbnail-set-readback:$projectId:$aggregateHash"
         )
     }
 
-    private fun renderThumbnail(source: Bitmap, title: String): Bitmap {
-        require(!source.isRecycled && source.width > 0 && source.height > 0)
-        val output = Bitmap.createBitmap(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
-        val targetAspect = THUMBNAIL_WIDTH.toFloat() / THUMBNAIL_HEIGHT
-        val sourceAspect = source.width.toFloat() / source.height
-        val src = if (sourceAspect > targetAspect) {
-            val width = (source.height * targetAspect).toInt().coerceIn(1, source.width)
-            val left = (source.width - width) / 2
-            Rect(left, 0, left + width, source.height)
-        } else {
-            val height = (source.width / targetAspect).toInt().coerceIn(1, source.height)
-            val top = (source.height - height) / 2
-            Rect(0, top, source.width, top + height)
-        }
-        canvas.drawBitmap(source, src, RectF(0f, 0f, THUMBNAIL_WIDTH.toFloat(), THUMBNAIL_HEIGHT.toFloat()),
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-        val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(0f, 300f, 0f, 720f,
-                intArrayOf(Color.TRANSPARENT, Color.argb(235, 2, 7, 18)), null, Shader.TileMode.CLAMP)
-        }
-        canvas.drawRect(0f, 300f, 1280f, 720f, shade)
-
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 54f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setShadowLayer(5f, 0f, 2f, Color.BLACK)
-        }
-        val lines = wrap(title, paint, 1_160f).take(2)
-        val baseline = 648f - (lines.size - 1) * 64f
-        lines.forEachIndexed { index, line ->
-            canvas.drawText(line, 58f, baseline + index * 64f, paint)
-        }
-        return output
-    }
-
-    private fun wrap(text: String, paint: Paint, maxWidth: Float): List<String> {
-        val lines = mutableListOf<String>()
-        var current = ""
-        text.split(Regex("\\s+")).filter { it.isNotBlank() }.forEach { word ->
-            val candidate = if (current.isBlank()) word else "$current $word"
-            if (current.isNotBlank() && paint.measureText(candidate) > maxWidth) {
-                lines += current
-                current = word
-            } else current = candidate
-        }
-        if (current.isNotBlank()) lines += current
-        return lines
-    }
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -260,8 +256,8 @@ class CreatorThumbnailMetadataSkill(
         val FRAME_INDEX = Regex("(?im)^FRAME_INDEX:\\s*(\\d{1,12})\\s*$")
         val TITLE = Regex("(?im)^THUMBNAIL_TITLE:\\s*(.{1,200})$")
         val OUTPUT_PROJECT = Regex("(?m)^Project: ([A-Za-z0-9._-]{4,64})$")
-        val OUTPUT_PATH = Regex("(?m)^File: (.+\\.jpg)$")
-        val OUTPUT_BYTES = Regex("(?m)^Bytes: (\\d+)$")
-        val OUTPUT_SHA = Regex("(?m)^SHA-256: ([a-fA-F0-9]{64})$")
+        val OUTPUT_VARIANT = Regex(
+            """(?m)^Thumbnail Variant: ([a-z_]+)\\nFile: (.+)\\nBytes: (\\d+)\\nSHA-256: ([a-fA-F0-9]{64})$"""
+        )
     }
 }
