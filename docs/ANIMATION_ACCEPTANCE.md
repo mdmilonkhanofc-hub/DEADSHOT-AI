@@ -31,7 +31,7 @@ The Personal Agent Canvas renderer now composes:
 
 The avatar remains an animated procedural 2D Compose character with 3D-style shading, not a rigged 3D model. Speaking animation follows the actual SPEAKING presence state but is not phoneme-accurate lip-sync: Android TextToSpeech does not expose reliable phoneme timing or amplitude. Never describe this implementation as full 3D or phoneme-synchronised.
 
-Automated JVM source tests in `PersonalAgentAnimationSpecTest.kt` verify exactly six unique effects, profile bounds, one-to-one mapping to the six male Personal Agents and safe fallback behavior. These tests still require execution on the exact converged HEAD.
+Automated JVM source tests in `PersonalAgentAnimationSpecTest.kt` verify exactly six unique effects, profile bounds, one-to-one mapping to the six male Personal Agents and safe fallback behavior. These tests still require execution on the exact converged HEAD. Android instrumentation source in `NavigationAccessibilitySmokeTest.kt` also composes all six avatars and checks each accessible identity; this remains unexecuted until the consolidated API-30 emulator/device test run.
 
 ## Manual acceptance on Android 11
 
