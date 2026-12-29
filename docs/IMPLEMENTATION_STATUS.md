@@ -1,6 +1,6 @@
 # DEADSHOT AI — Implementation Status
 
-**Application source baseline:** `705dc6120d41f999ef0f454d7cc4f6a171266d76`  
+**Application source baseline:** `422d8f7af0002b56312ee3d3de46e873797318a8`  
 **Working branch:** `work/phase-1-2-gap-closure`  
 **Canonical integration target:** `execution/three-phase-plan`  
 **Accepted phases:** 0/3
@@ -69,3 +69,6 @@ The current execution environment has no Gradle executable, Android SDK or ADB, 
 **Phase 2:** exact-head selector/scheduler/multi-skill/failure/cancellation/provenance/verifier/minutes/accessibility tests; compile/APK; independent review of Board permission/evidence/verifier/finalization; encrypted migration/process-death checks; target-phone caption/TalkBack/large-font/Power Saver/thermal/motion checks; eight Bangla offline voice verification; explicit sign-off.
 
 **Phase 3:** system hardening, device acceptance, consolidated CI, signing/release/rollback only after Phase 1 and Phase 2 acceptance.
+
+
+**Latest UI validation correction:** at `422d8f7af0002b56312ee3d3de46e873797318a8`, Board minutes input no longer silently truncates at 4,000 characters. It shows a live count and error, preserves the owner's text and disables finalization above the shared verifier limit. Source review only; device interaction is not tested.

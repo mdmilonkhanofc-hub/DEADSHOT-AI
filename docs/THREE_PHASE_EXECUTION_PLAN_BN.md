@@ -2,7 +2,7 @@
 
 **পরিকল্পনার অবস্থা:** কার্যকর নতুন পরিকল্পনা  
 **বাস্তবায়ন শাখা:** work/phase-1-2-gap-closure (canonical integration target: execution/three-phase-plan)  
-**কোডের ভিত্তি:** `705dc6120d41f999ef0f454d7cc4f6a171266d76` — work/phase-1-2-gap-closure source snapshot  
+**কোডের ভিত্তি:** `422d8f7af0002b56312ee3d3de46e873797318a8` — work/phase-1-2-gap-closure source snapshot  
 **মালিকানাধীন প্রকল্প:** mdmilonkhanofc-hub/DEADSHOT-AI
 
 এই নথিই পরবর্তী কাজের একমাত্র কার্যকর execution plan। আগের সংস্করণ-নির্ভর roadmap, phase count ও execution rule আর প্রযোজ্য নয়। পুরোনো implementation মুছে ফেলা হবে না; প্রয়োজনীয় বিদ্যমান কোড যাচাই করে পুনর্ব্যবহার করা হবে। কোনো feature কেবল নাম, catalog entry, screen বা placeholder থাকার কারণে Complete গণ্য হবে না।
@@ -236,7 +236,7 @@ This work is a source-level implementation increment. The acceptance register re
 
 **Working branch:** `work/phase-1-2-gap-closure`  
 **Canonical integration target:** `execution/three-phase-plan`  
-**Application source baseline:** `705dc6120d41f999ef0f454d7cc4f6a171266d76` (subsequent commits update documentation only).
+**Application source baseline:** `422d8f7af0002b56312ee3d3de46e873797318a8` (subsequent commits update documentation only).
 
 - Failed/blocked/timed-out skill results or result-count mismatch keep the agenda item open and create unresolved/disagreement records.
 - Owner instructions over 8,000 characters or rendered worker prompts over 12,000 characters are rejected; no silent truncation.
@@ -245,3 +245,8 @@ This work is a source-level implementation increment. The acceptance register re
 - Verifier/controller/UI share a 4,000-character full-review minutes bound; oversized drafts are rejected rather than truncated.
 - Motion intensity/frame cadence respond to animator scale, Power Saver and thermal state. Animator scale zero retains a 12% identity-motion floor.
 - These are source changes, not accepted test/device results. Phase 1 and Phase 2 remain NOT ACCEPTED until exact-head tests, build, independent review and Android 11+ device evidence are recorded.
+
+
+### Board minutes UI overflow correction
+
+At application source baseline `422d8f7af0002b56312ee3d3de46e873797318a8`, the minutes field no longer silently truncates owner text at 4,000 characters. It displays count/overflow feedback, preserves the full draft and disables finalization above the shared complete-review bound. Compose/physical-device validation remains open.

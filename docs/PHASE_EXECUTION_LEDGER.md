@@ -98,7 +98,7 @@ These source changes must not be described as accepted or device verified. The B
 
 No Actions run is dispatched during this implementation increment. A consolidated clean run is eligible only after Phase 1, Phase 2 and Phase 3 implementation/pre-CI reviews are complete and frozen. Record exact SHA, run URL, job outcomes and artifact checksum.
 
-## Latest source-level integrity hardening — application baseline `705dc6120d41f999ef0f454d7cc4f6a171266d76`
+## Latest source-level integrity hardening — application baseline `422d8f7af0002b56312ee3d3de46e873797318a8`
 
 - Failed/blocked/timed-out specialist results or a mismatch between requested and returned skill counts keep the active agenda checkpoint open; unresolved items and conflicts are recorded.
 - Worker prompts are not silently truncated: owner instructions are bounded at 8,000 characters, rendered prompt context at 12,000, and oversized prompts are rejected.
@@ -106,3 +106,8 @@ No Actions run is dispatched during this implementation increment. A consolidate
 - Draft minutes use a shared 4,000-character complete-review bound; oversized drafts are rejected by UI/ViewModel/controller/verifier. Limit+1 rejection test exists but is unexecuted.
 - Power Saver and thermal state further scale motion and frame publication. Animator scale zero retains the product's 12% identity-motion floor, so the UI is not fully motion-free.
 - Owner reviewer identity and review timestamp are mandatory for evidence and included in the source/provenance digest; excerpt previews are partial and a hash is not proof of source truth.
+
+
+### Board minutes input validation correction — `422d8f7af0002b56312ee3d3de46e873797318a8`
+
+The Board Room minutes field previously clipped user input with `take(4,000)`, which hid an oversized draft from the owner even though controller/verifier enforced the limit. It now preserves the full typed text, shows a live character count and explicit overflow error, and disables finalization while over `MAX_VERIFIER_MINUTES_CHARS`. The same shared controller constant is used by the UI. Source change only; Compose/device test remains pending.

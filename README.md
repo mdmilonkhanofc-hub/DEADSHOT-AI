@@ -8,7 +8,7 @@ Single-owner, Bengali-first Android personal assistant.
 - **Status:** `docs/THREE_PHASE_EXECUTION_STATUS.md`
 - **Execution ledger:** `docs/PHASE_EXECUTION_LEDGER.md`
 - **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`
-- **Application source baseline:** `705dc6120d41f999ef0f454d7cc4f6a171266d76` (29 Dec 2026; subsequent branch commits only update documents).
+- **Application source baseline:** `422d8f7af0002b56312ee3d3de46e873797318a8` (29 Dec 2026; subsequent branch commits only update documents).
 
 ## Product invariants
 

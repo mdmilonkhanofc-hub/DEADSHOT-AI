@@ -105,4 +105,9 @@ Base `execution/three-phase-plan` থেকে working branch-এ:
 - Phase 3: **BLOCKED** until Phase 1 and Phase 2 are separately accepted.
 
 
-**Application source baseline:** `705dc6120d41f999ef0f454d7cc4f6a171266d76`. Later commits after this SHA update the documentation/report only. Current GitHub compare (base `execution/three-phase-plan` → head `work/phase-1-2-gap-closure`) is the authority for the live ahead/behind count; no static commit count is embedded here.
+**Application source baseline:** `422d8f7af0002b56312ee3d3de46e873797318a8`. Later commits after this SHA update the documentation/report only. Current GitHub compare (base `execution/three-phase-plan` → head `work/phase-1-2-gap-closure`) is the authority for the live ahead/behind count; no static commit count is embedded here.
+
+
+### Final UI validation correction
+
+Board minutes field-এ আগে `take(4,000)` থাকায় text field নীরবে oversized draft কেটে দিত। সর্বশেষ source commit `422d8f7af0002b56312ee3d3de46e873797318a8`-এ এটি সরানো হয়েছে: সম্পূর্ণ draft অক্ষুণ্ণ থাকে, live character count/error দেখায় এবং ৪,০০০ অতিক্রম করলে finalize বন্ধ থাকে। এই UI interaction এখনো Compose/device test-এ যাচাই করা হয়নি।
