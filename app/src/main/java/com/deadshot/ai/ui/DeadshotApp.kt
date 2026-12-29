@@ -1704,7 +1704,7 @@ private fun SystemDashboardCard(
                                 pendingWorkflowApproval != null -> "Awaiting owner approval"
                                 else -> "No suspended approval"
                             },
-                            workflowRecoveryReview == null
+                            workflowRecoveryReview == null && pendingWorkflowApproval == null
                         )
                         DashboardStatusRow(
                             "Interrupted external execution",
