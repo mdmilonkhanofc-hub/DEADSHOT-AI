@@ -717,7 +717,7 @@ class ChatViewModel(
                     val purpose = com.deadshot.ai.core.agent.AgentRoleCatalog
                         .find(selection.roleId)?.purpose.orEmpty()
                     val capabilityPrefix = if (selection.roleId == "security_module_analyst") {
-                        "CAPABILITY: SECURITY_MODULE_BATCH\\n"
+                        "CAPABILITY: SECURITY_MODULE_BATCH\n"
                     } else ""
                     BoardRoleTaskRequest(
                         roleId = selection.roleId,
@@ -741,7 +741,7 @@ class ChatViewModel(
             },
             "board-task-fit-routing"
         )
-        val members = boardRosterResolver.resolve(meeting.teamId).members.associateBy { it.profile.characterId }
+
         for ((memberCharacterId, requests) in bundles) {
             val current = boardMeetingController.get(meetingId) ?: break
             if (current.status != com.deadshot.ai.core.board.BoardMeetingStatus.ACTIVE) break
