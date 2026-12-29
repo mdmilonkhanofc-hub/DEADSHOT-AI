@@ -6,6 +6,7 @@ import com.deadshot.ai.core.agent.AgentTask
 import com.deadshot.ai.core.agent.AgentTaskScope
 import com.deadshot.ai.core.agent.AgentWorkerResult
 import com.deadshot.ai.core.agent.SpecialistWorkerOrchestrator
+import kotlinx.coroutines.CancellationException
 import com.deadshot.ai.core.character.DebateEvidenceResolver
 import com.deadshot.ai.core.character.DebateEvidenceSource
 import java.util.UUID
@@ -142,9 +143,20 @@ class BoardMeetingWorkerCoordinator(
         }
 
         controller.setMemberState(meetingId, memberCharacterId, BoardMemberState.THINKING)
-        val report = BoardMemberSkillOrchestrator(roster, workers).execute(
-            meeting.teamId, memberCharacterId, invocations
-        )
+        val report = try {
+            BoardMemberSkillOrchestrator(roster, workers).execute(
+                meeting.teamId, memberCharacterId, invocations
+            )
+        } catch (cancelled: CancellationException) {
+            // Owner interruption returns a cancelled worker to LISTENING. Pause/Stop
+            // then atomically transition the whole roster to PAUSED/IDLE.
+            runCatching {
+                if (controller.get(meetingId)?.status == BoardMeetingStatus.ACTIVE) {
+                    controller.setMemberState(meetingId, memberCharacterId, BoardMemberState.LISTENING)
+                }
+            }
+            throw cancelled
+        }
         controller.recordWorkerResults(
             meetingId, memberCharacterId,
             report.results.map { it.workerResult }
