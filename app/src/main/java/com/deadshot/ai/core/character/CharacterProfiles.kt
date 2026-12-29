@@ -29,12 +29,16 @@ class CharacterRegistry(initial: List<CharacterProfile> = builtIns()) {
             require(profiles.values.count { it.speakerId == profile.speakerId } == 1) {
                 "Speaker IDs must be unique."
             }
+            require(profiles.values.count { it.voiceProfileId == profile.voiceProfileId } == 1) {
+                "Voice profile IDs must be unique."
+            }
         }
     }
 
     @Synchronized fun register(profile: CharacterProfile) {
         require(profiles[profile.characterId] == null) { "Character already registered." }
         require(profiles.values.none { it.speakerId == profile.speakerId }) { "Speaker ID already registered." }
+        require(profiles.values.none { it.voiceProfileId == profile.voiceProfileId }) { "Voice profile ID already registered." }
         profiles[profile.characterId] = profile
     }
 
