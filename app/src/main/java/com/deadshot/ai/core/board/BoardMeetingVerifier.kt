@@ -30,6 +30,9 @@ class BoardMeetingVerifier(
             "Only an active or paused Board Meeting can be verified."
         }
         require(session.activeSpeakerId == null) { "Wait for Board audio playback to stop before verification." }
+        require(session.activeAgendaItemId == null &&
+            session.completedAgendaItemIds.size == session.agenda.size
+        ) { "Complete every Board agenda checkpoint before independent verification." }
         val cleanMinutes = minutesDraft.trim()
         require(cleanMinutes.isNotBlank() && cleanMinutes.length <= BoardMeetingController.MAX_MINUTES_CHARS) {
             "Draft minutes are empty or exceed the Board limit."
@@ -89,7 +92,7 @@ class BoardMeetingVerifier(
             })
             appendLine("BOARD AGENDA:")
             session.agenda.forEachIndexed { index, item ->
-                appendLine("${index + 1}. ${item.title} — ${item.objective}")
+                appendLine("${index + 1}. ${if (item.id in session.completedAgendaItemIds) "COMPLETED" else "OPEN"} · ${item.title} — ${item.objective}")
             }
             appendLine("DECISION PROPOSALS: ${session.decisions.joinToString(" | ").ifBlank { "none" }}")
             appendLine("DISSENT: ${session.disagreements.joinToString(" | ").ifBlank { "none" }}")
