@@ -105,6 +105,33 @@ class OwnerAutonomyPolicyTest {
         }
     }
 
+    @Test fun mcpFinancialArgumentsCannotUseStandingAuthority() {
+        val financialCalls = listOf(
+            "MCP_TOOL_NAME: transfer\nMCP_ARGUMENTS_JSON: {\"amount\":500,\"currency\":\"BDT\"}",
+            "MCP_TOOL_NAME: adjustBalance\nMCP_ARGUMENTS_JSON: {\"wallet\":\"main\",\"amount\":20}",
+            "MCP_TOOL_NAME: checkout\nMCP_ARGUMENTS_JSON: {\"price\":\"৳500\"}"
+        )
+        financialCalls.forEach { call ->
+            assertTrue(
+                OwnerAutonomyPolicy.requiresOwnerApproval(
+                    ActionKind.MCP_TOOL_CALL,
+                    call,
+                    standingAuthorityEnabled = true
+                )
+            )
+        }
+    }
+
+    @Test fun mcpFileMovementDoesNotBecomeFinancialOnlyBecauseItUsesTransferWord() {
+        assertFalse(
+            OwnerAutonomyPolicy.requiresOwnerApproval(
+                ActionKind.MCP_TOOL_CALL,
+                "MCP_TOOL_NAME: transferFile\nMCP_ARGUMENTS_JSON: {\"source\":\"report.pdf\",\"destination\":\"archive/report.pdf\"}",
+                standingAuthorityEnabled = true
+            )
+        )
+    }
+
     @Test fun normalMessagesAndFileTransfersAreNotMistakenForPayments() {
         listOf(
             "Send an email to my colleague.",
