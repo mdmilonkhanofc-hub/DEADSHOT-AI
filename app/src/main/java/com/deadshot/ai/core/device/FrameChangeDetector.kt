@@ -8,8 +8,8 @@ import kotlin.math.abs
  * pixel buffer. This detector allocates no Bitmap and invokes no model/OCR.
  */
 object FrameChangeDetector {
-    const val GRID_COLUMNS = 32
-    const val GRID_ROWS = 18
+    const val GRID_COLUMNS = 64
+    const val GRID_ROWS = 36
     const val SAMPLE_COUNT = GRID_COLUMNS * GRID_ROWS
     private const val PER_SAMPLE_DELTA = 18
     private const val MIN_CHANGED_SAMPLES = 4
