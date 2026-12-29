@@ -18,7 +18,7 @@ object CharacterVoicePolicy {
      */
     fun preferredVoiceIndex(characterId: String, availableVoiceCount: Int): Int? {
         if (availableVoiceCount <= 0) return null
-        require(characterId.matches(Regex("[a-z][a-z0-9._-]{1,48}")))
+        require(characterId.matches(Regex("[a-z][a-z0-9._-]{1,63}")))
         return when (characterId) {
             "normal" -> 0
             "dark" -> 1
