@@ -47,7 +47,13 @@ class YouTubeChannelAnalyticsSkill(
 
         val range = resolveDateRange(task.instruction)
         val analytics = if (CreatorYouTubeCapability.READ_ANALYTICS in capabilities) {
-            runCatching { channel.analytics(range.first.toString(), range.second.toString()) }.getOrNull()
+            try {
+                channel.analytics(range.first.toString(), range.second.toString())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
         } else null
 
         val sourceSnapshot = renderSourceSnapshot(channelProfile, videos, analytics, range)
