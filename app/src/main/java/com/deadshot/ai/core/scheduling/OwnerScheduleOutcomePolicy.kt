@@ -12,10 +12,15 @@ import com.deadshot.ai.core.workflow.WorkflowStatus
  * execution and require owner review.
  */
 object OwnerScheduleOutcomePolicy {
-    fun resolve(execution: WorkflowExecutionResult?): OwnerScheduleStatus {
+    fun resolve(
+        execution: WorkflowExecutionResult?,
+        approvalCheckpointPersisted: Boolean = false
+    ): OwnerScheduleStatus {
         if (execution == null) return OwnerScheduleStatus.NEEDS_REVIEW
         return when (execution.status) {
-            WorkflowStatus.PAUSED_FOR_APPROVAL -> OwnerScheduleStatus.AWAITING_APPROVAL
+            WorkflowStatus.PAUSED_FOR_APPROVAL ->
+                if (approvalCheckpointPersisted) OwnerScheduleStatus.AWAITING_APPROVAL
+                else OwnerScheduleStatus.NEEDS_REVIEW
             WorkflowStatus.FAILED,
             WorkflowStatus.BLOCKED -> OwnerScheduleStatus.FAILED
             WorkflowStatus.COMPLETED ->
