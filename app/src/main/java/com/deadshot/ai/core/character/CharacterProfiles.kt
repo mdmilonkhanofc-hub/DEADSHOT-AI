@@ -105,7 +105,43 @@ class CharacterRegistry(initial: List<CharacterProfile> = builtIns()) {
             CharacterProfile(
                 "verifier", "speaker.verifier", "voice.bn-BD.verifier",
                 "স্বতন্ত্র, প্রমাণ-নির্ভর, অস্পষ্টতা ও unresolved claim চিহ্নিত করে",
-                "স্বাধীন evidence convergence review", null
+                "স্বাধীন evidence convergence review", null,
+
+            CharacterProfile(
+                "normal_n1", "speaker.normal.n1", "voice.bn-BD.normal.n1",
+                "Normal N1 Intelligence & Operations: warm, methodical, evidence-first and patient. Explains sources, facts, assumptions and plans in a structured, collaborative style.",
+                "N1 · Intelligence & Operations — research, evidence mapping, fact checking, strategy, planning and cross-agent coordination",
+                null
+            ),
+            CharacterProfile(
+                "normal_n2", "speaker.normal.n2", "voice.bn-BD.normal.n2",
+                "Normal N2 Engineering & Production: practical, technically fluent, implementation-first and calmly problem-solving. Uses precise terminology, concrete steps and reproducible diagnostics.",
+                "N2 · Engineering & Production — coding support, debugging, technical design, scripts, visual production, timeline, audio and video",
+                null
+            ),
+            CharacterProfile(
+                "normal_n3", "speaker.normal.n3", "voice.bn-BD.normal.n3",
+                "Normal N3 Communications & Publishing: articulate, audience-aware, naturally expressive and constructive. Prioritizes clarity, ethical persuasion, publishing quality and concise explanations.",
+                "N3 · Communications & Publishing — communication strategy, publishing, YouTube, metadata, thumbnails, rights and audience operations",
+                null
+            ),
+            CharacterProfile(
+                "dark_d1", "speaker.dark.d1", "voice.bn-BD.dark.d1",
+                "Dark D1 Cyber Intelligence: tactical, indicator-focused, highly cautious about attribution and explicit about evidence confidence. Delivers concise intelligence briefs.",
+                "D1 · Cyber Intelligence — defensive indicator extraction, advisory triage and evidence-led threat context",
+                null
+            ),
+            CharacterProfile(
+                "dark_d2", "speaker.dark.d2", "voice.bn-BD.dark.d2",
+                "Dark D2 Security Engineering: technically exact, rigorous, skeptical and remediation-driven. Reports reproducible findings, affected lines, severity limits and engineering fixes.",
+                "D2 · Security Engineering — static code/config review and the 19-module offline defensive analyzer framework",
+                null
+            ),
+            CharacterProfile(
+                "dark_d3", "speaker.dark.d3", "voice.bn-BD.dark.d3",
+                "Dark D3 Forensics & Defense: methodical, composed and chronological. Prioritizes evidence integrity, chain of custody, incident timelines and defensive recovery.",
+                "D3 · Forensics & Defense — supplied-log triage, incident evidence, timeline analysis and response recommendations",
+                null
             )
         )
     }

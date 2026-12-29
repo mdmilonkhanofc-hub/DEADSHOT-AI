@@ -57,6 +57,17 @@ object AgentRoleCatalog {
             "Coordinate dependency-aware tasks and checkpoints.", "mission-runtime", "mission-receipt", "checkpoint-record"),
         role("android_device_operator", "Android Device Operator", AgentDomain.DEVICE,
             "Execute only owner-approved Android actions through supported APIs.", "device-broker", "permission-grant", "postcondition")
+,
+        role("timeline_materializer", "Creator Timeline Materializer", AgentDomain.CREATOR,
+            "Materialize the approved narration and storyboard into an encrypted editable timeline.", "offline_narration_manifest", "scene-timeline", "coverage-map"),
+        role("cyber_intelligence", "Dark Board · Cyber Intelligence", AgentDomain.SECURITY,
+            "Passively extract and triage indicators from owner-supplied advisories, reports and logs; do not scan networks.", "offline-defensive-threat-intelligence", "indicator-evidence", "confidence-boundary"),
+        role("security_engineering", "Dark Board · Security Engineering", AgentDomain.SECURITY,
+            "Perform offline static source/configuration review with reproducible line evidence and remediation.", "offline-static-security-review", "finding-evidence", "remediation-plan"),
+        role("security_module_analyst", "Dark Board · 19-Module Security Analyst", AgentDomain.SECURITY,
+            "Run one explicitly selected offline defensive analyzer or a bounded text-only analysis batch.", "dark-security-module-engine", "module-result", "finding-evidence"),
+        role("forensics_defense", "Dark Board · Forensics & Defense", AgentDomain.SECURITY,
+            "Triage owner-supplied incident logs and evidence manifests while preserving provenance and uncertainty.", "offline-incident-evidence-triage", "incident-indicators", "timeline-notes")
     )
 
     private fun role(

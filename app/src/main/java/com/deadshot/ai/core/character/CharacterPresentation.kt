@@ -30,6 +30,13 @@ object CharacterPresentationCatalog {
         CharacterPresentation("ethicist", "নীতিবিদ", "Ethicist", "নৈতিকতা ও গোপনীয়তা", "É", 0xFF8ECBD0.toInt()),
         CharacterPresentation("futurist", "ভবিষ্যৎ বিশ্লেষক", "Futurist", "সম্ভাব্য ভবিষ্যৎ ও scenario", "F", 0xFFB49BEE.toInt()),
         CharacterPresentation("verifier", "যাচাইকারী", "Verifier", "স্বাধীন প্রমাণ যাচাই", "V", 0xFFB8C7D8.toInt())
+,
+        CharacterPresentation("normal_n1", "ইন্টেলিজেন্স ও অপারেশনস", "N1 · Intelligence & Operations", "গবেষণা, প্রমাণ ও পরিকল্পনা", "N1", 0xFF73C9EA.toInt()),
+        CharacterPresentation("normal_n2", "ইঞ্জিনিয়ারিং ও প্রোডাকশন", "N2 · Engineering & Production", "কোডিং ও প্রোডাকশন", "N2", 0xFF5FA8E8.toInt()),
+        CharacterPresentation("normal_n3", "কমিউনিকেশন ও পাবলিশিং", "N3 · Communications & Publishing", "যোগাযোগ ও প্রকাশনা", "N3", 0xFF8DB7E8.toInt()),
+        CharacterPresentation("dark_d1", "সাইবার ইন্টেলিজেন্স", "D1 · Cyber Intelligence", "ইন্ডিকেটর ও থ্রেট ইন্টেলিজেন্স", "D1", 0xFFE13C50.toInt()),
+        CharacterPresentation("dark_d2", "সিকিউরিটি ইঞ্জিনিয়ারিং", "D2 · Security Engineering", "স্ট্যাটিক বিশ্লেষণ ও প্রতিকার", "D2", 0xFFC52D45.toInt()),
+        CharacterPresentation("dark_d3", "ফরেনসিক্স ও ডিফেন্স", "D3 · Forensics & Defense", "ইনসিডেন্ট ও প্রমাণ বিশ্লেষণ", "D3", 0xFF9E283E.toInt())
     )
     private val byId = presentations.associateBy { it.characterId }
 

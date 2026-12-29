@@ -35,7 +35,12 @@ object AgentRoleSkillBindings {
         AgentRoleSkillBinding("youtube_strategist", "youtube_channel_analyst"),
         AgentRoleSkillBinding("project_archivist", "project_memory_archivist"),
         AgentRoleSkillBinding("workflow_orchestrator", "workflow_orchestrator"),
-        AgentRoleSkillBinding("android_device_operator", "android_device_operator")
+        AgentRoleSkillBinding("android_device_operator", "android_device_operator"),
+        AgentRoleSkillBinding("timeline_materializer", "creator_timeline_materializer"),
+        AgentRoleSkillBinding("cyber_intelligence", "defensive_threat_intelligence"),
+        AgentRoleSkillBinding("security_engineering", "defensive_static_security_review"),
+        AgentRoleSkillBinding("security_module_analyst", "dark_security_modules"),
+        AgentRoleSkillBinding("forensics_defense", "defensive_incident_evidence_triage")
     )
 
     private val byRole = all.associateBy { it.roleId }
