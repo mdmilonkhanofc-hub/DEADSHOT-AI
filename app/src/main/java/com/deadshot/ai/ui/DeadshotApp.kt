@@ -4939,14 +4939,13 @@ class AudioRuntimeViewModel(
 
     fun openOfflineVoiceInstaller(context: Context) {
         val intent = Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
-        if (intent.resolveActivity(context.packageManager) == null) {
-            setMessage("এই ফোনে Android TTS voice-data installer পাওয়া যায়নি। Settings → System → Languages & input → Text-to-speech output থেকে Bengali offline voice install করুন।")
-            return
-        }
         runCatching { context.startActivity(intent) }
             .onFailure {
-                setMessage("TTS voice installer খোলা যায়নি: " +
-                    (it.message ?: it.javaClass.simpleName))
+                setMessage(
+                    "TTS voice installer খোলা যায়নি: " +
+                        (it.message ?: it.javaClass.simpleName) +
+                        ". Settings → System → Languages & input → Text-to-speech output থেকে Bengali offline voice install করুন।"
+                )
             }
     }
 
