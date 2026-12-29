@@ -49,11 +49,11 @@ The legacy catalog/profile files do not establish a complete text-to-image or im
 
 ## Current branch source inventory (2026-12-29)
 
-- Audited source HEAD after Creator Audio/Timeline fast-forward integration: `b3ea7a751068e6b03e929f082a20e3bb11b39bc1`.
+- Audited source HEAD after Creator Audio/Timeline fast-forward integration: `5f20cee349010ffa47cb7afee7dca43a675b9a6b`.
 - 164 production Kotlin files, 56 JVM test files and 6 Android instrumentation files.
 - Motion, Chat microphone, contextual navigation, GitHub REST connector, BM25 re-ranking, bounded Office import/export, ten-phase live dashboard and explicit cancellation-safe execution paths exist in source. Creator Audio/Timeline now adds registered visual clip move/trim editing, constrained declarative Motion Code, owner-approved soundtrack stem validation and sound-design receipts. The dashboard distinguishes registered/runtime evidence from accepted phase completion.
 - Owner cancellation is propagated through skills, missions, workflow motion, provider/voice/memory/MCP/GitHub/owner authority and Google OAuth refresh. Scheduled jobs persist cancellation or NEEDS_REVIEW state to prevent automatic replay after uncertain side effects. Source additions include three JVM cancellation tests; they are not verified until run.
-- The timeline editor uses optimistic SHA-256 locking, narration-beat/project bounds, encrypted versioned saves and preview-approval invalidation. Soundtrack receipts bind exact input tracks and the master output. These code paths and their new JVM test sources have not been run.
+- The timeline editor uses optimistic SHA-256 locking, narration-beat/project bounds, encrypted versioned saves, preview-approval invalidation and cancellation propagation with a non-cancellable save/revoke commit. Soundtrack receipts bind exact input tracks and the master output. These code paths and their new JVM test sources have not been run.
 - No APK has been produced from this HEAD. Current manual Actions dispatch has not been run.
 
 ## Ongoing intake policy
