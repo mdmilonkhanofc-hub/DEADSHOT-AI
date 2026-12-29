@@ -385,7 +385,7 @@ internal fun BoardRoomPanel(
                     Text("VERIFIER-GATED MINUTES", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = minutesDraft,
-                        onValueChange = { minutesDraft = it.take(20_000) },
+                        onValueChange = { minutesDraft = it.take(4_000) },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Draft meeting minutes") },
                         placeholder = { Text("প্রস্তাবিত সিদ্ধান্ত, dissent ও open item লিখুন") },
