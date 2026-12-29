@@ -67,7 +67,7 @@ Tests source branch-এ যোগ করা হয়েছে; **কোনো test
 Base `execution/three-phase-plan` থেকে working branch-এ:
 
 - **24টি file changed**
-- **95টি commit ahead**
+- Working branch base branch-এর চেয়ে ahead; exact commit count PR compare-এ live থাকে।
 - নতুন source classes: `BoardTaskFitSelector`, `BoardMeetingTurnScheduler`, `BoardMeetingVerifier`
 - Updated source surfaces: Board controller, coordinator, encrypted store, evidence resolver/model, DI, ChatViewModel, Board UI, motion runtime
 - Added/expanded 7টি targeted test surface
