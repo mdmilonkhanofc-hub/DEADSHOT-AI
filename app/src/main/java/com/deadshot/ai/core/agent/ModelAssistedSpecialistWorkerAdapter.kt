@@ -65,7 +65,7 @@ class ModelAssistedSpecialistWorkerAdapter(
         return AgentWorkerResult(
             taskId = task.id,
             roleId = roleId,
-            status = AgentExecutionStatus.SUCCEEDED,
+            status = AgentExecutionStatus.SUCCEEDED_UNVERIFIED,
             output = "TEXT-ONLY SPECIALIST OUTPUT — no production artifact, external action or independent QA was executed.\n\n" + response.text.take(task.scope.maxOutputChars),
             adapterId = adapterId,
             adapterVersion = version,
