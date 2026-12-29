@@ -28,6 +28,9 @@ class EncryptedDebateSessionStore(
 
     override fun loadAll(): List<DebateSession> = synchronized(lock) {
         if (!file.exists()) return@synchronized emptyList()
+        require(file.length() in (HEADER.size + 1 + 12 + 16).toLong()..MAX_STORE_BYTES.toLong()) {
+            "Encrypted Debate session store size is invalid."
+        }
         val encoded = file.readBytes()
         require(encoded.size in (HEADER.size + 1 + 12 + 16)..MAX_STORE_BYTES) {
             "Encrypted Debate session store size is invalid."
@@ -125,9 +128,6 @@ class EncryptedDebateSessionStore(
         return (0 until array.length()).map { sessionIndex ->
             val item = array.getJSONObject(sessionIndex)
             val turnsArray = item.getJSONArray("turns")
-            require(turnsArray.length() <= MAX_TURNS_PER_SESSION) {
-                "A saved Debate transcript exceeds the recovery limit."
-            }
             val turns = (0 until turnsArray.length()).map { turnIndex ->
                 val turn = turnsArray.getJSONObject(turnIndex)
                 DebateTurn(
@@ -156,7 +156,7 @@ class EncryptedDebateSessionStore(
     }
 
     private fun strings(values: List<String>): JSONArray = JSONArray().apply {
-        values.forEach(::put)
+        values.forEach { value -> put(value) }
     }
 
     private fun readStrings(array: JSONArray, maxItems: Int): List<String> {
@@ -191,7 +191,6 @@ class EncryptedDebateSessionStore(
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val SCHEMA_VERSION = 1
         private const val MAX_SESSIONS = 25
-        private const val MAX_TURNS_PER_SESSION = 20_000
         private const val MAX_EVIDENCE_IDS = 8
         private const val MAX_STORE_BYTES = 12 * 1024 * 1024
         private val HEADER = byteArrayOf(0x44, 0x53, 0x44, 0x42, 0x54, 0x01)
