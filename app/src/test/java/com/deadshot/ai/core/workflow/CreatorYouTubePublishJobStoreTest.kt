@@ -74,12 +74,10 @@ class CreatorYouTubePublishJobStoreTest {
     @Test
     fun publicUploadApprovalIsRejectedBeforePrivateStaging() {
         val store = store()
-        val draft = store.saveDraft(newJob(CreatorYouTubeVisibility.PUBLIC))
         val failure = runCatching {
-            store.approve(draft.id, approval(draft, CreatorYouTubeVisibility.PUBLIC))
+            store.saveDraft(newJob(CreatorYouTubeVisibility.PUBLIC))
         }
         assertTrue(failure.isFailure)
-        assertEquals(CreatorYouTubeJobState.DRAFT, store.get(draft.id)?.state)
     }
 
     @Test
