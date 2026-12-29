@@ -514,6 +514,29 @@ class ChatViewModel(
             .onFailure { viewModelScope.launch { chats.add("assistant", "Debate stop হয়নি: " + (it.message ?: "unknown error"), "debate-control-error") } }
     }
 
+    fun verifyDebate() {
+        val session = debateState.value.session ?: return
+        viewModelScope.launch {
+            runCatchingCancellable { debateRuntime.verifyIndependently(session.id) }
+                .onSuccess { verified ->
+                    chats.add(
+                        "assistant",
+                        "Independent verifier: ${verified.verifierId ?: "unavailable"}\n" +
+                            "State: ${verified.state.name}\n" +
+                            (verified.verifierSummary ?: "কোনো verifier summary পাওয়া যায়নি।"),
+                        "debate-verification"
+                    )
+                }
+                .onFailure { failure ->
+                    chats.add(
+                        "assistant",
+                        "Debate verification blocked: " + (failure.message ?: failure.javaClass.simpleName),
+                        "debate-verification-blocked"
+                    )
+                }
+        }
+    }
+
     fun selectCharacterMode(mode: AssistantCharacterMode) {
         if (characterMode.value == mode) return
         if (!characterModeStore.select(mode)) {
@@ -2284,7 +2307,22 @@ private fun ChatScreen(
                         state = debateState,
                         onPause = { vm.pauseDebate() },
                         onResume = { vm.resumeDebate() },
-                        onStop = { vm.stopDebate() }
+                        onStop = { vm.stopDebate() },
+                        onVerify = { vm.verifyDebate() }
+                    )
+                }
+            }
+            if (debateState.session == null && debateState.lastError != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFF351D27),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        "Debate session recovery unavailable: ${debateState.lastError}. Existing encrypted data was not overwritten.",
+                        modifier = Modifier.padding(12.dp),
+                        color = Color(0xFFFFB4AB),
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
@@ -2627,7 +2665,8 @@ private fun DebateSessionCard(
     state: DebateRuntimeState,
     onPause: () -> Unit,
     onResume: () -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    onVerify: () -> Unit
 ) {
     val session = state.session ?: return
     val motionFrame by LocalMotionFrame.current
@@ -2709,6 +2748,13 @@ private fun DebateSessionCard(
                 }
             }
 
+            session.verifierSummary?.let {
+                Text(
+                    "Independent verifier: " + it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
             state.lastVoiceMessage?.let {
                 Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -2721,6 +2767,11 @@ private fun DebateSessionCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if ((session.state == DebateState.OPEN || session.state == DebateState.PAUSED) &&
+                    session.turns.any { it.evidenceIds.isNotEmpty() }
+                ) {
+                    OutlinedButton(enabled = !state.busy, onClick = onVerify) { Text("Independent verify") }
+                }
                 if (session.state == DebateState.OPEN) {
                     OutlinedButton(enabled = !state.busy, onClick = onPause) { Text("Pause") }
                 } else if (session.state == DebateState.PAUSED) {
