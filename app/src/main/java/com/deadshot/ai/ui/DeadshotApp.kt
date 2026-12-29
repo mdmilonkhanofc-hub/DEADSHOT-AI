@@ -104,6 +104,7 @@ import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.agent.AgentRoleCatalog
 import com.deadshot.ai.core.acceptance.PhaseAcceptanceLedger
 import com.deadshot.ai.core.workflow.PendingWorkflowApproval
+import com.deadshot.ai.core.workflow.PendingWorkflowRecovery
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelProfile
@@ -196,6 +197,7 @@ class ChatViewModel(
     val motionSource = motionRuntime.source
     val audioState = AudioUiStateStore.state
     val pendingApproval = commandExecutor.pendingApproval
+    val recoveryReview = commandExecutor.recoveryReview
     val debateState = debateRuntime.state
     private val mutableBusy = MutableStateFlow(false)
     private var activeSendJob: Job? = null
@@ -213,6 +215,16 @@ class ChatViewModel(
                         "আগের pending workflow approval encrypted checkpoint থেকে restore হয়েছে। Approve করার আগে workflow, step এবং exact instruction যাচাই করুন। Approval-এর মেয়াদ সীমিত।",
                         "workflow-approval-restored"
                     )
+                } else {
+                    commandExecutor.recoveryReview.value?.let { recovery ->
+                        chats.add(
+                            "assistant",
+                            "একটি আগে অনুমোদিত action process বন্ধ হওয়ার সময় চলমান ছিল। সেটি পুনরায় চালানো হয়নি। " +
+                                "Remote system-এ ফলাফল পরীক্ষা করে Recovery Review card acknowledge করুন। Step: " +
+                                recovery.stepId + " · " + recovery.actionKind,
+                            "workflow-approval-recovery-required"
+                        )
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -281,6 +293,31 @@ class ChatViewModel(
                         (failure.message ?: failure.javaClass.simpleName) +
                         ". Pending action approve বা replay করা হয়নি।",
                     "workflow-approval-reject-error"
+                )
+            }
+        }
+    }
+
+    fun acknowledgeInterruptedWorkflowReview() {
+        val recovery = recoveryReview.value ?: return
+        if (busy.value) return
+        viewModelScope.launch {
+            try {
+                if (!commandExecutor.acknowledgeInterruptedExecution(recovery.requestId)) return@launch
+                chats.add(
+                    "assistant",
+                    "Recovery review acknowledge করা হয়েছে। আগের action আর স্বয়ংক্রিয়ভাবে বা পুনরায় execute হবে না।",
+                    "workflow-approval-recovery-acknowledged"
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                chats.add(
+                    "assistant",
+                    "Recovery marker নিরাপদে clear করা যায়নি: " +
+                        (failure.message ?: failure.javaClass.simpleName) +
+                        ". কোনো action পুনরায় চালানো হয়নি।",
+                    "workflow-approval-recovery-error"
                 )
             }
         }
@@ -1832,6 +1869,7 @@ private fun ChatScreen(
     }
     val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
     val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
+    val recoveryReview by vm.recoveryReview.collectAsStateWithLifecycle()
     val debateState by vm.debateState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
@@ -1981,6 +2019,17 @@ private fun ChatScreen(
                                 busy = busy,
                                 onApprove = { vm.approvePendingWorkflowAction() },
                                 onReject = { vm.rejectPendingWorkflowAction() }
+                            )
+                        }
+                    }
+                }
+                recoveryReview?.let { recovery ->
+                    item(key = "workflow-recovery-review-" + recovery.requestId) {
+                        MotionEntrance(key = "workflow-recovery-" + recovery.requestId, durationMillis = 420L) {
+                            WorkflowRecoveryReviewCard(
+                                recovery = recovery,
+                                busy = busy,
+                                onAcknowledge = { vm.acknowledgeInterruptedWorkflowReview() }
                             )
                         }
                     }
@@ -2692,6 +2741,60 @@ private fun WorkflowApprovalCard(
                     enabled = !busy,
                     onClick = onReject
                 ) { Text("Reject") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkflowRecoveryReviewCard(
+    recovery: PendingWorkflowRecovery,
+    busy: Boolean,
+    onAcknowledge: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF3A241D))
+    ) {
+        Column(
+            Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "EXTERNAL RESULT NEEDS REVIEW",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFFFC66D)
+                )
+                Spacer(Modifier.weight(1f))
+                Text("NO REPLAY", style = MaterialTheme.typography.labelSmall)
+            }
+            Text(recovery.workflowTitle, style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Step: " + recovery.stepId + " · Skill: " + recovery.skillId +
+                    " · Action: " + recovery.actionKind,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(recovery.instruction, style = MaterialTheme.typography.bodySmall)
+            Text(
+                "এই action owner approval-এর পর শুরু হয়েছিল, কিন্তু process বন্ধ হওয়ায় remote result নিশ্চিত করা যায়নি। আগে সংশ্লিষ্ট service/app-এ ফলাফল ও side effect পরীক্ষা করুন। এই card acknowledge করলে কেবল recovery marker মুছবে; action আবার চলবে না।",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "Approval created: " + java.text.DateFormat.getDateTimeInstance().format(
+                    java.util.Date(recovery.approvalCreatedAtEpochMillis)
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                enabled = !busy,
+                onClick = onAcknowledge,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("I reviewed the external result")
             }
         }
     }
