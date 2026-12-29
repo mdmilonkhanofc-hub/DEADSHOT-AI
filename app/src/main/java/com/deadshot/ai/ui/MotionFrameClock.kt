@@ -70,14 +70,15 @@ val LocalMotionFrame = staticCompositionLocalOf<State<MotionFrame>> {
     mutableStateOf(MotionFrame())
 }
 
+val LocalMotionIntensity = staticCompositionLocalOf { 1f }
+
 @Composable
-fun rememberMotionFrameClock(): State<MotionFrame> {
-    val state = remember { mutableStateOf(MotionFrame()) }
+fun rememberMotionIntensity(): Float {
     val context = LocalContext.current
-    // Respect Android's reduced-animation preference without fully disabling
-    // the owner's requested identity motion: scale amplitude and publish fewer
-    // UI frames rather than snapping every animated element off.
-    val intensity = remember(context) {
+    return remember(context) {
+        // Respect Android's reduced-animation preference without fully disabling
+        // the owner's requested identity motion. A zero system scale becomes a
+        // subtle, non-zero 12% identity motion rather than a bright animation.
         val systemScale = runCatching {
             Settings.Global.getFloat(
                 context.contentResolver,
@@ -87,6 +88,12 @@ fun rememberMotionFrameClock(): State<MotionFrame> {
         }.getOrDefault(1f)
         if (systemScale <= 0.01f) 0.12f else systemScale.coerceIn(0.2f, 1f)
     }
+}
+
+@Composable
+fun rememberMotionFrameClock(): State<MotionFrame> {
+    val state = remember { mutableStateOf(MotionFrame()) }
+    val intensity = rememberMotionIntensity()
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner, intensity) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
