@@ -1,6 +1,15 @@
 package com.deadshot.ai.core.workflow
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.os.StatFs
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.UUID
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -16,6 +25,138 @@ class CreatorYouTubePublishCoordinator(
     private val jobs: CreatorYouTubePublishJobStore,
     private val youtube: CreatorYouTubeChannelManager
 ) {
+    /** Imports a selected MP4 into app-private storage and creates a PRIVATE upload draft. */
+    suspend fun importPrivateDraft(
+        resolver: ContentResolver,
+        uri: Uri
+    ): CreatorYouTubePublishJob = withContext(Dispatchers.IO) {
+        val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (column >= 0) cursor.getString(column) else null
+                } else null
+            }.orEmpty().ifBlank { "video.mp4" }
+        require(displayName.endsWith(".mp4", ignoreCase = true)) {
+            "Choose a final MP4 video file."
+        }
+        val mimeType = resolver.getType(uri)
+        require(mimeType == null || mimeType.equals("video/mp4", ignoreCase = true)) {
+            "The selected file is not reported as video/mp4."
+        }
+
+        val directory = File(privateProjectsRoot, "youtube-staging").canonicalFile
+        if (!directory.exists() && !directory.mkdirs()) throw IOException("Could not create private YouTube staging storage.")
+        val freeBytes = StatFs(directory.absolutePath).availableBytes
+        val usableBytes = (freeBytes - MINIMUM_REMAINING_FREE_BYTES).coerceAtLeast(0L)
+        require(usableBytes >= MINIMUM_USABLE_VIDEO_BYTES) {
+            "Not enough free phone storage. Keep at least 512 MiB free after importing the video."
+        }
+        val temporary = File.createTempFile(".youtube-import-", ".part", directory)
+        val destination = File(directory, UUID.randomUUID().toString().replace("-", "") + ".mp4")
+        val digest = MessageDigest.getInstance("SHA-256")
+        var copied = 0L
+        try {
+            val input = resolver.openInputStream(uri)
+                ?: throw IOException("Android could not open the selected MP4.")
+            input.use { source ->
+                FileOutputStream(temporary).use { target ->
+                    val buffer = ByteArray(COPY_BUFFER_BYTES)
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        require(copied <= MAX_VIDEO_BYTES && copied <= usableBytes) {
+                            "The MP4 exceeds the available private staging storage limit."
+                        }
+                        digest.update(buffer, 0, count)
+                        target.write(buffer, 0, count)
+                    }
+                    target.flush()
+                    target.fd.sync()
+                }
+            }
+            require(copied >= MINIMUM_VIDEO_BYTES) { "The selected MP4 is empty or too small." }
+            val header = ByteArray(12)
+            FileInputStream(temporary).use { input ->
+                require(input.read(header) == header.size &&
+                    String(header, 4, 4, Charsets.US_ASCII) == "ftyp"
+                ) { "The selected file does not have an MP4 ftyp container header." }
+            }
+            if (!temporary.renameTo(destination)) throw IOException("Could not commit the private MP4 import.")
+            val title = displayName.removeSuffix(".mp4").removeSuffix(".MP4")
+                .replace(Regex("\\s+"), " ").trim().take(100).ifBlank { "Untitled video" }
+            val metadata = CreatorYouTubeMetadata(
+                title = title,
+                description = "Private upload draft. Review the video, title, description, audience and visibility before approving any YouTube action.",
+                hashtags = emptyList(),
+                tags = emptyList(),
+                chapters = emptyList(),
+                keyPoints = listOf("Content and claims require owner review before publication."),
+                categoryId = "27",
+                language = "bn",
+                madeForKids = false,
+                thumbnailPath = null
+            )
+            val job = CreatorYouTubePublishJob(
+                id = destination.nameWithoutExtension,
+                projectId = "youtube-staging",
+                videoPath = destination.canonicalPath,
+                videoSha256 = digest.digest().joinToString("") { "%02x".format(it) },
+                metadata = metadata,
+                metadataSha256 = metadata.sha256(),
+                visibility = CreatorYouTubeVisibility.PRIVATE
+            )
+            saveDraft(job)
+        } catch (error: Throwable) {
+            temporary.delete()
+            destination.delete()
+            throw error
+        } finally {
+            if (temporary.exists()) temporary.delete()
+        }
+    }
+
+    fun getJob(jobId: String): CreatorYouTubePublishJob? = jobs.get(jobId)
+    fun listJobs(): List<CreatorYouTubePublishJob> = jobs.list()
+
+    /** This method is called only by the explicit owner-review button in Settings. */
+    fun confirmPrivateUpload(jobId: String): CreatorYouTubePublishJob {
+        val job = requireNotNull(jobs.get(jobId)) { "YouTube upload draft was not found." }
+        val now = System.currentTimeMillis()
+        val receipt = CreatorYouTubePublishApproval(
+            videoSha256 = job.videoSha256,
+            metadataSha256 = job.metadataSha256,
+            visibility = CreatorYouTubeVisibility.PRIVATE,
+            approvedAtEpochMillis = now,
+            ownerConfirmed = true,
+            expiresAtEpochMillis = now + OWNER_APPROVAL_TTL_MS
+        )
+        return approvePrivateUpload(jobId, receipt)
+    }
+
+    /** Separate explicit owner review for PUBLIC or UNLISTED visibility. */
+    fun confirmVisibilityChange(
+        jobId: String,
+        visibility: CreatorYouTubeVisibility
+    ): CreatorYouTubePublishJob {
+        require(visibility != CreatorYouTubeVisibility.PRIVATE)
+        val job = requireNotNull(jobs.get(jobId)) { "YouTube upload job was not found." }
+        require(job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE)
+        val now = System.currentTimeMillis()
+        return approveVisibilityChange(
+            jobId,
+            CreatorYouTubePublishApproval(
+                videoSha256 = job.videoSha256,
+                metadataSha256 = job.metadataSha256,
+                visibility = visibility,
+                approvedAtEpochMillis = now,
+                ownerConfirmed = true,
+                expiresAtEpochMillis = now + OWNER_APPROVAL_TTL_MS
+            )
+        )
+    }
+
     fun saveDraft(job: CreatorYouTubePublishJob): CreatorYouTubePublishJob {
         val video = resolveApprovedVideo(job.videoPath)
         require(video.isFile && video.canRead()) { "The selected final MP4 is missing or unreadable." }
@@ -43,6 +184,10 @@ class CreatorYouTubePublishCoordinator(
     }
 
     suspend fun uploadPrivate(jobId: String): CreatorYouTubePublishJob {
+        val capabilities = youtube.grantedCapabilities()
+        require(CreatorYouTubeCapability.UPLOAD_VIDEO in capabilities) {
+            "Grant the separate YouTube upload scope before starting a private upload."
+        }
         val approved = requireNotNull(jobs.get(jobId)) { "YouTube upload job was not found." }
         require(approved.state == CreatorYouTubeJobState.APPROVED)
         require(approved.visibility == CreatorYouTubeVisibility.PRIVATE)
@@ -105,6 +250,10 @@ class CreatorYouTubePublishCoordinator(
     ): CreatorYouTubePublishJob = jobs.approveVisibilityChange(jobId, receipt)
 
     suspend fun applyApprovedVisibilityChange(jobId: String): CreatorYouTubePublishJob {
+        val capabilities = youtube.grantedCapabilities()
+        require(CreatorYouTubeCapability.CHANGE_VISIBILITY in capabilities) {
+            "Grant the separate YouTube channel-management scope before changing visibility."
+        }
         val job = requireNotNull(jobs.get(jobId)) { "YouTube upload job was not found." }
         require(job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_APPROVED)
         val videoId = job.youtubeVideoId?.takeIf(String::isNotBlank)
@@ -167,6 +316,15 @@ class CreatorYouTubePublishCoordinator(
             digest.update(buffer, 0, count)
         }
         digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private companion object {
+        const val COPY_BUFFER_BYTES = 256 * 1024
+        const val MINIMUM_VIDEO_BYTES = 16L * 1024L
+        const val MINIMUM_USABLE_VIDEO_BYTES = 16L * 1024L
+        const val MAX_VIDEO_BYTES = 1_500L * 1024L * 1024L
+        const val MINIMUM_REMAINING_FREE_BYTES = 512L * 1024L * 1024L
+        const val OWNER_APPROVAL_TTL_MS = 5L * 60L * 1000L
     }
 
     private fun sha256(value: String): String =
