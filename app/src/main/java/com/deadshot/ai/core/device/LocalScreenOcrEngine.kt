@@ -101,7 +101,7 @@ class LocalScreenOcrEngine(context: Context) {
         if (!tessData.isDirectory && !tessData.mkdirs()) {
             throw IllegalStateException("Could not prepare private screen OCR model storage.")
         }
-        for (model in MODELS) {
+        for (model in ScreenOcrModelCatalog.models) {
             val destination = File(tessData, model.fileName)
             if (isVerified(destination, model)) continue
 
@@ -112,7 +112,7 @@ class LocalScreenOcrEngine(context: Context) {
         }
     }
 
-    private fun isVerified(file: File, model: OcrModel): Boolean =
+    private fun isVerified(file: File, model: ScreenOcrModelSpec): Boolean =
         file.isFile &&
             file.length() in 1..model.maximumBytes &&
             sha256(file).equals(model.sha256, ignoreCase = true)
@@ -190,14 +190,6 @@ class LocalScreenOcrEngine(context: Context) {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private data class OcrModel(
-        val language: String,
-        val fileName: String,
-        val downloadUrl: String,
-        val sha256: String,
-        val maximumBytes: Long
-    )
-
     private companion object {
         const val LANGUAGES = "ben+eng"
         const val MAX_JPEG_BYTES = 2 * 1024 * 1024
@@ -207,22 +199,5 @@ class LocalScreenOcrEngine(context: Context) {
         const val COPY_BUFFER_BYTES = 64 * 1024
         const val CONNECT_TIMEOUT_MS = 15_000
         const val READ_TIMEOUT_MS = 90_000
-        const val MODEL_REVISION = "87416418657359cb625c412a48b6e1d6d41c29bd"
-        val MODELS = listOf(
-            OcrModel(
-                "ben",
-                "ben.traineddata",
-                "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$MODEL_REVISION/ben.traineddata",
-                "31163084c279aaebd376216f0c3d5c17ad4b5fee8db49dae79c20000b5de5964",
-                1_500_000L
-            ),
-            OcrModel(
-                "eng",
-                "eng.traineddata",
-                "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$MODEL_REVISION/eng.traineddata",
-                "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
-                6_000_000L
-            )
-        )
     }
 }
