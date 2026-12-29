@@ -76,11 +76,32 @@ class OwnerTaskScheduler(
 
     suspend fun cancel(id: String): Boolean {
         val current = store.find(id) ?: return false
-        workManager.cancelUniqueWork(uniqueName(id)).await()
-        store.update(id) {
-            it.copy(enabled = false, status = OwnerScheduleStatus.CANCELLED)
+        if (current.status !in setOf(
+                OwnerScheduleStatus.SCHEDULED,
+                OwnerScheduleStatus.RUNNING,
+                OwnerScheduleStatus.AWAITING_APPROVAL
+            )
+        ) {
+            return false
         }
-        return current.enabled
+        workManager.cancelUniqueWork(uniqueName(id)).await()
+        var cancelled = false
+        store.update(id) { latest ->
+            if (latest.status in setOf(
+                    OwnerScheduleStatus.SCHEDULED,
+                    OwnerScheduleStatus.RUNNING,
+                    OwnerScheduleStatus.AWAITING_APPROVAL
+                )
+            ) {
+                cancelled = true
+                latest.copy(
+                    enabled = false,
+                    status = OwnerScheduleStatus.CANCELLED,
+                    lastResult = "Cancelled by owner. Any earlier external side effects must be checked before creating a replacement task."
+                )
+            } else latest
+        }
+        return cancelled
     }
 
     suspend fun list(): List<OwnerScheduledTask> = store.list()
