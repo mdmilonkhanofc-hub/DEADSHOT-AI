@@ -284,11 +284,27 @@ class ChatViewModel(
                         )
                         return@launch
                     }
-                    if (scheduled.status == OwnerScheduleStatus.RUNNING) {
-                        ownerTaskScheduler.markAwaitingApproval(
+                    if (scheduled.status == OwnerScheduleStatus.RUNNING &&
+                        !ownerTaskScheduler.markAwaitingApproval(
                             scheduleId,
                             "Exact owner approval is available in the Chat workflow card."
                         )
+                    ) {
+                        chats.add(
+                            "assistant",
+                            "Schedule-টি ইতিমধ্যে cancel বা reconcile হয়েছে। পুরোনো approval দিয়ে action চালানো হয়নি।",
+                            "workflow-approval-schedule-blocked"
+                        )
+                        return@launch
+                    }
+                    val claimed = ownerTaskScheduler.claimApprovalExecution(scheduleId)
+                    if (claimed == null) {
+                        chats.add(
+                            "assistant",
+                            "অন্য কোনো process schedule approval claim করেছে অথবা schedule state বদলে গেছে। কোনো দ্বিতীয় action execute করা হয়নি।",
+                            "workflow-approval-claim-blocked"
+                        )
+                        return@launch
                     }
                 }
                 val result = commandExecutor.approvePending(request.requestId)
