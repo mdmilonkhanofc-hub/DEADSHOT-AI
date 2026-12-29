@@ -359,6 +359,11 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 "Close background apps, refresh RAM and retry. The local text model is the only model loaded here."
         }
 
+        // A failed native load leaves the singleton engine in Error. Reset it before
+        // retrying so a transient OOM or context setup failure does not poison all retries.
+        if (engine.state.value is InferenceEngine.State.Error) {
+            engine.cleanUp()
+        }
         val initialized = withTimeout(90_000L) {
             engine.state.first {
                 it is InferenceEngine.State.Initialized || it is InferenceEngine.State.Error
@@ -367,7 +372,10 @@ class LocalLlamaRuntime private constructor(context: Context) {
         if (initialized is InferenceEngine.State.Error) {
             throw IllegalStateException("Native llama.cpp initialization failed.", initialized.exception)
         }
-        engine.loadModel(model.absolutePath)
+        engine.loadModel(
+            model.absolutePath,
+            contextLengthOverride = if (selectedModelId == MODEL_ID_QWEN25) QWEN_CONTEXT_TOKENS else 0
+        )
         val systemPrompt =
             "You are DEADSHOT, powered locally by Qwen2.5-1.5B-Instruct. You are the single Master Brain for this device. " +
                 "Answer in the user's language, including Bengali and English. Be accurate, admit uncertainty, and never claim an action was completed unless a verified tool result confirms it. " +

@@ -86,7 +86,7 @@ internal class InferenceEngineImpl private constructor(
     private external fun init(nativeLibDir: String)
 
     @FastNative
-    private external fun load(modelPath: String): Int
+    private external fun load(modelPath: String, contextLengthOverride: Int): Int
 
     @FastNative
     private external fun getLoadProgress(): Float
@@ -158,7 +158,7 @@ internal class InferenceEngineImpl private constructor(
     /**
      * Load the LLM
      */
-    override suspend fun loadModel(pathToModel: String) =
+    override suspend fun loadModel(pathToModel: String, contextLengthOverride: Int) =
         withContext(llamaDispatcher) {
             check(_state.value is InferenceEngine.State.Initialized) {
                 "Cannot load model in ${_state.value.javaClass.simpleName}!"
@@ -183,9 +183,16 @@ internal class InferenceEngineImpl private constructor(
                     }
                 }
                 try {
-                    load(pathToModel).let {
-                        // TODO-han.yin: find a better way to pass other error codes
-                        if (it != 0) throw UnsupportedArchitectureException()
+                    require(contextLengthOverride >= 0) { "Context length override cannot be negative." }
+                    val loadResult = load(pathToModel, contextLengthOverride)
+                    when (loadResult) {
+                        0 -> Unit
+                        2 -> throw IllegalArgumentException("Unsupported local model context override.")
+                        3 -> throw IOException(
+                            "The pinned Qwen2.5 32K context override was not accepted by llama.cpp. " +
+                                "The model was not loaded with a reduced context."
+                        )
+                        else -> throw UnsupportedArchitectureException()
                     }
                     progressPoller.cancelAndJoin()
                     _loadProgress.value = 0.93f

@@ -3,6 +3,7 @@
 #include <iomanip>
 #include <cmath>
 #include <algorithm>
+#include <cstring>
 #include <atomic>
 #include <vector>
 #include <exception>
@@ -68,17 +69,36 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstring jmodel_path) {
+Java_com_arm_aichat_internal_InferenceEngineImpl_load(
+        JNIEnv *env, jobject, jstring jmodel_path, jint context_length_override) {
     llama_model_params model_params = llama_model_default_params();
     // Keep model weights file-backed and reclaimable under Android memory pressure.
     // The pinned llama.cpp API replaced use_mmap/use_mlock with load_mode/lazy_mode.
     model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
     model_params.lazy_mode = LLAMA_LAZY_MODE_AUTO;
+    // This override is supplied only for the pinned Qwen2.5-1.5B-Instruct
+    // artifact. Other imported GGUF models keep their own metadata untouched.
+    const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
+    if (model_path == nullptr) return 1;
+
+    llama_model_kv_override context_overrides[2]{};
+    if (context_length_override > 0) {
+        if (context_length_override != 32_768) {
+            env->ReleaseStringUTFChars(jmodel_path, model_path);
+            return 2;
+        }
+        context_overrides[0].tag = LLAMA_KV_OVERRIDE_TYPE_INT;
+        std::strncpy(
+            context_overrides[0].key,
+            "qwen2.context_length",
+            sizeof(context_overrides[0].key) - 1
+        );
+        context_overrides[0].val_i64 = context_length_override;
+        model_params.kv_overrides = context_overrides;
+    }
     model_params.progress_callback = model_load_progress_callback;
     model_params.progress_callback_user_data = nullptr;
     g_model_load_progress.store(0.0f, std::memory_order_relaxed);
-
-    const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
     LOGd("%s: Loading model from: \n%s\n", __func__, model_path);
 
     auto *model = llama_model_load_from_file(model_path, model_params);
@@ -88,6 +108,14 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstr
     }
     g_model = model;
     g_context_size = llama_model_n_ctx_train(g_model);
+    if (context_length_override > 0 && g_context_size != context_length_override) {
+        LOGe("Qwen context metadata override was not applied (expected %d, got %d).",
+             context_length_override, g_context_size);
+        llama_model_free(g_model);
+        g_model = nullptr;
+        g_context_size = 0;
+        return 3;
+    }
     if (g_context_size <= OVERFLOW_HEADROOM + 64) {
         llama_model_free(g_model);
         g_model = nullptr;
