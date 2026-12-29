@@ -99,6 +99,27 @@ class BoardMeetingVerificationTest {
     }
 
     @Test
+    fun attachingAnotherOwnerReviewedSourceInvalidatesPriorVerification() {
+        val controller = controller(evidenceResolver())
+        val id = createMeeting(controller)
+        controller.recordWorkerResult(id, "normal_n1", citedWorkerResult())
+        val current = controller.get(id)!!
+        controller.recordVerification(
+            id,
+            BoardMeetingController.INDEPENDENT_VERIFIER_ID,
+            listOf("source-1"),
+            passed = true,
+            summary = "The first source supports the claim.",
+            minutesDraft = "The first source supports the claim.",
+            transcriptSha256 = controller.transcriptDigest(current)
+        )
+
+        val updated = controller.attachEvidenceIds(id, listOf("source-2"))
+        assertEquals(listOf("source-1", "source-2"), updated.availableEvidenceIds)
+        assertNull(updated.verification)
+    }
+
+    @Test
     fun participantCannotActAsTheIndependentVerifier() {
         val controller = controller(evidenceResolver())
         val id = createMeeting(controller)
@@ -146,15 +167,27 @@ class BoardMeetingVerificationTest {
         )
 
     private fun evidenceResolver() = DebateEvidenceResolver { evidenceId ->
-        if (evidenceId != "source-1") null else DebateEvidenceSource(
-            evidenceId = "source-1",
-            projectId = "project-1",
-            claimText = "A sample claim used only to test host evidence binding.",
-            sourceTitle = "Owner-reviewed source",
-            sourceUrl = "https://example.com/source",
-            supportingExcerpt = "The exact source excerpt supports the sample claim.",
-            publishedDate = "2026-12-01"
-        )
+        when (evidenceId) {
+            "source-1" -> DebateEvidenceSource(
+                evidenceId = "source-1",
+                projectId = "project-1",
+                claimText = "A sample claim used only to test host evidence binding.",
+                sourceTitle = "Owner-reviewed source",
+                sourceUrl = "https://example.com/source",
+                supportingExcerpt = "The exact source excerpt supports the sample claim.",
+                publishedDate = "2026-12-01"
+            )
+            "source-2" -> DebateEvidenceSource(
+                evidenceId = "source-2",
+                projectId = "project-1",
+                claimText = "A second sample claim for source attachment.",
+                sourceTitle = "Second owner-reviewed source",
+                sourceUrl = "https://example.com/source-2",
+                supportingExcerpt = "A second exact source excerpt.",
+                publishedDate = "2026-12-02"
+            )
+            else -> null
+        }
     }
 
     private fun workerRegistry(): SpecialistWorkerRegistry {
