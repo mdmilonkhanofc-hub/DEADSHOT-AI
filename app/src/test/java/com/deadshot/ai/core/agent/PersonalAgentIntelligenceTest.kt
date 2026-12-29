@@ -16,6 +16,9 @@ class PersonalAgentIntelligenceTest {
 
     @Test fun clearActionRequestsEnterTheSkillPlanner() {
         assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("Create an Android app for my notes."))
+        assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("Make a private task planner."))
+        assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("একটা logo বানাও।"))
+        assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("আমার জন্য একটা প্ল্যান তৈরি করে দাও।"))
         assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("আমার জন্য একটা নোট তৈরি করে দাও।"))
         assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("এই কোডটা পরীক্ষা করো।"))
     }
