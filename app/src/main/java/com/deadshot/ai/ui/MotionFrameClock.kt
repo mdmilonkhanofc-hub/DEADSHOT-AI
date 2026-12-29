@@ -8,6 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.Modifier
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -52,4 +55,40 @@ fun rememberMotionFrameClock(): State<MotionFrame> {
         }
     }
     return state
+}
+
+/**
+ * A bounded spring-like entrance for newly appearing UI. Unlike animated
+ * visibility APIs, this uses the app frame clock directly and completes after
+ * a short fixed duration, so list content does not keep an idle frame loop.
+ */
+@Composable
+fun MotionEntrance(
+    key: String,
+    durationMillis: Long = 420L,
+    content: @Composable () -> Unit
+) {
+    require(durationMillis in 120L..1_200L) { "Entrance duration is outside the supported range." }
+    val progress = remember(key) { mutableStateOf(0f) }
+    LaunchedEffect(key, durationMillis) {
+        val start = withFrameNanos { it }
+        while (progress.value < 1f) {
+            withFrameNanos { now ->
+                val linear = ((now - start).toDouble() / (durationMillis * 1_000_000.0))
+                    .coerceIn(0.0, 1.0)
+                val remaining = 1.0 - linear
+                progress.value = (1.0 - remaining * remaining * remaining).toFloat()
+            }
+        }
+    }
+    androidx.compose.foundation.layout.Box(
+        modifier = androidx.compose.ui.Modifier.graphicsLayer {
+            alpha = progress.value
+            val inverse = 1f - progress.value
+            translationY = inverse * 16.dp.toPx()
+            scaleX = 0.985f + progress.value * 0.015f
+            scaleY = 0.985f + progress.value * 0.015f
+        },
+        content = { content() }
+    )
 }
