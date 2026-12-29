@@ -32,7 +32,7 @@ data class PersonalAgentProfile(
     val avatarMonogram: String,
     val avatarAccentArgb: Long,
     val avatarArchetype: String,
-    /** Must resolve to a registered local character profile for voice playback. */
+    /** Stable AndroidSpeechOutput profile key for this Agent's offline Bengali voice lock. */
     val voiceCharacterId: String,
     val inheritedAgentIds: List<String> = emptyList(),
     val skillGroups: List<PersonalAgentSkillGroup>,
