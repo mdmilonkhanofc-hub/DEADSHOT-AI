@@ -1,0 +1,37 @@
+# App-owned animation acceptance contract
+
+## Owner requirement
+
+DEADSHOT UI motion must remain visible when Android's global animator/window/transition animation scales are set to 0. The app-owned motion runtime is the authority for DEADSHOT-owned visual movement; Android's animator scale must not silently collapse product transitions or live state indicators to static UI.
+
+This overrides the earlier product-design preference to follow Android's global animator scale. It does not override an explicit in-app accessibility or resource profile: those profiles may lower motion intensity and reduce continuous decorative work, but they must not silently replace a required live state cue with a frozen indicator.
+
+## Implementation contract
+
+- `MotionFrameClock.kt` produces time from `withFrameNanos`, not from `ValueAnimator` or Compose's animator-duration scale.
+- `MotionEntrance` and `MotionFrame.entranceProgress` derive transition progress from elapsed display-frame time.
+- `MotionSpinner` and `MotionProgressTrack` render loading and progress cues from the same frame state.
+- The Orb, message arrival, page/contextual surface changes, approvals, Browser, Studio, settings panels, debate/status cards and skill renderers consume the shared motion frame or event state.
+- Voice/listening motion must follow actual microphone capture and audio state; speaker motion must follow actual TTS playback. Never animate a task as running, approved, completed or successful without the matching runtime event/evidence.
+- `SkillMotionCompiler` rejects STATIC as the reduced-motion or low-resource fallback. A new skill must receive a versioned declarative motion profile and pass event-sequence test vectors before registration.
+
+## Manual acceptance on Android 11
+
+1. Set Window animation scale, Transition animation scale and Animator duration scale to 0 in Developer Options.
+2. Open DEADSHOT and verify the Orb's standby motion is still visible.
+3. Navigate Chat → Browser → Chat and Chat → Document Studio → Chat. Each page/context transition must remain smooth and visibly animated.
+4. Add a message, trigger a real loading action, open an approval card and enter/leave Settings. Message arrival, loading cues and state-card entrances must remain animated.
+5. Start microphone capture only after granting the Android permission. Listening motion must start only after the capture service reports active; stop capture and verify it settles to the actual stopped state.
+6. Exercise an installed skill with real execution events. Verify preparing/running/approval/verifying/cancelled/error states and ensure success motion occurs only after an independent verification event.
+7. Repeat under DEADSHOT's low-resource/reduced-intensity profile. Motion may be calmer and less frequent, but state changes must remain visually discernible.
+
+## Automated gates
+
+- JVM tests cover bounded oscillation, rotation, elapsed-frame entrance progression, invalid durations, stale event rejection, independent verification and cancellation lifecycle.
+- Android instrumentation covers the permanent navigation contract, contextual Browser/Studio routes, accessible Back control, Chat microphone control, Orb label and send control.
+- A test compile/build is required after the source slice converges. The latest available historical run #25 passed unit tests and debug APK assembly but failed Android-test compilation on an unresolved `assertExists` import; the bad import has been removed from the current test source.
+- Automated emulator success is not physical-device acceptance. Target Android 11 frame pacing, battery/thermal impact, memory use, microphone permission/service behavior, TalkBack and real interaction must be checked on hardware before phase acceptance.
+
+## Current limitations
+
+The Chat list's final auto-scroll still uses Compose's native `animateScrollToItem`; it is not yet migrated to the app-owned frame clock. Physical-device frame pacing, reduced-intensity tuning and full avatar/TTS lip-sync acceptance remain open.
