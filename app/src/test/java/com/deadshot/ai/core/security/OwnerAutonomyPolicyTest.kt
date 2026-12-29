@@ -7,13 +7,39 @@ import org.junit.Test
 
 class OwnerAutonomyPolicyTest {
     @Test fun standingGrantNeverAuthorizesPublishingWithoutPerOperationApproval() {
-        assertFalse(
+        assertTrue(
             OwnerAutonomyPolicy.requiresOwnerApproval(
                 ActionKind.PUBLISH_CONTENT,
                 "Publish the approved video to the already connected channel.",
                 standingAuthorityEnabled = true
             )
         )
+    }
+
+    @Test fun remoteRepositoryMutationsRequireFreshApprovalDespiteStandingGrant() {
+        listOf(
+            "GITHUB_ACTION: CREATE_BRANCH",
+            "GITHUB_ACTION: WRITE_FILE",
+            "GITHUB_ACTION: CREATE_ISSUE",
+            "GITHUB_ACTION: CREATE_PULL_REQUEST"
+        ).forEach { context ->
+            assertTrue(
+                context,
+                OwnerAutonomyPolicy.requiresOwnerApproval(
+                    ActionKind.EDIT_LOCAL_DRAFT,
+                    context,
+                    standingAuthorityEnabled = true
+                )
+            )
+            assertFalse(
+                context,
+                OwnerAutonomyPolicy.mayUseStandingAuthority(
+                    ActionKind.EDIT_LOCAL_DRAFT,
+                    context,
+                    standingAuthorityEnabled = true
+                )
+            )
+        }
     }
 
     @Test fun standingGrantOnlyDelegatesRoutineReversibleActions() {
