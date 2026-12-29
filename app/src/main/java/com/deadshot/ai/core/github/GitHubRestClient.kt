@@ -144,6 +144,20 @@ class GitHubRestClient(
         }
     }
 
+    /** Fetches one branch directly to verify its exact current head after creation. */
+    suspend fun readBranch(owner: String, repository: String, branch: String): GitHubBranch {
+        validateRepo(owner, repository)
+        require(branch.isNotBlank() && branch.length <= 180 && !branch.contains("..")) {
+            "GitHub branch name is invalid."
+        }
+        val encoded = URLEncoder.encode(branch, Charsets.UTF_8.name()).replace("+", "%20")
+        val json = requestJson("GET", "/repos/$owner/$repository/branches/$encoded")
+        return GitHubBranch(
+            name = json.optString("name"),
+            commitSha = json.getJSONObject("commit").optString("sha")
+        )
+    }
+
     suspend fun listCommits(
         owner: String,
         repository: String,
