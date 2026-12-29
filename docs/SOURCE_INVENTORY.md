@@ -8,7 +8,7 @@
 
 - The active implementation is maintained in this repository; `main` remains the bootstrap baseline while work is isolated on the implementation branch.
 - The current Kotlin/Compose foundation is newly structured in this repository.
-- The professional skill catalogue was adapted from the owner's legacy source at `forworkext-web/DEADSHOT-AI`, source path `app/src/main/java/com/deadshot/ai/core/skills/ProfessionalSkillCatalog.kt`, source commit `df69b2742f040d72786ca54f7a0d3323bfca9878`. The target composition root assigns readiness per profile: 18 have engine-integrated source paths, 3 are model-assisted text-only, and remaining catalogue definitions stay specified-only. Integrated source status is not target-device verification.
+- The professional skill catalogue was adapted from the owner's legacy source at `forworkext-web/DEADSHOT-AI`, source path `app/src/main/java/com/deadshot/ai/core/skills/ProfessionalSkillCatalog.kt`, source commit `df69b2742f040d72786ca54f7a0d3323bfca9878`. The current catalogue contains 21 profiles: 18 have engine-integrated source paths and 3 are model-assisted text-only. The application composition root maps 16 specialist worker roles, including the Creator Timeline Editor. Integrated source status is not target-device verification.
 - The legacy repository has separate Whisper MIT and sherpa-onnx Apache-2.0 licence texts under its Android assets. Those assets, binaries and model packs have **not** been imported into this target branch.
 - No third-party model weights, native engine binaries, audio samples, stock media, fonts or external visual asset packs were found in the target branch tree at this audit.
 
