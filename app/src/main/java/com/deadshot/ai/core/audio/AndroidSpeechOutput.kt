@@ -247,7 +247,7 @@ class AndroidSpeechOutput(
 
     fun stop() {
         if (closed) return
-        runCatching { tts.stop() }
+        runCatching { tts?.stop() }
         onState(SpeechOutputState.IDLE)
     }
 
