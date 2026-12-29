@@ -84,6 +84,33 @@ class DebateSessionControllerTest {
         }
     }
 
+    @Test fun failedVerificationDoesNotUnpauseAnExplicitlyPausedDebate() {
+        val controller = DebateSessionController(CharacterRegistry()) { it == "trusted-id" }
+        controller.start("paused", "topic", listOf("normal", "dark"), listOf("trusted-id"))
+        controller.appendTurn("paused", "normal", "Claim [EVIDENCE:trusted-id]", listOf("trusted-id"))
+        controller.pause("paused")
+        val result = controller.recordVerifierResult(
+            "paused", "verifier", listOf("trusted-id"), false, "The transcript contains an unresolved claim."
+        )
+        assertEquals(DebateState.PAUSED, result.state)
+        assertEquals(DebateState.PAUSED, controller.get("paused")?.state)
+    }
+
+    @Test fun rejectsOversizedTopicsAndTurnStatementsBeforeTheyEnterTheLedger() {
+        val controller = DebateSessionController(CharacterRegistry())
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.start("too-long", "x".repeat(DebateSessionController.MAX_TOPIC_CHARS + 1), listOf("normal", "dark"))
+        }
+        controller.start("bounded", "Topic", listOf("normal", "dark"))
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.appendTurn(
+                "bounded", "normal",
+                "x".repeat(DebateSessionController.MAX_TURN_CHARS + 1),
+                emptyList()
+            )
+        }
+    }
+
     @Test fun onlyRegisteredProfilesCanBeUsed() {
         val controller = DebateSessionController(CharacterRegistry())
         assertThrows(IllegalArgumentException::class.java) {
