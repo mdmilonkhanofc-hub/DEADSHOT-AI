@@ -100,6 +100,8 @@ import com.deadshot.ai.core.scheduling.OwnerTaskScheduler
 import com.deadshot.ai.core.scheduling.OwnerScheduledTask
 import com.deadshot.ai.core.scheduling.ScheduledCommandParser
 import com.deadshot.ai.core.scheduling.OwnerScheduleStatus
+import com.deadshot.ai.core.skills.SkillReadiness
+import com.deadshot.ai.core.agent.AgentRoleCatalog
 import com.deadshot.ai.core.workflow.PendingWorkflowApproval
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
@@ -127,6 +129,23 @@ private fun Context.findActivity(): Activity? {
     }
     return current as? Activity
 }
+
+private data class DashboardReadiness(
+    val aiReady: Boolean,
+    val localModelReady: Boolean,
+    val onlineProviderReady: Boolean,
+    val configuredProviderCount: Int,
+    val registeredSkillAdapters: Int,
+    val totalSkillProfiles: Int,
+    val sourceIntegratedProfiles: Int,
+    val textOnlyProfiles: Int,
+    val specifiedOnlyProfiles: Int,
+    val deviceVerifiedProfiles: Int,
+    val unregisteredProfiles: Int,
+    val registeredSpecialistAdapters: Int,
+    val totalSpecialistRoles: Int,
+    val executableCapabilities: Int
+)
 
 private enum class Destination(val title: String) {
     CHAT("Chat"), HISTORY("History"), SETTINGS("Settings")
@@ -637,6 +656,35 @@ fun DeadshotApp(container: AppContainer) {
     val mcpSettings: McpServerSettingsViewModel = viewModel(factory = container.mcpSettingsFactory)
     val ownerAutonomy: OwnerAutonomyViewModel = viewModel(factory = container.ownerAutonomyFactory)
 
+    var dashboardRefresh by rememberSaveable { mutableIntStateOf(0) }
+    val dashboard = remember(container, dashboardRefresh) {
+        val brain = container.masterBrain.health()
+        val profiles = container.professionalSkillProfiles
+        val registeredIds = container.professionalSkillRegistry.all().map { it.id }.toSet()
+        DashboardReadiness(
+            aiReady = brain.canGenerateModelResponses,
+            localModelReady = brain.localModelReady,
+            onlineProviderReady = brain.optionalOnlineModelReady,
+            configuredProviderCount = brain.configuredModelProviders.size,
+            registeredSkillAdapters = registeredIds.size,
+            totalSkillProfiles = profiles.size,
+            sourceIntegratedProfiles = profiles.count { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED },
+            textOnlyProfiles = profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY },
+            specifiedOnlyProfiles = profiles.count {
+                it.readiness == SkillReadiness.SPECIFIED_ONLY ||
+                    it.readiness == SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
+            },
+            deviceVerifiedProfiles = profiles.count { it.readiness == SkillReadiness.VERIFIED_ON_TARGET_DEVICE },
+            unregisteredProfiles = profiles.count { it.id !in registeredIds },
+            registeredSpecialistAdapters = container.specialistWorkerRegistry.activeRoleIds().size,
+            totalSpecialistRoles = AgentRoleCatalog.all.size,
+            executableCapabilities = container.executableSkillRegistry.activeSkillIds().size
+        )
+    }
+    LaunchedEffect(destination) {
+        if (destination == Destination.CHAT) dashboardRefresh += 1
+    }
+
     CompositionLocalProvider(LocalMotionFrame provides motionFrames) {
     BackHandler(enabled = destination != Destination.CHAT || contextualSurface != ContextualSurface.NONE) {
         if (contextualSurface != ContextualSurface.NONE) {
@@ -712,7 +760,9 @@ fun DeadshotApp(container: AppContainer) {
                             Modifier.padding(padding),
                             audioVm = audioSettings,
                             onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
-                            onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO }
+                            onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO },
+                            dashboard = dashboard,
+                            onRefreshDashboard = { dashboardRefresh += 1 }
                         )
                         ContextualSurface.BROWSER -> BrowserScreen(
                             container.browserSessionController,
@@ -1193,12 +1243,147 @@ private fun BrowserScreen(
 }
 
 @Composable
+private fun SystemDashboardCard(
+    readiness: DashboardReadiness,
+    onRefresh: () -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    val aiColor = if (readiness.aiReady) Color(0xFF68E0BD) else Color(0xFFFFC66D)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
+    ) {
+        Column(
+            Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "SYSTEM DASHBOARD",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        if (readiness.aiReady) "AI engine: provider ready"
+                        else "AI engine: model setup required",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = aiColor
+                    )
+                }
+                TextButton(onClick = onRefresh) { Text("Refresh") }
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "Hide" else "Details")
+                }
+            }
+            if (expanded) {
+                MotionEntrance(key = "system-dashboard-details", durationMillis = 360L) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        DashboardStatusRow(
+                            "Local inference",
+                            if (readiness.localModelReady) "Ready" else "Model not loaded",
+                            readiness.localModelReady
+                        )
+                        DashboardStatusRow(
+                            "Optional online provider",
+                            if (readiness.onlineProviderReady) "Ready" else "Not ready",
+                            readiness.onlineProviderReady
+                        )
+                        DashboardStatusRow(
+                            "Configured provider entries",
+                            readiness.configuredProviderCount.toString()
+                        )
+                        Divider(color = Color(0xFF29384C))
+                        DashboardStatusRow(
+                            "Professional skill adapters",
+                            "${readiness.registeredSkillAdapters} / ${readiness.totalSkillProfiles}",
+                            readiness.registeredSkillAdapters == readiness.totalSkillProfiles &&
+                                readiness.unregisteredProfiles == 0
+                        )
+                        DashboardStatusRow(
+                            "Source-integrated profiles",
+                            readiness.sourceIntegratedProfiles.toString()
+                        )
+                        DashboardStatusRow(
+                            "Text-only profiles",
+                            readiness.textOnlyProfiles.toString()
+                        )
+                        DashboardStatusRow(
+                            "Specified / not integrated",
+                            readiness.specifiedOnlyProfiles.toString(),
+                            readiness.specifiedOnlyProfiles == 0
+                        )
+                        DashboardStatusRow(
+                            "Target-device verified profiles",
+                            readiness.deviceVerifiedProfiles.toString(),
+                            readiness.deviceVerifiedProfiles > 0
+                        )
+                        DashboardStatusRow(
+                            "Profiles without registered adapter",
+                            readiness.unregisteredProfiles.toString(),
+                            readiness.unregisteredProfiles == 0
+                        )
+                        Divider(color = Color(0xFF29384C))
+                        DashboardStatusRow(
+                            "Specialist worker adapters",
+                            "${readiness.registeredSpecialistAdapters} / ${readiness.totalSpecialistRoles}",
+                            readiness.registeredSpecialistAdapters == readiness.totalSpecialistRoles
+                        )
+                        DashboardStatusRow(
+                            "Executable capabilities",
+                            readiness.executableCapabilities.toString()
+                        )
+                        Text(
+                            "Registered source code is not the same as a verified working feature. Device and end-to-end evidence remain separate acceptance gates.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardStatusRow(
+    label: String,
+    value: String,
+    positive: Boolean? = null
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.labelMedium,
+            color = when (positive) {
+                true -> Color(0xFF68E0BD)
+                false -> Color(0xFFFFC66D)
+                null -> MaterialTheme.colorScheme.onSurface
+            }
+        )
+    }
+}
+
+@Composable
 private fun ChatScreen(
     vm: ChatViewModel,
     modifier: Modifier,
     audioVm: AudioRuntimeViewModel,
     onOpenBrowser: () -> Unit,
-    onOpenStudio: () -> Unit
+    onOpenStudio: () -> Unit,
+    dashboard: DashboardReadiness,
+    onRefreshDashboard: () -> Unit
 ) {
     val context = LocalContext.current
     val messages by vm.messages.collectAsStateWithLifecycle()
@@ -1279,6 +1464,10 @@ private fun ChatScreen(
                     )
                 }
             }
+            SystemDashboardCard(
+                readiness = dashboard,
+                onRefresh = onRefreshDashboard
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
