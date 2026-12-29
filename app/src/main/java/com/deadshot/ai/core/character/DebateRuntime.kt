@@ -403,7 +403,7 @@ class DebateRuntime(
         const val MAX_RECENT_CONTEXT_CHARS = 2_000
         const val MAX_TURN_CHARS = 3_000
         const val MAX_PROMPT_CHARS = 12_000
-        const val MAX_EVIDENCE_CONTEXT_CHARS = 7_700
+        const val MAX_EVIDENCE_CONTEXT_CHARS = 8_000
         const val MAX_EVIDENCE_CLAIM_CHARS = 180
         const val MAX_EVIDENCE_TITLE_CHARS = 100
         const val MAX_EVIDENCE_URL_CHARS = 180
