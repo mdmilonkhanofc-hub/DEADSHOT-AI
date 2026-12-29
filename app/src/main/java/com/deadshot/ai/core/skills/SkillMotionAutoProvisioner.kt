@@ -37,7 +37,7 @@ data class CompiledMotionProfile(
 
 class SkillMotionCompiler {
     fun compile(manifest: SkillMotionManifest): CompiledMotionProfile {
-        require(manifest.capabilityId.matches(Regex("[a-z][a-z0-9]*([.][a-z0-9]+)+"))) { "Invalid capability ID." }
+        require(manifest.capabilityId.matches(Regex("[a-z][a-z0-9_]*([.][a-z0-9_]+)+"))) { "Invalid capability ID." }
         require(manifest.capabilityVersion.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+"))) { "Invalid semantic version." }
         require(manifest.progressSource.isNotBlank()) { "Progress source must be declared." }
         require(manifest.reducedMotionFallback != MotionIntensity.STATIC) {
