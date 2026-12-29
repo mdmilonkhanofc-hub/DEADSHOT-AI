@@ -55,7 +55,9 @@ internal fun BoardRoomPanel(
         mutableStateOf(if (characterMode == AssistantCharacterMode.DARK) BoardTeamId.DARK else BoardTeamId.NORMAL)
     }
     var topic by rememberSaveable { mutableStateOf("") }
+    var evidenceIdsText by rememberSaveable { mutableStateOf("") }
     var ownerQuestion by rememberSaveable { mutableStateOf("") }
+    var minutesDraft by rememberSaveable { mutableStateOf("") }
     val current = sessions
         .filter { it.status in setOf(BoardMeetingStatus.CREATED, BoardMeetingStatus.ACTIVE, BoardMeetingStatus.PAUSED) }
         .maxByOrNull { it.updatedAtEpochMillis }
@@ -105,8 +107,28 @@ internal fun BoardRoomPanel(
                     minLines = 2,
                     maxLines = 4
                 )
+                OutlinedTextField(
+                    value = evidenceIdsText,
+                    onValueChange = { evidenceIdsText = it.take(800) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Owner-verified evidence IDs (optional)") },
+                    placeholder = { Text("Creator Research থেকে VERIFIED claim ID, comma দিয়ে আলাদা করুন") },
+                    minLines = 1,
+                    maxLines = 2
+                )
+                Text(
+                    "শুধু আগে Owner VERIFIED করা source claim ID গ্রহণ করা হবে। অজানা বা project-ambiguous ID দিলে meeting শুরু হবে না।",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Button(
-                    onClick = { vm.startBoardMeeting(selectedTeam, topic) },
+                    onClick = {
+                        val evidenceIds = evidenceIdsText.split(Regex("[,\\s]+"))
+                            .map(String::trim)
+                            .filter(String::isNotBlank)
+                            .distinct()
+                        vm.startBoardMeeting(selectedTeam, topic, evidenceIds)
+                    },
                     enabled = topic.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -119,6 +141,19 @@ internal fun BoardRoomPanel(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Text(
+                    "OWNER-VERIFIED SOURCES: " + current.availableEvidenceIds.joinToString(", ").ifBlank { "none attached" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                current.verification?.let { receipt ->
+                    Text(
+                        (if (receipt.passed) "INDEPENDENT VERIFIER · PASSED" else "INDEPENDENT VERIFIER · NOT PASSED") +
+                            " — " + receipt.summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (receipt.passed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
+                    )
+                }
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(14.dp),
@@ -228,6 +263,32 @@ internal fun BoardRoomPanel(
                     }
                     current.unresolvedItems.forEach { note ->
                         Text("OPEN ITEM · $note", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (current.status == BoardMeetingStatus.ACTIVE || current.status == BoardMeetingStatus.PAUSED) {
+                    Text("VERIFIER-GATED MINUTES", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = minutesDraft,
+                        onValueChange = { minutesDraft = it.take(20_000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Draft meeting minutes") },
+                        placeholder = { Text("প্রস্তাবিত সিদ্ধান্ত, dissent ও open item লিখুন") },
+                        minLines = 3,
+                        maxLines = 6
+                    )
+                    Button(
+                        onClick = { vm.verifyAndFinishBoardMeeting(current.id, minutesDraft) },
+                        enabled = minutesDraft.isNotBlank() &&
+                            current.availableEvidenceIds.isNotEmpty() &&
+                            current.turns.any { it.evidenceIds.isNotEmpty() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Verify evidence & finalize minutes") }
+                    if (current.availableEvidenceIds.isEmpty() || current.turns.none { it.evidenceIds.isNotEmpty() }) {
+                        Text(
+                            "Finalization locked: attach owner-verified evidence and ensure member turns cite those exact IDs.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
                 }
                 if (current.status == BoardMeetingStatus.ACTIVE) {
