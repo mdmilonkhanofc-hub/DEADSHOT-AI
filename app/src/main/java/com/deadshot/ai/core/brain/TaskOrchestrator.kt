@@ -76,14 +76,37 @@ class TaskOrchestrator(
             ?: return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Requested skill is not registered.")
 
         return try {
-            val execution = skill.execute(task.copy(ownerApproved = ownerApproved || delegated))
-            execution.exceptionOrNull()?.let { error ->
-                if (error is CancellationException) throw error
+            val executionTask = task.copy(ownerApproved = ownerApproved || delegated)
+            val output = skill.execute(executionTask).getOrElse { failure ->
+                if (failure is CancellationException) throw failure
+                return BrainTaskResult(
+                    task.id,
+                    TaskStatus.FAILED,
+                    failure.message ?: "Skill execution failed."
+                )
             }
-            execution.fold(
-                onSuccess = { BrainTaskResult(task.id, TaskStatus.SUCCEEDED, it) },
-                onFailure = { BrainTaskResult(task.id, TaskStatus.FAILED, it.message ?: "Skill execution failed.") }
-            )
+
+            // Adapter execution and independent postcondition verification are separate gates.
+            // Existing adapters without a real verifier remain usable but never become VERIFIED.
+            val receipt = skill.verifyExecution(executionTask, output)
+            when {
+                receipt == null -> BrainTaskResult(
+                    task.id,
+                    TaskStatus.SUCCEEDED_UNVERIFIED,
+                    "Skill execution returned output, but no independent artifact/postcondition verifier is registered."
+                )
+                !receipt.matches(executionTask, output) -> BrainTaskResult(
+                    task.id,
+                    TaskStatus.FAILED,
+                    "Independent verifier returned a missing, stale or task/output-mismatched evidence receipt."
+                )
+                else -> BrainTaskResult(
+                    task.id,
+                    TaskStatus.SUCCEEDED,
+                    "Skill execution and independent verification both passed.",
+                    verificationReceipt = receipt
+                )
+            }
         } catch (cancelled: CancellationException) {
             // Cancellation must stop the task rather than become an ordinary task failure.
             throw cancelled
