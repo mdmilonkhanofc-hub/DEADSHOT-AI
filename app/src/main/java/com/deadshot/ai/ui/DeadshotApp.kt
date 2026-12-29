@@ -201,6 +201,10 @@ class ChatViewModel(
     val recoveryReview = commandExecutor.recoveryReview
     val debateState = debateRuntime.state
     private val mutableBusy = MutableStateFlow(false)
+    private val mutableRecoveryReady = MutableStateFlow(false)
+    private val mutableRecoveryError = MutableStateFlow<String?>(null)
+    val recoveryReady = mutableRecoveryReady.asStateFlow()
+    val recoveryError = mutableRecoveryError.asStateFlow()
     private var activeSendJob: Job? = null
     private var activeTaskId: String? = null
     val busy = mutableBusy.asStateFlow()
@@ -255,12 +259,18 @@ class ChatViewModel(
                         "scheduled-approval-recovery"
                     )
                 }
+                mutableRecoveryError.value = null
+                mutableRecoveryReady.value = true
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                mutableRecoveryError.value =
+                    failure.message ?: failure.javaClass.simpleName
                 chats.add(
                     "assistant",
-                    "আগের pending approval নিরাপদে restore করা যায়নি; কোনো action স্বয়ংক্রিয়ভাবে চালানো হয়নি। সম্ভাব্য external side effect আলাদাভাবে review করুন।",
+                    "Startup recovery অসম্পূর্ণ: " +
+                        (failure.message ?: failure.javaClass.simpleName) +
+                        ". নতুন task execution বন্ধ রাখা হয়েছে; আগের external side effect আগে review করুন।",
                     "workflow-approval-restore-error"
                 )
             }
@@ -309,6 +319,7 @@ class ChatViewModel(
     }
 
     fun approvePendingWorkflowAction() {
+        if (!recoveryReady.value) return
         val request = pendingApproval.value ?: return
         if (busy.value) return
         activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
@@ -401,6 +412,7 @@ class ChatViewModel(
     }
 
     fun rejectPendingWorkflowAction() {
+        if (!recoveryReady.value) return
         val request = pendingApproval.value ?: return
         if (busy.value) return
         viewModelScope.launch {
@@ -435,6 +447,7 @@ class ChatViewModel(
     }
 
     fun acknowledgeInterruptedWorkflowReview() {
+        if (!recoveryReady.value) return
         val recovery = recoveryReview.value ?: return
         if (busy.value) return
         viewModelScope.launch {
@@ -493,6 +506,21 @@ class ChatViewModel(
     fun send(text: String) {
         val input = text.trim()
         if (input.isBlank() || busy.value) return
+        if (!recoveryReady.value) {
+            val reason = recoveryError.value
+            viewModelScope.launch {
+                chats.add(
+                    "assistant",
+                    if (reason == null) {
+                        "আগের approval ও scheduled side effect যাচাই চলছে। Recovery শেষ না হওয়া পর্যন্ত নতুন task শুরু করা যাবে না।"
+                    } else {
+                        "Startup recovery ব্যর্থ হয়েছে: $reason. নিরাপদ reconciliation না হওয়া পর্যন্ত নতুন task চালানো বন্ধ।"
+                    },
+                    "startup-recovery-gate"
+                )
+            }
+            return
+        }
         activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             mutableBusy.value = true
             val taskId = UUID.randomUUID().toString()
@@ -1739,6 +1767,8 @@ private fun SystemDashboardCard(
     debateActive: Boolean,
     pendingWorkflowApproval: PendingWorkflowApproval?,
     workflowRecoveryReview: PendingWorkflowRecovery?,
+    workflowRecoveryReady: Boolean,
+    workflowRecoveryError: String?,
     onRefresh: () -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -1841,13 +1871,26 @@ private fun SystemDashboardCard(
                             readiness.executableCapabilities.toString()
                         )
                         DashboardStatusRow(
+                            "Startup recovery",
+                            when {
+                                !workflowRecoveryReady && workflowRecoveryError != null ->
+                                    "Blocked: " + workflowRecoveryError
+                                !workflowRecoveryReady -> "Validating saved approvals and scheduled actions"
+                                else -> "Recovery checks completed"
+                            },
+                            workflowRecoveryReady && workflowRecoveryError == null
+                        )
+                        DashboardStatusRow(
                             "Workflow owner approval",
                             when {
                                 workflowRecoveryReview != null -> "Recovery review required"
                                 pendingWorkflowApproval != null -> "Awaiting owner approval"
+                                !workflowRecoveryReady -> "Unavailable until recovery completes"
                                 else -> "No suspended approval"
                             },
-                            workflowRecoveryReview == null && pendingWorkflowApproval == null
+                            workflowRecoveryReady &&
+                                workflowRecoveryReview == null &&
+                                pendingWorkflowApproval == null
                         )
                         DashboardStatusRow(
                             "Interrupted external execution",
@@ -1906,11 +1949,14 @@ private fun SystemDashboardCard(
                             "06 · Skills, agents and missions",
                             "Skill adapters: ${readiness.registeredSkillAdapters}/${readiness.totalSkillProfiles} · Specialist adapters: ${readiness.registeredSpecialistAdapters}/${readiness.totalSpecialistRoles} · Debate: ${if (debateActive) "active" else "idle"} · Executable capabilities: ${readiness.executableCapabilities} · Workflow: " +
                                 when {
+                                    !workflowRecoveryReady -> "startup recovery not complete"
+                                    workflowRecoveryError != null -> "startup recovery blocked"
                                     workflowRecoveryReview != null -> "interrupted result needs owner review"
                                     pendingWorkflowApproval != null -> "exact owner approval pending"
                                     else -> "no pending approval or interrupted approval"
                                 },
                             when {
+                                !workflowRecoveryReady -> "Startup recovery must complete"
                                 workflowRecoveryReview != null -> "Manual recovery review required"
                                 pendingWorkflowApproval != null -> "Owner approval pending"
                                 else -> "Source adapters wired; end-to-end acceptance pending"
@@ -2120,6 +2166,8 @@ private fun ChatScreen(
                 debateActive = debateState.session != null,
                 pendingWorkflowApproval = pendingApproval,
                 workflowRecoveryReview = recoveryReview,
+                workflowRecoveryReady = vm.recoveryReady.collectAsStateWithLifecycle().value,
+                workflowRecoveryError = vm.recoveryError.collectAsStateWithLifecycle().value,
                 onRefresh = onRefreshDashboard
             )
             Row(
