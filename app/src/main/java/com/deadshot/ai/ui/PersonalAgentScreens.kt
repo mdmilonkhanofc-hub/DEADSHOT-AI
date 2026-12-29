@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -223,6 +224,7 @@ fun PersonalAgentBoardroomScreen(
     runtime: PersonalAgentBoardroomRuntime,
     onSaveMinutes: (String) -> Unit,
     onStartBoardroom: (String, List<String>, (String) -> Unit) -> Unit,
+    localModelReady: Boolean,
     modifier: Modifier = Modifier
 ) {
     val runtimeState by runtime.state.collectAsState()
@@ -285,7 +287,7 @@ fun PersonalAgentBoardroomScreen(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                enabled = topic.isNotBlank() && selected.size in 2..6 && !busy,
+                enabled = topic.isNotBlank() && selected.size in 2..6 && !busy && !running && localModelReady,
                 onClick = {
                     if (!running) {
                         running = true
@@ -300,6 +302,13 @@ fun PersonalAgentBoardroomScreen(
                 enabled = busy || running,
                 onClick = { runtime.stop(); running = false }
             ) { Text("Stop") }
+        }
+        if (!localModelReady) {
+            Text(
+                "Boardroom ব্যক্তিগত আলোচনার গোপনীয়তার জন্য local model ব্যবহার করে। আগে Settings থেকে supported local model install ও load করতে হবে।",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
         }
         runtimeState.message?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
