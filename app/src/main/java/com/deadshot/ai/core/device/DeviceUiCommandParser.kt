@@ -16,21 +16,21 @@ object DeviceUiCommandParser {
     fun parse(ownerText: String): DeviceUiAction? {
         val value = normalize(ownerText)
 
-        Regex("""^(?:deadshot|ডেডশট)[, ]+(?:open app|launch app)s+(.{1,100})$""")
+        Regex("""^(?:deadshot|ডেডশট)[, ]+(?:open app|launch app)\s+(.{1,100})$""")
             .find(value)?.let {
                 return DeviceUiAction(
                     DeviceUiActionType.OPEN_APP,
                     target = it.groupValues[1].trim()
                 )
             }
-        Regex("""^(?:deadshot|ডেডশট)[, ]+(?:tap text|click text)s*[:：]s*(.{1,120})$""")
+        Regex("""^(?:deadshot|ডেডশট)[, ]+(?:tap text|click text)\s*[:：]\s*(.{1,120})$""")
             .find(value)?.let {
                 return DeviceUiAction(
                     DeviceUiActionType.TAP_EXACT_TEXT,
                     target = it.groupValues[1].trim()
                 )
             }
-        Regex("""^(?:deadshot|ডেডশট)[, ]+type texts*[:：]s*(.{1,500})s+into fields*[:：]s*(.{1,100})$""")
+        Regex("""^(?:deadshot|ডেডশট)[, ]+type text\s*[:：]\s*(.{1,500})\s+into field\s*[:：]\s*(.{1,100})$""")
             .find(value)?.let {
                 return DeviceUiAction(
                     DeviceUiActionType.TYPE_IN_FIELD,
