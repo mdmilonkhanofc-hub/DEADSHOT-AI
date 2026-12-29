@@ -73,6 +73,7 @@ import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.device.LiveScreenShareSnapshot
+import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.di.AppContainer
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -672,6 +673,12 @@ private fun SettingsScreen(
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
     val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
+    var accessibilityInstalled by remember {
+        mutableStateOf(DeadshotAccessibilityService.isInstalled(context))
+    }
+    var accessibilityEnabled by remember {
+        mutableStateOf(DeadshotAccessibilityService.isConnected(context))
+    }
     val screenCaptureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -757,6 +764,40 @@ private fun SettingsScreen(
                     }
                     Text(
                         "Android-এর OS consent দিয়ে session শুরু হয়। Session active থাকা পর্যন্ত আলাদা frame permission লাগে না; notification বা Stop button দিয়ে যেকোনো সময় বন্ধ করা যায়.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        item {
+            Text("Android Device Operator", style = MaterialTheme.typography.titleLarge)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "No-root Android navigation is available only after you explicitly enable DEADSHOT in Android Accessibility settings. It does not read background event text; readable screen text is collected only for exact owner-requested commands. Secure windows remain protected.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        when {
+                            accessibilityEnabled -> "Accessibility service enabled and connected."
+                            accessibilityInstalled -> "Service installed; owner enablement is still required."
+                            else -> "Accessibility service is not installed."
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (accessibilityEnabled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                        }) { Text("Open Android settings") }
+                        OutlinedButton(onClick = {
+                            accessibilityInstalled = DeadshotAccessibilityService.isInstalled(context)
+                            accessibilityEnabled = DeadshotAccessibilityService.isConnected(context)
+                        }) { Text("Refresh status") }
+                    }
+                    Text(
+                        "Supported exact owner commands: “ডেডশট পিছনে যাও”, “ডেডশট হোমে যাও”, “ডেডশট রিসেন্ট অ্যাপস খোলো”, “ডেডশট নোটিফিকেশন খোলো”, “ডেডশট কুইক সেটিংস খোলো” এবং “ডেডশট স্ক্রিনে কী আছে বলো”.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
