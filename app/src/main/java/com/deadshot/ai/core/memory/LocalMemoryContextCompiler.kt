@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.memory
 
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
+import kotlinx.coroutines.CancellationException
 
 /** Local-only retrieval. Owner memory is untrusted data, may be stale and is never auto-written. */
 class LocalMemoryContextCompiler(
@@ -9,12 +10,18 @@ class LocalMemoryContextCompiler(
 ) {
     suspend fun compile(query: String): String {
         if (query.isBlank()) return ""
-        val retrievedMemories = runCatching {
+        val retrievedMemories = try {
             memoryStore.searchRelevant(query, limit = 20, maxCharacters = 8_000)
-        }.getOrElse {
-            runCatching {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            try {
                 memoryStore.searchRelevant(query, limit = 5, maxCharacters = 3_000)
-            }.getOrDefault(emptyList())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
         }
         // The encrypted store supplies the candidate set; BM25 re-ranks those
         // owner-approved local memories without claiming neural/vector semantics.
@@ -23,7 +30,13 @@ class LocalMemoryContextCompiler(
             query = query,
             limit = 5
         ) { entry -> entry.category + " " + entry.text }
-        val knowledge = runCatching { knowledgeProvider.contextFor(query) }.getOrDefault("")
+        val knowledge = try {
+            knowledgeProvider.contextFor(query)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            ""
+        }
         if (memories.isEmpty() && knowledge.isBlank()) return ""
         return buildString {
             if (memories.isNotEmpty()) {
