@@ -21,7 +21,10 @@ class ChangedFrameAnalysisWorker(
     private val isSessionActive: () -> Boolean,
     private val onResult: suspend (capturedAtEpochMillis: Long, result: LocalScreenOcrResult) -> Unit,
     private val onError: (capturedAtEpochMillis: Long, message: String) -> Unit,
-    dispatcher: CoroutineDispatcher = Dispatchers.IO
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val minimumIntervalMillis: () -> Long = { DEFAULT_MIN_OCR_INTERVAL_MS },
+    private val shouldProcessFrame: () -> Boolean = { true },
+    private val onDeferred: (capturedAtEpochMillis: Long, reason: String) -> Unit = { _, _ -> }
 ) : AutoCloseable {
     private data class PendingFrame(val bytes: ByteArray, val capturedAtEpochMillis: Long)
 
@@ -53,7 +56,10 @@ class ChangedFrameAnalysisWorker(
         while (true) {
             val waitNanos = synchronized(lock) {
                 if (lastProcessedAtNanos == 0L) 0L
-                else (MIN_OCR_INTERVAL_NANOS - (System.nanoTime() - lastProcessedAtNanos)).coerceAtLeast(0L)
+                else {
+                    val intervalNanos = minimumIntervalMillis().coerceIn(0L, MAX_OCR_INTERVAL_MS) * 1_000_000L
+                    (intervalNanos - (System.nanoTime() - lastProcessedAtNanos)).coerceAtLeast(0L)
+                }
             }
             if (waitNanos > 0L) delay(waitNanos / 1_000_000L)
 
@@ -66,8 +72,15 @@ class ChangedFrameAnalysisWorker(
 
             try {
                 if (isSessionActive()) {
-                    val result = recognize(next.bytes)
-                    if (isSessionActive()) onResult(next.capturedAtEpochMillis, result)
+                    if (shouldProcessFrame()) {
+                        val result = recognize(next.bytes)
+                        if (isSessionActive()) onResult(next.capturedAtEpochMillis, result)
+                    } else {
+                        onDeferred(
+                            next.capturedAtEpochMillis,
+                            "Screen frame change was detected, but heavy OCR was deferred to protect device RAM/thermal headroom. Detection remains active."
+                        )
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -114,7 +127,8 @@ class ChangedFrameAnalysisWorker(
 
     private companion object {
         const val MAX_FRAME_BYTES = 2 * 1024 * 1024
-        const val MIN_OCR_INTERVAL_NANOS = 750_000_000L
+        const val DEFAULT_MIN_OCR_INTERVAL_MS = 750L
+        const val MAX_OCR_INTERVAL_MS = 30_000L
         const val MAX_ERROR_CHARS = 180
     }
 }
