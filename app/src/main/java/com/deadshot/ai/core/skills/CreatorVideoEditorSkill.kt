@@ -8,6 +8,7 @@ import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.media.CreatorTimelineValidator
 import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
+import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.media.CreatorAndroidAssetFrameProvider
 import kotlinx.coroutines.CancellationException
 import java.io.File
@@ -38,7 +39,9 @@ class CreatorVideoEditorSkill(
         require(narration.narratorProfileId == project.primaryNarratorId) {
             "Narration voice identity differs from the saved timeline's primary narrator."
         }
-        val trust = CreatorTimelineTrustContext()
+        val assetLibrary = CreatorTrustedAssetLibrary(File(projectsRootDirectory, "$projectId/assets"))
+        val trust = CreatorResearchEvidenceLedger(File(projectsRootDirectory, projectId))
+            .timelineTrustContext(assetLibrary)
         val validation = CreatorTimelineValidator.validate(project, trust)
         require(validation.mayRenderPreview) {
             "Video preview is blocked: " + validation.blockers.joinToString { "${it.code}: ${it.message}" }
@@ -48,7 +51,6 @@ class CreatorVideoEditorSkill(
             throw IllegalStateException("Could not create the app-private review preview directory.")
         }
         val destination = File(previewsDirectory, "review-preview.mp4")
-        val assetLibrary = CreatorTrustedAssetLibrary(File(projectsRootDirectory, "$projectId/assets"))
         val assetFrameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
         val artifact = try {
             previewPipeline.renderPreview(
