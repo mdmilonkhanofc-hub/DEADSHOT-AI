@@ -79,7 +79,7 @@ class PersonalAgentIntelligenceTest {
             ownerMessage = "Review this authorized security scope"
         )
         assertTrue(prompt.contains("research_verification"))
-        assertTrue(prompt.contains("NOT_CONNECTED"))
+        assertTrue(prompt.contains("NO_REGISTERED_BACKEND"))
         assertTrue(prompt.contains("never invoke an unregistered tool"))
         assertTrue(prompt.contains("owner approval"))
     }
