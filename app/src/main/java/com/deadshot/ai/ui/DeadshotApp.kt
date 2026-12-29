@@ -14,6 +14,7 @@ import android.media.projection.MediaProjectionManager
 import android.webkit.WebView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Description
 import com.deadshot.ai.core.browser.BrowserSessionController
 import com.deadshot.ai.core.browser.BrowserActionStatus
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
