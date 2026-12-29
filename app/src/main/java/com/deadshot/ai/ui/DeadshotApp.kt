@@ -67,6 +67,7 @@ import com.deadshot.ai.core.motion.MotionState
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.security.ApiKeyVault
+import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.di.AppContainer
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -385,6 +386,7 @@ fun DeadshotApp(container: AppContainer) {
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
     val settings: ProviderSettingsViewModel = viewModel(factory = container.settingsFactory)
     val audioSettings: AudioRuntimeViewModel = viewModel(factory = container.audioSettingsFactory)
+    val memorySettings: MemoryRuntimeViewModel = viewModel(factory = container.memoryFactory)
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -424,7 +426,7 @@ fun DeadshotApp(container: AppContainer) {
             when (destination) {
                 Destination.CHAT -> ChatScreen(chat, Modifier.padding(padding))
                 Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
-                Destination.SETTINGS -> SettingsScreen(settings, audioSettings, container.connectivityMonitor, Modifier.padding(padding))
+                Destination.SETTINGS -> SettingsScreen(settings, audioSettings, memorySettings, container.connectivityMonitor, Modifier.padding(padding))
             }
         }
     }
@@ -611,12 +613,14 @@ private fun HistoryScreen(vm: ChatViewModel, modifier: Modifier) {
 private fun SettingsScreen(
     vm: ProviderSettingsViewModel,
     audioVm: AudioRuntimeViewModel,
+    memoryVm: MemoryRuntimeViewModel,
     connectivityMonitor: ConnectivityMonitor,
     modifier: Modifier
 ) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val audioState by audioVm.state.collectAsStateWithLifecycle()
+    val memoryState by memoryVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
@@ -772,6 +776,61 @@ private fun SettingsScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+        item {
+            Text("Encrypted personal memory", style = MaterialTheme.typography.titleLarge)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "আপনার অনুমোদিত তথ্য AES-256-GCM/Android Keystore দিয়ে ফোনে encrypted থাকবে। নিজে Save না করলে কোনো memory তৈরি হয় না। Retrieved memory local model-এর জন্য; cloud/OpenRouter request-এ ব্যক্তিগত memory স্বয়ংক্রিয়ভাবে পাঠানো হয় না।",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = memoryState.draft,
+                        onValueChange = memoryVm::setDraft,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Memory text") },
+                        minLines = 2,
+                        maxLines = 5
+                    )
+                    OutlinedTextField(
+                        value = memoryState.category,
+                        onValueChange = memoryVm::setCategory,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Category") },
+                        singleLine = true
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = !memoryState.busy && memoryState.draft.isNotBlank(),
+                            onClick = { memoryVm.save() }
+                        ) { Text("Save encrypted memory") }
+                        TextButton(
+                            enabled = !memoryState.busy && memoryState.entries.isNotEmpty(),
+                            onClick = { memoryVm.deleteAll() }
+                        ) { Text("Clear all") }
+                    }
+                    Text(
+                        memoryState.entries.size.toString() + " locally encrypted owner memories",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    memoryState.entries.take(8).forEach { entry ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.category + " · " + entry.createdAtEpochMs, style = MaterialTheme.typography.labelSmall)
+                                Text(entry.text, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                            }
+                            TextButton(enabled = !memoryState.busy, onClick = { memoryVm.delete(entry.id) }) {
+                                Text("Delete")
+                            }
+                        }
+                        Divider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    memoryState.message?.let {
+                        Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -1180,5 +1239,89 @@ class AudioRuntimeViewModel(
 
     fun setMessage(message: String) {
         mutableState.value = mutableState.value.copy(message = message)
+    }
+}
+
+
+data class MemoryUiState(
+    val draft: String = "",
+    val category: String = "general",
+    val entries: List<com.deadshot.ai.core.memory.MemoryEntry> = emptyList(),
+    val busy: Boolean = false,
+    val message: String? = null
+)
+
+class MemoryRuntimeViewModel(
+    private val store: EncryptedMemoryStore
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(MemoryUiState())
+    val state = mutableState.asStateFlow()
+
+    init { refresh() }
+
+    fun setDraft(value: String) { mutableState.value = mutableState.value.copy(draft = value.take(6_000)) }
+    fun setCategory(value: String) { mutableState.value = mutableState.value.copy(category = value.take(80)) }
+
+    fun refresh() {
+        viewModelScope.launch {
+            runCatching { store.list() }
+                .onSuccess { mutableState.value = mutableState.value.copy(entries = it) }
+                .onFailure {
+                    mutableState.value = mutableState.value.copy(
+                        message = "Encrypted memory could not be read. A device/Keystore reset may require recovery."
+                    )
+                }
+        }
+    }
+
+    fun save() {
+        val current = mutableState.value
+        if (current.busy || current.draft.isBlank()) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(busy = true, message = null)
+            runCatching { store.save(current.draft, current.category) }
+                .onSuccess {
+                    mutableState.value = mutableState.value.copy(
+                        draft = "",
+                        busy = false,
+                        message = "Memory encrypted and stored locally. Retrieval is limited to local model requests."
+                    )
+                    refresh()
+                }
+                .onFailure {
+                    mutableState.value = mutableState.value.copy(
+                        busy = false,
+                        message = "Memory was not stored: " + (it.message ?: it.javaClass.simpleName)
+                    )
+                }
+        }
+    }
+
+    fun delete(id: String) {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(busy = true, message = null)
+            runCatching { store.delete(id) }
+                .onSuccess {
+                    mutableState.value = mutableState.value.copy(busy = false, message = "Memory entry deleted.")
+                    refresh()
+                }
+                .onFailure {
+                    mutableState.value = mutableState.value.copy(busy = false, message = "Memory could not be deleted.")
+                }
+        }
+    }
+
+    fun deleteAll() {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(busy = true, message = null)
+            runCatching { store.deleteAll() }
+                .onSuccess {
+                    mutableState.value = mutableState.value.copy(busy = false, message = "All personal memory was cleared.")
+                    refresh()
+                }
+                .onFailure {
+                    mutableState.value = mutableState.value.copy(busy = false, message = "Memory could not be cleared.")
+                }
+        }
     }
 }

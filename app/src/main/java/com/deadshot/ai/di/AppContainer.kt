@@ -36,6 +36,9 @@ import com.deadshot.ai.core.providers.OpenRouterFreeConfiguration
 import com.deadshot.ai.core.providers.OpenRouterFreeProvider
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.LocalLlamaProvider
+import com.deadshot.ai.core.memory.EncryptedMemoryStore
+import com.deadshot.ai.core.memory.LocalMemoryContextCompiler
+import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.skills.MotionIntensity
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillRegistry
@@ -85,11 +88,15 @@ class AppContainer(context: Context) {
     )
     val localLlamaRuntime = LocalLlamaRuntime.getInstance(context.applicationContext)
     val localLlamaProvider = LocalLlamaProvider(localLlamaRuntime)
+    val encryptedMemoryStore = EncryptedMemoryStore(context.applicationContext)
+    val knowledgeContextProvider = LocalKnowledgeContextProvider(context.applicationContext)
+    val localMemoryContextCompiler = LocalMemoryContextCompiler(encryptedMemoryStore, knowledgeContextProvider)
     val modelRouter = ModelRouter(listOf(localLlamaProvider, openRouterProvider))
     val masterBrain = MasterBrain(
         modelRouter,
         connectivity = { connectivityMonitor.state.value },
-        registeredSkillCount = { executableSkillRegistry.activeSkillIds().size }
+        registeredSkillCount = { executableSkillRegistry.activeSkillIds().size },
+        memoryContextCompiler = localMemoryContextCompiler
     )
     val motionProfiles = MotionProfileCatalog()
     val characterRegistry = CharacterRegistry()
@@ -143,6 +150,7 @@ class AppContainer(context: Context) {
     )
     val chatFactory = factory { ChatViewModel(chats, execution, masterBrain, connectivityMonitor, motionRuntime) }
     val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
+    val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
     val audioSettingsFactory = factory {
         AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, offlineAsrRuntime, speechOutput)
     }

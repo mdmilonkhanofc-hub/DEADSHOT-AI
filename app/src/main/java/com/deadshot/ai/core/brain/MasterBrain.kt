@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.network.ConnectivityState
+import com.deadshot.ai.core.memory.LocalMemoryContextCompiler
 import kotlinx.coroutines.CancellationException
 
 enum class FastDecisionRoute { DETERMINISTIC_ACTION, LOCAL_MODEL, ONLINE_MODEL, UNAVAILABLE }
@@ -52,6 +53,7 @@ class MasterBrain(
     private val modelRouter: ModelRouter,
     private val connectivity: () -> ConnectivityState,
     private val registeredSkillCount: () -> Int = { 0 },
+    private val memoryContextCompiler: LocalMemoryContextCompiler? = null,
     private val fastDecisionEngine: FastDecisionEngine = FastDecisionEngine()
 ) {
     fun health(): BrainHealth = BrainHealth(
@@ -105,7 +107,16 @@ class MasterBrain(
         for (provider in candidates) {
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             try {
-                val response = provider.generate(request).getOrThrow()
+                val providerRequest = if (provider.isLocal && memoryContextCompiler != null) {
+                    val localContext = memoryContextCompiler.compile(requestText)
+                    if (localContext.isBlank()) request else request.copy(
+                        prompt = SYSTEM_INSTRUCTION + "\n\n" + localContext + "\n\nUSER REQUEST:\n" + requestText
+                    )
+                } else {
+                    // Personal memory is intentionally excluded from every cloud provider request.
+                    request
+                }
+                val response = provider.generate(providerRequest).getOrThrow()
                 require(response.providerId == provider.id) { "Provider identity mismatch." }
                 require(response.text.isNotBlank()) { "Provider returned an empty response." }
                 return MasterBrainResult(

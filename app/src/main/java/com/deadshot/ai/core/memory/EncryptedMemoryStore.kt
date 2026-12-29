@@ -14,6 +14,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.util.UUID
+import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -114,7 +115,6 @@ class EncryptedMemoryStore(context: Context) {
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (file.exists()) {
-                val empty = JSONArray()
                 persist(emptyList())
                 require(!file.exists() || readAll().isEmpty()) { "Encrypted memory deletion verification failed." }
             }
@@ -178,7 +178,7 @@ class EncryptedMemoryStore(context: Context) {
             })
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
+        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
         cipher.updateAAD(HEADER)
         val ciphertext = cipher.doFinal(array.toString().toByteArray(StandardCharsets.UTF_8))
         val encoded = ByteBuffer.allocate(HEADER.size + 1 + cipher.iv.size + ciphertext.size)
@@ -225,7 +225,7 @@ class EncryptedMemoryStore(context: Context) {
     }
 
     private fun tokenize(value: String): Set<String> =
-        Regex("[\\p{L}\\p{N}]+").findAll(value.lowercase())
+        Regex("[\\p{L}\\p{N}]+").findAll(value.lowercase(Locale.ROOT))
             .map { it.value }.filter { it.length >= 2 }.toSet()
 
     companion object {
@@ -234,7 +234,7 @@ class EncryptedMemoryStore(context: Context) {
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val MAX_ENTRY_CHARS = 6_000
         private const val MAX_ENTRIES = 200
-        private const val MAX_STORE_BYTES = 2 * 1024 * 1024
+        private const val MAX_STORE_BYTES = 8 * 1024 * 1024
         private val HEADER = byteArrayOf(0x44, 0x53, 0x4d, 0x45, 0x4d, 0x01)
     }
 }
