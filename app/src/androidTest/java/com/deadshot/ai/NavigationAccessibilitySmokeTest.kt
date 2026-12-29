@@ -2,6 +2,9 @@ package com.deadshot.ai
 
 import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -34,6 +37,10 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithContentDescription("Open navigation").performClick()
         compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
         compose.onNodeWithText("AI model providers").assertIsDisplayed()
+        compose.onNodeWithTag("settings-scroll")
+            .performScrollToNode(hasText("GitHub REST connector"))
+        compose.onNodeWithText("GitHub REST connector").assertIsDisplayed()
+        compose.onNodeWithText("GitHub personal access token").assertIsDisplayed()
     }
 
     @Test
