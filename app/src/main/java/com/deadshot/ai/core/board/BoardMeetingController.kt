@@ -629,6 +629,14 @@ class BoardMeetingController(
         require(resolved.map { it.evidenceId } == ids) {
             "Board evidence resolution was ambiguous or returned a different source identity."
         }
+        require(resolved.all { source ->
+            !source.reviewedBy.isNullOrBlank() &&
+                source.reviewedAtEpochMillis != null &&
+                source.reviewedAtEpochMillis > 0L &&
+                source.reviewedAtEpochMillis <= System.currentTimeMillis() + 30_000L
+        }) {
+            "Board evidence lacks a valid owner review identity/timestamp."
+        }
         return resolved
     }
 
@@ -658,7 +666,9 @@ class BoardMeetingController(
                     source.sourceTitle,
                     source.sourceUrl,
                     source.supportingExcerpt,
-                    source.publishedDate.orEmpty()
+                    source.publishedDate.orEmpty(),
+                    source.reviewedBy.orEmpty(),
+                    source.reviewedAtEpochMillis?.toString().orEmpty()
                 ).forEach { field ->
                     append(field.length).append(':').append(field)
                 }
