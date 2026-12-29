@@ -117,10 +117,10 @@ object ActionRiskPolicy {
         """(?:(?:করবে না|করবেন না|করো না|কোরো না|করার দরকার নেই|দিও না|দেবেন না|পাঠাবে না|পাঠাবেন না).{0,32}(?:পাবলিশ|প্রকাশ|আপলোড|ডিলিট|মুছে|পেমেন্ট|ট্রান্সফার|শেয়ার|শেয়ার|পাঠা)|(?:পাবলিশ|প্রকাশ|আপলোড|ডিলিট|মুছে|পেমেন্ট|ট্রান্সফার|শেয়ার|শেয়ার|পাঠা).{0,24}(?:করবে না|করবেন না|করো না|কোরো না|করার দরকার নেই|দিও না|দেবেন না|পাঠাবে না|পাঠাবেন না))"""
     )
     private val EXPLICIT_PAYMENT_EXECUTION = Regex(
-        """(?i)\\b(pay|purchase|buy|checkout|withdraw|deposit|donate|refund|subscribe|autopay)\\b.{0,60}\\b(now|bill|invoice|order|item|subscription|money|funds|bank|account)\\b|\\b(make|complete|process|execute|submit)\\s+(?:a\\s+)?payment\\b|\\b(send|transfer)\\s+\\$?[0-9]+"""
+        """(?i)\b(pay|purchase|buy|checkout|withdraw|deposit|donate|refund|subscribe|autopay)\b.{0,60}\b(now|bill|invoice|order|item|subscription|money|funds|bank|account)\b|\b(make|complete|process|execute|submit)\s+(?:a\s+)?payment\b|\b(send|transfer)\s+\\$?[0-9]+"""
     )
     private val INFORMATIONAL_FINANCIAL_CONTEXT = Regex(
-        """(?i)\\b(search|research|read|explain|summarize|summary|describe|review|compare|analyze|analyse|find|look up|what is|how to|policy|guide|article|documentation|manual)\\b"""
+        """(?i)\b(search|research|read|explain|summarize|summary|describe|review|compare|analyze|analyse|find|look up|what is|how to|policy|guide|article|documentation|manual)\b"""
     )
     private val BENGALI_EXPLICIT_PAYMENT_EXECUTION = Regex(
         """(?:পেমেন্ট.{0,24}(?:কর|দাও|দিন|করে|করো)|পরিশোধ.{0,24}(?:কর|দাও|দিন)|টাকা পাঠাও|টাকা পাঠিয়ে দাও|টাকা পাঠিয়ে দাও|ট্রান্সফার কর|কিনে ফেল|কেনাকাটা কর|বিল.{0,24}(?:দিয়ে|দিয়ে) দাও|রিচার্জ কর|রিফান্ড দাও|সাবস্ক্রিপশন চালু কর)"""
