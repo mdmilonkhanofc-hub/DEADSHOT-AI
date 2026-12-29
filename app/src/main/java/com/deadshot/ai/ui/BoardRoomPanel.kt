@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.deadshot.ai.core.board.BoardMemberState
 import com.deadshot.ai.core.board.BoardMeetingSession
 import com.deadshot.ai.core.board.BoardMeetingStatus
@@ -465,6 +466,7 @@ private fun BoardMemberAvatar(
             }
         }
         Surface(
+            modifier = Modifier.align(Alignment.BottomEnd),
             color = accent,
             contentColor = Color.Black,
             shape = androidx.compose.foundation.shape.CircleShape
