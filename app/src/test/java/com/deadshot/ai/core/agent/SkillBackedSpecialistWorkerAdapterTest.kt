@@ -84,6 +84,38 @@ class SkillBackedSpecialistWorkerAdapterTest {
     }
 
     @Test
+    fun declaredNonExecutableReadinessBlocksAnOtherwiseRegisteredSkill() = runBlocking {
+        var invoked = false
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill {
+                override val id = "voice_director"
+                override val displayName = "Voice"
+                override suspend fun execute(task: BrainTask): Result<String> {
+                    invoked = true
+                    return Result.success("should not execute")
+                }
+            })
+        }
+        val adapter = SkillBackedSpecialistWorkerAdapter(
+            roleId = "voice_director",
+            adapterId = "production.voice_director",
+            skillId = "voice_director",
+            skills = registry,
+            readiness = SkillReadiness.SPECIFIED_ONLY
+        )
+        val result = adapter.execute(
+            AgentTask(
+                "not-ready-task",
+                "voice_director",
+                "generate narration",
+                AgentTaskScope(setOf("tts-engine"), AgentDataClass.PERSONAL, 1_000, false)
+            )
+        )
+        assertEquals(AgentExecutionStatus.BLOCKED, result.status)
+        assertTrue(!invoked)
+    }
+
+    @Test
     fun refusesEngineOutsideTaskAllowlist() = runBlocking {
         val registry = SkillRegistry().apply {
             register(object : DeadshotSkill {
