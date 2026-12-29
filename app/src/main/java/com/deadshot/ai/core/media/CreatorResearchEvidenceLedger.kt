@@ -90,6 +90,26 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
         )
     }
 
+    /**
+     * Loads one claim only when the durable ledger records an explicit owner review
+     * as VERIFIED and the source, reviewer and timestamp still pass host validation.
+     */
+    @Synchronized
+    fun findVerified(claimId: String): CreatorResearchEvidence? {
+        validateId(claimId)
+        val file = File(root, "$claimId.properties")
+        if (!file.isFile) return null
+        return runCatching { load(claimId) }.getOrNull()?.takeIf { record ->
+            record.claimId == claimId &&
+                record.status == CreatorClaimReviewStatus.VERIFIED &&
+                !record.reviewedBy.isNullOrBlank() &&
+                record.reviewedAtEpochMillis != null &&
+                record.reviewedAtEpochMillis > 0L &&
+                isSafeHttpsSource(record.sourceUrl) &&
+                record.supportingExcerpt.isNotBlank()
+        }
+    }
+
     /** Builds the only trusted evidence/rights snapshot accepted by timeline validation. */
     @Synchronized
     fun timelineTrustContext(assetLibrary: CreatorTrustedAssetLibrary): CreatorTimelineTrustContext =
