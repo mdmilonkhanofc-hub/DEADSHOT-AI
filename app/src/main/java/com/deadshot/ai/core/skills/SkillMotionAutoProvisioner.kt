@@ -40,6 +40,12 @@ class SkillMotionCompiler {
         require(manifest.capabilityId.matches(Regex("[a-z][a-z0-9]*([.][a-z0-9]+)+"))) { "Invalid capability ID." }
         require(manifest.capabilityVersion.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+"))) { "Invalid semantic version." }
         require(manifest.progressSource.isNotBlank()) { "Progress source must be declared." }
+        require(manifest.reducedMotionFallback != MotionIntensity.STATIC) {
+            "Reduced-motion mode must retain a visible animation; use REDUCED intensity instead of STATIC."
+        }
+        require(manifest.lowResourceProfile != MotionIntensity.STATIC) {
+            "Low-resource mode must retain a visible animation; use REDUCED intensity instead of STATIC."
+        }
         val requiredStates = setOf(
             SkillMotionState.IDLE, SkillMotionState.PREPARING, SkillMotionState.RUNNING,
             SkillMotionState.VERIFYING, SkillMotionState.SUCCESS, SkillMotionState.FAILED,
@@ -193,7 +199,7 @@ class SkillMotionAutoProvisioner(
             events = SkillMotionEvent.entries.toSet(),
             progressSource = "capability.execution-events;independent-verification-receipt",
             accessibilityLabels = labels,
-            reducedMotionFallback = MotionIntensity.STATIC,
+            reducedMotionFallback = MotionIntensity.REDUCED,
             lowResourceProfile = MotionIntensity.REDUCED,
             testVectors = listOf(
                 SkillMotionTestVector(
