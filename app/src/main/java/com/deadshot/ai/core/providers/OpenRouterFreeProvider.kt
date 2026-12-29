@@ -45,7 +45,7 @@ class OpenRouterFreeProvider(
     override val supportsPersonalData: Boolean
         get() = configuration.isEnabled() && configuration.allowPersonalData()
     override val isLocal: Boolean = false
-    override val isReady: Boolean get() = lastStatus?.ready == true
+    override val isReady: Boolean get() = configuration.isEnabled() && lastStatus?.ready == true
 
     private val statusLock = Mutex()
     private val inferenceLock = Mutex()
