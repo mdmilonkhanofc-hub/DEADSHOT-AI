@@ -764,7 +764,13 @@ fun DeadshotApp(container: AppContainer) {
         )
     }
     LaunchedEffect(destination) {
-        if (destination == Destination.CHAT) dashboardRefresh += 1
+        if (destination == Destination.CHAT) {
+            dashboardRefresh += 1
+            settings.refresh()
+            audioSettings.refresh()
+            memorySettings.refresh()
+            mcpSettings.refresh()
+        }
     }
 
     CompositionLocalProvider(LocalMotionFrame provides motionFrames) {
