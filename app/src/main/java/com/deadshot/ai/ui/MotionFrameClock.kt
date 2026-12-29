@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalContext
+import android.provider.Settings
 import androidx.compose.foundation.lazy.LazyListState
 import kotlin.math.abs
 import androidx.lifecycle.Lifecycle
@@ -31,7 +33,8 @@ import kotlin.math.sin
  * provided State are invalidated on each display frame.
  */
 @Stable
-data class MotionFrame(val elapsedMillis: Long = 0L) {
+data class MotionFrame(val elapsedMillis: Long = 0L, val intensity: Float = 1f) {
+    init { require(intensity in 0.12f..1f) { "Motion intensity must stay bounded and non-zero." } }
     /** A bounded ease-out entrance derived only from elapsed display-frame time. */
     fun entranceProgress(durationMillis: Long): Float {
         require(durationMillis > 0L) { "Motion duration must be positive." }
@@ -43,13 +46,14 @@ data class MotionFrame(val elapsedMillis: Long = 0L) {
     fun oscillation(periodMillis: Long, phaseRadians: Double = 0.0): Float {
         require(periodMillis > 0L) { "Motion period must be positive." }
         val phase = (elapsedMillis % periodMillis).toDouble() / periodMillis.toDouble()
-        return ((sin((phase * 2.0 * PI) + phaseRadians) + 1.0) * 0.5).toFloat()
+        val raw = ((sin((phase * 2.0 * PI) + phaseRadians) + 1.0) * 0.5).toFloat()
+        return 0.5f + (raw - 0.5f) * intensity
     }
 
     fun rotation(periodMillis: Long, degrees: Float = 360f): Float {
         require(periodMillis > 0L) { "Motion period must be positive." }
         val phase = (elapsedMillis % periodMillis).toFloat() / periodMillis.toFloat()
-        return phase * degrees
+        return phase * degrees * intensity
     }
 }
 
@@ -69,15 +73,41 @@ val LocalMotionFrame = staticCompositionLocalOf<State<MotionFrame>> {
 @Composable
 fun rememberMotionFrameClock(): State<MotionFrame> {
     val state = remember { mutableStateOf(MotionFrame()) }
+    val context = LocalContext.current
+    // Respect Android's reduced-animation preference without fully disabling
+    // the owner's requested identity motion: scale amplitude and publish fewer
+    // UI frames rather than snapping every animated element off.
+    val intensity = remember(context) {
+        val systemScale = runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            )
+        }.getOrDefault(1f)
+        if (systemScale <= 0.01f) 0.12f else systemScale.coerceIn(0.2f, 1f)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner) {
+    LaunchedEffect(lifecycleOwner, intensity) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var originNanos = 0L
+            var lastPublishedNanos = 0L
+            val minimumFrameIntervalNanos = when {
+                intensity <= 0.12f -> 100_000_000L
+                intensity < 0.35f -> 50_000_000L
+                else -> 0L
+            }
             while (true) {
                 withFrameNanos { frameNanos ->
                     if (originNanos == 0L) originNanos = frameNanos
-                    val elapsed = ((frameNanos - originNanos).coerceAtLeast(0L)) / 1_000_000L
-                    state.value = MotionFrame(elapsed)
+                    if (minimumFrameIntervalNanos == 0L ||
+                        lastPublishedNanos == 0L ||
+                        frameNanos - lastPublishedNanos >= minimumFrameIntervalNanos
+                    ) {
+                        val elapsed = ((frameNanos - originNanos).coerceAtLeast(0L)) / 1_000_000L
+                        state.value = MotionFrame(elapsed, intensity)
+                        lastPublishedNanos = frameNanos
+                    }
                 }
             }
         }
