@@ -54,15 +54,16 @@ Chat flow থেকেই `@BOARDROOM NORMAL:`, `@BOARDROOM DARK:` বা `@BOAR
 `IDLE`, `ENTERING`, `LISTENING`, `THINKING`, `SPEAKING`, `WORKING`, `DELEGATING`, `WAITING`, `REPORTING`, `SUCCESS`, `ERROR`, `EXITING`।
 
 বর্তমান UI animation:
-- ছয়টি male procedural 2D portrait-এর আলাদা role insignia ও accent color।
-- idle breathing/bob, blink, orbital rings, listening arc, thinking/work indicator, success/error state।
-- বাস্তব TTS playback state চললে মুখের motion; এটি phoneme-level lip-sync নয়।
-- Agent summon/entrance ও reverse dismissal/exit transition।
-- message arrival, status label এবং Boardroom turn entrance।
-- Boardroom participant row এবং active speaker-এর live animation।
+- ছয়টি male procedural 2D portrait-এর জন্য পৃথক `PersonalAgentAnimationSpec`: unique effect, idle/orbit/speech cadence এবং bounded particle budget।
+- layered radial holographic aura, reactor depth, independently rotating orbital arcs, role-specific particles এবং thinking/working/delegation scan sweep।
+- shaded face/armor gradient, eye socket highlight, expressive brow, gaze, blink এবং role-specific insignia।
+- বাস্তব Agent presence state অনুযায়ী breathing, speaking-reactive mouth cadence, listening, working, success ও error motion।
+- App-owned frame clock-চালিত summon/entrance এবং EXITING fade/scale/translation path।
+- message arrival, status label, Boardroom participant spotlight ও turn entrance।
+- JVM test source-এ ছয়টি unique effect, profile bounds, male Agent mapping ও fallback যাচাই।
 - Chat, History, Settings navigation অপরিবর্তিত; Agent ও Boardroom contextual surface হিসেবে খোলে ও বন্ধ হয়।
 
-Avatar এখন procedural animated 2D Compose Canvas portrait; photorealistic/rigged 3D character model নয়। অ্যানিমেশন কখনো বাস্তব task success বা permission approval না ঘটলে তা visual-এ সফল বলে দেখাবে না।
+Avatar এখন layered, state-driven procedural animated 2D Compose Canvas portrait, 3D-style shading সহ; photorealistic/rigged 3D model নয়। Speaking motion বাস্তব SPEAKING presence অনুসরণ করে, কিন্তু Android TTS phoneme timing/amplitude না দেওয়ায় phoneme-level lip-sync নয়। অ্যানিমেশন কখনো বাস্তব task success বা permission approval না ঘটলে তা visual-এ সফল বলে দেখাবে না।
 
 ## ৬. Voice identity
 
