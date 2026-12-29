@@ -83,7 +83,10 @@ data class SkillVerificationReceipt(
 data class BrainTaskResult(
     val taskId: String,
     val status: TaskStatus,
+    /** User-facing execution/verification state; never overloaded as raw dependency output. */
     val message: String,
+    /** Exact adapter output, passed downstream only as untrusted task data. */
+    val output: String? = null,
     val verificationReceipt: SkillVerificationReceipt? = null
 )
 
