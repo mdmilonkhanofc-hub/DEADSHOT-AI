@@ -93,10 +93,11 @@ class EncryptedMcpServerConfigurationStore(
         }
         var output: java.io.FileOutputStream? = null
         try {
-            output = file.startWrite()
-            output.write(encrypted)
-            output.fd.sync()
-            file.finishWrite(output)
+            val stream = file.startWrite()
+            output = stream
+            stream.write(encrypted)
+            stream.fd.sync()
+            file.finishWrite(stream)
             output = null
         } catch (failure: Exception) {
             output?.let(file::failWrite)
