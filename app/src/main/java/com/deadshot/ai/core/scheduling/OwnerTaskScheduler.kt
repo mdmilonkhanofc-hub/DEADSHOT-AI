@@ -194,6 +194,33 @@ class OwnerTaskScheduler(
         return updated
     }
 
+    /**
+     * Reconciles approval claims left in progress after process death. This also
+     * covers a crash after the external action completed but before the schedule
+     * receipt was committed; ambiguous outcomes are never automatically replayed.
+     */
+    suspend fun reconcileInterruptedApprovalExecutions(): Int {
+        val interrupted = store.list().filter {
+            it.status == OwnerScheduleStatus.APPROVAL_EXECUTING
+        }
+        var reconciled = 0
+        interrupted.forEach { task ->
+            workManager.cancelUniqueWork(uniqueName(task.id)).await()
+            store.update(task.id) { current ->
+                if (current.status == OwnerScheduleStatus.APPROVAL_EXECUTING) {
+                    reconciled += 1
+                    current.copy(
+                        enabled = false,
+                        status = OwnerScheduleStatus.NEEDS_REVIEW,
+                        lastRunAtEpochMillis = System.currentTimeMillis(),
+                        lastResult = "Process stopped before the owner-approved workflow outcome was durably committed. Check remote side effects; automatic replay is disabled."
+                    )
+                } else current
+            }
+        }
+        return reconciled
+    }
+
     /** Record a rejected or interrupted scheduled workflow without replaying it. */
     suspend fun markApprovalNeedsReview(id: String, message: String): Boolean {
         if (store.find(id) == null) return false
