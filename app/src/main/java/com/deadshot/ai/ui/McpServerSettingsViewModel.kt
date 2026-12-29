@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.deadshot.ai.core.mcp.McpAvailableTool
 import com.deadshot.ai.core.mcp.McpServerConfiguration
 import com.deadshot.ai.core.mcp.McpServerManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -22,6 +23,14 @@ data class McpServerSettingsState(
     val busy: Boolean = false,
     val message: String? = null
 )
+
+private suspend fun <T> runMcpOperation(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Exception) {
+    Result.failure(failure)
+}
 
 /** Owner-controlled MCP setup. The bearer token is never loaded back from the vault. */
 class McpServerSettingsViewModel(
@@ -80,6 +89,13 @@ class McpServerSettingsViewModel(
                     busy = false,
                     message = "MCP connection established. ${tools.size} owner-allowlisted tools discovered. Every unclassified tool remains high-risk."
                 )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    busy = false,
+                    bearerToken = "",
+                    message = "MCP setup cancelled. Review the saved server state before reconnecting."
+                )
+                throw cancelled
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(
                     servers = manager.configurations(),
@@ -96,21 +112,26 @@ class McpServerSettingsViewModel(
         if (mutableState.value.busy) return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busy = true, message = null)
-            runCatching { manager.connect(serverId) }
-                .onSuccess { tools ->
-                    mutableState.value = mutableState.value.copy(
-                        busy = false,
-                        servers = manager.configurations(),
-                        connectedTools = manager.availableTools(),
-                        message = "Connected to $serverId. ${tools.size} approved tools are available."
-                    )
-                }
-                .onFailure {
-                    mutableState.value = mutableState.value.copy(
-                        busy = false,
-                        message = "Connection failed closed: ${it.message ?: it.javaClass.simpleName}"
-                    )
-                }
+            try {
+                runMcpOperation { manager.connect(serverId) }
+                    .onSuccess { tools ->
+                        mutableState.value = mutableState.value.copy(
+                            servers = manager.configurations(),
+                            connectedTools = manager.availableTools(),
+                            message = "Connected to $serverId. ${tools.size} approved tools are available."
+                        )
+                    }
+                    .onFailure {
+                        mutableState.value = mutableState.value.copy(
+                            message = "Connection failed closed: ${it.message ?: it.javaClass.simpleName}"
+                        )
+                    }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(message = "MCP connection cancelled.")
+                throw cancelled
+            } finally {
+                mutableState.value = mutableState.value.copy(busy = false)
+            }
         }
     }
 
@@ -118,18 +139,24 @@ class McpServerSettingsViewModel(
         if (mutableState.value.busy) return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busy = true)
-            runCatching { manager.disable(serverId) }
-                .onSuccess {
-                    mutableState.value = mutableState.value.copy(
-                        busy = false,
-                        servers = manager.configurations(),
-                        connectedTools = manager.availableTools(),
-                        message = "$serverId disabled and disconnected."
-                    )
-                }
-                .onFailure {
-                    mutableState.value = mutableState.value.copy(busy = false, message = it.message)
-                }
+            try {
+                runMcpOperation { manager.disable(serverId) }
+                    .onSuccess {
+                        mutableState.value = mutableState.value.copy(
+                            servers = manager.configurations(),
+                            connectedTools = manager.availableTools(),
+                            message = "$serverId disabled and disconnected."
+                        )
+                    }
+                    .onFailure {
+                        mutableState.value = mutableState.value.copy(message = it.message)
+                    }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(message = "MCP disable cancelled.")
+                throw cancelled
+            } finally {
+                mutableState.value = mutableState.value.copy(busy = false)
+            }
         }
     }
 
@@ -137,18 +164,24 @@ class McpServerSettingsViewModel(
         if (mutableState.value.busy) return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busy = true)
-            runCatching { manager.remove(serverId) }
-                .onSuccess {
-                    mutableState.value = mutableState.value.copy(
-                        busy = false,
-                        servers = manager.configurations(),
-                        connectedTools = manager.availableTools(),
-                        message = "$serverId removed; its vault credential was deleted."
-                    )
-                }
-                .onFailure {
-                    mutableState.value = mutableState.value.copy(busy = false, message = it.message)
-                }
+            try {
+                runMcpOperation { manager.remove(serverId) }
+                    .onSuccess {
+                        mutableState.value = mutableState.value.copy(
+                            servers = manager.configurations(),
+                            connectedTools = manager.availableTools(),
+                            message = "$serverId removed; its vault credential was deleted."
+                        )
+                    }
+                    .onFailure {
+                        mutableState.value = mutableState.value.copy(message = it.message)
+                    }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(message = "MCP removal cancelled.")
+                throw cancelled
+            } finally {
+                mutableState.value = mutableState.value.copy(busy = false)
+            }
         }
     }
 
