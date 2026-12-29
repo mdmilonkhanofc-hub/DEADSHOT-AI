@@ -39,6 +39,20 @@ class OpenRouterFreeVisionPolicyTest {
     }
 
     @Test
+    fun missingImagePriceFailsClosedButTextOnlyCanIgnoreSeparateImagePrice() {
+        assertFalse(OpenRouterFreeVisionPolicy.isZeroPriceFreeModel(
+            "vendor/model:free",
+            JSONObject("""{"prompt":"0","completion":"0"}"""),
+            true
+        ))
+        assertTrue(OpenRouterFreeVisionPolicy.isZeroPriceFreeModel(
+            "vendor/model:free",
+            JSONObject("""{"prompt":"0","completion":"0","image":"0.001"}"""),
+            false
+        ))
+    }
+
+    @Test
     fun rejectsConditionalOrUnknownPricingFields() {
         assertFalse(OpenRouterFreeVisionPolicy.isZeroPriceFreeModel(
             "vendor/model:free",
