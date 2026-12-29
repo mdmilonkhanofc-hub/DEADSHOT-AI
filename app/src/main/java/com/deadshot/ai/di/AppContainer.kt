@@ -560,7 +560,12 @@ class AppContainer(context: Context) {
         ChatViewModel(
             chats, execution, masterBrain, connectivityMonitor, motionRuntime,
             commandDrivenWorkflowExecutor, debateRuntime, characterModeStore, ownerTaskScheduler
-        )
+        ,
+                boardMeetingController = boardMeetingController,
+                boardMeetingWorkerCoordinator = boardMeetingWorkerCoordinator,
+                boardRosterResolver = boardRosterResolver,
+                speechOutput = speechOutput
+)
     }
     val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
     val githubConnectorFactory = factory { GitHubConnectorViewModel(apiKeyVault, githubRestClient) }

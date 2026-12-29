@@ -83,6 +83,12 @@ import com.deadshot.ai.core.data.ChatMessage
 import com.deadshot.ai.core.data.ChatRepository
 import com.deadshot.ai.core.execution.ExecutionController
 import com.deadshot.ai.core.brain.MasterBrain
+import com.deadshot.ai.core.board.BoardTeamId
+import com.deadshot.ai.core.board.BoardAgendaItem
+import com.deadshot.ai.core.board.BoardMeetingController
+import com.deadshot.ai.core.board.BoardMeetingWorkerCoordinator
+import com.deadshot.ai.core.board.BoardRosterResolver
+import com.deadshot.ai.core.board.BoardRoleTaskRequest
 import com.deadshot.ai.core.character.DebateRuntime
 import com.deadshot.ai.core.character.DebateRuntimeState
 import com.deadshot.ai.core.character.DebateState
@@ -195,7 +201,11 @@ class ChatViewModel(
     private val commandExecutor: CommandDrivenWorkflowExecutor,
     private val debateRuntime: DebateRuntime,
     private val characterModeStore: ConversationCharacterModeStore,
-    private val ownerTaskScheduler: OwnerTaskScheduler
+    private val ownerTaskScheduler: OwnerTaskScheduler,
+    private val boardMeetingController: BoardMeetingController,
+    private val boardMeetingWorkerCoordinator: BoardMeetingWorkerCoordinator,
+    private val boardRosterResolver: BoardRosterResolver,
+    private val speechOutput: AndroidSpeechOutput
 ) : ViewModel() {
     val messages: StateFlow<List<ChatMessage>> = chats.observeRecent().stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
@@ -208,6 +218,7 @@ class ChatViewModel(
     val recoveryReview = commandExecutor.recoveryReview
     val debateState = debateRuntime.state
     val characterMode = characterModeStore.mode
+    val boardMeetings = boardMeetingController.sessionSnapshots
     private val mutableBusy = MutableStateFlow(false)
     private val mutableRecoveryReady = MutableStateFlow(false)
     private val mutableRecoveryError = MutableStateFlow<String?>(null)
@@ -554,6 +565,146 @@ class ChatViewModel(
                 mode.confirmationBn + " এটি শুধু communication style বদলায়; tool permission বা execution authority বদলায় না।",
                 "character-mode"
             )
+        }
+    }
+
+    fun boardMembers(teamId: BoardTeamId) = boardRosterResolver.resolve(teamId).members
+
+    fun startBoardMeeting(teamId: BoardTeamId, topic: String) {
+        val cleanTopic = topic.trim().take(500)
+        if (cleanTopic.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val session = boardMeetingController.create(
+                    meetingId = "board-" + UUID.randomUUID().toString(),
+                    team = teamId,
+                    topic = cleanTopic,
+                    agenda = listOf(
+                        BoardAgendaItem("objective", "Owner objective", cleanTopic.take(180)),
+                        BoardAgendaItem("independent-review", "Independent analysis", "Each member reviews the task from their registered role."),
+                        BoardAgendaItem("challenge", "Risks and disagreement", "Surface missing evidence, risks, assumptions and alternatives."),
+                        BoardAgendaItem("decision", "Decision and open items", "Preserve agreements, disagreements and unresolved items.")
+                    )
+                )
+                boardMeetingController.activate(session.id)
+                chats.add(
+                    "assistant",
+                    (if (teamId == BoardTeamId.DARK) "Dark Board" else "Normal Board") +
+                        " Room শুরু হয়েছে। তিনটি registered member task পাঠানো হচ্ছে; ফলাফল engine status ও evidence অনুযায়ী দেখানো হবে।",
+                    "board-meeting-started"
+                )
+                executeBoardRound(session.id, cleanTopic)
+            } catch (failure: Exception) {
+                chats.add(
+                    "assistant",
+                    "Board Meeting শুরু বা চালানো যায়নি: " + (failure.message ?: failure.javaClass.simpleName),
+                    "board-meeting-error"
+                )
+            }
+        }
+    }
+
+    fun askBoardQuestion(meetingId: String, question: String) {
+        val cleanQuestion = question.trim().take(8_000)
+        if (cleanQuestion.isBlank()) return
+        viewModelScope.launch {
+            try {
+                boardMeetingController.recordOwnerTurn(meetingId, cleanQuestion)
+                executeBoardRound(meetingId, cleanQuestion)
+            } catch (failure: Exception) {
+                chats.add(
+                    "assistant",
+                    "Board-এর follow-up সম্পন্ন হয়নি: " + (failure.message ?: failure.javaClass.simpleName),
+                    "board-follow-up-error"
+                )
+            }
+        }
+    }
+
+    fun pauseBoardMeeting(meetingId: String) {
+        viewModelScope.launch {
+            try {
+                speechOutput.stopPlayback()
+                boardMeetingController.pause(meetingId)
+            } catch (failure: Exception) {
+                chats.add("assistant", "Board pause করা যায়নি: " + (failure.message ?: "unknown error"), "board-pause-error")
+            }
+        }
+    }
+
+    fun resumeBoardMeeting(meetingId: String) {
+        runCatching { boardMeetingController.resume(meetingId) }
+            .onFailure { failure ->
+                viewModelScope.launch {
+                    chats.add("assistant", "Board resume করা যায়নি: " + (failure.message ?: "unknown error"), "board-resume-error")
+                }
+            }
+    }
+
+    fun stopBoardMeeting(meetingId: String) {
+        viewModelScope.launch {
+            try {
+                speechOutput.stopPlayback()
+                boardMeetingController.stop(meetingId)
+            } catch (failure: Exception) {
+                chats.add("assistant", "Board stop করা যায়নি: " + (failure.message ?: "unknown error"), "board-stop-error")
+            }
+        }
+    }
+
+    private suspend fun executeBoardRound(meetingId: String, ownerInstruction: String) {
+        val meeting = requireNotNull(boardMeetingController.get(meetingId)) { "Board Meeting not found." }
+        val requests = when (meeting.teamId) {
+            BoardTeamId.NORMAL -> listOf(
+                BoardRoleTaskRequest(
+                    "workflow_orchestrator",
+                    "Create a dependency-aware task plan and identify checkpoints.\nOWNER_CONTEXT:\n$ownerInstruction"
+                ),
+                BoardRoleTaskRequest(
+                    "timeline_materializer",
+                    "Assess the engineering/production work and identify the concrete artifact or prerequisite required.\nOWNER_CONTEXT:\n$ownerInstruction"
+                ),
+                BoardRoleTaskRequest(
+                    "copyright_auditor",
+                    "Review communication, publishing and rights implications. Mark missing asset/source evidence clearly.\nOWNER_CONTEXT:\n$ownerInstruction"
+                )
+            )
+            BoardTeamId.DARK -> listOf(
+                BoardRoleTaskRequest(
+                    "cyber_intelligence",
+                    "ARTIFACT:\n$ownerInstruction",
+                    dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
+                ),
+                BoardRoleTaskRequest(
+                    "security_engineering",
+                    "ARTIFACT:\n$ownerInstruction",
+                    dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
+                ),
+                BoardRoleTaskRequest(
+                    "forensics_defense",
+                    "ARTIFACT:\n$ownerInstruction",
+                    dataClass = com.deadshot.ai.core.agent.AgentDataClass.PERSONAL
+                )
+            )
+        }
+        val result = boardMeetingWorkerCoordinator.executeRound(meetingId, requests)
+        val members = boardRosterResolver.resolve(meeting.teamId).members.associateBy { it.profile.characterId }
+        for (memberResult in result.memberResults) {
+            val current = boardMeetingController.get(meetingId) ?: break
+            if (current.status != com.deadshot.ai.core.board.BoardMeetingStatus.ACTIVE) break
+            val member = members[memberResult.characterId] ?: continue
+            val workerResult = memberResult.result
+            if (workerResult.status == com.deadshot.ai.core.agent.AgentExecutionStatus.SUCCEEDED ||
+                workerResult.status == com.deadshot.ai.core.agent.AgentExecutionStatus.SUCCEEDED_UNVERIFIED
+            ) {
+                speechOutput.speak(
+                    text = workerResult.output,
+                    characterId = member.profile.characterId,
+                    voiceProfileId = member.profile.voiceProfileId,
+                    speakerId = member.profile.speakerId,
+                    boardRoleId = workerResult.roleId
+                )
+            }
         }
     }
 
@@ -2241,6 +2392,7 @@ private fun ChatScreen(
     val recoveryReview by vm.recoveryReview.collectAsStateWithLifecycle()
     val debateState by vm.debateState.collectAsStateWithLifecycle()
     val characterMode by vm.characterMode.collectAsStateWithLifecycle()
+    val boardSessions by vm.boardMeetings.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
 
@@ -2345,6 +2497,8 @@ private fun ChatScreen(
                 workflowRecoveryError = vm.recoveryError.collectAsStateWithLifecycle().value,
                 onRefresh = onRefreshDashboard
             )
+            BoardRoomPanel(vm = vm, sessions = boardSessions, characterMode = characterMode)
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
