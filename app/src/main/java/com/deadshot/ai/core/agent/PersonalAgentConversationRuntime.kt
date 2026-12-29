@@ -41,14 +41,14 @@ class PersonalAgentConversationRuntime(
 
     fun activate(agentId: String) {
         require(PersonalAgentCatalog.find(agentId) != null) { "Unknown Personal Agent." }
-        mutablePresenceStates.value = mutablePresenceStates.value + (agentId to AgentPresenceState.ENTERING)
+        updatePresence(agentId, AgentPresenceState.ENTERING)
         mutableActiveAgentId.value = agentId
     }
 
     fun setListening(agentId: String, listening: Boolean) {
         if (PersonalAgentCatalog.find(agentId) == null) return
         val next = if (listening) AgentPresenceState.LISTENING else AgentPresenceState.IDLE
-        mutablePresenceStates.value = mutablePresenceStates.value + (agentId to next)
+        updatePresence(agentId, next)
     }
 
     fun beginDismiss() {
@@ -62,6 +62,14 @@ class PersonalAgentConversationRuntime(
     fun dismiss() {
         mutableActiveAgentId.value = null
         speech.stop()
+    }
+
+    private fun updatePresence(agentId: String, next: AgentPresenceState) {
+        // A late workflow/TTS callback cannot cancel an owner-requested exit transition.
+        if (mutablePresenceStates.value[agentId] == AgentPresenceState.EXITING &&
+            next != AgentPresenceState.EXITING
+        ) return
+        mutablePresenceStates.value = mutablePresenceStates.value + (agentId to next)
     }
 
     suspend fun send(
@@ -92,12 +100,10 @@ class PersonalAgentConversationRuntime(
             memoryPartition.append(role = "owner", text = clean)
 
             val intent = PersonalAgentRequestClassifier.classify(clean)
-            mutablePresenceStates.value = mutablePresenceStates.value + (
-                agentId to if (intent == AgentRequestIntent.EXECUTION) {
-                    AgentPresenceState.WORKING
-                } else {
-                    AgentPresenceState.THINKING
-                }
+            updatePresence(
+                agentId,
+                if (intent == AgentRequestIntent.EXECUTION) AgentPresenceState.WORKING
+                else AgentPresenceState.THINKING
             )
             try {
                 val result = router.handle(
@@ -113,7 +119,7 @@ class PersonalAgentConversationRuntime(
                 var voiceCompleted = false
                 var voiceReason: String? = null
                 if (speakReply) {
-                    mutablePresenceStates.value = mutablePresenceStates.value + (agentId to AgentPresenceState.SPEAKING)
+                    updatePresence(agentId, AgentPresenceState.SPEAKING)
                     try {
                         val voice = speech.speak(
                             response,
@@ -128,7 +134,7 @@ class PersonalAgentConversationRuntime(
                         voiceReason = failure.message ?: failure.javaClass.simpleName
                     }
                 }
-                mutablePresenceStates.value = mutablePresenceStates.value + (agentId to AgentPresenceState.REPORTING)
+                updatePresence(agentId, AgentPresenceState.REPORTING)
                 PersonalAgentConversationReply(
                     agentId = agentId,
                     agentName = profile.displayName,
@@ -139,12 +145,12 @@ class PersonalAgentConversationRuntime(
                 )
             } catch (cancelled: CancellationException) {
                 if (mutablePresenceStates.value[agentId] != AgentPresenceState.EXITING) {
-                    mutablePresenceStates.value = mutablePresenceStates.value + (agentId to AgentPresenceState.IDLE)
+                    updatePresence(agentId, AgentPresenceState.IDLE)
                 }
                 throw cancelled
             } catch (failure: Exception) {
                 if (mutablePresenceStates.value[agentId] != AgentPresenceState.EXITING) {
-                    mutablePresenceStates.value = mutablePresenceStates.value + (agentId to AgentPresenceState.ERROR)
+                    updatePresence(agentId, AgentPresenceState.ERROR)
                 }
                 throw failure
             } finally {
