@@ -39,7 +39,7 @@ object ScheduledCommandParser {
 
         parseDaily(value, localNow, zone)?.let { return it }
         parseRelative(value, now)?.let { return it }
-        parseAbsoluteSuffix(value, zone)?.let { return it }
+        parseAbsoluteSuffix(value, now, zone)?.let { return it }
         parseDayPrefix(value, localNow, zone)?.let { return it }
         return null
     }
@@ -76,7 +76,7 @@ object ScheduledCommandParser {
         return intent(command, runAt, null)
     }
 
-    private fun parseAbsoluteSuffix(value: String, zone: ZoneId): ScheduledCommandIntent? {
+    private fun parseAbsoluteSuffix(value: String, now: Instant, zone: ZoneId): ScheduledCommandIntent? {
         val match = Regex(
             """(?is)^(?:schedule|please schedule|শিডিউল(?: করো| করুন)?)[\s:,-]*(.+?)\s+(?:at|on|তারিখে|সময়|সময়ে)\s+(\d{4}-\d{2}-\d{2})[T ](\d{1,2}:\d{2})\s*[.!।]?$"""
         ).find(value) ?: return null
@@ -84,7 +84,7 @@ object ScheduledCommandParser {
         val date = runCatching { LocalDate.parse(match.groupValues[2]) }.getOrNull() ?: return null
         val time = parseClock(match.groupValues[3]) ?: return null
         val runAt = date.atTime(time).atZone(zone).toInstant().toEpochMilli()
-        if (runAt <= System.currentTimeMillis()) return null
+        if (runAt <= now.toEpochMilli()) return null
         return intent(command, runAt, null)
     }
 
