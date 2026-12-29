@@ -61,6 +61,7 @@ import com.deadshot.ai.core.execution.ExecutionController
 import com.deadshot.ai.core.character.CharacterRegistry
 import com.deadshot.ai.core.character.ConversationCharacterModeStore
 import com.deadshot.ai.core.character.DebateSessionController
+import com.deadshot.ai.core.character.EncryptedDebateSessionStore
 import com.deadshot.ai.core.character.DebateRuntime
 import com.deadshot.ai.core.research.CreatorResearchDebateEvidenceResolver
 import com.deadshot.ai.core.motion.MotionRuntime
@@ -199,9 +200,11 @@ class AppContainer(context: Context) {
         ConversationCharacterModeStore.DEFAULT_CONVERSATION_ID
     )
     val debateEvidenceResolver = CreatorResearchDebateEvidenceResolver(creatorProjectsRoot)
-    val debateSessionController = DebateSessionController(characterRegistry) { evidenceId ->
-        debateEvidenceResolver.resolve(evidenceId) != null
-    }
+    val debateSessionController = DebateSessionController(
+        characters = characterRegistry,
+        evidenceExists = { evidenceId -> debateEvidenceResolver.resolve(evidenceId) != null },
+        persistence = EncryptedDebateSessionStore(context.applicationContext)
+    )
     val debateRuntime = DebateRuntime(
         characterRegistry, debateSessionController, masterBrain, speechOutput, debateEvidenceResolver
     )
