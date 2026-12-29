@@ -48,6 +48,7 @@ data class LiveScreenShareSnapshot(
     val lastOcrConfidencePercent: Int? = null,
     val lastOcrLanguage: String? = null,
     val latestInsight: String = "",
+    val latestChangeSummary: String = "",
     val status: String = "Live Screen Intelligence is off.",
     val error: String? = null
 )
@@ -128,12 +129,14 @@ object LiveScreenShareSession {
             val current = mutableState.value
             if (!current.active) return null
             val previousText = current.lastOcrText
+            val textDelta = ScreenTextDelta.compare(previousText, result.text)
             mutableState.value = current.copy(
                 analyzedFrameCount = current.analyzedFrameCount + 1,
                 lastAnalyzedAtEpochMillis = capturedAtEpochMillis,
                 lastOcrText = result.text.take(MAX_OCR_CHARS),
                 lastOcrConfidencePercent = result.meanConfidencePercent.coerceIn(0, 100),
                 lastOcrLanguage = result.language,
+                latestChangeSummary = textDelta.dashboardSummary(),
                 status = if (result.text.isBlank()) {
                     "Screen changed; no readable Bengali or English text was found in the latest frame."
                 } else {
