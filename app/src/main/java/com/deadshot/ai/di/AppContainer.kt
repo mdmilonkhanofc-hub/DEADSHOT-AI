@@ -65,6 +65,7 @@ import com.deadshot.ai.core.agent.ModelAssistedSpecialistWorkerAdapter
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
+import com.deadshot.ai.core.security.OwnerAutonomyGrantStore
 import com.deadshot.ai.core.mcp.EncryptedMcpServerConfigurationStore
 import com.deadshot.ai.core.mcp.McpServerRegistry
 import com.deadshot.ai.core.mcp.McpServerManager
@@ -103,6 +104,7 @@ import com.deadshot.ai.ui.ChatViewModel
 import com.deadshot.ai.ui.ProviderSettingsViewModel
 import com.deadshot.ai.ui.AudioRuntimeViewModel
 import com.deadshot.ai.ui.MemoryRuntimeViewModel
+import com.deadshot.ai.ui.OwnerAutonomyViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -130,6 +132,7 @@ class AppContainer(context: Context) {
     val specialistWorkerRegistry = SpecialistWorkerRegistry()
     val specialistWorkerOrchestrator = SpecialistWorkerOrchestrator(specialistWorkerRegistry)
     val apiKeyVault = ApiKeyVault(context.applicationContext)
+    val ownerAutonomyGrantStore = OwnerAutonomyGrantStore(context.applicationContext)
     val mcpServerRegistry = McpServerRegistry(
         EncryptedMcpServerConfigurationStore(context.applicationContext)
     )
@@ -216,7 +219,7 @@ class AppContainer(context: Context) {
         creatorProjectsRoot, youtubePublishJobStore, youtubeApiClient
     )
     val professionalSkillRegistry = SkillRegistry()
-    val taskOrchestrator = TaskOrchestrator(professionalSkillRegistry)
+    val taskOrchestrator = TaskOrchestrator(professionalSkillRegistry, ownerAutonomyGrantStore)
     val workflowOrchestrator = WorkflowOrchestrator(
         taskOrchestrator, professionalSkillRegistry, professionalSkillProfiles
     )
@@ -485,6 +488,7 @@ class AppContainer(context: Context) {
     val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
     val mcpSettingsFactory = factory { McpServerSettingsViewModel(mcpServerManager) }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
+    val ownerAutonomyFactory = factory { OwnerAutonomyViewModel(ownerAutonomyGrantStore) }
     val audioSettingsFactory = factory {
         AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, offlineAsrRuntime, speechOutput)
     }
