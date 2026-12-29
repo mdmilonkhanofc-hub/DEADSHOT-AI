@@ -234,9 +234,10 @@ class WorkflowOrchestrator(
                 WorkflowStatus.BLOCKED
             finalSteps.any { it.status == WorkflowStepStatus.PENDING } ->
                 WorkflowStatus.PAUSED_FOR_APPROVAL
-            finalSteps.any {
-                it.status == WorkflowStepStatus.SUCCEEDED &&
+            finalSteps.filter { it.status == WorkflowStepStatus.SUCCEEDED }.let { successful ->
+                successful.isNotEmpty() && successful.all {
                     profileById[it.skillId]?.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
+                }
             } -> WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS
             else -> WorkflowStatus.COMPLETED
         }
