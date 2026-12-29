@@ -115,7 +115,7 @@ object ActionRiskPolicy {
         """\b(do not|don't|dont|never|without|not to|avoid)\s+(?:[a-z]+\s+){0,3}(?:pay(?:ment)?|purchase|buy|transfer|withdraw|deposit|donate|checkout|refund|send money)\b"""
     )
     private val MONEY_AMOUNT_ACTION = Regex(
-        """\\b(send|transfer|wire|pay|purchase|buy|deposit|withdraw|donate|refund)\\b.{0,48}(?:[$৳€£]\\s?\\d|\\b\\d+(?:[,.]\\d{1,2})?\\s?(?:bdt|taka|tk)\\b)|(?:[০-৯0-9][০-৯0-9,.\\s]{0,12}টাকা.{0,24}(?:পাঠা|ট্রান্সফার))"""
+        """\b(send|transfer|wire|pay|purchase|buy|deposit|withdraw|donate|refund)\b.{0,48}(?:[$৳€£]\s?\d|\b\d+(?:[,.]\d{1,2})?\s?(?:bdt|taka|tk)\b)|(?:[০-৯0-9][০-৯0-9,.\s]{0,12}টাকা.{0,24}(?:পাঠা|ট্রান্সফার))"""
     )
     private val PAYMENT_REMINDER_INTENT = Regex(
         """\b(remind me to|set a reminder to|reminder to|notify me before|alert me before)\b"""
