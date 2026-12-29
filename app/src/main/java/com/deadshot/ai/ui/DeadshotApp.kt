@@ -132,6 +132,7 @@ import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.di.AppContainer
 import com.deadshot.ai.ui.McpServerSettingsViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
@@ -619,11 +620,19 @@ class ChatViewModel(
 
     fun askBoardQuestion(meetingId: String, question: String) {
         val cleanQuestion = question.trim().take(8_000)
-        if (cleanQuestion.isBlank() || activeBoardJob?.isActive == true ||
-            activeBoardMeetingId != meetingId
-        ) return
+        if (cleanQuestion.isBlank() || activeBoardMeetingId != meetingId) return
+        val previousRound = activeBoardJob
+        // Clear the active ID before cancellation so the previous round's finally
+        // block cannot clear the replacement job while it is taking over the chair.
+        activeBoardMeetingId = null
         activeBoardJob = viewModelScope.launch {
             try {
+                if (previousRound?.isActive == true) {
+                    previousRound.cancelAndJoin()
+                    chats.add("assistant", "Owner নির্দেশে চলমান Board round interrupt করা হয়েছে।", "board-owner-interrupted")
+                }
+                activeBoardMeetingId = meetingId
+                stopBoardPlayback(meetingId)
                 if (boardMeetingController.get(meetingId)?.activeAgendaItemId == null) {
                     boardMeetingController.reopenAgendaForFollowUp(meetingId)
                 }
@@ -640,6 +649,16 @@ class ChatViewModel(
             } finally {
                 if (activeBoardMeetingId == meetingId) activeBoardJob = null
             }
+        }
+    }
+
+    private fun stopBoardPlayback(meetingId: String) {
+        speechOutput.stopPlayback()
+        val current = boardMeetingController.get(meetingId)
+        if (current?.activeSpeakerId != null && current.status == com.deadshot.ai.core.board.BoardMeetingStatus.ACTIVE) {
+            // TTS stop is synchronous at the platform boundary. Clear any delayed
+            // callback residue; a later event is ignored by speaker-identity matching.
+            boardMeetingController.interruptMemberPlayback(meetingId)
         }
     }
 
@@ -721,7 +740,7 @@ class ChatViewModel(
         if (cleanMinutes.isBlank() || activeBoardJob?.isActive == true) return
         activeBoardJob = viewModelScope.launch {
             try {
-                speechOutput.stopPlayback()
+                stopBoardPlayback(meetingId)
                 val verified = boardMeetingVerifier.verify(meetingId, cleanMinutes)
                 if (verified.verification?.passed != true) {
                     chats.add(
