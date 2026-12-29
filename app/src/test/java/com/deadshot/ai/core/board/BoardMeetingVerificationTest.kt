@@ -155,6 +155,26 @@ class BoardMeetingVerificationTest {
     }
 
     @Test
+    fun minutesBeyondVerifierReviewLimitCannotReceiveAPassReceipt() {
+        val controller = controller(evidenceResolver())
+        val id = createMeeting(controller)
+        controller.recordWorkerResult(id, "normal_n1", citedWorkerResult())
+        val current = controller.get(id)!!
+
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.recordVerification(
+                id,
+                BoardMeetingController.INDEPENDENT_VERIFIER_ID,
+                listOf("source-1"),
+                passed = true,
+                summary = "A short verifier summary.",
+                minutesDraft = "x".repeat(BoardMeetingController.MAX_VERIFIER_MINUTES_CHARS + 1),
+                transcriptSha256 = controller.transcriptDigest(current)
+            )
+        }
+    }
+
+    @Test
     fun evidenceWithoutOwnerReviewIdentityOrTimestampCannotEnterBoardSession() {
         val unreviewedResolver = DebateEvidenceResolver { evidenceId ->
             if (evidenceId != "source-unreviewed") null else DebateEvidenceSource(
