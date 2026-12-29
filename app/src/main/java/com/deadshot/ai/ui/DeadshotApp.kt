@@ -636,7 +636,6 @@ fun DeadshotApp(container: AppContainer) {
     val memorySettings: MemoryRuntimeViewModel = viewModel(factory = container.memoryFactory)
     val mcpSettings: McpServerSettingsViewModel = viewModel(factory = container.mcpSettingsFactory)
     val ownerAutonomy: OwnerAutonomyViewModel = viewModel(factory = container.ownerAutonomyFactory)
-    val githubConnector: GitHubConnectorViewModel = viewModel(factory = container.githubConnectorFactory)
 
     CompositionLocalProvider(LocalMotionFrame provides motionFrames) {
     BackHandler(enabled = destination != Destination.CHAT || contextualSurface != ContextualSurface.NONE) {
@@ -724,8 +723,8 @@ fun DeadshotApp(container: AppContainer) {
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
-                        settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy, githubConnector,
-                        container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
+                        settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
+                        container.githubConnectorFactory, container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
                         container.youtubePublishCoordinator, container.ownerTaskScheduler,
                         Modifier.padding(padding)
                     )
@@ -2187,7 +2186,7 @@ private fun SettingsScreen(
     memoryVm: MemoryRuntimeViewModel,
     mcpVm: McpServerSettingsViewModel,
     ownerAutonomyVm: OwnerAutonomyViewModel,
-    githubVm: GitHubConnectorViewModel,
+    githubConnectorFactory: androidx.lifecycle.ViewModelProvider.Factory,
     connectivityMonitor: ConnectivityMonitor,
     youtubeOAuthSession: GoogleYouTubeOAuthSession,
     youtubeApiClient: CreatorYouTubeApiClient,
@@ -2201,6 +2200,7 @@ private fun SettingsScreen(
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
     val mcpState by mcpVm.state.collectAsStateWithLifecycle()
     val ownerAutonomyState by ownerAutonomyVm.state.collectAsStateWithLifecycle()
+    val githubVm: GitHubConnectorViewModel = viewModel(factory = githubConnectorFactory)
     val githubState by githubVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     // Deliberately not saveable: a PAT must not enter Android saved-instance state.
