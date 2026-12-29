@@ -395,7 +395,7 @@ class BoardMeetingController(
      * A later owner/member turn or working-note change invalidates this result.
      */
     @Synchronized
-    fun recordVerification(
+    internal fun recordVerification(
         id: String,
         verifierId: String,
         evidenceIds: List<String>,
