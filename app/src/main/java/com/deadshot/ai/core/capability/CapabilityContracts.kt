@@ -1,45 +1,37 @@
 package com.deadshot.ai.core.capability
 
-enum class OfflineBehavior {
-    FULL_LOCAL,
-    DEGRADED_LOCAL,
-    QUEUE_ONLY,
-    NETWORK_REQUIRED
-}
-
-enum class RiskLevel {
-    LOW,
-    MEDIUM,
-    HIGH,
-    CRITICAL
-}
+enum class OfflineBehavior { FULL_LOCAL, DEGRADED_LOCAL, QUEUE_ONLY, NETWORK_REQUIRED }
+enum class RiskLevel { LOW, MEDIUM, HIGH, CRITICAL }
 
 data class CapabilityDescriptor(
     val id: String,
     val title: String,
     val offlineBehavior: OfflineBehavior,
     val riskLevel: RiskLevel,
-    val requiresOwnerApproval: Boolean
+    val requiresOwnerApproval: Boolean,
+    val version: String = "1.0.0",
+    val motionProfileId: String? = null
 )
 
 class CapabilityRegistry(descriptors: List<CapabilityDescriptor>) {
-    private val entries = descriptors.associateBy { it.id }
-
+    private val entries = LinkedHashMap<String, CapabilityDescriptor>()
     init {
-        require(entries.size == descriptors.size) { "Capability IDs must be unique." }
+        descriptors.forEach { descriptor ->
+            require(entries.putIfAbsent(descriptor.id, descriptor) == null) { "Capability IDs must be unique." }
+        }
     }
-
-    fun find(id: String): CapabilityDescriptor? = entries[id]
-    fun all(): List<CapabilityDescriptor> = entries.values.toList()
+    @Synchronized fun register(descriptor: CapabilityDescriptor) {
+        require(descriptor.id.isNotBlank()) { "Capability ID is required." }
+        require(descriptor.version.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+"))) { "Capability version must be semantic." }
+        require(entries.putIfAbsent(descriptor.id, descriptor) == null) { "Capability is already registered: " + descriptor.id }
+    }
+    @Synchronized fun unregister(id: String) { entries.remove(id) }
+    @Synchronized fun find(id: String): CapabilityDescriptor? = entries[id]
+    @Synchronized fun all(): List<CapabilityDescriptor> = entries.values.toList()
 }
 
-/**
- * Minimal fail-closed policy for the first local capability.
- * High-risk/approval-dependent actions remain denied until a real approval workflow is wired.
- */
+/** Independent deterministic enforcement point. Unknown and approval-dependent actions deny. */
 class SentinelPolicyGateway {
     fun allows(item: CapabilityDescriptor): Boolean =
-        item.id.isNotBlank() &&
-            item.riskLevel == RiskLevel.LOW &&
-            !item.requiresOwnerApproval
+        item.id.isNotBlank() && item.riskLevel == RiskLevel.LOW && !item.requiresOwnerApproval
 }

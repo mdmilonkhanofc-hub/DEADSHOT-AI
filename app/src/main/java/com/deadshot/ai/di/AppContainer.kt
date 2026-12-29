@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
 import com.deadshot.ai.core.brain.LocalCommandParser
-import com.deadshot.ai.core.capability.CapabilityDescriptor
 import com.deadshot.ai.core.capability.CapabilityRegistry
 import com.deadshot.ai.core.capability.OfflineBehavior
 import com.deadshot.ai.core.capability.RiskLevel
@@ -14,8 +13,17 @@ import com.deadshot.ai.core.data.ChatRepository
 import com.deadshot.ai.core.data.DeadshotDatabase
 import com.deadshot.ai.core.data.LocalNoteRepository
 import com.deadshot.ai.core.execution.ExecutionController
+import com.deadshot.ai.core.motion.MotionProfileCatalog
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
+import com.deadshot.ai.core.skills.MotionIntensity
+import com.deadshot.ai.core.skills.MotionProfileClass
+import com.deadshot.ai.core.skills.SkillMotionCompiler
+import com.deadshot.ai.core.skills.SkillMotionEvent
+import com.deadshot.ai.core.skills.SkillMotionManifest
+import com.deadshot.ai.core.skills.SkillMotionState
+import com.deadshot.ai.core.skills.SkillMotionTestVector
+import com.deadshot.ai.core.skills.SkillRegistrationService
 import com.deadshot.ai.ui.ChatViewModel
 import com.deadshot.ai.ui.ProviderSettingsViewModel
 
@@ -23,22 +31,52 @@ class AppContainer(context: Context) {
     private val database = Room.databaseBuilder(
         context.applicationContext, DeadshotDatabase::class.java, "deadshot-local.db"
     ).build()
-
     val connectivityMonitor = ConnectivityMonitor(context.applicationContext)
     val apiKeyVault = ApiKeyVault(context.applicationContext)
+    val motionProfiles = MotionProfileCatalog()
     private val chats = ChatRepository(database.messages())
     private val notes = LocalNoteRepository(database.notes())
+    val capabilityRegistry = CapabilityRegistry(emptyList())
+    private val skillRegistration = SkillRegistrationService(SkillMotionCompiler(), motionProfiles, capabilityRegistry)
 
-    private val registry = CapabilityRegistry(
-        listOf(CapabilityDescriptor(
-            "notes.create", "Create local note",
-            OfflineBehavior.FULL_LOCAL, RiskLevel.LOW, false
-        ))
-    )
+    init {
+        val labels = SkillMotionState.entries.associateWith { state ->
+            when (state) {
+                SkillMotionState.IDLE -> "প্রস্তুত"
+                SkillMotionState.PREPARING -> "প্রস্তুতি চলছে"
+                SkillMotionState.RUNNING -> "কাজ চলছে"
+                SkillMotionState.WAITING_APPROVAL -> "অনুমতির অপেক্ষায়"
+                SkillMotionState.VERIFYING -> "ফল যাচাই হচ্ছে"
+                SkillMotionState.SUCCESS -> "যাচাইকৃতভাবে সম্পন্ন"
+                SkillMotionState.RECOVERABLE_ERROR -> "পুনরুদ্ধারের চেষ্টা দরকার"
+                SkillMotionState.FAILED -> "কাজ সম্পন্ন হয়নি"
+                SkillMotionState.PAUSED -> "কাজ বিরতিতে"
+                SkillMotionState.CANCELLED -> "কাজ বাতিল"
+                SkillMotionState.OFFLINE_DEGRADED -> "সীমিত স্থানীয় অবস্থা"
+            }
+        }
+        skillRegistration.register(
+            manifest = SkillMotionManifest(
+                capabilityId = "notes.create", capabilityVersion = "1.0.0",
+                profileClass = MotionProfileClass.FILE,
+                states = SkillMotionState.entries.toSet(), events = SkillMotionEvent.entries.toSet(),
+                progressSource = "execution-controller-events;room-readback-receipt",
+                accessibilityLabels = labels, reducedMotionFallback = MotionIntensity.STATIC,
+                lowResourceProfile = MotionIntensity.REDUCED,
+                testVectors = listOf(SkillMotionTestVector(
+                    listOf(SkillMotionEvent.START, SkillMotionEvent.STEP_STARTED,
+                        SkillMotionEvent.VERIFICATION_STARTED, SkillMotionEvent.VERIFIED),
+                    SkillMotionState.SUCCESS
+                ))
+            ),
+            title = "Create local note", offlineBehavior = OfflineBehavior.FULL_LOCAL,
+            riskLevel = RiskLevel.LOW, requiresOwnerApproval = false
+        )
+    }
+
     private val execution = ExecutionController(
-        LocalCommandParser(), registry, SentinelPolicyGateway(), notes, database.receipts()
+        LocalCommandParser(), capabilityRegistry, SentinelPolicyGateway(), notes, database.receipts()
     )
-
     val chatFactory = factory { ChatViewModel(chats, execution, connectivityMonitor) }
     val settingsFactory = factory { ProviderSettingsViewModel(apiKeyVault) }
 

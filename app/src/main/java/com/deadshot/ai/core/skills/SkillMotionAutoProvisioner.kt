@@ -1,0 +1,129 @@
+package com.deadshot.ai.core.skills
+
+import com.deadshot.ai.core.capability.CapabilityDescriptor
+import com.deadshot.ai.core.capability.CapabilityRegistry
+import com.deadshot.ai.core.capability.OfflineBehavior
+import com.deadshot.ai.core.capability.RiskLevel
+import java.util.concurrent.ConcurrentHashMap
+
+enum class SkillMotionState { IDLE, PREPARING, RUNNING, WAITING_APPROVAL, VERIFYING, SUCCESS, RECOVERABLE_ERROR, FAILED, PAUSED, CANCELLED, OFFLINE_DEGRADED }
+enum class SkillMotionEvent { START, STEP_STARTED, PROGRESS, APPROVAL_REQUESTED, STEP_COMPLETED, VERIFICATION_STARTED, VERIFIED, RETRY, CHECKPOINT, RESUME, CANCEL, ERROR }
+enum class MotionProfileClass { GENERIC, VOICE, RESEARCH, GIT, BROWSER, FILE, CONNECTOR, CREATOR, DEVICE }
+enum class MotionIntensity { STATIC, REDUCED, STANDARD }
+
+data class SkillMotionTestVector(val events: List<SkillMotionEvent>, val expectedFinalState: SkillMotionState)
+data class SkillMotionManifest(
+    val capabilityId: String,
+    val capabilityVersion: String,
+    val profileClass: MotionProfileClass,
+    val states: Set<SkillMotionState>,
+    val events: Set<SkillMotionEvent>,
+    val progressSource: String,
+    val accessibilityLabels: Map<SkillMotionState, String>,
+    val reducedMotionFallback: MotionIntensity,
+    val lowResourceProfile: MotionIntensity,
+    val testVectors: List<SkillMotionTestVector>
+)
+data class CompiledMotionProfile(
+    val id: String,
+    val capabilityId: String,
+    val capabilityVersion: String,
+    val profileClass: MotionProfileClass,
+    val transitions: Map<SkillMotionEvent, SkillMotionState>,
+    val accessibilityLabels: Map<SkillMotionState, String>,
+    val reducedMotionFallback: MotionIntensity,
+    val lowResourceProfile: MotionIntensity
+)
+
+class SkillMotionCompiler {
+    fun compile(manifest: SkillMotionManifest): CompiledMotionProfile {
+        require(manifest.capabilityId.matches(Regex("[a-z][a-z0-9]*([.][a-z0-9]+)+"))) { "Invalid capability ID." }
+        require(manifest.capabilityVersion.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+"))) { "Invalid semantic version." }
+        require(manifest.progressSource.isNotBlank()) { "Progress source must be declared." }
+        val requiredStates = setOf(
+            SkillMotionState.IDLE, SkillMotionState.PREPARING, SkillMotionState.RUNNING,
+            SkillMotionState.VERIFYING, SkillMotionState.SUCCESS, SkillMotionState.FAILED,
+            SkillMotionState.PAUSED, SkillMotionState.CANCELLED
+        )
+        val requiredEvents = setOf(
+            SkillMotionEvent.START, SkillMotionEvent.STEP_STARTED, SkillMotionEvent.VERIFICATION_STARTED,
+            SkillMotionEvent.VERIFIED, SkillMotionEvent.RETRY, SkillMotionEvent.CHECKPOINT,
+            SkillMotionEvent.RESUME, SkillMotionEvent.CANCEL, SkillMotionEvent.ERROR
+        )
+        require(manifest.states.containsAll(requiredStates)) { "Motion manifest omits required states." }
+        require(manifest.events.containsAll(requiredEvents)) { "Motion manifest omits required events." }
+        require(manifest.accessibilityLabels.keys.containsAll(manifest.states)) { "Every declared state needs an accessibility label." }
+        require(manifest.accessibilityLabels.values.all { it.isNotBlank() }) { "Accessibility labels cannot be blank." }
+
+        val transitions = mapOf(
+            SkillMotionEvent.START to SkillMotionState.PREPARING,
+            SkillMotionEvent.STEP_STARTED to SkillMotionState.RUNNING,
+            SkillMotionEvent.APPROVAL_REQUESTED to SkillMotionState.WAITING_APPROVAL,
+            SkillMotionEvent.VERIFICATION_STARTED to SkillMotionState.VERIFYING,
+            SkillMotionEvent.VERIFIED to SkillMotionState.SUCCESS,
+            SkillMotionEvent.RETRY to SkillMotionState.PREPARING,
+            SkillMotionEvent.CHECKPOINT to SkillMotionState.PAUSED,
+            SkillMotionEvent.RESUME to SkillMotionState.RUNNING,
+            SkillMotionEvent.CANCEL to SkillMotionState.CANCELLED,
+            SkillMotionEvent.ERROR to SkillMotionState.FAILED
+        ).filterKeys { it in manifest.events }
+
+        manifest.testVectors.forEach { vector ->
+            val finalState = vector.events.fold(SkillMotionState.IDLE) { state, event -> transition(state, event, transitions) }
+            require(finalState == vector.expectedFinalState) { "Motion test vector failed for " + manifest.capabilityId }
+        }
+        return CompiledMotionProfile(
+            id = manifest.capabilityId + "@" + manifest.capabilityVersion,
+            capabilityId = manifest.capabilityId,
+            capabilityVersion = manifest.capabilityVersion,
+            profileClass = manifest.profileClass,
+            transitions = transitions,
+            accessibilityLabels = manifest.accessibilityLabels.toMap(),
+            reducedMotionFallback = manifest.reducedMotionFallback,
+            lowResourceProfile = manifest.lowResourceProfile
+        )
+    }
+
+    private fun transition(current: SkillMotionState, event: SkillMotionEvent, transitions: Map<SkillMotionEvent, SkillMotionState>): SkillMotionState {
+        if (event == SkillMotionEvent.VERIFIED && current != SkillMotionState.VERIFYING) return current
+        return transitions[event] ?: current
+    }
+}
+
+class MotionProfileCatalog {
+    private val profiles = ConcurrentHashMap<String, CompiledMotionProfile>()
+    fun get(id: String): CompiledMotionProfile? = profiles[id]
+    internal fun put(profile: CompiledMotionProfile) {
+        require(profiles.putIfAbsent(profile.id, profile) == null) { "Motion profile already exists." }
+    }
+    internal fun remove(id: String) { profiles.remove(id) }
+}
+
+class SkillRegistrationService(
+    private val compiler: SkillMotionCompiler,
+    private val profiles: MotionProfileCatalog,
+    private val registry: CapabilityRegistry
+) {
+    @Synchronized fun register(
+        manifest: SkillMotionManifest,
+        title: String,
+        offlineBehavior: OfflineBehavior,
+        riskLevel: RiskLevel,
+        requiresOwnerApproval: Boolean
+    ): CompiledMotionProfile {
+        require(registry.find(manifest.capabilityId) == null) { "Capability already registered." }
+        val profile = compiler.compile(manifest)
+        profiles.put(profile)
+        try {
+            registry.register(CapabilityDescriptor(
+                id = manifest.capabilityId, title = title, offlineBehavior = offlineBehavior,
+                riskLevel = riskLevel, requiresOwnerApproval = requiresOwnerApproval,
+                version = manifest.capabilityVersion, motionProfileId = profile.id
+            ))
+        } catch (failure: Throwable) {
+            profiles.remove(profile.id)
+            throw failure
+        }
+        return profile
+    }
+}
