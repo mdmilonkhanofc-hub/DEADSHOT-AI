@@ -1,0 +1,45 @@
+package com.deadshot.ai
+
+import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class NavigationAccessibilitySmokeTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun drawerNavigatesBetweenChatHistoryAndSettings() {
+        compose.onNodeWithText("Chat").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Open navigation")
+            .assertHasClickAction()
+            .performClick()
+
+        compose.onNodeWithText("History").assertIsDisplayed().performClick()
+        compose.onNodeWithText("History").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Open navigation").performClick()
+        compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
+        compose.onNodeWithText("AI model providers").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeOrbAndNavigationControlExposeAccessibleNames() {
+        compose.onNodeWithContentDescription("DEADSHOT প্রস্তুত").assertExists()
+        compose.onNodeWithContentDescription("Open navigation")
+            .assertExists()
+            .assertHasClickAction()
+        compose.onNodeWithContentDescription("Send message")
+            .assertExists()
+    }
+}

@@ -4,7 +4,7 @@
 
 | Area | State at audited head | Evidence / limitation |
 |---|---|---|
-| Android project/build scaffold | Source present; last CI failed | AGP 9.4.0, Gradle 9.6.0, JDK 17. AAR metadata failed because 13 AndroidX artifacts require compile SDK 37 while app/CI used 36. Phase 1 corrects the SDK pin. |
+| Android project/build scaffold | Build + unit tests passed on CI #23 | AGP 9.4.0, Gradle 9.6.0, JDK 17, compileSdk 37; minSdk 30 and targetSdk 36. CI #23 assembled debug APK and uploaded checksum artifact. |
 | App frontend | Source present | Three permanent destinations: Chat, History, Settings. Current theme/chat/Orb are initial implementations, not final UI acceptance. |
 | Room persistence | Implemented in source | Chat and local-note DAO/repositories. |
 | Bengali/English fast path | Implemented in source | Deterministic local note command and help/unknown response. |
@@ -22,8 +22,8 @@
 | OAuth/MCP/connectors/Git | Not implemented | No live connector token, MCP server or real Git engine. |
 | Browser/device/screen | Not implemented | No operational browser or native phone-control matrix. |
 | Research/productivity/Creator/media | Not implemented | No integrated output engine in this target branch. |
-| Tests | 9 unit-test source files | They have not passed on an exact current head yet. |
-| APK/release/device | Not produced/verified | No signed APK, checksum-backed release, upgrade test or physical HOT 11S acceptance. |
+| Tests | Unit tests passed on CI #23; emulator UI tests added | CI #23 ran `:app:testDebugUnitTest` successfully. API 30 Compose navigation/accessibility instrumentation tests are now added and still require a successful `connectedDebugAndroidTest` run. |
+| APK/release/device | Debug APK produced; release/device not verified | CI #23 produced an installable debug APK and checksum artifact. It is not a production-signed release. No physical HOT 11S acceptance has occurred. |
 
 ## CI evidence at audited baseline
 
