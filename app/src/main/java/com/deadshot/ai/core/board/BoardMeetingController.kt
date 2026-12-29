@@ -397,16 +397,16 @@ class BoardMeetingController(
         require(current.status == BoardMeetingStatus.ACTIVE || current.status == BoardMeetingStatus.PAUSED)
         require(current.activeSpeakerId == null) { "Stop current speaker playback before finalizing minutes." }
         require(minutes.isNotBlank() && minutes.length <= MAX_MINUTES_CHARS)
-        val verification = requireNotNull(current.verification) {
+        val verification = checkNotNull(current.verification) {
             "Board minutes cannot be finalized before independent verification."
         }
-        require(verification.passed && verification.verifierId == INDEPENDENT_VERIFIER_ID) {
+        check(verification.passed && verification.verifierId == INDEPENDENT_VERIFIER_ID) {
             "Board verifier did not approve the current transcript."
         }
-        require(verification.transcriptSha256 == transcriptDigest(current)) {
+        check(verification.transcriptSha256 == transcriptDigest(current)) {
             "Board transcript changed after verification; run verification again."
         }
-        require(verification.evidenceIds.isNotEmpty() &&
+        check(verification.evidenceIds.isNotEmpty() &&
             verification.evidenceIds.all { it in current.availableEvidenceIds }
         ) { "Final minutes require the verifier's attached host-reviewed evidence." }
         return update(id) { session ->
