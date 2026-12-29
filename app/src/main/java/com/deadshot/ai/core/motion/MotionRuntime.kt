@@ -40,6 +40,9 @@ object MotionReducer {
 class MotionRuntime {
     private val mutableState = MutableStateFlow(MotionState.IDLE)
     val state: StateFlow<MotionState> = mutableState.asStateFlow()
+    private val mutableSource = MutableStateFlow("")
+    /** Exact registered skill/motion class associated with the active workflow event. */
+    val source: StateFlow<String> = mutableSource.asStateFlow()
     private val lastSequenceByTask = mutableMapOf<String, Long>()
     private var activeTaskId: String? = null
 
@@ -52,6 +55,11 @@ class MotionRuntime {
         if (event.type == MotionEventType.REQUEST_RECEIVED) activeTaskId = event.taskId
         lastSequenceByTask[event.taskId] = event.sequence
         mutableState.value = MotionReducer.reduce(mutableState.value, event)
+        if (event.type == MotionEventType.RESET) {
+            mutableSource.value = ""
+        } else if (event.source.isNotBlank()) {
+            mutableSource.value = event.source
+        }
         if (event.type in setOf(MotionEventType.RESET, MotionEventType.CANCELLED, MotionEventType.FAILED, MotionEventType.VERIFICATION_PASSED)) {
             activeTaskId = null
         }
