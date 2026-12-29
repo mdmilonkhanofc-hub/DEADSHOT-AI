@@ -80,6 +80,29 @@ class MissionPlanValidatorTest {
         )
     }
 
+    @Test fun missionCannotCompleteUntilEveryStepHasVerifiedEvidence() {
+        assertFalse(MissionCompletionPolicy.canComplete(emptyList()))
+        assertFalse(MissionCompletionPolicy.canComplete(listOf(step(MissionStepState.RUNNING))))
+        assertFalse(
+            MissionCompletionPolicy.canComplete(
+                listOf(step(MissionStepState.VERIFIED).copy(evidenceReference = null))
+            )
+        )
+        assertTrue(
+            MissionCompletionPolicy.canComplete(
+                listOf(step(MissionStepState.VERIFIED).copy(evidenceReference = "readback:sha256:verified"))
+            )
+        )
+        assertFalse(
+            MissionCompletionPolicy.canComplete(
+                listOf(
+                    step(MissionStepState.VERIFIED).copy(evidenceReference = "verified:one"),
+                    step(MissionStepState.PENDING).copy(id = "step-2")
+                )
+            )
+        )
+    }
+
     private fun step(
         state: MissionStepState,
         dependencies: List<String> = emptyList()

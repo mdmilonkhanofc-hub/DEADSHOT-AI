@@ -189,6 +189,17 @@ object MissionStepTransitionPolicy {
     }
 }
 
+/**
+ * A mission is complete only when every planned step has a terminal independent
+ * verification receipt. Empty or partially verified plans are never complete.
+ */
+object MissionCompletionPolicy {
+    fun canComplete(steps: List<MissionStepSnapshot>): Boolean =
+        steps.isNotEmpty() && steps.all { step ->
+            step.state == MissionStepState.VERIFIED && !step.evidenceReference.isNullOrBlank()
+        }
+}
+
 class EncryptedMissionJournal(context: Context) {
     private val file = File(context.applicationContext.filesDir, "secure/missions.v1")
     private val alias = "deadshot.mission-journal.v1"
@@ -418,6 +429,11 @@ class MissionRuntime(
             require(current.expiresAt > now) { "Mission has expired." }
             require(MissionStateTransitions.allows(current.state, next)) {
                 "Illegal mission transition from " + current.state + " to " + next + "."
+            }
+            if (next == MissionState.COMPLETED) {
+                require(MissionCompletionPolicy.canComplete(current.steps)) {
+                    "A mission cannot complete until every step has independent verification evidence."
+                }
             }
             var pending = current.pendingApproval
             var approvalIds = current.approvalIds
