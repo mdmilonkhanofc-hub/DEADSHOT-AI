@@ -41,7 +41,7 @@ class OwnerTaskScheduler(
         }
         val now = System.currentTimeMillis()
         require(runAtEpochMillis > now + MINIMUM_LEAD_TIME_MILLIS) {
-            "Choose a future time with at least one minute of lead time."
+            "Choose a future time at least five seconds from now."
         }
         require(intervalMillis == null || intervalMillis >= OwnerScheduledTask.MIN_PERIODIC_INTERVAL_MILLIS) {
             "Android periodic work must repeat at least every 15 minutes."
@@ -180,26 +180,44 @@ class OwnerScheduledTaskWorker(
             else -> OwnerScheduleStatus.COMPLETED
         }
         val message = execution.text.take(MAX_RESULT_CHARS)
+        val completedAt = System.currentTimeMillis()
+        val continuePeriodic = record.intervalMillis != null &&
+            record.enabled &&
+            status == OwnerScheduleStatus.COMPLETED
         runCatching {
             store.update(scheduleId) {
                 it.copy(
-                    status = if (it.intervalMillis != null && it.enabled && status == OwnerScheduleStatus.COMPLETED) {
-                        OwnerScheduleStatus.SCHEDULED
-                    } else status,
-                    lastRunAtEpochMillis = System.currentTimeMillis(),
+                    status = if (continuePeriodic) OwnerScheduleStatus.SCHEDULED else status,
+                    enabled = continuePeriodic,
+                    runAtEpochMillis = if (continuePeriodic) {
+                        completedAt + requireNotNull(it.intervalMillis)
+                    } else it.runAtEpochMillis,
+                    lastRunAtEpochMillis = completedAt,
                     lastResult = message
                 )
             }
         }.getOrElse { return Result.failure() }
 
-        // WorkManager owns recurrence; the encrypted record preserves the last
-        // result. A payment/sensitive step is left awaiting explicit foreground approval.
-        return Result.success(
-            Data.Builder()
-                .putString("owner_schedule_id", scheduleId)
-                .putString("owner_schedule_status", status.name)
-                .build()
-        )
+        // A periodic schedule continues only after a successful, completed run.
+        // Approval, review, failure or blocked outcomes terminate periodic work;
+        // there is no automatic replay of potentially external side effects.
+        val workResult = if (continuePeriodic || status == OwnerScheduleStatus.COMPLETED) {
+            Result.success(
+                Data.Builder()
+                    .putString("owner_schedule_id", scheduleId)
+                    .putString("owner_schedule_status", status.name)
+                    .build()
+            )
+        } else {
+            Result.failure(
+                Data.Builder()
+                    .putString("owner_schedule_id", scheduleId)
+                    .putString("owner_schedule_status", status.name)
+                    .putString("owner_schedule_result", message.take(1_000))
+                    .build()
+            )
+        }
+        return workResult
     }
 
     private companion object {
