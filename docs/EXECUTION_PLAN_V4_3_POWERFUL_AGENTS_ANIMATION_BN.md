@@ -68,6 +68,7 @@ Avatar এখন layered, state-driven procedural animated 2D Compose Canvas por
 ## ৬. Voice identity
 
 Android TTS selector Personal Agent-দের offline voice name আলাদা করে lock করে; এক voice name একাধিক Personal Agent-কে দেওয়া যাবে না। ফোনে ছয়টি আলাদা compatible offline Bengali voice না থাকলে voice unavailable থাকবে, shared voice identity নীরবে ব্যবহার করা হবে না।
+Settings-এ ছয়টি Agent-এর জন্য পৃথক installed offline Bengali voice বেছে নেওয়া, unique voice-name lock করা এবং role-specific sample Save & audition করার UI যোগ হয়েছে। এখন Agent-এর প্রথম conversation-এ voice স্বয়ংক্রিয়ভাবে assign হয় না; owner-কে explicit selection করতে হয়। TTS engine/locale বদলালে বা voice data সরলে setup state reassignment দেখায়।
 
 Android TTS metadata নির্ভরযোগ্যভাবে speaker gender প্রমাণ করে না। স্বতন্ত্র voice ID, pitch বা speech rate একা male timbre-এর প্রমাণ নয়। তাই ছয়টি আলাদা offline male-sounding Bengali voice-এর owner audition ও approval বাস্তব ফোনে করতে হবে। কোনো bundled male Bengali voice pack উপস্থিত আছে বলে দাবি করা হচ্ছে না।
 
