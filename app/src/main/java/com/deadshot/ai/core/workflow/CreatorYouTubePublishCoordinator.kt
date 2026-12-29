@@ -14,7 +14,7 @@ import java.security.MessageDigest
 class CreatorYouTubePublishCoordinator(
     private val privateProjectsRoot: File,
     private val jobs: CreatorYouTubePublishJobStore,
-    private val youtube: CreatorYouTubeApiClient
+    private val youtube: CreatorYouTubeChannelManager
 ) {
     fun saveDraft(job: CreatorYouTubePublishJob): CreatorYouTubePublishJob {
         val video = resolveApprovedVideo(job.videoPath)
