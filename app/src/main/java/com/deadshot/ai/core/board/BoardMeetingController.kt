@@ -2,7 +2,7 @@ package com.deadshot.ai.core.board
 
 import java.util.LinkedHashMap
 
-enum class BoardMeetingStatus { CREATED, ACTIVE, PAUSED, ENDED, STOPPED, FAILED }
+enum class BoardMeetingStatus { CREATED, ACTIVE, PAUSED, ENDING, ENDED, STOPPED, FAILED }
 enum class BoardMemberState {
     IDLE, LISTENING, THINKING, SPEAKING, CHALLENGING, AGREEING, DISAGREEING,
     WAITING_APPROVAL, VERIFYING, BLOCKED, FAILED, PAUSED
@@ -71,7 +71,17 @@ class BoardMeetingController(
             require(restored.map { it.id }.distinct().size == restored.size) {
                 "Persisted Board Meeting IDs are duplicated."
             }
-            restored.forEach { validateRestored(it); sessions[it.id] = it }
+            restored.forEach { saved ->
+                validateRestored(saved)
+                val recovered = if (saved.activeSpeakerId != null || saved.status == BoardMeetingStatus.ACTIVE) {
+                    saved.copy(
+                        status = BoardMeetingStatus.PAUSED,
+                        activeSpeakerId = null,
+                        memberStates = saved.participantIds.associateWith { BoardMemberState.PAUSED }
+                    )
+                } else saved
+                sessions[recovered.id] = recovered
+            }
         } catch (failure: Exception) {
             sessions.clear()
             persistenceFailure = failure.message ?: failure.javaClass.simpleName
@@ -162,6 +172,16 @@ class BoardMeetingController(
         )
     }
 
+    /** Call only after the TTS engine has stopped the active member's playback. */
+    @Synchronized
+    fun interruptMemberPlayback(id: String) = update(id) { current ->
+        require(current.status == BoardMeetingStatus.ACTIVE && current.activeSpeakerId != null)
+        current.copy(
+            activeSpeakerId = null,
+            memberStates = current.participantIds.associateWith { BoardMemberState.LISTENING }
+        )
+    }
+
     @Synchronized
     fun recordOwnerTurn(id: String, text: String) = update(id) { current ->
         require(current.status == BoardMeetingStatus.ACTIVE && current.activeSpeakerId == null)
@@ -214,10 +234,10 @@ class BoardMeetingController(
         require(current.activeSpeakerId == null) { "Stop current speaker playback before finalizing minutes." }
         require(minutes.isNotBlank() && minutes.length <= MAX_MINUTES_CHARS)
         current.copy(
-            status = BoardMeetingStatus.ENDED, activeSpeakerId = null,
+            status = BoardMeetingStatus.ENDING, activeSpeakerId = null,
             memberStates = current.participantIds.associateWith { BoardMemberState.IDLE },
             minutes = minutes.trim()
-        )
+        ).copy(status = BoardMeetingStatus.ENDED)
     }
 
     @Synchronized
@@ -276,8 +296,8 @@ class BoardMeetingController(
             validateEvidenceIds(turn.evidenceIds)
         }
         require(session.memberStates.keys == session.participantIds.toSet())
-        require(session.activeSpeakerId == null) {
-            "A live TTS speaker cannot be restored after process death; recover the meeting with playback stopped."
+        require(session.activeSpeakerId == null || canonical.any { it.profile.speakerId == session.activeSpeakerId }) {
+            "Persisted Board speaker identity is not part of the canonical roster."
         }
         require(session.decisions.size <= MAX_NOTES && session.disagreements.size <= MAX_NOTES &&
             session.unresolvedItems.size <= MAX_NOTES)
@@ -300,6 +320,6 @@ class BoardMeetingController(
         const val MAX_NOTE_CHARS = 800
         const val MAX_NOTES = 100
         const val MAX_MINUTES_CHARS = 20_000
-        private val ACTIVE_STATUSES = setOf(BoardMeetingStatus.ACTIVE, BoardMeetingStatus.PAUSED)
+        private val ACTIVE_STATUSES = setOf(BoardMeetingStatus.CREATED, BoardMeetingStatus.ACTIVE, BoardMeetingStatus.PAUSED)
     }
 }
