@@ -45,8 +45,8 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 
 ## Repository inventory observed at audited HEAD
 
-- 160 production Kotlin source files.
-- 53 JVM test source files and 6 Android instrumentation test source files.
+- 164 production Kotlin source files.
+- 56 JVM test source files and 6 Android instrumentation test source files.
 - 21 professional skill profiles: 18 engine-integrated source paths and 3 model-assisted text-only paths; 16 specialist worker-role adapters. Integrated source readiness is not target-device verification.
 - No bundled audio model weights were found under app/src/main/assets; the audio runtime uses verified model packs or platform-provided voices.
 - Permanent app destinations: Chat, History and Settings. Browser and Document Studio are temporary Chat-launched surfaces.
