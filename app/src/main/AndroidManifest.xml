@@ -25,7 +25,7 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
         <service
-            android:name=".core.device.OneShotScreenCaptureService"
+            android:name=".core.device.LiveScreenShareService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
         <activity android:name=".MainActivity" android:exported="true">
