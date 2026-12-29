@@ -256,6 +256,42 @@ class ChatViewModel(
                 )
             }
         }
+        viewModelScope.launch {
+            pendingApproval.collectLatest { approval ->
+                if (approval != null) {
+                    val remaining = (approval.expiresAtEpochMillis - System.currentTimeMillis())
+                        .coerceAtLeast(0L)
+                    if (remaining > 0L) kotlinx.coroutines.delay(remaining)
+                    try {
+                        val expired = commandExecutor.expirePendingApproval(approval.requestId)
+                        if (expired != null) {
+                            expired.scheduleId?.let { scheduleId ->
+                                ownerTaskScheduler.markApprovalNeedsReview(
+                                    scheduleId,
+                                    "Owner approval expired before the high-risk step began. Manual review is required."
+                                )
+                            }
+                            chats.add(
+                                "assistant",
+                                "এই approval-এর সময়সীমা শেষ হয়েছে। High-risk action চালানো হয়নি; approval বাতিল করে review state-এ নেওয়া হয়েছে। Step: " +
+                                    expired.stepId,
+                                "workflow-approval-expired"
+                            )
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        chats.add(
+                            "assistant",
+                            "Expired approval নিরাপদে reconcile করা যায়নি: " +
+                                (failure.message ?: failure.javaClass.simpleName) +
+                                ". কোনো high-risk action শুরু করা হয়নি।",
+                            "workflow-approval-expiry-error"
+                        )
+                    }
+                }
+            }
+        }
     }
 
     /** Stop the active foreground command. Cancellation is reported as cancellation, never success. */
