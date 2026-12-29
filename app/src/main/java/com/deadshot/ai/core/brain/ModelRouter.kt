@@ -48,14 +48,14 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                 when {
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         request.sensitivity == DataSensitivity.CONFIDENTIAL ->
-                        "Confidential data cannot be sent to Gemini or any other cloud provider. Choose the local-only Qwen route."
+                        "Confidential data cannot be sent to OpenRouter or any other cloud provider. Choose the local-only Qwen route."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
-                        "optional cloud provider is not configured or ready. Add an optional Gemini API key in Security."
+                        "The optional OpenRouter free-tier provider is not configured or ready. Add an OpenRouter API key and enable the free-only route in Settings."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         request.sensitivity == DataSensitivity.PERSONAL &&
                         snapshot.any { !it.isLocal && it.isReady } ->
-                        "Personal-data transfer to Gemini is disabled. Enable the explicit privacy opt-in in Security."
+                        "Personal-data transfer to OpenRouter is disabled. Enable the separate personal-data opt-in in Settings."
                     request.image != null && request.providerMode != ProviderMode.CLOUD_ONLY &&
                         snapshot.none { it.isReady && it.isLocal && it.supportsImages } ->
                         "Local Qwen vision is not ready. Install the combined Qwen Master Brain + Vision bundle in Security."
@@ -65,7 +65,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
                         "Confidential requests are device-only. Load Qwen3.5-2B to process this message locally."
                     snapshot.none { it.isReady } ->
-                        "No AI model is ready. Download and load Qwen3.5-2B or configure optional Gemini cloud support."
+                        "No AI model is ready. Download and load the local Qwen model or configure the optional OpenRouter free-only route."
                     else ->
                         "No configured AI provider is permitted to process this request's data sensitivity."
                 }
