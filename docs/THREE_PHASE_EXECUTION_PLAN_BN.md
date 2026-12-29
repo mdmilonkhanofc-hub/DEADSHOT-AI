@@ -19,128 +19,145 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 - Free-only বা user-approved provider policy বজায় থাকবে; নীরবে paid fallback নয়।
 - কোনো কাজ সফল হয়েছে বলার আগে বাস্তব postcondition বা যাচাইযোগ্য artifact receipt থাকতে হবে।
 
-## বর্তমান source inventory — পরিকল্পনার শুরুর অবস্থা
+## বর্তমান source inventory — active branch snapshot
 
-নিচের তথ্য implementation শাখার source inspection থেকে নেওয়া। এগুলো source-level evidence; সর্বশেষ source commit-এ build, CI বা physical-device acceptance সফল হয়েছে—এমন প্রমাণ নয়।
+এই snapshot branch execution/three-phase-plan-এর source inspection-ভিত্তিক; build/test/device pass নয়।
 
-| ক্ষেত্র | বর্তমানে পাওয়া গেছে | প্রকৃত সীমাবদ্ধতা |
+| ক্ষেত্র | current source | এখনো অসম্পূর্ণ |
 |---|---|---|
-| Master Brain | একটি Master Brain ও provider routing | target phone-এ model setup, real failover ও resource performance যাচাই বাকি |
-| Agent role catalogue | ১৬টি specialist role | role catalogue নিজে executable agent নয় |
-| Specialist workers | ১৬টি SkillBacked worker adapter DI-তে নিবন্ধিত | adapter-এর ফলাফল সংশ্লিষ্ট skill readiness, engine ও permission-এর ওপর নির্ভরশীল |
-| Worker orchestration | একসঙ্গে সর্বোচ্চ ৩টি worker; একটি dispatch-এ সর্বোচ্চ ১২টি task | cancellation, failure, timeout, dependency এবং evidence handling end-to-end যাচাই বাকি |
-| Professional skills | ২১টি profile; ১৮টি engine-integrated source path, ৩টি model-assisted text-only path | integrated source path মানেই device-verified production capability নয় |
-| Character profiles | ১২টি registered profile; Normal ও Dark অন্তর্ভুক্ত | profile-গুলোর avatar asset ID খালি; সব চরিত্রের বাস্তব voice quality যাচাই হয়নি |
-| Normal/Dark TTS | character ID-ভিত্তিক offline voice lock ও prosody selection | ফোনে offline voice inventory ছোট হলে Normal/Dark একই base voice ব্যবহার করতে পারে; chat-এর স্বাভাবিক response এখনও Normal-এ যায় |
-| Multi-character Debate | ২–১২ participant, evidence-driven session এবং প্রতি command-এ সর্বোচ্চ ২০ round | session state in-memory; app process restart recovery নেই; সাধারণ Debate turn-এ evidence ID বর্তমানে খালি যেতে পারে |
-| Debate UI | Chat-এ Debate Room card, participant identity, active speaker, transcript, Pause/Resume/Stop | এটি Board Meeting নয় |
-| Board Meeting | আলাদা meeting coordinator, board state store, chair/agenda workflow বা Board Meeting UI পাওয়া যায়নি | Phase 2-তে বাস্তবভাবে তৈরি করতে হবে |
-| CI workflow | GitHub Actions manual workflow_dispatch-only | সর্বশেষ উপলভ্য পুরোনো run-এ JVM tests ও debug APK পাস, কিন্তু Android 11 instrumentation-test compilation ব্যর্থ হয়েছিল |
+| Master Brain | একটি MasterBrain/ModelRouter; local ও optional provider route | target-device model setup, resource budget, provider failover ও long-session validation |
+| Specialist roles | ২২টি AgentRoleCatalog role, ২২টি canonical role→skill→engine binding এবং DI worker registration | exact-head tests, real per-role execution receipts ও readiness verification |
+| Professional skills | ২৬টি profile: ২৩টি INTEGRATED_NOT_DEVICE_VERIFIED, ৩টি MODEL_ASSISTED_TEXT_ONLY | target-device verified profile এখনো ০; text-only profile-কে production engine বলা যাবে না |
+| Worker runtime | প্রতি dispatch-এ সর্বোচ্চ ১২ task, সর্বোচ্চ ৩ concurrent worker; nonce/timeout/engine/origin/data-class/receipt gate | end-to-end test ও cancellation/failure recovery validation |
+| Character identity | ১৮ profile: ২ lead, ১০ general Debate/Verifier, ৬ Board member; unique member speaker/voice-profile IDs | সব profile-এর Bangla voice quality ও বাস্তব timbre যাচাই বাকি |
+| Normal/Dark Chat | persisted mode, owner voice/text switch, distinct persona directive, animated palette/Orb transition | hard-coded UI token audit, reduced-motion ও physical-device frame pacing |
+| Board team | Normal N1/N2/N3 এবং Dark D1/D2/D3 working roster; প্রতি role-এর skill/engine binding ও active adapter resolution | পুরোনো blueprint-এ exact historical 3+3 ID/role list নেই; current working mapping-কে recovered history বলা যাবে না |
+| Voice policy | ৮টি distinct preferred offline slot: ২ lead + ৬ member; slot অনুপস্থিত হলে alias নয়, unavailable | ফোনে ৮টি compatible offline bn-BD voice আছে কি না এবং বাস্তব timbre আলাদা কি না যাচাই হয়নি |
+| Multi-skill member execution | সর্বোচ্চ ৮টি distinct assigned role/skill এক member-batch-এ; per-skill status/report/receipt/conflict/evidence-gap; inherited ৩-worker cap | tests not run; intent-aware skill selection ও user-facing full report polish বাকি |
+| Board Meeting runtime | roster resolver, controller, worker coordinator, encrypted store, playback synchronizer AppContainer-এ wired | chair/turn scheduler, evidence source resolver, independent verifier, dissent-aware synthesis ও finalization |
+| Board Room UI | Chat contextual panel: Normal/Dark Board start, owner interaction, ৩ member card, transcript, follow-up, pause/resume/stop, procedural Canvas avatar | immersive room layout, agenda/minutes display, richer member-specific visuals, accessibility/reduced motion |
+| TTS synchronization | Android TTS event callback → Board playback synchronizer; speaking state actual playback START/END/INTERRUPT থেকে | actual device voice availability/perceptual difference; full caption/waveform/viseme binding |
+| Dark defensive capabilities | owner-supplied IOC/advisory triage, heuristic static source/config review, ১৯-module offline defensive analyzer, incident-text triage, scoped GitHub repository engineering | এগুলো live pentest/full SAST/network scanning/arbitrary local code execution নয় |
+| Board finalization | worker outputs, per-skill receipts ও encrypted records persist | verifier/evidence gate না থাকায় finish() এখন fail-closed; minutes/consensus final বলা যাবে না |
+
+### Current working 3+3 assignment
+
+এই assignment বর্তমান BoardTeamCatalog-এর code-level mapping। পুরোনো Master Product Blueprint registry-driven board চায়, কিন্তু ছয় সদস্যের exact historical ID/name/role তালিকা দেয় না। তাই নিচের IDs-কে recovered legacy roster বলা যাবে না।
+
+**Normal**
+- **N1 — Intelligence & Operations** (normal_n1): research_evidence, documentary_architect, independent_qa, project_archivist, workflow_orchestrator — evidence-first, methodical, patient.
+- **N2 — Engineering & Production** (normal_n2): video_editor, timeline_materializer, timeline_editor, sound_designer, voice_director, visual_director, motion_graphics, documentary_scriptwriter — precise, practical, implementation-first.
+- **N3 — Communications & Publishing** (normal_n3): youtube_strategist, thumbnail_metadata, copyright_auditor — articulate, audience-aware, constructive.
+
+**Dark**
+- **D1 — Cyber Intelligence** (dark_d1): cyber_intelligence — tactical, indicator-focused, confidence-aware.
+- **D2 — Security Engineering** (dark_d2): security_engineering, security_module_analyst, dark_code_engineer — rigorous, skeptical, remediation-driven.
+- **D3 — Forensics & Defense** (dark_d3): forensics_defense — methodical, chronological, evidence-integrity focused.
+
+প্রতিটি role AgentRoleSkillBindings দিয়ে একটি নির্দিষ্ট skill ও required engine-এ resolve হয়। একটি member নিজের একাধিক assigned skill আলাদা task হিসেবে একই bounded batch-এ চালাতে পারে; অন্য member-এর role/engine scope ধার নিতে পারে না।
 
 ## Owner-approved parallel execution amendment — 29 Dec 2026
 
-মালিকের সর্বশেষ নির্দেশ অনুযায়ী Phase 1 validation/acceptance lane এবং Phase 2-এর independent foundation lane একই সময়ে চলবে। এটি Phase 1 acceptance waive করে না এবং Phase 2 integration/acceptance আগে খুলে দেয় না।
+মালিকের সর্বশেষ নির্দেশ অনুযায়ী Phase 1 closure work এবং Phase 2 implementation/integration একই সময়ে চলবে। Phase 1 acceptance waive হবে না; Phase 2-এর নিজের tests/review/device acceptance-ও আলাদাভাবে পূরণ করতে হবে। Phase 3 কেবল Phase 1 ও Phase 2 উভয় accepted হলে শুরু হবে।
 
 - **Lane A — Phase 1 closure:** exact-head JVM tests, complete source review, Android 11+ physical-device evidence, voice/Keystore verification ও explicit Phase 1 acceptance চলবে।
-- **Lane B — Phase 2 foundation:** Phase 1-এর unresolved implementation-এর ওপর নির্ভরশীল নয় এমন Board roster contract, character/agent voice identity contract, Normal/Dark dynamic theme token, animation contract, Board Room presentation model ও isolated tests এখনই তৈরি করা যাবে।
-- Phase 1-এর worker/permission/receipt/character execution API-র ওপর নির্ভরশীল Board coordinator, durable meeting persistence, live TTS/audio binding ও integrated UI wiring Phase 1 acceptance না হওয়া পর্যন্ত integration-ready/accepted দেখানো যাবে না।
-- Phase 2-এর final integration, end-to-end test, device acceptance ও acceptance decision Phase 1 explicit acceptance-এর পর হবে। Phase 3 Phase 2 acceptance-এর আগে শুরু হবে না।
+- **Lane B — Phase 2 implementation:** Board roster, multi-skill execution, Board coordinator/store, AppContainer wiring, TTS playback synchronization, contextual Board Room UI, evidence/verifier, task-fit routing ও tests একসঙ্গে বাস্তবায়ন করা যাবে; shared API/worker foundation পরিবর্তন হলে Phase 1 test/review scope-এও তা অন্তর্ভুক্ত হবে।
+- Phase 1-এর worker/permission/receipt/character API-নির্ভর Phase 2 integration চলতে পারবে; তবে shared regression ও security checks pass না হলে কোনো phase accepted হবে না।
+- Phase 1 ও Phase 2-এর acceptance স্বাধীনভাবে রেকর্ড হবে; দুটো accepted হওয়ার আগে Phase 3 শুরু হবে না।
 - দুইটি foundation lane parallel হওয়া মানে একই feature-এর duplicate registry, agent framework, Master Brain বা permission system তৈরি নয়। বিদ্যমান registry, worker orchestrator, Master Brain, TTS, MotionRuntime ও Sentinel policy-ই reuse করতে হবে।
 
-## Phase 1 — Core Intelligence, Specialist Agents ও Dual Character সম্পূর্ণ করা
+## Phase 1 — Core Intelligence, Specialist Agents ও Dual Character acceptance
 
-**উদ্দেশ্য:** বিদ্যমান Master Brain, worker registry, skills, character profiles, voice এবং Debate runtime-কে একক নির্ভরযোগ্য foundation-এ আনা। এই ফেজে Board Meeting তৈরি হবে না।
+**উদ্দেশ্য:** Master Brain, worker/skill mapping, Normal/Dark lead identity এবং Debate-এর নির্ভরযোগ্যতা প্রমাণ করা। Source foundation অনেকাংশে landed, কিন্তু Phase 1 এখনো accepted নয়।
 
-### কাজ
+### বর্তমান source baseline
+- ২২টি specialist role ও ২২টি role→skill→engine binding।
+- ২৬ professional skill profile; ২৩ engine-integrated-but-not-device-verified, ৩ model-assisted text-only।
+- সর্বোচ্চ ৩ concurrent worker এবং প্রতি dispatch-এ সর্বোচ্চ ১২ task; timeout/cancellation/scope/nonce/receipt validation।
+- conversation-scoped persisted Normal/Dark lead mode; explicit Bengali/English text/voice commands; character persona directive।
+- offline Android TTS voice profile lock এবং bounded prosody; lead voice inventory device-dependent।
+- Debate: ২–১২ participant, owner-reviewed evidence ID, transcript citation matching, local-only model-assessed independent verifier, encrypted Android Keystore AES-GCM persistence, pause/resume/stop ও stale playback protection।
 
-1. Master Brain, AgentRoleCatalog, SpecialistWorkerRegistry, SpecialistWorkerOrchestrator, SkillBackedSpecialistWorkerAdapter, professional skill registry এবং DI wiring-এর পূর্ণ mapping তৈরি করতে হবে। ১৬টি role-এর প্রতিটির adapter কোন skill ও engine চালায়, তার health/readiness, permission scope এবং real output যাচাই করতে হবে।
-2. model-assisted text-only capability-কে production engine হিসেবে দেখানো যাবে না। ২১টি professional skill profile-এর প্রতিটির জন্য input schema, registered handler, required engine, permission, positive/negative path, cancellation, timeout, retry/recovery এবং output verification contract নির্ধারণ ও কার্যকর করতে হবে।
-3. Worker orchestration-এর task identity, execution nonce, timeout, output bound, concurrency, allowed-engine/origin, data-class restriction, cancellation propagation এবং task/output-bound verification receipt পরীক্ষা ও প্রয়োজনমতো সংশোধন করতে হবে। Adapter না থাকলে কাজকে fail-closed করতে হবে।
-4. Normal/Dark-এর জন্য conversation-scoped character mode state তৈরি করতে হবে। Chat text, voice response, prompt/persona, speaker attribution ও UI একই active character অনুসরণ করবে। মালিকের স্পষ্ট voice/text command-এ mode পরিবর্তন হবে এবং session পুনরায় খোলার পর নির্ধারিত persistence policy অনুযায়ী state পুনরুদ্ধার হবে।
-5. Normal হবে সহযোগী ও ব্যাখ্যামূলক; Dark হবে সরাসরি, সমালোচনামূলক ও counterargument-কেন্দ্রিক। দুই persona-র tool permission, network permission, privacy policy এবং owner authority একই থাকবে।
-6. প্রতিটি character-এর stable speaker ID, voice profile binding, offline voice lock, locale, prosody ও fallback record যাচাই করতে হবে। একই installed voice দিয়ে কাজ চললে UI বা report-এ আলাদা timbre দাবি করা যাবে না। X6812/Android 11-এ offline Bangla voice না পাওয়া গেলে সে সীমাবদ্ধতা সত্যভাবে দেখাতে হবে।
-7. বর্তমান Debate Room UI ও ২–১২ participant runtime বজায় রেখে speaker-to-caption/audio synchronization, actual turn attribution, pause/resume/stop, app interruption এবং evidence attachment সম্পূর্ণ করতে হবে। প্রতি turn-এ source evidence না থাকলে বক্তব্যকে unverified হিসেবে রাখতে হবে; verifier কেবল host-validated source ID গ্রহণ করবে।
-8. Character-এর visual asset, avatar/monogram fallback এবং accessibility label বাস্তব asset manifest-এর সঙ্গে bind করতে হবে। অনুপস্থিত avatar asset-কে ready দেখানো যাবে না।
-9. নির্দিষ্ট JVM tests লিখে/সংশোধন করে registry uniqueness, all 16 worker role mappings, missing adapter, permission boundaries, timeout, parent cancellation, receipt mismatch, Normal/Dark state, TTS fallback, Debate transcript ও independent verifier gate পরীক্ষা করতে হবে। এগুলো targeted/local validation; GitHub Actions CI নয়।
+### বাধ্যতামূলক closure work
+1. exact current HEAD-এ targeted JVM unit tests চালানো; mapping/adapter/worker/permission/cancellation/receipt failures ঠিক করা।
+2. current HEAD-এ Gradle compile ও debug APK assembly চালানো।
+3. complete Phase 1 diff independent review: MasterBrain/DI, worker registry, concurrency, cancellation, timeout, engine/origin/data scope, evidence, encrypted persistence, Normal/Dark voice identity।
+4. Android 11+ physical device-এ Keystore session restore, process death, TTS interruption, offline Bangla voice inventory, selected voice-profile locks ও audible Normal/Dark difference পরীক্ষা।
+5. result, failure, device evidence ও limitation ledger-এ exact SHA-সহ রেকর্ড করে explicit Phase 1 acceptance।
 
-### Phase 1 সম্পন্ন হওয়ার শর্ত
+### Phase 1 non-completion rule
+- profile, adapter, source file বা test fixture উপস্থিত থাকলেই complete নয়।
+- INTEGRATED_NOT_DEVICE_VERIFIED কোনোভাবেই VERIFIED_ON_TARGET_DEVICE নয়।
+- Offline voice unavailable হলে fallback অন্য member-এর voice ধার করবে না।
+- Normal/Dark mode communication style/voice/visual বদলাবে; permission, privacy, Sentinel approval বা execution authority বদলাবে না।
+- Phase 1 state: **IN_PROGRESS — NOT ACCEPTED** যতক্ষণ actual checks/device evidence না আসে।
 
-- ১৬টি role-এর প্রত্যেকটির বাস্তব adapter/skill mapping এবং readiness প্রমাণসহ নথিভুক্ত।
-- Normal/Dark chat ও voice path end-to-end একই character state ব্যবহার করে।
-- Character switch tool authorization বদলায় না; প্রত্যেক speaker-এর transcript ও voice attribution মেলে।
-- Debate pause/resume/stop, interruption, evidence ও verifier logic নির্ভরযোগ্য।
-- অনুপস্থিত engine, voice, avatar বা permission-কে সফল হিসেবে দেখানো হয় না।
-- Phase 1-এর সব code review, targeted checks এবং evidence record সম্পূর্ণ।
+## Phase 2 — Normal/Dark Agent Teams, Multi-skill execution, Animated Chat ও Real Board Meeting
 
-Phase 1 acceptance-এর আগে Phase 2-এর কেবল independent foundation lane চলবে। Phase 2-এর runtime integration, DI wiring, live Board Meeting execution ও acceptance Phase 1 লিখিতভাবে accepted না হওয়া পর্যন্ত blocked থাকবে।
+**উদ্দেশ্য:** দুইটি আলাদা character ecosystem, প্রত্যেকের তিন-member specialist team, role-driven multi-skill execution/report এবং Chat-এর মধ্যে বাস্তব Board Room সম্পূর্ণ করা। মালিকের নির্দেশে Phase 1 closure work-এর পাশাপাশি Phase 2 implementation/integration চলবে; কোনো acceptance gate waive করা হবে না।
 
-## Phase 2 — Real Agent Board Meeting ও Full Capability Integration
+### 2A — Character leads ও ছয় specialist identity
 
-**উদ্দেশ্য:** Debate থেকে আলাদা একটি durable Board Meeting system তৈরি করা এবং agent, skill, memory, evidence, voice, UI ও execution runtime একসঙ্গে সংযুক্ত করা।
+- Normal lead: স্বাভাবিক, সহযোগী, পরিষ্কার ও ব্যাখ্যামূলক Bangladesh Bangla; তার voice আলাদা ও স্থিতিশীল।
+- Dark lead: সংক্ষিপ্ত, সরাসরি, tactical/critical/risk-focused Bangladesh Bangla; Normal-এর থেকে timbre/register/pacing/prosody-তে বাস্তব audible difference থাকতে হবে।
+- Normal N1/N2/N3 ও Dark D1/D2/D3 প্রত্যেকের unique member ID, speaker ID, voice-profile ID, personaStyle, evidence responsibility, avatar/presentation ও assigned role থাকবে।
+- একই team-এর agent-রা parent character-এর tone family বজায় রাখবে, কিন্তু প্রত্যেকের নিজস্ব duty-specific voice, sentence style ও personality থাকবে।
+- বর্তমান ৮টি preferred offline voice slot (Normal, Dark, N1–N3, D1–D3) deterministic preference; আটটি voice বাস্তবে পাওয়া বা আলাদা শোনা যায়—এমন দাবি physical-device evidence ছাড়া করা যাবে না। Missing slot হলে unavailable দেখাতে হবে, member impersonation নয়।
 
-### Phase 2A — Character Teams, Voice Identity ও Capability Contract
+### 2B — Role-driven multi-skill execution ও report
 
-- Normal এবং Dark-এর জন্য আলাদা তিন-সদস্যের agent team থাকবে (মালিকের নির্ধারিত product requirement)। প্রতিটি member-এর স্থায়ী character/member ID, unique speaker ID, unique voice-profile ID, team affiliation, role, skill/engine binding, communication/personality contract, voice/timbre/prosody, caption identity ও avatar/motion profile থাকবে।
-- Normal team-এর তিন সদস্য Normal-এর সহযোগী/স্বাভাবিক tone-এর সঙ্গে সামঞ্জস্য রাখবে; কিন্তু প্রত্যেকের job-specific speech pattern, sentence length, vocabulary, reasoning role ও voice আলাদা হবে। Dark team-ও Dark-এর strategic/direct/critical identity বজায় রাখবে, কিন্তু তিন সদস্যের role/personality/voice পরস্পর স্বতন্ত্র হবে।
-- Character lead-এর voice এবং তিন agent-এর voice আলাদা identity। Pitch/rate পরিবর্তন একা পৃথক voice প্রমাণ করে না; target device-এ পৃথক timbre/voice model না থাকলে অন্য member-এর voice ধার না করে unavailable দেখাতে হবে।
-- **Roster source-of-truth:** six member ID/role mapping কেবল existing authoritative roster/registry থেকে import করতে হবে। বর্তমান inspected branch-এ Normal/Dark lead profile আছে, কিন্তু দুই team-এর ছয় member-এর canonical mapping নেই। তাই actual six-member mapping না পাওয়া পর্যন্ত test fixture বা অনুমানকে production roster করা নিষিদ্ধ।
-- **Capability asymmetry:** Dark team-এর assigned capability set Normal team-এর চেয়ে বিস্তৃত হবে—বিশেষত advanced coding/engineering, source/repository analysis, secure code review, defensive cybersecurity, vulnerability/threat analysis, controlled security test, Git/CI/dependency/secret/SBOM audit এবং advanced technical investigation যেখানে বাস্তব engine/adapter registered ও ready। Normal team-এর ক্ষমতা তার বিদ্যমান skill/role inventory অনুযায়ী থাকবে। Role label বা prompt নিজে নতুন capability তৈরি করে না; প্রতিটি capability must resolve to an executable registered engine and pass readiness.
-- Dark-এর বেশি capability মানে **বেশি authority নয়**। Normal/Dark উভয়ের জন্য একই Sentinel policy, least privilege, privacy/data-classification, owner approval, network allowlist, secure sandbox ও postcondition/receipt gate অপরিবর্তিত। অনুমোদনহীন intrusion, credential theft, stealth, persistence বা unauthorized access কখনো Dark power হিসেবে যোগ হবে না।
-- Voice identity chain হবে `Board/Character Member → speaker_id → voice_profile_id → licensed TTS model/engine → audio segment → caption/avatar motion`। Bengali `bn-BD` default থাকবে; engine/model, locale, pronunciation, model checksum/license, offline/online status এবং fallback reason রেকর্ড করতে হবে।
-- Normal ↔ Dark character switch voice command-এ হবে; পরবর্তী audio segment-এ নতুন voice profile কার্যকর হবে, চলমান sentence কেটে দেওয়া যাবে না। একই event stream theme, Orb, avatar, caption ও speech identity-কে synchronise করবে।
+- প্রতি member-এর একাধিক role/skill assignment থাকতে পারে; প্রতিটি role আলাদা concrete AgentRoleCatalog entry, canonical AgentRoleSkillBindings skill ID এবং required engine-এ resolve হবে।
+- একটি member batch-এ সর্বোচ্চ ৮টি distinct assigned role/skill dispatch করা যাবে। প্রতিটি skill স্বতন্ত্র AgentTask, nonce, timeout, engine scope, permission, output ও verification receipt রাখবে।
+- Underlying worker orchestrator-এর সর্বোচ্চ ৩ concurrent worker এবং প্রতি dispatch-এর সর্বোচ্চ ১২ task limit অপরিবর্তিত থাকবে। Member bundle-গুলো sequentially run হবে যাতে পৃথক semaphore দিয়ে global limit অতিক্রম না করে।
+- Member নিজের assigned নয় এমন role চালাতে পারবে না; task scope required engine widen করতে পারবে না; network/origin/data-class/owner approval checks একই থাকবে।
+- Report-এ skill-by-skill output, role, engine, verified/unverified/blocked/failed/timed-out status, matching receipt, conflicting claims ও unresolved evidence gap আলাদা থাকবে। Grouped summary কোনো individual failure বা uncertainty মুছবে না।
+- Chat Board path-এ বর্তমানে N1: research+QA; N2: timeline/video production; N3: publishing+rights; D1: cyber indicators; D2: static security+defensive modules; D3: forensics bundles dispatch হয়। এটি source-level task bundle; current routing topic-intent-aware dynamic skill planner নয়। Irrelevant skill dispatch বন্ধ করতে task-fit/role selection এবং tests যোগ করতে হবে।
+- Board transcript-এ একই member ID-র অধীনে per-skill turn/receipt রাখা হবে; speech sequentially ওই member-এর own voice profile দিয়ে হবে।
 
-### Phase 2B — Character-aware Chat Visuals ও Motion
+### 2C — Normal/Dark Chat visual transition ও animation
 
-- Normal palette: calm, warm/neutral, clear and welcoming; existing DEADSHOT identity/contrast বজায় রেখে soft cyan/blue/neutral lighting.
-- Dark palette: near-black, charcoal, deep red/crimson/burgundy এবং restrained ember/red edge glow; ominous cinematic feel, কিন্তু text readability ও accessibility অক্ষুণ্ণ।
-- Character transition হবে animated palette/orb/avatar morph; colour, surface, border, glow ও motion একসঙ্গে transition করবে। fixed hard-coded Chat gradient আর active mode-কে ignore করতে পারবে না।
-- Animation state real mode/runtime/playback event থেকে derive হবে। Random speaking/lip-sync/fake progress নয়; reduced-motion, battery/thermal low-power এবং accessibility fallback থাকবে।
+- Normal palette: calm cyan/blue/neutral, accessible contrast ও restrained soft glow।
+- Dark palette: near-black/charcoal, deep red/crimson/burgundy, restrained ember/red glow; ভয়ানক/dark mood থাকবে, কিন্তু readability নষ্ট হবে না।
+- Persisted character mode একই source থেকে Material theme surface, background, accent, Orb ও message surface animate করবে। Existing code-এ theme-token এবং animated colour/Orb transition আছে।
+- Hard-coded UI colour audit বাকি; সব Chat element token-driven করতে হবে।
+- Board avatar state actual TTS playback event থেকে আসবে; random speaking/lip-sync নয়। বর্তমানে Canvas head/shoulder fallback ও speaking aura আছে; phoneme/viseme বা measured waveform animation নেই।
+- Reduced-motion, low-battery/thermal, font scale, TalkBack এবং frame pacing acceptance এখনো বাকি।
 
-### Phase 2C — Dual Board Room Experience
+### 2D — Board Room: existing integration ও remaining work
 
-- Normal Board বা Dark Board ডাকা হলে Chat-এর ভেতরে contextual immersive Board Room খুলবে; permanent navigation item হবে না। নির্বাচিত Board-এর তিন বাস্তব member-এর তিনটি avatar seat এবং owner-এর নিজের interaction/turn area থাকবে।
-- প্রতি member card-এ নাম, responsibility, avatar, voice identity, live state (listening/thinking/speaking/challenging/agreeing/disagreeing/blocked), turn order ও evidence status থাকবে।
-- একজন member কথা বললে তার avatar/seat spotlight, waveform/viseme এবং caption একই speaker/event ID অনুসরণ করবে; বাকিরা listener/thinking state-এ থাকবে। owner কথা বললে board members listening state-এ যাবে। TTS unavailable হলে lip-sync/speaking animation হবে না।
-- Owner text বা voice-এ agenda, প্রশ্ন, clarification ও interruption দিতে পারবেন। Meeting chair/host turn order, question routing, dissent, decision এবং action item পরিচালনা করবে; member-রা একই সময়ে parallel LLM process চালাতে বাধ্য নয়—device budget অনুযায়ী sequential turn ও bounded worker execution হবে।
-- Meeting শেষে transcript, evidence, verified decisions, dissent/unresolved items, risks, minutes ও owner-approved action items persist হবে; Board Room বন্ধ হলে স্বাভাবিক Chat-এ ফিরবে।
-- Board Meeting, Debate ও সাধারণ chat আলাদা domain/state/store/completion semantics রাখবে। Existing Debate-কে rename বা reuse করে Board Meeting বলা যাবে না।
+বর্তমান source-এ ইতিমধ্যে আছে:
+- BoardRosterResolver, Normal/Dark 3-member team validation, role/skill/engine/adapter readiness checks।
+- BoardMeetingController, agenda/session/turn/member-state lifecycle এবং encrypted Android Keystore AES-GCM EncryptedBoardMeetingStore।
+- BoardMeetingWorkerCoordinator, per-role permission/network/data-transfer controls ও per-member executeMemberSkillBundle।
+- BoardMemberSkillOrchestrator: up to 8 assigned skills per member, per-skill report ও grouped conflicts/evidence gaps।
+- AppContainer/DI-তে Board runtime wiring; Android TTS playback events BoardMeetingPlaybackSynchronizer-এ route হয়।
+- ChatViewModel থেকে Normal/Dark Board start, owner follow-up, pause/resume/stop ও per-member bundle execution।
+- Chat contextual Board Room panel-এ owner interaction, তিন member card, role/skill summary, transcript/status, pause/resume/stop এবং procedural Canvas avatar আছে। Speaking highlight exact TTS event ছাড়া active হয় না।
 
+এখনো করতে হবে:
+1. Board chair/turn scheduler: agenda item progression, role-aware member selection, challenge round, speaking queue, owner interrupt ও cancellation/recovery।
+2. Dynamic task-fit selector: task/topic অনুযায়ী কেবল প্রাসঙ্গিক member-role-skill বেছে নেবে; unassigned বা unavailable skill fabricate করবে না।
+3. Trusted Board evidence resolver: owner-approved source ledger/repository থেকে exact source ID, excerpt/hash, claim mapping, provenance ও freshness host-side validate।
+4. Independent non-participant Board verifier: evidence coverage, receipt integrity, transcript completeness ও dissent review; model semantic assessment-কে cryptographic truth proof বলা যাবে না।
+5. Dissent-aware chair synthesis: verified facts, assumptions, conflicting claims, decisions, risks ও unresolved items পৃথক থাকবে।
+6. Finalization gate: trusted evidence ও independent verifier না থাকলে meeting FINISH/VERIFIED করা যাবে না। বর্তমান Controller.finish fail-closed; UI-তে final minutes/finalize এখনও নেই। Verifier ছাড়া minutes/consensus final দাবি করা নিষিদ্ধ।
+7. Board Room visual expansion: visible agenda, owner chair seat, three distinctive avatar seats, active/listening/thinking/challenging state, captions, current skill output, evidence status, decisions/dissent এবং saved minutes/history।
+8. TTS/avatar synchronization polish: real playback START/END/INTERRUPT/FAILED/UNAVAILABLE event, caption identity, no stale speaker, voice-missing error state; actual amplitude/viseme শুধুমাত্র engine support থাকলে।
+9. Multi-skill batch mixed status, concurrent failure, cancellation, timeout, persistence transaction, duplicate execution ও process-death restore tests।
+10. Android 11+ phone-এ voice inventory, ৮ identity slot, switching, interruption, avatar motion ও long-session resource test।
+11. Dark security/code capability-এর বাস্তব boundary বজায় রাখা: owner-supplied text triage, static heuristic analysis, ১৯ offline defensive analyzers ও scoped GitHub repository action wrapper বর্তমান বাস্তব scope। Live pentest, full SAST, network scan বা arbitrary local shell/build/test capability হিসেবে এগুলো দেখানো যাবে না।
+12. সব ২৬ skill-এর readiness/handler review; unavailable ও text-only skill-কে Board active engine হিসেবে চালানো যাবে না। প্রতিটি capability integrated অথবা reason সহ excluded।
 
-### Board Meeting-এর প্রয়োজনীয় workflow
+### Phase 2 completion gate
 
-1. **Meeting setup:** মালিক Chat-এ voice বা text দিয়ে বিষয়/লক্ষ্য, agenda, constraints এবং প্রয়োজনীয় output বলবেন।
-2. **Roster selection:** AgentRoleCatalog ও SpecialistWorkerRegistry থেকে প্রয়োজনীয় বাস্তব participant নির্বাচন হবে। কেবল active এবং উপযুক্ত adapter থাকা role অংশ নেবে। অকারণে সব role চালিয়ে ফোনের resource অপচয় করা যাবে না।
-3. **Independent position:** participant-রা একই agenda-তে নিজেদের role অনুযায়ী আলাদা analysis, evidence এবং uncertainty দেবে। এক agent-এর উত্তর অন্য agent-এর প্রমাণ হিসেবে গণ্য হবে না।
-4. **Challenge round:** সমালোচক/সন্দেহবাদী participant দুর্বল অনুমান, বিরোধ, safety ও alternative পরীক্ষা করবে। সংশ্লিষ্ট specialist-রা প্রশ্নের উত্তর দেবে।
-5. **Evidence review:** source ID, exact excerpt, claim mapping, timestamp এবং provenance host-side যাচাই হবে। model-generated citation বা participant-এর assertion নিজে নিজে evidence নয়।
-6. **Chair synthesis:** chair/coordinator agreement, disagreement, unresolved claim, risk এবং সিদ্ধান্তের বিকল্প একত্র করবে। বাস্তব disagreement মুছে ফেলা বা জোর করে unanimous consensus দেখানো যাবে না।
-7. **Independent verifier:** verifier participant roster-এর বাইরে থাকবে এবং host-validated evidence ছাড়া meeting-কে verified consensus হিসেবে বন্ধ করতে পারবে না।
-8. **Final minutes:** agenda, participant list, প্রতিটি position, evidence, বিরোধ, সিদ্ধান্ত, unresolved items এবং owner-approved next action সংরক্ষিত হবে।
-
-### বাস্তবায়নের কাজ
-
-- BoardMeeting domain model, participant/role binding, agenda, meeting state, turn/event, claim/evidence, decision, dissent, verifier receipt এবং minutes schema তৈরি করতে হবে।
-- Board coordinator-কে SpecialistWorkerOrchestrator, MasterBrain, MissionRuntime, skill registry ও source-evidence store-এর সঙ্গে যুক্ত করতে হবে। Agent output ও execution receipt board record-এর সঙ্গে hash-bound থাকবে।
-- Board session encrypted local persistence-এ রাখতে হবে। Process death, app restart, cancel, pause/resume, duplicate request, timeout, worker failure ও partial completion-এর পর নিরাপদ recovery থাকতে হবে।
-- একই meeting-এর একই action দ্বিতীয়বার চালালে duplicate external side effect হতে পারবে না। Board discussion নিজে কোনো external action execute করবে না; action-এর জন্য আলাদা owner approval প্রয়োজন।
-- Agent role থেকে board speaker identity-তে deterministic mapping রাখতে হবে। Audio TTS, avatar/identity card, active speaker, transcript ও caption একই member ID অনুসরণ করবে। কোনো member-এর voice unavailable হলে অন্য member-এর voice দিয়ে তাকে impersonate করা যাবে না।
-- Chat থেকে ephemeral Board Room UI খুলবে। বাস্তব participant card, active/listening state, agenda, live transcript, evidence, dissent/consensus state, Pause/Resume/Stop এবং final minutes দেখাতে হবে। স্থায়ী নতুন navigation destination যোগ করা যাবে না।
-- Debate ও Board Meeting আলাদা domain, session store, UI state এবং completion semantics ব্যবহার করবে। Debate-কে rename করে Board Meeting করা যাবে না।
-- ২১টি professional skill-এর বাস্তব integration সম্পূর্ণ করতে হবে: engine-integrated source paths-গুলোর end-to-end readiness যাচাই এবং text-only roles-এর জন্য প্রকৃত engine/adapter তৈরি অথবা স্পষ্টভাবে scope-এর বাইরে রাখা। Board কোনো unavailable skill-কে available ধরে ডাকতে পারবে না।
-- বাকি core capability path—document/PDF ingestion ও artifact validation, creator timeline/media export/QA, MCP/OAuth/connectors, GitHub, browser automation, Android owner-approved actions, memory/RAG ও scheduled workflow—একই permission, evidence, recovery এবং UI contract-এ সংযুক্ত করতে হবে। যেসব third-party account, API key, model weight বা Android permission মালিকের প্রয়োজন, সেগুলো আলাদা prerequisite হিসেবে রেকর্ড হবে; অনুমতি ছাড়া account action বা paid service ব্যবহার হবে না।
-- Board roster-এর participant সংখ্যা ও worker concurrency device memory/thermal budget অনুযায়ী bounded হবে। ১৬টি role catalog-এ থাকা মানে প্রতিটি meeting-এ ১৬টি worker একসঙ্গে চালানো বাধ্যতামূলক নয়।
-
-### Phase 2 সম্পন্ন হওয়ার শর্ত
-
-- Board Meeting বাস্তব worker adapter চালায় এবং প্রতিটি result-এর role, evidence ও execution receipt traceable।
-- chair/agenda, independent analysis, challenge, evidence review, dissent-aware synthesis ও independent verifier বাস্তবভাবে কাজ করে।
-- Meeting restart/recovery, pause/resume/cancel ও encrypted minutes পরীক্ষা পাস করে।
-- Board Room-এ UI/voice/transcript-এর speaker identity মেলে; unavailable participant/voice কখনো fabricated হয় না।
-- Debate ও Board Meeting আলাদা থেকে end-to-end integrated।
-- agreed skill ও capability inventory-তে প্রত্যেক item বাস্তবভাবে integrated অথবা স্পষ্টভাবে excluded with reason; কোনো skeleton-কে complete দেখানো হয় না।
-- Phase 2-এর source review, targeted checks এবং acceptance evidence সম্পূর্ণ।
-
-Phase 2-এর লিখিত acceptance না হওয়া পর্যন্ত Phase 3-এর release-hardening শুরু করা যাবে না।
+- ছয় সদস্য registered এবং unique voice/personality; role→skill→engine→adapter mapping কার্যকর।
+- per-member multi-skill batches বাস্তব worker চালায়; per-skill report/receipt ও failure status অক্ষুণ্ণ।
+- Dark-এর capability inventory বিস্তৃত, কিন্তু Normal-এর সমান security/permission boundary।
+- animated Normal/Dark theme, voice switch ও Board avatar state accessibility/reduced-motion সহ ঠিকমতো কাজ করে।
+- Board evidence resolver, chair/turn scheduler, dissent-aware synthesis ও independent verifier বাস্তবে কাজ করে।
+- verifier/evidence gate ছাড়া final/verified meeting সম্ভব নয়।
+- encrypted restore, cancellation, TTS speaker sync, Board Room UI এবং per-skill reports end-to-end tested।
+- exact-head tests, build, independent review, device acceptance ও explicit Phase 2 sign-off সম্পূর্ণ।
 
 ## Phase 3 — System-wide Hardening, Device Acceptance ও Release
 

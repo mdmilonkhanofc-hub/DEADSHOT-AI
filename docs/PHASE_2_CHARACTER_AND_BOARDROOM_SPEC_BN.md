@@ -1,145 +1,106 @@
 # DEADSHOT AI — Phase 2 Character Teams & Board Room Specification
 
-**Status:** Phase 2 foundation specification · 29 Dec 2026  
-**Canonical implementation branch:** `execution/three-phase-plan`  
-**Repository:** `mdmilonkhanofc-hub/DEADSHOT-AI`
+**Status:** Implementation contract and source gap register  
+**Branch:** execution/three-phase-plan  
+**Snapshot:** 868084a2e79987ac264759874efd4318d1ea3af6
 
-## 1. Authority and source hierarchy
+## Source hierarchy and roster truth
 
-This specification applies the existing Advanced Master Plan v3.3, the older Master Product Blueprint, the Bengali Language & Voice Identity Contract and the owner's latest instructions. It does not replace the one-Master-Brain architecture, existing capability registry, specialist-worker runtime, TTS engine, MotionRuntime or Sentinel policy gateway.
+The old Master Product Blueprint and Advanced Master Plan v3.3 call for registry-driven Normal/Dark boards, unique member voice/personality, skill-backed workers, encrypted meeting state and playback-driven avatar interaction. The accessible historical documents do not enumerate exact 3+3 member IDs/names/role assignments. The IDs below are current code-level working roster, not recovered historic IDs.
 
-The owner specifies two three-member teams: Normal Board (three members) and Dark Board (three members). The current execution branch contains Normal/Dark lead profiles and generic specialist profiles, but no canonical six-member roster mapping. Therefore exact member IDs, names, role assignments and voice bindings must be recovered from the authoritative historic roster/registry before production roster registration. Test fixtures are not production members.
-
-## 2. Character identity contract
+## Leads and members
 
 ### Normal lead
-
-Natural, cooperative, composed and explanatory Bangladesh Bangla. Its owner-facing voice direction is warm, clear, balanced mid-range, conversational and gently expressive. Response structure and detail follow the task; no exaggerated praise or needless drama.
+Natural, cooperative, composed and explanatory Bangladesh Bangla. Separate voice identity, warm and clear pacing.
 
 ### Dark lead
+Direct, concise, strategic, critical and risk-focused Bangladesh Bangla. Voice differs from Normal by timbre/register/pacing/prosody, not only pitch. Dark is not abusive and does not get policy bypass.
 
-Strategic, direct, concise, critical and risk-focused Bangladesh Bangla. It challenges weak assumptions and exposes failure modes. Its voice must be recognizably distinct from Normal in timbre, register, pace and prosody—not merely a pitch adjustment. It is not rude, threatening or abusive.
+### Normal members
+- **N1 normal_n1 — Intelligence & Operations.** Warm, methodical, patient, evidence-first. Roles: research_evidence, documentary_architect, independent_qa, project_archivist, workflow_orchestrator.
+- **N2 normal_n2 — Engineering & Production.** Practical, technically fluent, precise, implementation-first. Roles: video_editor, timeline_materializer, timeline_editor, sound_designer, voice_director, visual_director, motion_graphics, documentary_scriptwriter.
+- **N3 normal_n3 — Communications & Publishing.** Articulate, audience-aware, expressive and constructive. Roles: youtube_strategist, thumbnail_metadata, copyright_auditor.
 
-Both lead characters use the same Master Brain, conversation/task context and safety/permission policy. Switching is by explicit owner voice command. The new character voice applies to the next audio segment without truncating an already-playing sentence. The Chat surface morphs theme/orb/avatar without reloading the brain or interrupting a running mission.
+### Dark members
+- **D1 dark_d1 — Cyber Intelligence.** Tactical, indicator-focused, concise, cautious about attribution. Role: cyber_intelligence.
+- **D2 dark_d2 — Security Engineering.** Technically exact, rigorous, skeptical, remediation-driven. Roles: security_engineering, security_module_analyst, dark_code_engineer.
+- **D3 dark_d3 — Forensics & Defense.** Methodical, calm, chronological, evidence-integrity-focused. Role: forensics_defense.
 
-## 3. Six-member specialist-team contract
+Each profile has a distinct characterId, speakerId, voiceProfileId, personaStyle, evidence responsibility and presentation ID. Role/skill/engine mappings are host-defined; UI labels are not registrations.
 
-Each team contains exactly three actual registered Board members. Each member must have:
-- stable member/character ID and team affiliation;
-- unique speaker ID and unique voice-profile ID;
-- a concrete role mapped to a real `AgentRoleCatalog` entry;
-- a matching `AgentRoleSkillBindings` entry and currently registered executable worker adapter;
-- task-specific capability scope, input/output schema and evidence requirements;
-- distinct persona prompt and Bengali communication style;
-- unique, properly licensed voice/model binding and `bn-BD` pronunciation/prosody profile;
-- avatar/presentation identity, caption color, motion profile and accessibility label;
-- real readiness, permission and failure state.
+## Multi-skill contract
 
-Normal members inherit Normal's cooperative and accessible communication identity but must sound and reason differently from each other according to their jobs. Dark members inherit Dark's strategic/critical communication identity but likewise retain three distinct job-specific personalities and voices. The member voice must never be substituted with another member's voice when unavailable.
+A member may run multiple assigned skills in one mission:
+- Every selected role becomes a separate AgentTask.
+- Up to 8 distinct assigned roles/skills per member bundle.
+- Each task gets a unique task ID/nonce, timeout, role scope and required engine allowlist.
+- Existing global worker limits remain max 3 concurrent, max 12 tasks per dispatch.
+- Member may not invoke another member's role or widen an engine scope.
+- Network/origin/data-class/owner-approved action/transfer policy remains unchanged.
+- Report preserves every skill's role, skill ID, engine, output, SUCCEEDED/SUCCEEDED_UNVERIFIED/BLOCKED/FAILED/TIMED_OUT status, receipt, conflicts and evidence gaps.
+- Multi-skill summary is not a verification verdict or Board consensus. Mixed batches retain individual failed/unverified outcomes.
 
-The exact role/persona mapping is registry data, not hard-coded UI text. No speculative role names, member IDs or voice IDs may be assigned as production defaults.
+Current Chat flow dispatches per-team bundles. It is deterministic and still needs an intent-aware role/skill selector so irrelevant skill work is not run for unrelated topics.
 
-## 4. Capability asymmetry: Normal versus Dark
+## Dark capability boundary
 
-The owner's product requirement gives Dark a broader specialist capability set than Normal. The board roster may expose additional Dark-team capabilities only when their real handlers, engines and permissions are available.
+Current code supports:
+- **D1:** pattern extraction of CVE, IP, SHA-256, URL/domain indicators from owner-supplied text; no external attribution/reputation lookup.
+- **D2 security engineering:** bounded heuristic static source/config checks; not full SAST certification.
+- **D2 security modules:** 19 offline rule-based defensive text analyzers for supplied artifacts; no network probing, exploitation or arbitrary execution.
+- **D2 advanced coding:** scoped GitHub repository API operations via existing GitHub skill, subject to task allowlist and owner approval; not arbitrary local shell, Gradle build/test or CI dispatch.
+- **D3:** supplied incident/log text triage; no endpoint access.
 
-Dark capability groups to map against the actual capability/skill registry:
-- advanced coding and multi-file engineering work;
-- source-tree/repository inspection, Git history/branch/diff and controlled build/test workflows;
-- secure code review, dependency/secret/SBOM/license review;
-- defensive cybersecurity, threat modelling, vulnerability assessment and controlled validation in an isolated, authorized target;
-- architecture analysis, debugging, test generation, failure analysis and advanced technical research.
+Dark has a broader specialist capability inventory, not greater permission. Both teams retain same Sentinel controls, data classification, least privilege, owner approval, network allowlists, secret handling and receipts. No unauthorized intrusion, credential theft, stealth, persistence, evasion or privilege escalation.
 
-Normal's team uses the capabilities actually assigned to its recovered roster and the available registry; it must not be represented as having every advanced Dark capability. The source-of-truth mapping is the authoritative team registry—not a prompt, label or UI card.
+## Voice identity and TTS
 
-A capability is available only when the corresponding executable engine/adapter is registered, healthy, compatible and within the task scope. The existing source has specialist research/coding/security worker concepts and GitHub/browser/MCP/repository-intake skills, but the inspected source did not demonstrate a dedicated production cybersecurity agent team or all named advanced-code engines. Missing handlers remain unavailable until implemented and verified.
+Eight preferred offline TTS slots are assigned:
+- Normal 0, Dark 1
+- N1 2, N2 3, N3 4
+- D1 5, D2 6, D3 7
 
-**Capability breadth is not authority escalation.** Dark uses the same owner approval, Sentinel policy, least privilege, Android permission, data classification, origin/network allowlist, secret broker, audit receipt and sandbox constraints as Normal. Unauthorized intrusion, credential theft, stealth, persistence, evasion or privilege escalation are not Dark capabilities. High-risk security work must be explicitly authorized and safely isolated.
+Each has unique speaker and voice profile plus distinct bounded prosody. If a slot is absent from the installed bn-BD offline voice inventory, the member is unavailable for speech; it must not borrow another member's identity. The eight slots are preferences, not proof the device has eight distinct Bangla timbres. Physical-phone voice inventory, licenses, versions, checksums, pronunciation and listener testing remain mandatory.
 
-## 5. Voice Identity Registry
+Android TTS playback event (START/COMPLETED/INTERRUPTED/FAILED/UNAVAILABLE) is connected to the Board playback synchronizer. Avatar speaking state may start only for matching member/speaker/voice/role events.
 
-Voice identity resolution:
+## Normal/Dark visual transition
 
-`Conversation/Meeting → Team → Member ID → Speaker ID → Voice Profile → TTS Engine/Model → Audio Segment → Caption/Avatar Motion`
+Theme tokens exist for Normal cyan/blue/neutral and Dark near-black/charcoal/deep-crimson. Material theme colours and Orb transition are animated from persisted character mode. Chat background uses theme surfaces. Remaining work: audit remaining hard-coded components, reduced motion, low battery/thermal, screen reader, larger font and frame pacing.
 
-Each profile stores locale, model/engine/version, license/provenance, model checksum, timbre, register, pitch range, rate, prosody, accent, pause/emphasis, pronunciation lexicon, offline/online status and fallback reason.
+## Board Room UI and runtime
 
-Quality requirements:
-- six distinct member identities plus two lead character identities; unique speaker and voice-profile IDs;
-- actual timbre differentiation; prosody-only distinction is insufficient where the requirement calls for separate voices;
-- offline neural Bangla TTS is preferred after target-device performance/license checks;
-- cloud TTS requires explicit consent, data classification, network and quota/cost checks; confidential content remains local-only;
-- no member may be voiced by another member's TTS identity;
-- no lip-sync or speaking glow without actual audio playback events;
-- blind speaker recognition target >=85%; naturalness/clarity target >=4/5 on a Bangladesh Bangla listener panel, as inherited from the existing voice contract.
+Current source is wired into AppContainer and Chat:
+- Board roster resolver checks real characters, roles, skill bindings, engine and active worker.
+- BoardMeetingController manages session, agenda data, turns, member states, Pause/Resume/Stop and encrypted store contract.
+- EncryptedBoardMeetingStore uses Android Keystore AES-GCM and validates restored session/receipt metadata.
+- BoardMeetingWorkerCoordinator checks role assignment, Dark-only skills, network origins, data class and approval flags.
+- BoardMemberSkillOrchestrator runs up to eight assigned skills per member and creates per-skill reports.
+- Board TTS events update member speaking/listening/error states.
+- Chat opens a contextual Board Room panel with Normal/Dark start, owner prompt, member cards, role/skill labels, transcript/status, Pause/Resume/Stop and procedural Canvas avatars.
 
-## 6. Normal/Dark Chat visual transitions
+Remaining:
+1. Agenda display and chair/turn scheduler.
+2. Dynamic skill-fit selector; current team bundles are fixed per meeting.
+3. Trusted source evidence resolver (exact record/excerpt/hash/provenance/freshness).
+4. Non-participant independent verifier and dissent-aware synthesis.
+5. Minutes UI and finalization; Controller.finish currently fails closed until real verifier/evidence gate exists.
+6. Richer member-specific artwork/animation; current Canvas avatar is generic fallback and speaking ring is playback-event-driven, not lip-sync.
+7. Caption/waveform/viseme sync only when actual TTS supports it.
+8. Accessibility, reduced motion, large font, low-memory and thermal fallback.
+9. Recovery/idempotency/cancellation/timeout/concurrent-result testing.
 
-Normal mode uses a clear, calm, welcoming palette with warm neutral/cyan-blue accents and restrained glow. Dark uses near-black/charcoal foundations, deep crimson/red/burgundy accents and controlled ember lighting to suggest a darker cinematic world without reducing readability.
+Debate remains a separate domain/store and must not be relabelled as Board Meeting.
 
-Theme tokens control background, elevated surfaces, message surfaces, outlines, accent, active glow, orb, selection, status and motion. A single state source (active conversation character mode) drives all these tokens. Use an animated theme/container transition and a corresponding orb/avatar morph. Avoid a hard cut, duplicate state, flickering or jarring full-screen flash.
+## Acceptance conditions
 
-Transition requirements:
-- voice command changes mode and persists it;
-- current audio sentence is allowed to finish; next segment uses the new voice;
-- current mission is not restarted or cancelled;
-- real state/event drives animation; no fake progress or fake speaking;
-- reduced motion, low battery/thermal and accessibility profiles have graceful fallbacks.
-
-## 7. Board Room interaction model
-
-Board Room is opened contextually from Chat and returns to Chat when closed. There is no permanent Board/Agents menu.
-
-Layout:
-- the three selected team members each have a clear avatar seat/card;
-- the owner remains visibly present as meeting owner/chair and can speak or type;
-- agenda and current question are visible;
-- transcript/captions identify speaker by the exact member ID;
-- evidence, claims, disagreement, decisions and action items have visible states;
-- one speaker is active at a time by default; other members show listening/thinking state;
-- active speaker spotlight, avatar movement, waveform/viseme and caption all use the same event/speaker ID.
-
-Owner interaction:
-- owner can start a meeting with topic, objective, constraints and requested output;
-- owner can interrupt, ask a member directly, redirect agenda, request evidence, pause/resume/stop and finish;
-- member turns are scheduled against actual device/model resource budget; do not require three concurrent LLM/TTS processes;
-- each member's analysis is bound to its role/skill/worker task and result receipt;
-- chair synthesis preserves agreement, disagreement, unresolved claims, evidence gaps and risks;
-- Board Meeting discussion does not execute external side effects. External actions require a separate exact owner approval.
-
-Session lifecycle:
-- persist agenda, roster snapshot, member turns, evidence references, verifier outcome, dissent, minutes and owner-approved next actions in encrypted local storage;
-- support process-death recovery, pause/resume/cancel, partial failure and duplicate-request prevention;
-- after completion/stop, return to Chat and retain a link to the meeting minutes/history;
-- Debate remains a distinct domain, state store and runtime.
-
-## 8. Avatar and motion event contract
-
-Required member states: `IDLE`, `LISTENING`, `THINKING`, `SPEAKING`, `CHALLENGING`, `AGREEING`, `DISAGREEING`, `WAITING_APPROVAL`, `VERIFYING`, `BLOCKED`, `FAILED`, `PAUSED`.
-
-Only verified runtime events can move a member between states. `SPEAKING` requires an active TTS playback event from the same speaker ID. The avatar mouth follows actual TTS viseme/phoneme events or measured audio envelope. On interruption, stop, missing voice or stale playback generation, speaking animation stops immediately. Owner speech changes all eligible member seats to listening state. Meeting decisions never glow as verified until a verifier result and required evidence conditions pass.
-
-## 9. Phase 2 implementation order
-
-1. Recover authoritative 3+3 team roster/role mapping and capability assignments; do not synthesize IDs.
-2. Validate roster against CharacterRegistry, AgentRoleCatalog, AgentRoleSkillBindings and active adapters.
-3. Add member-level Voice Identity Registry fields and runtime TTS availability/distinction reporting.
-4. Implement Normal/Dark dynamic Chat theme and transition, reusing existing mode StateFlow and MotionRuntime.
-5. Implement BoardMeeting domain/coordinator, role-scoped worker execution, agenda, turn events, evidence/dissent/decision and verifier contracts.
-6. Add encrypted durable meeting state/minutes, recovery and duplicate protection.
-7. Wire contextual Board Room UI, avatars, owner interaction, transcript/captions and real playback-driven motion.
-8. Run focused unit tests, source review and local build where available. Keep Actions locked until all three phases are ready.
-
-## 10. Acceptance checklist
-
-- [ ] exactly three real registered members per Normal/Dark team; member identity/role maps to executable worker.
-- [ ] all eight identities (two leads + six members) have unique stable IDs and licensed/available voices; unavailable voice is reported honestly.
-- [ ] Normal and Dark lead/agent personas are distinct, task-appropriate and Bangladesh-Bangla-first.
-- [ ] Dark's extra capability groups resolve to real registered engines; Normal does not receive those capabilities unless its roster explicitly maps them.
-- [ ] both teams retain identical security/permission/approval boundaries.
-- [ ] mode switch persists and smoothly morphs Chat palette/orb/avatar without cancelling the mission or cutting current speech.
-- [ ] Board Room displays owner and three real member avatars, real speaker/listener state, captions and actual TTS-driven motion.
-- [ ] pause/resume/stop/recovery/minutes/dissent/evidence/verifier behavior is tested.
-- [ ] Debate remains separate from Board Meeting.
-- [ ] current-head tests, review and Android 11+ device acceptance evidence are recorded before Phase 2 acceptance.
-
+- [ ] exactly three registered and executable members per team.
+- [ ] all 8 lead/member voice identities are unique and real Bangla offline timbres verified on target device.
+- [ ] role→skill→engine→adapter mapping works for every assigned role.
+- [ ] multi-skill batch execution preserves per-skill receipt/status and failure details.
+- [ ] only task-relevant skills run.
+- [ ] both teams have same security/approval policy; Dark only has wider registered capability.
+- [ ] animated character switch and Board/avatar TTS event identity are correct and accessible.
+- [ ] chair, agenda, evidence, verifier, dissent-aware synthesis and fail-closed minutes work.
+- [ ] encrypted restore, interruption, cancellation, recovery and duplicate prevention pass.
+- [ ] current-head tests/build, independent review, Android 11+ device evidence and explicit Phase 2 acceptance are recorded.

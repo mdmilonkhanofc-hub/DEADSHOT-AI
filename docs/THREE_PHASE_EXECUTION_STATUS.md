@@ -1,94 +1,99 @@
 # DEADSHOT AI — তিন-ফেজ বাস্তবায়ন অবস্থা
 
-**কার্যকর পরিকল্পনা:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
-**কার্যকর শাখা:** `execution/three-phase-plan`  
-**সর্বশেষ reviewed Phase 1 source/test commit:** `70fac9035919575edad1a88cde8165d419e746a1`  
-**Phase 2 foundation/theme commit:** `98bd0486156439ffd09502344b1fef727464e7bd`
+**Active branch:** execution/three-phase-plan  
+**Snapshot commit:** 868084a2e79987ac264759874efd4318d1ea3af6  
+**Canonical plan:** docs/THREE_PHASE_EXECUTION_PLAN_BN.md  
+**Phase 2 specification:** docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md  
+**Accepted phases:** 0/3
 
-## সামগ্রিক অবস্থা
+## Executive status
 
-- পরিকল্পনা ও তিন-ফেজ gate: **সম্পন্ন**
-- Phase 1 — Core Intelligence, Specialist Agents ও Dual Character: **IN_PROGRESS — source implementation landed; tests/review/device acceptance pending**
-- Phase 2 — Real Agent Board Meeting ও Full Capability Integration: **EARLY_START — Phase 2A/2B independent foundation work active; runtime integration/acceptance BLOCKED until Phase 1 acceptance**
-- Phase 3 — System-wide Hardening, Device Acceptance ও Release: **BLOCKED — Phase 2 acceptance pending**
-- Accepted phases: **0/3**
-- Final CI/clean run: **LOCKED — তিনটি phase-এর implementation ও pre-CI review সম্পূর্ণ হওয়ার পরেই অনুমোদিত**
+- **Phase 1 — IN_PROGRESS / NOT ACCEPTED.** Core source exists, but exact-head JVM tests, Gradle build, independent review and Android 11+ physical-device evidence remain.
+- **Phase 2 — IMPLEMENTATION ACTIVE / NOT ACCEPTED.** The 3+3 working teams, eight preferred voice identities, multi-skill worker path, Board runtime persistence/synchronization, dynamic themes and basic contextual Board Room UI are present in source. Evidence/verifier/chair/finalization workflow, task-fit selector, visual/accessibility polish and end-to-end validation remain.
+- **Phase 3 — BLOCKED.** It requires both Phase 1 and Phase 2 acceptance.
+- **GitHub Actions — LOCKED / NOT DISPATCHED.** The consolidated run remains deferred until all three phases and their pre-CI reviews are complete.
 
-কোডে feature যুক্ত হওয়া, test source থাকা, বা branch-এ commit হওয়া acceptance নয়।
+User authorized Phase 1 closure and Phase 2 implementation in parallel. That authorization is reflected in the execution plan; it does not waive either phase's acceptance criteria.
 
-## Source inventory ও সীমাবদ্ধতা
+## Source snapshot
 
-| Component | Code-level evidence | Remaining acceptance |
+| Area | Current source | Outstanding |
 |---|---|---|
-| Master Brain | DI-তে একটি MasterBrain, ModelRouter ও local/optional provider routing | target-phone model setup, provider failover ও resource tests |
-| Agent roles | AgentRoleCatalog + AgentRoleSkillBindings-এ ১৬টি role-এর unique skill ও engine mapping | mapping/adapter tests execute এবং per-task execution verify |
-| Worker adapters | AppContainer canonical mapping থেকে ১৬টি SkillBacked adapter register করে; non-executable readiness fail-closed | timeout, cancellation, receipt/data-scope tests |
-| Worker execution | সর্বোচ্চ ৩ concurrent worker; প্রতি dispatch-এ সর্বোচ্চ ১২ task; receipt task scope/hash/nonce-এ bound | exact-head test results এবং failure/recovery review |
-| Professional skills | ২১ profile; ১৮ `INTEGRATED_NOT_DEVICE_VERIFIED`, ৩ `MODEL_ASSISTED_TEXT_ONLY` | কোনো profile target-device verified নয় |
-| Characters | ১২ generic registered profile; Normal/Dark lead identity, stable speaker/voice-profile IDs, persisted mode | Normal/Dark-এর তিন-জন করে canonical team roster, per-member persona/voice binding এবং avatar mapping active source-এ পাওয়া যায়নি; image asset নেই, monogram fallback আছে |
-| TTS | voiceProfileId-ভিত্তিক offline voice lock, Normal/Dark bounded prosody, pause/stop playback guard | lead-character voice distinction-এর audibility এবং ছয় Board agent-এর distinct timbre/voice profile target device-এ যাচাই বাকি |
-| Debate | ২–১২ participant; verified-ledger evidence/citation; local-only independent verifier; bounded evidence/transcript; incomplete transcript convergence blocked | Keystore recovery, audio interruption ও current-head tests pending |
-| Debate persistence | Android Keystore AES-GCM encrypted storage, startup validation/recovery ও fail-closed handling | physical process-death recovery test pending |
-| Board Meeting | আলাদা coordinator/store/meeting UI নেই; Phase 2 foundation now defines team-roster validation and character theme tokens | six-member authoritative roster import, coordinator/store/meeting UI, DI wiring, TTS/avatar events ও device acceptance বাকি |
-| Permanent navigation | Chat, History, Settings | Board Room Chat থেকে contextual থাকবে |
+| Master Brain | One MasterBrain/ModelRouter, local and optional provider routes | device inference, failover, resource/thermal tests |
+| Specialist roles | 22 role definitions, 22 role→skill→engine bindings, DI registrations | exact-head tests and real execution evidence |
+| Skill catalog | 26 profiles: 23 INTEGRATED_NOT_DEVICE_VERIFIED, 3 MODEL_ASSISTED_TEXT_ONLY | 0 target-device verified |
+| Worker runtime | max 3 concurrent workers; max 12 tasks/dispatch; timeout/cancellation/nonce/scope/receipt gates | integration regression tests have not run |
+| Lead identities | persisted Normal/Dark mode, commands, persona, dynamic animated theme | audible Bangla distinction & accessibility testing |
+| Board identities | 3 Normal + 3 Dark, unique member/speaker/voice-profile IDs, role/skill assignments | owner-source roster reconciliation and target-phone voice inventory |
+| Voice | 8 distinct preferred offline slots, prosody; no cross-member alias fallback | 8 offline licensed Bangla identities not device-verified |
+| Multi-skill | max 8 distinct assigned roles/skills/member batch; per-skill report and receipt; underlying max 3 workers | fixed task bundles not dynamic task-fit routing; tests not executed |
+| Board runtime | BoardRosterResolver, Controller, worker coordinator, AES-GCM store, TTS playback synchronizer wired in AppContainer | chair/turn scheduler, trusted evidence resolver, independent verifier |
+| Board UI | Chat contextual Board Room; Normal/Dark start; owner input; three member cards; transcript/status; pause/resume/stop; Canvas avatar fallback | visible agenda/minutes, immersive layout, richer animation/accessibility |
+| Dark capabilities | defensive IOC/advisory triage, heuristic static source/config review, 19 offline defensive modules, incident-text triage, scoped GitHub repository actions | not live pentest/full SAST/arbitrary shell or local builds |
+| Meeting finalization | fail-closed Controller.finish until evidence/verifier contract exists | no verified consensus/minutes finalization yet |
 
-## Phase 1 — implementation record (29 Dec 2026)
+## Current 3+3 code-level roster
 
-**State:** `IN_PROGRESS` · **Acceptance:** `NOT_ACCEPTED`  
-**Latest source commit:** `1a6c6c7a618bb549d64a704113cd55481083214f`  
-**Latest regression-test commit:** `70fac9035919575edad1a88cde8165d419e746a1`
+The historical Master Product Blueprint mandates registry-driven boards but does not provide an exact historic six-member ID/role table. These are current code-level working assignments—not recovered legacy IDs.
 
-### বাস্তবায়িত ও wired
+**Normal**
+- N1 normal_n1 — Intelligence & Operations: research_evidence, documentary_architect, independent_qa, project_archivist, workflow_orchestrator.
+- N2 normal_n2 — Engineering & Production: video_editor, timeline_materializer, timeline_editor, sound_designer, voice_director, visual_director, motion_graphics, documentary_scriptwriter.
+- N3 normal_n3 — Communications & Publishing: youtube_strategist, thumbnail_metadata, copyright_auditor.
 
-- **১৬টি Specialist role:** canonical role → skill → engine mapping; AppContainer একই mapping দিয়ে worker adapter register করে।
-- **Worker integrity:** bounded concurrency/task dispatch, task nonce/scope-bound verification receipt, timeout/cancellation/readiness এবং permission gate।
-- **২১টি professional skill:** readiness classification-এ ১৮ engine-integrated-but-not-device-verified, ৩ model-assisted text-only; target-device verified zero।
-- **Normal/Dark:** conversation-scoped persisted mode; Chat text/voice controls ও বাংলা/ইংরেজি explicit owner command; model-backed Chat request-এ persona directive। Tool, privacy ও approval authority সমান।
-- **Character voice:** stable unique speaker/voice profile; offline-only Android TTS, per-profile installed voice lock, bounded persona prosody; একটিমাত্র compatible offline voice থাকলে shared timbre-কে সেভাবেই report করতে হবে।
-- **Debate evidence:** কেবল owner-reviewed VERIFIED research ledger থেকে resolve হওয়া exact evidence ID; transcript citation marker ও stored evidence ID হুবহু মেলা বাধ্যতামূলক; project-জুড়ে ambiguous ID reject।
-- **Independent verifier:** registered non-participant verifier persona; local-only model call; host-checked session-bound evidence IDs, structured affirmative verdict এবং complete transcript ছাড়া convergence হয় না। Truncated transcript, malformed/unknown-ID/stale/interrupted result block হয়। Semantic source-support assessment model-generated; এটি cryptographic proof of truth নয়।
-- **Debate context bounds:** evidence field, aggregate evidence context ও verifier transcript context bounded; complete transcript review window-তে না ধরলে verifier pass করতে পারে না।
-- **Debate recovery:** Android Keystore AES-GCM encrypted session storage; restored participant, speaker, timestamp, evidence ও verifier state revalidate; tampered/unauthenticated/unverified record fail-closed; interrupted audio replay হয় না।
-- **Pause/stop:** playback generation guard queued TTS এবং stale verifier result discard করে।
+**Dark**
+- D1 dark_d1 — Cyber Intelligence: cyber_intelligence.
+- D2 dark_d2 — Security Engineering: security_engineering, security_module_analyst, dark_code_engineer.
+- D3 dark_d3 — Forensics & Defense: forensics_defense.
 
-### Targeted test source
+Each role resolves through the canonical role→skill→engine binding. A member may run several assigned skills in one bounded batch and receives a separate result/status for every skill. Another member's role or engine cannot be borrowed.
 
-সংযোজিত/সম্প্রসারিত JVM test source:
-`AgentRoleSkillBindingsTest`, `SkillBackedSpecialistWorkerAdapterTest`, `SpecialistWorkerOrchestratorTest`, `ProfessionalSkillReadinessPolicyTest`, `AssistantCharacterModeCommandTest`, `CharacterVoicePolicyTest`, `CharacterPresentationCatalogTest`, `DebateSessionControllerTest`, `DebateSessionPersistenceTest`, `CreatorResearchDebateEvidenceResolverTest`।
+## Work landed during the latest source increment
 
-**Execution result:** test source commit করা হয়েছে; কিন্তু এই branch-এর বর্তমান head-এ JVM tests **চালানো হয়নি**। Current-head Gradle compile, debug APK assembly, Android instrumentation বা physical-device test **চালানো হয়নি**। এই execution environment-এ JDK 21 আছে, কিন্তু Gradle executable, Android SDK বা checked-out repository নেই। GitHub Actions dispatch করা হয়নি; workflow manual final gate হিসেবে রাখা হয়েছে।
+Key source commits:
+- e60f2fa48d5783fc0e932e11ffd1e5c692eb591d — multi-skill per-member execution contract and tests.
+- 3f5b350408146bf09d6f7c3d6773eb942946bb47 — worker result/receipt persistence and coordinator multi-skill batch integration.
+- 839405c27c9bf41a456ca45dd78b387b5a7fb951 — worker-backed Board Room activation and AppContainer wiring.
+- ca2752efd0defb90813050ef87c7a263127454d2 — Chat/controller exposure fixes and voice/Board adjustments.
+- 09b474c7f2cdd4fd73a6d12502ec8177184686aa — Chat path dispatches multiple assigned skills per member and uses procedural avatars.
+- 868084a2e79987ac264759874efd4318d1ea3af6 — injects member persona/role purpose, cancels Board work on Pause/Stop, aggregates mixed skill status correctly and fail-closes unverified finalization.
 
-### বাকি Phase 1 acceptance gate
+The current Chat workflow uses fixed team-role bundles: Normal N1 research/QA, N2 timeline/video, N3 publishing/rights; Dark D1 threat indicators, D2 static security/defensive modules, D3 forensics. This demonstrates assigned multi-skill execution but is not yet an intent-aware dynamic skill selector. dark_code_engineer remains excluded from automatic generic requests because GitHub/network/write operations need explicit task-specific owner authorization.
 
-1. বর্তমান exact head-এ targeted Gradle JVM test চালিয়ে compile/test failure সমাধান।
-2. DI, cancellation, persistence, task receipt, evidence lifecycle ও worker permission scope-সহ পূর্ণ branch diff-এর independent code review।
-3. Android 11+ physical device-এ Keystore-backed Debate restore, process restart, offline Bangla TTS inventory/voice ID lock, playback interruption এবং বাস্তব audible character differentiation যাচাই।
-4. প্রকৃত test/device receipt ledger-এ নথিভুক্ত করে explicit Phase 1 acceptance। এর আগে Phase 2A/2B independent foundation চলতে পারবে; Phase 2C runtime integration ও acceptance blocked থাকবে।
+## Phase 1 acceptance gaps
 
-**Phase 2 foundation start:** roster-validation contract এবং Normal/Dark palette/motion token source/test যোগ করার কাজ শুরু হয়েছে। এগুলো production six-member roster বা live Board Meeting নয়। Debate-কে Board Meeting হিসেবে গণ্য করা যাবে না।
+1. Execute targeted JVM tests on this exact commit and fix failures.
+2. Run Gradle compile and debug APK assembly on this exact commit.
+3. Complete independent source review across MasterBrain/DI, role/skill/engine bindings, concurrency, timeout/cancellation, receipt validation, permissions, Debate evidence and encrypted restore.
+4. On Android 11+ physical device verify Keystore recovery after process death, voice lock, Bangla offline voice availability, audible Normal/Dark difference and interruption.
+5. Record exact results and explicit Phase 1 acceptance. Until then Phase 1 is NOT ACCEPTED.
 
-## বিদ্যমান CI evidence
+## Phase 2 implementation gaps
 
-- Workflow: Android foundation CI; manual `workflow_dispatch` only।
-- সর্বশেষ আগে পর্যালোচিত historical run: #25 / run ID 52441576864; commit `93f97f8f67fbace402ce0da6ab5751094ca38c60`।
-- ওই run-এ JVM unit tests ও debug APK assembly pass করেছিল।
-- Android 11 instrumentation smoke-test compile-এ `NavigationAccessibilitySmokeTest.kt`-এর unresolved `assertExists` import-এ fail হয়েছিল; checksum/upload skip হয়।
-- পরবর্তী source note-এ import সংশোধনের উল্লেখ আছে, কিন্তু active branch head-এর successful integrated CI run যাচাই করা হয়নি।
-- নতুন three-phase implementation চলাকালে কোনো GitHub Actions run dispatch করা হয়নি।
+1. Add deterministic task-fit role/skill selection so only relevant member skills run for the owner's topic; retain per-role host allowlists.
+2. Add Board chair/turn scheduler, agenda progression, challenge round, owner-directed member routing and robust interruption/stop.
+3. Add host-trusted evidence resolver for source ID, excerpt/hash, claim mapping, provenance and freshness.
+4. Add non-participant independent Board verifier and verifier-gated, dissent-aware synthesis. Model semantic assessment is not cryptographic truth proof.
+5. Keep finalization blocked until the actual evidence/verifier receipt passes. Current finish() deliberately fails closed and there is no Finish/minutes UI.
+6. Add visible agenda, evidence state, minutes/history, richer avatar/seat interaction and member-specific avatar design. Current Canvas avatar is a procedural fallback, not final artwork.
+7. Add real caption/audio-event binding, waveform/viseme only where supported, and reduced-motion/TalkBack/font-scaling/low-resource behaviour.
+8. Add multi-skill mixed-result, cancellation, timeout, duplicate dispatch, encrypted persistence and process-death integration tests; no tests have run yet.
+9. Verify eight offline Bangla TTS slots on the real target phone; unavailable slot must remain unavailable, not be borrowed.
+10. Review all 26 professional skills and Dark engines; label actual readiness honestly.
+
+## Verification status
+
+At snapshot 868084a2e79987ac264759874efd4318d1ea3af6:
+- JVM tests: **NOT RUN**
+- Gradle compile: **NOT RUN**
+- Debug APK assembly: **NOT RUN**
+- Android instrumentation: **NOT RUN**
+- Android 11+ physical-device tests: **NOT RUN**
+- Eight Bangla voice timbres: **NOT VERIFIED**
+- GitHub Actions: **NOT DISPATCHED — intentionally locked**
+
+Historical Actions run #25 on commit 93f97f8f67fbace402ce0da6ab5751094ca38c60 failed during Android instrumentation source compilation (assertExists unresolved). It is not evidence for the current commit and is not the current failure state.
 
 ## Phase gate
 
-| Phase | State | Completion evidence |
-|---|---|---|
-| 1 | IN_PROGRESS — NOT ACCEPTED | exact-head tests, independent review, physical-device proof ও explicit acceptance |
-| 2 | EARLY_START — FOUNDATION ONLY; integration blocked | authoritative six-member roster, worker-backed coordinator, encrypted minutes/recovery, contextual UI/TTS/avatar, tests/review |
-| 3 | BLOCKED | whole-app integration, security/performance/device acceptance, final CI, artifact/signing/rollback |
-
-## স্থায়ী execution rule
-
-1. এক সময়ে একটিই phase active হবে।
-2. আগের phase-এর implementation, review, acceptance evidence ছাড়া পরের phase শুরু নয়।
-3. Phase 1 ও 2 চলাকালে এবং Phase 3 implementation চলাকালে GitHub Actions dispatch নিষিদ্ধ।
-4. Phase 3 implementation/pre-CI review শেষ হওয়ার পর একবার consolidated final CI/clean run।
-5. কোনো profile, adapter, screen, test fixture বা documentation label-কে একা completion ধরা যাবে না।
-6. API key, OAuth consent, Android permission, model weight ও device-side setup ছাড়া নির্ভরশীল capability verified দেখানো যাবে না।
+Phase 1 and Phase 2 implementation/validation lanes are active in parallel by owner instruction. Phase 1 and Phase 2 must each receive explicit acceptance evidence. Phase 3 remains blocked until both are accepted. The single consolidated CI/clean run remains deferred until Phase 3 implementation/pre-CI review is also complete.

@@ -2,53 +2,45 @@
 
 Single-owner, Bengali-first Android personal assistant.
 
-**Active execution plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
-**Execution status:** `docs/THREE_PHASE_EXECUTION_STATUS.md`  
-**Phase ledger:** `docs/PHASE_EXECUTION_LEDGER.md`  
-**Phase 2 character/Board Room spec:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
-**Active implementation branch:** `execution/three-phase-plan`
+Plan: docs/THREE_PHASE_EXECUTION_PLAN_BN.md  
+Status: docs/THREE_PHASE_EXECUTION_STATUS.md  
+Ledger: docs/PHASE_EXECUTION_LEDGER.md  
+Phase 2 spec: docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md  
+Branch: execution/three-phase-plan
 
 ## Product invariants
 
-- Permanent navigation stays Chat, History and Settings. Debate and the future Board Room open contextually from Chat.
-- Bengali (Bangladesh) is the default owner-facing language; English/Banglish input remains supported.
-- One Master Brain coordinates registered skills and specialist workers. Agent roles are backend execution identities, not separate user accounts or permanent navigation destinations.
-- Paid provider routing stays disabled unless explicitly configured and approved. No silent paid fallback.
-- External account access, sensitive data transfer and consequential writes remain owner-approved.
-- A registered profile, adapter or UI card is not proof that a complete capability works. Completion requires real execution and verification evidence.
-- Android 11 / API 30 minimum; ARM64-first; no root-only guarantees.
+- Permanent navigation remains Chat, History and Settings. Debate and Board Room are contextual from Chat.
+- One Master Brain, shared skill registry/worker orchestration, one Sentinel policy boundary.
+- Bengali (Bangladesh) is the default owner language; English/Banglish remains supported.
+- Normal and Dark differ in persona, voice and appearance. Dark has broader specialist capabilities, not greater authority or policy bypass.
+- A profile/adapter/screen/test file is not completion evidence.
+- Android 11/API 30 minimum; ARM64-first; no root-only guarantee.
 
-## Current implementation snapshot
+## Source snapshot
 
-The active execution branch contains one Master Brain, 16 specialist role-to-skill-to-engine mappings, 16 SkillBacked worker registrations, 21 professional skill profiles and 12 registered character profiles.
+Current source contains 22 specialist roles, 22 canonical role→skill→engine bindings, 26 professional skill profiles (23 engine-integrated but not device-verified; 3 model-assisted text-only) and six Board member profiles: three Normal and three Dark.
 
-The skill catalog reports 18 source-integrated capabilities as `INTEGRATED_NOT_DEVICE_VERIFIED` and three text-planning capabilities as `MODEL_ASSISTED_TEXT_ONLY`. None are marked target-device verified.
+Each member owns multiple specific roles/skills according to responsibility. A member can dispatch up to eight assigned skills in one batch; existing worker concurrency remains at most three. Every skill has an individual output/status/receipt; grouped reporting preserves failures and evidence gaps.
 
-Normal and Dark are connected to persisted conversation mode, Chat text and voice commands. Both keep identical tool authority and privacy/approval rules. Character-aware Android TTS uses installed offline voices and stable voice-profile locks. When a device exposes only one compatible offline voice, characters share that timbre; separate voices are not claimed without evidence.
+Normal/Dark lead chat uses persisted mode, separate persona/voice identity and animated cyan/neutral versus near-black/crimson theme/Orb transition. The six specialist profiles have distinct speaker/voice IDs and eight preferred offline TTS slots including leads. Real voice availability/timbre depends on the installed device and is not verified yet.
 
-The Debate runtime is distinct from Board Meeting. It supports registered participants, verified research-ledger citations, a local-only model-assessed non-participant verifier, with host-checked evidence IDs and transcript completeness; semantic source-support is a model assessment, not cryptographic proof, encrypted Android Keystore AES-GCM session persistence and Pause/Resume/Stop controls. An incomplete transcript cannot be accepted as converged.
+Dark currently supports owner-supplied defensive indicator/advisory triage, bounded static source/config review, 19 offline defensive text-analysis modules, incident-log triage and scoped GitHub repository operations. This is not live penetration testing, full SAST or arbitrary local shell/build execution.
 
-The inspected source provides monogram/presentation fallback but no character avatar image assets. Actual offline Bangla TTS availability, audible character distinction and Keystore recovery still require an Android 11+ physical-device test.
+Board Meeting runtime is integrated into AppContainer/Chat at source level: roster resolver, lifecycle controller, encrypted AES-GCM store, worker coordinator, multi-skill reports and playback event synchronizer. Chat has a contextual Board Room panel with team selection, owner follow-up, three member cards, transcript/status, controls and procedural Canvas avatars. No separate permanent Board navigation is added.
 
-## Three phases and parallel foundation lanes
+Still incomplete: intent-aware skill selection; chair/agenda turn engine; host-trusted evidence resolver; independent Board verifier and dissent-aware synthesis; final minutes gate/UI; richer avatars and accessibility/reduced motion. Until real evidence/verifier receipts exist, Board finalization fails closed. Debate remains separate.
 
-| Phase | Scope | State |
-|---|---|---|
-| 1 | Core intelligence, specialist agents, Normal/Dark and Debate completion | **In progress — not accepted** |
-| 2 | Character teams, differentiated voice/personality, dynamic Normal/Dark Chat, real Agent Board Meeting | **Foundation active; runtime integration gated by Phase 1 acceptance** |
-| 3 | System-wide hardening, physical-device acceptance and release | Blocked until Phase 2 acceptance |
+## Phase state
 
-Phase 2 foundation now includes registry-backed three-member-per-team roster validation and dynamic Normal/Dark palette tokens with animated Chat theme wiring. These are not yet wired to the historic six-member production roster or live meeting UI. A distinct durable Board Meeting coordinator, agenda/chair workflow, evidence-and-dissent-aware minutes store, member-specific voices and avatar Board Room remain Phase 2 integration work. Debate must not be renamed or presented as Board Meeting. Phase 1 validation and independent Phase 2 foundation may proceed in parallel; integration/acceptance still waits for Phase 1 acceptance.
+| Phase | State |
+|---|---|
+| 1 — Core intelligence, specialist agents, Normal/Dark and Debate | In progress — not accepted |
+| 2 — Character teams, multi-skill agents, animated Chat and Board Meeting | Implementation active — not accepted |
+| 3 — Hardening, device acceptance and release | Blocked |
 
-## Verification and CI
+Phase 1 closure and Phase 2 implementation proceed in parallel by owner instruction; neither phase can be marked accepted without its own checks/evidence. Phase 3 requires both accepted.
 
-The Phase 1 test sources exist, but current-head Gradle tests/build and Android instrumentation tests have not been run. No Android 11+ physical-device acceptance has been recorded. See the status and ledger documents for the precise remaining gates.
+## Verification
 
-GitHub Actions remains manual-only and must not be dispatched during Phase 1 or Phase 2, or during Phase 3 implementation. Run the consolidated clean CI only after all three phases and their pre-CI reviews are complete. Historical CI runs do not establish a current-head pass.
-
-## Build
-
-Requirements: JDK 17, Gradle wrapper 9.6.0, Android Gradle Plugin 9.4.0, Android SDK platform 37.0, Build Tools 37.0.0.
-
-    ./gradlew --no-daemon :app:testDebugUnitTest
-    ./gradlew --no-daemon :app:assembleDebug
+Current snapshot JVM tests/build/instrumentation/physical-device checks have not been run. GitHub Actions remains locked until all three phases and pre-CI reviews are complete; only then is the consolidated final clean run eligible.

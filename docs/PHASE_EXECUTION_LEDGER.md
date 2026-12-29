@@ -1,106 +1,104 @@
 # Phase Execution Ledger — DEADSHOT AI
 
-**Single execution plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
-**Status snapshot:** `docs/THREE_PHASE_EXECUTION_STATUS.md`  
-**Active branch:** `execution/three-phase-plan`  
-**Implementation source baseline:** `implementation/v3.4-foundation`  
-**Acceptance rule:** Phase 1 closure and independent Phase 2 foundation may run in parallel by owner instruction; Phase 2 integration/acceptance remains gated by Phase 1; Phase 3 remains gated by Phase 2. Implementation evidence, executed checks and required device acceptance are mandatory.
+**Active branch:** execution/three-phase-plan  
+**Snapshot:** 868084a2e79987ac264759874efd4318d1ea3af6  
+**Plan:** docs/THREE_PHASE_EXECUTION_PLAN_BN.md  
+**Phase 2 spec:** docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md
 
-## Plan setup history
+## Acceptance register
 
-- The three-phase execution branch and canonical plan were established from the existing implementation source.
-- The README, implementation snapshot and execution status were initially updated to describe the new three-phase plan.
-- The initial plan-setup commit did not itself implement product functionality and did not run Gradle, instrumentation tests, APK assembly or GitHub Actions.
-- Product implementation subsequently began on this branch. The initial plan-setup statement that no application source had changed is historical and is superseded by the Phase 1 record below.
-
-## Phase acceptance register
-
-| Phase | State | Gate |
+| Phase | State | Acceptance |
 |---|---|---|
-| 1 — Core Intelligence, Specialist Agents and Dual Character | **IN_PROGRESS — NOT ACCEPTED** | Targeted JVM tests must execute successfully, full independent code review must close findings, and Android 11+ device evidence must be recorded. |
-| 2 — Real Agent Board Meeting and Full Capability Integration | **BLOCKED** | Starts only after Phase 1 is explicitly accepted. |
-| 3 — System-wide Hardening, Device Acceptance and Release | **BLOCKED** | Starts only after Phase 2 is explicitly accepted. |
+| 1 — Core Intelligence, Specialist Agents and Dual Character | IN_PROGRESS — NOT ACCEPTED | exact-head tests/build, independent review, Android 11+ device proof and explicit acceptance |
+| 2 — Character Teams, Multi-skill execution, Animated Chat and Board Meeting | IMPLEMENTATION ACTIVE — NOT ACCEPTED | intent-aware skills, evidence/verifier/chair, UI/accessibility, test/build/device proof and explicit acceptance |
+| 3 — System-wide Hardening, Device Acceptance and Release | BLOCKED | Phase 1 and Phase 2 both accepted |
 
-Accepted phases: **0/3**.
+Owner authorized Phase 1 and Phase 2 implementation/closure work to proceed in parallel. Acceptance decisions remain distinct. Accepted phases: 0/3.
 
-## Phase 1 implementation record
+## Phase 1 source baseline
 
-**Implementation state:** Landed source changes; validation and acceptance remain open.  
-**Latest reviewed implementation commit:** `add81a3398fd1f13c351c1bcfec5abe9b156764d`  
-**Subsequent voice-policy compatibility/test commit:** `dedc7e3e532ec268969b04222a997f1aeeb16193`  
-**Acceptance:** NOT ACCEPTED.
+- One MasterBrain/ModelRouter; local and optional provider routes.
+- 22 specialist roles and 22 role→skill→engine bindings; DI registration.
+- 26 professional skill profiles (23 integrated-not-device-verified, 3 model-assisted text-only).
+- Worker concurrency max 3, dispatch max 12, with timeout/cancellation/nonce/scope/receipt checks.
+- Persisted Normal/Dark lead character mode and voice/text commands.
+- Character-aware offline TTS identity and bounded prosody.
+- Debate with host-validated evidence IDs, local-only model-assessed verifier, encrypted Android Keystore AES-GCM persistence.
 
-### Implemented and wired in source
+Phase 1 evidence outstanding:
+1. targeted JVM tests not executed on exact current HEAD;
+2. Gradle compile/debug APK assembly not run;
+3. complete independent source review open;
+4. Android 11+ Keystore recovery and offline Bangla TTS/voice difference not device-verified;
+5. no explicit Phase 1 acceptance.
 
-- Canonical 16-entry specialist role → skill → engine mapping, used by DI to register the SkillBacked worker adapters.
-- Worker task-scope verification receipts bind task identity, execution nonce, adapter identity/version, inputs/outputs and execution constraints. Worker execution has bounded concurrency/task counts and fail-closed readiness/permission checks.
-- 21 professional skill profiles have explicit readiness: 18 `INTEGRATED_NOT_DEVICE_VERIFIED`, 3 `MODEL_ASSISTED_TEXT_ONLY`; none are presented as target-device verified.
-- Conversation-scoped Normal/Dark mode is connected to Chat text and voice paths, with explicit Bengali/English owner commands, persisted mode selection and equal tool/permission authority.
-- Character identities have stable unique speaker and voice-profile IDs. Android TTS uses offline-only installed voices, per-profile voice locks and bounded persona prosody; when the installed inventory has only one compatible voice, the characters share it rather than claiming different timbres.
-- Debate supports 2–12 registered participants, exact host-resolved owner-reviewed evidence IDs, transcript citation matching, a registered non-participant verifier’s local-only model assessment, with host-checked evidence IDs and complete transcript, and bounded evidence/transcript context. Semantic source-support judgement remains model-assessed, not cryptographic proof of truth. A truncated/incomplete verifier transcript cannot converge. Restored-session evidence identifiers are syntax-checked separately from runtime owner-source resolution.
-- Debate persistence uses Android Keystore AES-GCM with restoration validation and fail-closed handling for corrupt, unauthenticated or no-longer-verified evidence. Pause/stop guards prevent stale verifier results and queued audio from taking effect.
-- Chat contains the contextual Debate surface and speaker/evidence state; Debate remains distinct from the not-yet-implemented Board Meeting.
+## Phase 2 source baseline
 
-### Changed implementation/test areas
+### Team assignments
 
-The Phase 1 source changes and coverage are in the specialist-agent, skill, character, audio, research-evidence, Debate, dependency-injection and Chat UI packages. Tests were added or expanded for role/skill mapping, adapter readiness, worker orchestration, skill readiness, character mode, voice policy, character presentation, Debate evidence/verifier/persistence and research-evidence resolution.
+Normal:
+- N1 normal_n1: research_evidence, documentary_architect, independent_qa, project_archivist, workflow_orchestrator.
+- N2 normal_n2: video_editor, timeline_materializer, timeline_editor, sound_designer, voice_director, visual_director, motion_graphics, documentary_scriptwriter.
+- N3 normal_n3: youtube_strategist, thumbnail_metadata, copyright_auditor.
 
-This list records source/test presence only. It does **not** imply the tests have passed.
+Dark:
+- D1 dark_d1: cyber_intelligence.
+- D2 dark_d2: security_engineering, security_module_analyst, dark_code_engineer.
+- D3 dark_d3: forensics_defense.
 
-### Verification and acceptance record
+These are current code-level working IDs. Previous owner-authored blueprint is registry-driven and does not enumerate a historic six-member ID table.
 
-| Check | Result |
+### Phase 2 implementation commits
+
+- e60f2fa48d5783fc0e932e11ffd1e5c692eb591d: BoardMemberSkillOrchestrator + test; multi-skill per member contract.
+- 3f5b350408146bf09d6f7c3d6773eb942946bb47: persist worker result/receipt fields and coordinator batch entrypoint.
+- 839405c27c9bf41a456ca45dd78b387b5a7fb951: wired Board runtime/worker-backed contextual UI foundation.
+- ca2752efd0defb90813050ef87c7a263127454d2: Chat/controller type exposure and voice/Board integration fixes.
+- 09b474c7f2cdd4fd73a6d12502ec8177184686aa: Chat dispatches multi-skill bundles and Board avatar fallback.
+- 868084a2e79987ac264759874efd4318d1ea3af6: member persona/role-purpose in task prompt, Pause/Stop cancellation, mixed-result aggregation and fail-closed meeting finalization.
+
+### Source features present
+
+1. 3+3 member roster contract; member speaker/voice-profile IDs and distinct persona styles.
+2. Eight preferred offline voice slots with no cross-member alias fallback.
+3. Normal cyan/neutral and Dark deep-red/near-black dynamic theme tokens and animated Compose colour/Orb transition.
+4. Dark defensive text triage/static review/19-module offline analyzer and scoped GitHub repository wrapper.
+5. Board roster resolver, lifecycle controller, encrypted AES-GCM store, worker coordinator and playback synchronizer in AppContainer.
+6. Contextual Board Room panel with team start, owner interaction, three member cards, transcript/status and Pause/Resume/Stop.
+7. Multi-skill bundles: max 8 assigned skills/member batch, max 3 concurrent worker limit, per-skill reports and encrypted meeting turn records.
+8. Member-specific persona and specialist role purpose passed into worker prompt.
+9. Pause/Stop cancels active Board coroutine and stops audio. Mixed success/failure status no longer follows only the last result.
+10. Meeting finish fails closed until trusted evidence resolver and independent Board verifier exist.
+
+All listed source features are source-level evidence only; no tests/build/device pass implied.
+
+### Phase 2 remaining gaps
+
+- task-intent-aware role/skill selection; current role bundles are fixed by team;
+- Board chair/turn scheduler and agenda progression;
+- host-trusted evidence/source resolver;
+- independent non-participant verifier and dissent-aware synthesis;
+- Finish/minutes UI; Controller.finish is deliberately blocked until evidence/verifier;
+- visible agenda and richer Board Room/unique avatar visuals, reduced-motion/TalkBack/accessibility;
+- full caption/waveform/viseme only from supported TTS playback data;
+- eight offline Bangla voice availability and timbre check on physical device;
+- regression tests for multi-skill concurrency/mixed outcomes, cancellation, timeout, persistence recovery and UI integration;
+- current-head build, independent review and physical-device acceptance.
+
+## Verification table
+
+| Check | Snapshot result |
 |---|---|
-| Source/DI wiring inspection | Performed at source level; see `THREE_PHASE_EXECUTION_STATUS.md`. |
-| Targeted Gradle JVM tests on current head | **NOT RUN** |
-| Current-head Gradle compile / debug APK assembly | **NOT RUN** |
-| Android instrumentation tests | **NOT RUN** |
-| Android 11+ physical-device test | **NOT RUN** |
-| Keystore recovery and offline Bangla TTS perceptual verification | **NOT VERIFIED** |
-| Independent full-branch code review | **OPEN** |
-| GitHub Actions | **NOT DISPATCHED — intentionally locked** |
+| Targeted JVM tests | NOT RUN |
+| Gradle compile | NOT RUN |
+| Debug APK assembly | NOT RUN |
+| Android instrumentation | NOT RUN |
+| Android 11+ physical device | NOT RUN |
+| 8 Bangla offline voice timbres | NOT VERIFIED |
+| GitHub Actions | NOT DISPATCHED — locked |
 
-### Outstanding blockers
+Historical Actions run #25 (93f97f8f67fbace402ce0da6ab5751094ca38c60) failed in Android instrumentation source compilation; it is not evidence for this snapshot.
 
-1. Execute the Phase 1 targeted JVM test suite and resolve every compile/test failure.
-2. Complete an independent review of the complete Phase 1 diff, including DI, worker cancellation/timeout, output receipt validation, evidence lifecycle and encrypted recovery.
-3. On an Android 11+ physical device, verify Keystore recovery after process restart, offline Bangla voice availability, locked voice IDs, playback interruption and the actual audible distinction available on that device.
-4. Reconcile the README/status/ledger with final test and device receipts, then record an explicit Phase 1 acceptance decision.
-5. Character avatar artwork is not present in the inspected source; the current monogram/presentation fallback is explicit. Do not claim avatar assets exist.
+## Final CI lock
 
-No Board Meeting implementation has started. Phase 2 and Phase 3 remain blocked.
-
-## Phase 2 early-start record — owner instruction, 29 Dec 2026
-
-**State:** `EARLY_START — FOUNDATION ONLY` · **Integration/acceptance:** BLOCKED by Phase 1.
-
-- Owner direction authorizes Phase 1 acceptance work and independent Phase 2 foundation work in parallel. The previous strictly sequential start rule is superseded only to this limited extent.
-- Source-of-truth references inspected: Advanced Master Plan v3.3 Section 10 (Normal/Dark, Debate, Boardroom), Section 29 (voice identity), Section 15 (specialist worker/capability extensions), and the Bengali Language & Voice Identity Contract.
-- The canonical master plan specifies one Master Brain/safety policy; explicit voice-driven character switching; different character timbre/style/prosody; a registry-driven avatar Board Room; actual playback-driven speaker animation; owner interaction; minutes, decisions, risks and dissent persistence.
-- Current repo source inspection found only Normal/Dark lead character profiles and generic profile catalogue; it did not contain an authoritative six-member Normal/Dark team roster. The older blueprint refers to a prior `MasterAgentCoordinator`/Normal Board/Dark Board, but that implementation and the exact six-member role mapping were not found in the active branch or the accessible source docs. No member/role names are invented.
-- Phase 2 foundation additions in this change: `BoardRosterContract.kt` validates two registry-backed teams with exactly three real members each and active role/engine adapters; `CharacterThemeTokens.kt` defines distinct Normal/Dark visual tokens and transition metadata; associated JVM test sources cover these contracts. These files are not yet wired to a real six-member production roster, Chat Compose theme or Board Meeting coordinator.
-- Next integration dependencies: recover/import the authoritative six-member roster; bind distinct licensed/installed Bengali voices; connect board member IDs to real worker/skill permissions; add durable encrypted BoardMeeting state/minutes, coordinator, turn engine, UI and actual TTS/avatar event synchronization.
-- Local/JVM tests for the new source were **NOT RUN**; current-head Gradle build, instrumentation, physical-device and GitHub Actions were **NOT RUN**. Phase 1 remains `IN_PROGRESS — NOT ACCEPTED`. Phase 2 remains foundation-only.
-
-## Phase 2 record
-
-- State: EARLY_START — independent foundation only; runtime integration and acceptance blocked by Phase 1.
-- Foundation source: `BoardRosterContract.kt`, `CharacterThemeTokens.kt` and focused test sources (source presence only).
-- Foundation source commit: `9c50343788ba8ebcdc8f326d6367838aa7b8f918`; dynamic Chat theme wiring commit: `98bd0486156439ffd09502344b1fef727464e7bd`.
-- Board coordinator, durable meeting store, live UI/TTS wiring and end-to-end acceptance: not yet implemented.
-- Scope remains a real Board Meeting coordinator, durable meeting state/minutes, actual registered worker roster, agenda/chair, evidence/dissent-aware synthesis, independent verifier and contextual Chat UI. Debate must not be relabelled as Board Meeting.
-
-## Phase 3 record
-
-- State: BLOCKED by Phase 2.
-- Start/end commit: not applicable.
-- System-wide security, performance, physical-device, release, signing and rollback acceptance: not started.
-- Final consolidated CI/clean run: LOCKED.
-
-## CI lock
-
-The Android foundation workflow is manual `workflow_dispatch` only. Do not dispatch GitHub Actions during Phase 1 or Phase 2, or during Phase 3 implementation. The consolidated CI/clean run becomes eligible only after all three phases are implemented, reviewed and accepted. Record the exact tested commit SHA, workflow URL, required job conclusions and resulting artifact checksum.
-
-## Ledger maintenance rule
-
-After each accepted unit of work, update the phase state with exact source commit, changed paths, actual test execution result, failures, device evidence and unresolved dependencies. Never infer a pass from a test file, code review, build configuration, registered adapter or status label.
+No Actions dispatch during implementation. One consolidated clean run is eligible only after Phase 1, Phase 2 and Phase 3 implementations/pre-CI reviews are complete and frozen. Record exact SHA, run URL, job outcomes and artifact checksum.
