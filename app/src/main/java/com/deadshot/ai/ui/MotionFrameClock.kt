@@ -18,15 +18,25 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * App-owned frame clock. It derives motion directly from display frames rather
- * than Compose's animator-duration scale, so the product's visual language
- * remains active when Android's system animation scale is set to zero.
+ * App-owned frame clock. It derives motion directly from display frames
+ * rather than Compose's animator-duration scale or Android's global animator
+ * duration setting. The owner explicitly requires product motion to remain
+ * active when that system setting is zero; reduced/low-resource modes lower
+ * intensity but do not silently turn the product motion runtime off.
  *
  * A single clock is provided to the UI tree; only composables that read the
  * provided State are invalidated on each display frame.
  */
 @Stable
 data class MotionFrame(val elapsedMillis: Long = 0L) {
+    /** A bounded ease-out entrance derived only from elapsed display-frame time. */
+    fun entranceProgress(durationMillis: Long): Float {
+        require(durationMillis > 0L) { "Motion duration must be positive." }
+        val linear = (elapsedMillis.toDouble() / durationMillis.toDouble()).coerceIn(0.0, 1.0)
+        val remaining = 1.0 - linear
+        return (1.0 - remaining * remaining * remaining).toFloat()
+    }
+
     fun oscillation(periodMillis: Long, phaseRadians: Double = 0.0): Float {
         require(periodMillis > 0L) { "Motion period must be positive." }
         val phase = (elapsedMillis % periodMillis).toDouble() / periodMillis.toDouble()
@@ -80,10 +90,8 @@ fun MotionEntrance(
         val start = withFrameNanos { it }
         while (progress.value < 1f) {
             withFrameNanos { now ->
-                val linear = ((now - start).toDouble() / (durationMillis * 1_000_000.0))
-                    .coerceIn(0.0, 1.0)
-                val remaining = 1.0 - linear
-                progress.value = (1.0 - remaining * remaining * remaining).toFloat()
+                val elapsedMillis = ((now - start).coerceAtLeast(0L)) / 1_000_000L
+                progress.value = MotionFrame(elapsedMillis).entranceProgress(durationMillis)
             }
         }
     }
