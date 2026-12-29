@@ -82,6 +82,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubePublishCoordinator
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJob
 import com.deadshot.ai.core.workflow.CreatorYouTubeJobState
 import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
+import com.deadshot.ai.core.workflow.sha256
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.di.AppContainer
 import kotlinx.coroutines.flow.*
@@ -1003,14 +1004,16 @@ private fun SettingsScreen(
                                 }
                             }) { Text("Save reviewed metadata") }
                             Button(onClick = {
-                                runCatching { youtubePublishCoordinator.confirmPrivateUpload(job.id) }
-                                    .onSuccess {
-                                        youtubePublishJob = it
-                                        youtubeMessage = "PRIVATE upload approved for this exact video and metadata snapshot."
-                                    }
-                                    .onFailure {
-                                        youtubeMessage = it.message ?: "Private upload approval failed."
-                                    }
+                                youtubeScope.launch {
+                                    runCatching { youtubePublishCoordinator.confirmPrivateUpload(job.id) }
+                                        .onSuccess {
+                                            youtubePublishJob = it
+                                            youtubeMessage = "PRIVATE upload approved for this exact video and metadata snapshot."
+                                        }
+                                        .onFailure {
+                                            youtubeMessage = it.message ?: "Private upload approval failed."
+                                        }
+                                }
                             }) { Text("Approve PRIVATE upload") }
                         }
                         if (job.state == CreatorYouTubeJobState.APPROVED &&
