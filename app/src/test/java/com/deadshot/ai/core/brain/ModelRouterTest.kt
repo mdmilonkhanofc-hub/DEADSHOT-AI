@@ -41,7 +41,7 @@ class ModelRouterTest {
         ) as ModelRouteResult.Unavailable
 
         assertTrue(result.reason.contains("personal-data transfer"))
-        assertTrue(result.reason.contains("OpenRouter"))
+        assertTrue(result.reason.contains("cloud providers"))
     }
 
     @Test fun personalAutoRouteStaysLocalWhenCloudConsentIsOff() {
@@ -85,6 +85,31 @@ class ModelRouterTest {
         assertTrue(result is ModelRouteResult.Unavailable)
     }
 
+
+    @Test fun complexOnlineCodingPrefersEngineeringGeminiBeforeOtherCloudProviders() {
+        val local = StubProvider("local-qwen", isLocal = true, supportsPersonalData = true)
+        val openRouter = StubProvider("openrouter-free", isLocal = false)
+        val main = StubProvider("gemini-01", isLocal = false)
+        val engineering = StubProvider("gemini-02", isLocal = false)
+        val research = StubProvider("gemini-03", isLocal = false)
+        val ids = ModelRouter(listOf(local, openRouter, main, engineering, research)).candidates(
+            ModelRequest("Implement and debug this Kotlin repository module", DataSensitivity.PUBLIC, providerMode = ProviderMode.AUTO)
+        ).map { it.id }
+        assertEquals("gemini-02", ids.first())
+        assertEquals("openrouter-free", ids[1])
+        assertTrue(ids.contains("local-qwen"))
+    }
+
+    @Test fun simpleAutoRequestsKeepLocalModelFirst() {
+        val local = StubProvider("local-qwen", isLocal = true, supportsPersonalData = true)
+        val main = StubProvider("gemini-01", isLocal = false)
+        val ids = ModelRouter(listOf(main, local)).candidates(
+            ModelRequest("Hello", DataSensitivity.PUBLIC, providerMode = ProviderMode.AUTO)
+        ).map { it.id }
+        assertEquals("local-qwen", ids.first())
+        assertEquals("gemini-01", ids[1])
+    }
+
     @Test fun unavailableCloudProviderMessageNamesTheFreeOnlyIntegration() {
         val cloud = StubProvider("openrouter-free", isLocal = false, isReady = false)
         val result = ModelRouter(listOf(cloud)).route(
@@ -95,6 +120,6 @@ class ModelRouterTest {
             )
         ) as ModelRouteResult.Unavailable
 
-        assertTrue(result.reason.contains("OpenRouter free-tier"))
+        assertTrue(result.reason.contains("No enabled cloud provider"))
     }
 }

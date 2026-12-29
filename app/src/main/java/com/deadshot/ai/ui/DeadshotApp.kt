@@ -1040,6 +1040,7 @@ class ProviderSettingsViewModel(
                         mutableState.value = ProviderUiState(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
                             geminiSlots = geminiConfig.snapshot(),
+                            dynamicAgents = dynamicAgentRegistry.allRecords(),
                             openRouterEnabled = false,
                             allowPersonalData = false,
                             allowImageDataTransfer = false,
