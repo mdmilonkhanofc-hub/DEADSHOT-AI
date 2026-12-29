@@ -67,4 +67,27 @@ class ActionRiskPolicyTest {
         assertTrue(publish.required)
         assertTrue(payment.required)
     }
+    @Test
+    fun bengaliNegatedPublishDoesNotRequireApproval() {
+        val decision = ActionRiskPolicy.decision(
+            ActionKind.CREATE_LOCAL_DRAFT,
+            "ভিডিওটি এখন পাবলিশ করো না, শুধু draft তৈরি করো।"
+        )
+        assertFalse(decision.required)
+    }
+
+    @Test
+    fun bengaliDeleteAndTransferRequireApproval() {
+        val delete = ActionRiskPolicy.decision(
+            ActionKind.EDIT_LOCAL_DRAFT,
+            "পুরোনো ফাইলটি স্থায়ীভাবে মুছে ফেলো।"
+        )
+        val transfer = ActionRiskPolicy.decision(
+            ActionKind.CREATE_LOCAL_DRAFT,
+            "অ্যাকাউন্টে টাকা ট্রান্সফার করো।"
+        )
+        assertTrue(delete.required)
+        assertTrue(transfer.required)
+    }
+
 }
