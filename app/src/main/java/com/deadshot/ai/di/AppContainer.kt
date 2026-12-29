@@ -23,6 +23,7 @@ import com.deadshot.ai.core.agent.SpecialistWorkerOrchestrator
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.skills.MotionIntensity
+import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.MotionProfileCatalog
 import com.deadshot.ai.core.skills.MotionProfileClass
 import com.deadshot.ai.core.skills.SkillMotionCompiler
@@ -49,6 +50,7 @@ class AppContainer(context: Context) {
     val debateSessionController = DebateSessionController(characterRegistry)
     private val chats = ChatRepository(database.messages())
     private val notes = LocalNoteRepository(database.notes())
+    val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles()
     val capabilityRegistry = CapabilityRegistry(emptyList())
     private val skillRegistration = SkillRegistrationService(SkillMotionCompiler(), motionProfiles, capabilityRegistry)
 
