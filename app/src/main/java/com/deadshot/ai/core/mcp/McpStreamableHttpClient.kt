@@ -20,7 +20,9 @@ data class McpServerConfiguration(
     val approvedToolIds: Set<String>,
     val ownerApprovedAtEpochMs: Long,
     val enabled: Boolean,
-    val readOnlyToolIds: Set<String> = emptySet()
+    val readOnlyToolIds: Set<String> = emptySet(),
+    /** Owner-approved low-risk writes may run without a per-call confirmation. */
+    val lowRiskToolIds: Set<String> = emptySet()
 ) {
     init {
         require(serverId.matches(Regex("[A-Za-z0-9._-]{3,80}")))
@@ -36,9 +38,35 @@ data class McpServerConfiguration(
         require(readOnlyToolIds.size <= 100 && readOnlyToolIds.all { it in approvedToolIds }) {
             "Read-only MCP tools must be a subset of the owner-approved tool allowlist."
         }
+        require(lowRiskToolIds.size <= 100 && lowRiskToolIds.all { it in approvedToolIds }) {
+            "Low-risk MCP tools must be a subset of the owner-approved tool allowlist."
+        }
+        require(readOnlyToolIds.intersect(lowRiskToolIds).isEmpty()) {
+            "An MCP tool cannot be classified as both read-only and a low-risk write."
+        }
         require(ownerApprovedAtEpochMs > 0L)
     }
+
+    /**
+     * Risk is assigned by the host's owner-approved configuration, never by the
+     * model or remote tool description. Unknown/write tools fail closed as HIGH.
+     */
+    fun riskOf(toolName: String): McpToolRisk {
+        require(toolName in approvedToolIds) {
+            "The requested MCP tool is not in the owner's approved allowlist."
+        }
+        return when (toolName) {
+            in readOnlyToolIds -> McpToolRisk.READ_ONLY
+            in lowRiskToolIds -> McpToolRisk.LOW_RISK_WRITE
+            else -> McpToolRisk.HIGH_RISK
+        }
+    }
+
+    fun requiresOwnerApproval(toolName: String): Boolean =
+        riskOf(toolName) == McpToolRisk.HIGH_RISK
 }
+
+enum class McpToolRisk { READ_ONLY, LOW_RISK_WRITE, HIGH_RISK }
 
 data class McpServerIdentity(
     val serverId: String,
@@ -159,10 +187,10 @@ class McpStreamableHttpClient(
         require(arguments.toString().length <= MAX_ARGUMENTS_CHARS) {
             "MCP tool arguments exceed the mobile payload limit."
         }
-        if (name !in configuration.readOnlyToolIds) {
+        if (configuration.requiresOwnerApproval(name)) {
             val payloadHash = actionPayloadHash(name, arguments)
             requireNotNull(ownerApproval) {
-                "This MCP tool is not classified as read-only and requires an exact owner approval."
+                "This high-risk MCP tool requires an exact, short-lived owner approval."
             }
             require(ownerApproval.matches(configuration.serverId, name, payloadHash)) {
                 "MCP owner approval is expired or does not match the exact server, tool and arguments."
