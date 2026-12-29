@@ -62,6 +62,28 @@ class BoardMeetingTurnSchedulerTest {
         assertEquals(listOf("security_module_analyst"), plan.members.single().skills.map { it.roleId })
     }
 
+    @Test
+    fun targetFromOtherTeamBlocksMatchingRoleInsteadOfFallingBack() {
+        val plan = BoardMeetingTurnScheduler.plan(
+            session(BoardTeamId.NORMAL),
+            "D2: please handle video editing."
+        )
+
+        assertTrue(plan.isEmpty)
+        assertEquals(setOf("dark_d2"), plan.targetedMemberIds)
+    }
+
+    @Test
+    fun mixedTargetsAcrossTeamsBlockTheWholeRound() {
+        val plan = BoardMeetingTurnScheduler.plan(
+            session(BoardTeamId.NORMAL),
+            "N2 video editing and D2 security review."
+        )
+
+        assertTrue(plan.isEmpty)
+        assertEquals(setOf("normal_n2", "dark_d2"), plan.targetedMemberIds)
+    }
+
     private fun session(teamId: BoardTeamId) = BoardMeetingSession(
         id = "board-00000000-0000-0000-0000-000000000004",
         teamId = teamId,
