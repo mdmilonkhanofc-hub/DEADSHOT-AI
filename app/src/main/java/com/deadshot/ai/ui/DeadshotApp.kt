@@ -1413,6 +1413,11 @@ fun DeadshotApp(container: AppContainer) {
                         label = { Text(item.title) },
                         selected = destination == item,
                         onClick = {
+                            when (contextualSurface) {
+                                ContextualSurface.AGENT_CONVERSATION -> chat.closeAgentConversation()
+                                ContextualSurface.BOARDROOM -> chat.stopPersonalBoardroom()
+                                else -> Unit
+                            }
                             contextualSurface = ContextualSurface.NONE
                             destination = item
                             scope.launch(DeadshotMotionDurationScale) { drawer.close() }
