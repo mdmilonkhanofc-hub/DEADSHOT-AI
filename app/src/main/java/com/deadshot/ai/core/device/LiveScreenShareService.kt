@@ -213,14 +213,8 @@ class LiveScreenShareService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_START -> {
-                if (!stopped.compareAndSet(true, false)) {
-                    // A second start request never creates a second projection session.
-                    stopSelf(startId)
-                    return START_NOT_STICKY
-                }
-                if (projection != null) {
-                    stopped.set(true)
-                    stopSelf(startId)
+                // Do not stop an already-running service when a duplicate start arrives.
+                if (projection != null || !stopped.compareAndSet(true, false)) {
                     return START_NOT_STICKY
                 }
                 try {
@@ -356,6 +350,7 @@ class LiveScreenShareService : Service() {
             }
         }, workerHandler)
 
+        LiveScreenShareSession.markStarted()
         val display = activeProjection.createVirtualDisplay(
             "DEADSHOT-LiveScreenIntelligence",
             width,
@@ -371,7 +366,6 @@ class LiveScreenShareService : Service() {
         lastInsightElapsedRealtime = 0L
         lastChangedSignature = null
         stopped.set(false)
-        LiveScreenShareSession.markStarted()
     }
 
     private fun Image.perceptualSignature(): IntArray {
