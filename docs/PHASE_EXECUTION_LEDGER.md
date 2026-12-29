@@ -2,18 +2,21 @@
 
 Plan: Unified Master Architecture v4.0 — exactly 10 phases  
 Branch: implementation/v3.4-foundation  
-Audited code HEAD (before this documentation-only refresh): a13240da0207e874cbbc7cb666287313dd219418  
+Audited code HEAD (before this documentation refresh): 5226b6083b42f0f3ec034d8885ffb0bb7cff64ca  
 Audit scope: current source tree, app composition root, screens, adapters, Android manifest/build configuration, motion bindings, cancellation/side-effect boundaries, live dashboard data wiring and test inventory. No exact-head build/test or target-device acceptance is claimed.
 
 ## Current implementation evidence (2026-12-29)
 
-- Current implementation commit audited before this ledger refresh: `a13240da0207e874cbbc7cb666287313dd219418`.
+- Current implementation commit audited before this ledger refresh: `5226b6083b42f0f3ec034d8885ffb0bb7cff64ca`.
 - The Chat dashboard is live-state driven, compact by default, and exposes ten phase evidence rows. It does not mark a phase complete: Phase 10 explicitly shows integrated CI, physical Android 11 acceptance, signed release and rollback as not verified.
 - The dashboard reads ProviderSettingsViewModel, AudioRuntimeViewModel, MemoryRuntimeViewModel and McpServerSettingsViewModel state alongside capability, professional-skill, motion-binding and specialist-worker registries.
 - Cancellation/side-effect hardening added after the prior ledger snapshot: executable skill cancellation propagation; mission cancellation transitions and NonCancellable journal persistence; workflow terminal motion events; provider, voice, memory, MCP, GitHub and owner-authority view-model cancellation handling; cancellable Google OAuth token refresh; MCP secret rollback; cancellation-safe memory context retrieval; WorkManager schedule cancellation and NEEDS_REVIEW receipt handling.
 - Added three JVM test cases: two skill cancellation propagation cases and one mission cancellation-transition case. They are source additions only until an exact-head test run succeeds.
-- Current repository inventory: 156 production Kotlin files, 45 JVM test Kotlin files and 2 Android instrumentation Kotlin files.
+- Current repository inventory: 157 production Kotlin files, 48 JVM test Kotlin files and 2 Android instrumentation Kotlin files.
 - These changes improve source-level reliability but do not change the accepted phase count. **Accepted complete remains 0/10** until integrated feature/motion tests, exact-head build, Android 11 acceptance and required release evidence pass.
+
+- Dashboard completion semantics were hardened: a phase cannot display as accepted from runtime activity, model availability or adapter registration. The new `PhaseAcceptanceLedger` requires feature implementation, integration, motion, real behavior, passing automated tests and target-device acceptance for every phase; Phase 10 additionally requires security review and release/rollback evidence. Initial accepted count remains 0/10 because no complete evidence bundle exists.
+- Shared `MotionRuntime` task-sequence history is capped at 256 retained task IDs to prevent unbounded growth during long-running sessions while preserving the active task. New tests cover the retention bound and stale-event protection. These test sources have not been run by the Gradle suite.
 
 ## Current phase assessment
 
