@@ -222,18 +222,12 @@ class OwnerScheduledTaskWorker(
         }
 
         val result = execution.execution
-        val status = when {
-            result == null -> OwnerScheduleStatus.NEEDS_REVIEW
-            result.status == WorkflowStatus.PAUSED_FOR_APPROVAL -> OwnerScheduleStatus.AWAITING_APPROVAL
-            result.status == WorkflowStatus.FAILED || result.status == WorkflowStatus.BLOCKED ->
-                OwnerScheduleStatus.FAILED
-            else -> OwnerScheduleStatus.COMPLETED
-        }
+        // A generated draft or an execution without an independent receipt must
+        // never be persisted as COMPLETED or trigger another periodic side effect.
+        val status = OwnerScheduleOutcomePolicy.resolve(result)
         val message = execution.text.take(MAX_RESULT_CHARS)
         val completedAt = System.currentTimeMillis()
-        val continuePeriodic = record.intervalMillis != null &&
-            record.enabled &&
-            status == OwnerScheduleStatus.COMPLETED
+        val continuePeriodic = OwnerScheduleOutcomePolicy.shouldContinuePeriodic(record, status)
         try {
             store.update(scheduleId) {
                 it.copy(
