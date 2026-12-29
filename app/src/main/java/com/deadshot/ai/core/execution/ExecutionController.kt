@@ -8,7 +8,14 @@ import com.deadshot.ai.core.capability.SentinelPolicyGateway
 import com.deadshot.ai.core.data.LocalNoteRepository
 import com.deadshot.ai.core.data.TaskReceiptDao
 import com.deadshot.ai.core.data.TaskReceiptEntity
+import com.deadshot.ai.core.mission.MissionPlan
+import com.deadshot.ai.core.mission.MissionRuntime
+import com.deadshot.ai.core.mission.MissionSideEffect
+import com.deadshot.ai.core.mission.MissionState
+import com.deadshot.ai.core.mission.MissionStepSpec
+import com.deadshot.ai.core.mission.MissionStepState
 import com.deadshot.ai.core.network.ConnectivityState
+import java.security.MessageDigest
 import java.util.UUID
 
 data class ExecutionReply(
@@ -22,76 +29,132 @@ class ExecutionController(
     private val registry: CapabilityRegistry,
     private val policy: SentinelPolicyGateway,
     private val notes: LocalNoteRepository,
-    private val receipts: TaskReceiptDao
+    private val receipts: TaskReceiptDao,
+    private val missions: MissionRuntime
 ) {
-    suspend fun handle(input: String, network: ConnectivityState): ExecutionReply {
-        return when (val command = parser.parse(input)) {
+    suspend fun handle(input: String, network: ConnectivityState): ExecutionReply =
+        when (val command = parser.parse(input)) {
             is LocalCommand.CreateNote -> {
                 val content = command.content
-                    ?: return ExecutionReply(
-                        "নোটের লেখাটি দিন। উদাহরণ: “নোট তৈরি করো: কাল বিদ্যুৎ বিল দিতে হবে।”"
-                    )
+                    ?: return ExecutionReply("নোটের লেখাটি দিন। উদাহরণ: “নোট তৈরি করো: কাল বিদ্যুৎ বিল দিতে হবে।”")
                 createNote(content)
             }
-
             LocalCommand.Help -> ExecutionReply(
-                "এই foundation build-এ local note command কাজ করে। “নোট তৈরি করো: আগামীকাল বাজার করতে হবে।” বলে পরীক্ষা করুন। Cloud AI, voice ও connector এখনো সক্রিয় নয়।"
+                "এই build-এ যাচাইকৃত local note action উপলভ্য। “নোট তৈরি করো: আগামীকাল বাজার করতে হবে।” বলে পরীক্ষা করুন।"
             )
-
             LocalCommand.Unknown -> ExecutionReply(
                 when (network) {
                     ConnectivityState.ONLINE_READY ->
-                        "ইন্টারনেট আছে, কিন্তু live AI provider adapter এখনো সক্রিয় নয়। Local note command ব্যবহার করতে পারেন।"
+                        "ইন্টারনেট সংযোগ আছে, কিন্তু অনুরোধটির জন্য কোনো সক্রিয় ও অনুমোদিত online capability এখনো নিবন্ধিত নেই।"
                     ConnectivityState.ONLINE_DEGRADED ->
-                        "Network আছে, কিন্তু internet validation সম্পূর্ণ নয়। Local note command ব্যবহার করতে পারেন।"
+                        "Network আছে, কিন্তু internet validation সম্পূর্ণ নয়। এই অনুরোধের জন্য local handler নেই।"
                     ConnectivityState.OFFLINE_LOCAL ->
-                        "ইন্টারনেট নেই। প্রস্তুত local command চলবে; cloud reasoning বা live search চলবে না। Note: “নোট তৈরি করো: ...”"
+                        "ইন্টারনেট নেই। এই অনুরোধের জন্য যাচাইকৃত local handler নেই।"
                 }
             )
         }
-    }
 
     private suspend fun createNote(content: String): ExecutionReply {
         val capability = registry.find("notes.create")
             ?: return ExecutionReply("নোট তৈরির capability নিবন্ধিত নেই।")
-
         if (capability.offlineBehavior != OfflineBehavior.FULL_LOCAL || !policy.allows(capability)) {
             return ExecutionReply("নিরাপত্তা নীতির কারণে নোট তৈরির কাজটি অনুমোদিত হয়নি।")
         }
 
         val taskId = UUID.randomUUID().toString()
-        val saved = notes.create(content)
-        val readBack = notes.findById(saved.id)
-        val verified = readBack != null &&
-            readBack.id == saved.id &&
-            readBack.content == content
-
-        receipts.insert(
-            TaskReceiptEntity(
-                taskId = taskId,
-                capabilityId = capability.id,
-                status = if (verified) "VERIFIED" else "VERIFICATION_FAILED",
-                evidence = if (verified) {
-                    "Room read-back matched note ID " + saved.id
-                } else {
-                    "Read-back did not match requested note."
-                },
-                createdAt = System.currentTimeMillis()
+        val missionId = "mission-" + taskId
+        val payloadHash = sha256(content)
+        var mission = missions.create(
+            MissionPlan(
+                missionId = missionId,
+                goal = "Create and independently verify a local note.",
+                planVersion = "1.0.0",
+                steps = listOf(
+                    MissionStepSpec(
+                        id = "note.create",
+                        capabilityId = capability.id,
+                        sideEffect = MissionSideEffect.LOCAL_IDEMPOTENT,
+                        idempotencyKey = taskId,
+                        payloadHash = payloadHash,
+                        resourceLocks = setOf("local-notes")
+                    )
+                ),
+                expiresAt = System.currentTimeMillis() + 24L * 60L * 60L * 1000L
             )
         )
 
-        return if (verified) {
-            ExecutionReply(
-                "নোটটি ফোনে সংরক্ষণ করেছি এবং database থেকে আবার পড়ে মিলিয়ে দেখেছি:\n\n" + content,
-                verified = true,
-                taskId = taskId
+        try {
+            mission = missions.transition(missionId, mission.sequence, MissionState.CLASSIFIED)
+            mission = missions.transition(missionId, mission.sequence, MissionState.PLANNED)
+            mission = missions.transition(missionId, mission.sequence, MissionState.PREFLIGHT)
+            mission = missions.transition(missionId, mission.sequence, MissionState.RUNNING)
+            mission = missions.updateStep(missionId, mission.sequence, "note.create", MissionStepState.RUNNING)
+
+            val saved = notes.create(content)
+            val readBack = notes.findById(saved.id)
+            val verified = readBack != null && readBack.id == saved.id && readBack.content == content
+
+            mission = missions.transition(missionId, mission.sequence, MissionState.VERIFYING)
+            val evidence = if (verified) {
+                "db-readback:note:" + saved.id + ":" + payloadHash
+            } else {
+                "db-readback-mismatch:note:" + saved.id
+            }
+
+            if (verified) {
+                mission = missions.updateStep(
+                    missionId, mission.sequence, "note.create", MissionStepState.VERIFIED, evidence
+                )
+                receipts.insert(
+                    TaskReceiptEntity(taskId, capability.id, "VERIFIED", evidence, System.currentTimeMillis())
+                )
+                mission = missions.transition(
+                    missionId, mission.sequence, MissionState.COMPLETED, evidenceReference = evidence
+                )
+                return ExecutionReply(
+                    "নোটটি ফোনে সংরক্ষণ করেছি এবং database থেকে আবার পড়ে মিলিয়ে দেখেছি:\n\n" + content,
+                    verified = true,
+                    taskId = taskId
+                )
+            }
+
+            mission = missions.updateStep(
+                missionId, mission.sequence, "note.create", MissionStepState.FAILED, evidence
             )
-        } else {
-            ExecutionReply(
+            receipts.insert(
+                TaskReceiptEntity(taskId, capability.id, "VERIFICATION_FAILED", evidence, System.currentTimeMillis())
+            )
+            missions.transition(missionId, mission.sequence, MissionState.FAILED, evidenceReference = evidence)
+            return ExecutionReply(
                 "নোট সংরক্ষণের পর যাচাই মেলেনি। কাজটি সম্পন্ন বলে চিহ্নিত করিনি।",
                 verified = false,
                 taskId = taskId
             )
+        } catch (failure: Exception) {
+            runCatching {
+                val current = missions.find(missionId)
+                if (current != null && current.state in setOf(MissionState.RUNNING, MissionState.VERIFYING)) {
+                    val step = current.steps.firstOrNull { it.id == "note.create" }
+                    var latest = current
+                    if (step?.state == MissionStepState.RUNNING) {
+                        latest = missions.updateStep(
+                            missionId, latest.sequence, "note.create", MissionStepState.FAILED,
+                            "execution-error:" + failure.javaClass.simpleName
+                        )
+                    }
+                    val afterStep = missions.find(missionId) ?: latest
+                    missions.transition(
+                        missionId, afterStep.sequence, MissionState.FAILED,
+                        evidenceReference = "execution-error:" + failure.javaClass.simpleName
+                    )
+                }
+            }
+            throw failure
         }
     }
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 }

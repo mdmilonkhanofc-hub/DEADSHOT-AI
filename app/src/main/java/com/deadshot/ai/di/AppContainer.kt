@@ -88,7 +88,7 @@ class AppContainer(context: Context) {
     }
 
     private val execution = ExecutionController(
-        LocalCommandParser(), capabilityRegistry, SentinelPolicyGateway(), notes, database.receipts()
+        LocalCommandParser(), capabilityRegistry, SentinelPolicyGateway(), notes, database.receipts(), missionRuntime
     )
     val chatFactory = factory { ChatViewModel(chats, execution, connectivityMonitor, motionRuntime) }
     val settingsFactory = factory { ProviderSettingsViewModel(apiKeyVault) }
