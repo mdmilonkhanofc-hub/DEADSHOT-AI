@@ -841,12 +841,19 @@ fun DeadshotApp(container: AppContainer) {
                             chat,
                             Modifier.padding(padding),
                             audioVm = audioSettings,
+                            providerVm = settings,
                             memoryVm = memorySettings,
                             mcpVm = mcpSettings,
                             onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
                             onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO },
                             dashboard = dashboard,
-                            onRefreshDashboard = { dashboardRefresh += 1 }
+                            onRefreshDashboard = {
+                                dashboardRefresh += 1
+                                settings.refresh()
+                                audioSettings.refresh()
+                                memorySettings.refresh()
+                                mcpSettings.refresh()
+                            }
                         )
                         ContextualSurface.BROWSER -> BrowserScreen(
                             container.browserSessionController,
@@ -1330,6 +1337,7 @@ private fun BrowserScreen(
 private fun SystemDashboardCard(
     readiness: DashboardReadiness,
     audio: AudioRuntimeUiState,
+    providers: ProviderUiState,
     memoryEntryCount: Int,
     memoryError: String?,
     mcpServerCount: Int,
@@ -1464,9 +1472,17 @@ private fun SystemDashboardCard(
                         )
                         DashboardPhaseRow(
                             "04 · Master Brain and providers",
-                            "Local model: ${if (readiness.localModelReady) "loaded" else "not loaded"} · Online route: ${if (readiness.onlineProviderReady) "ready" else "not ready"} · Network: ${network.name}",
-                            if (readiness.aiReady) "A model route is ready" else "No eligible model route",
-                            if (readiness.aiReady) DashboardPhaseState.LIVE else DashboardPhaseState.PARTIAL
+                            "Local model: ${if (providers.localModelInstalled) "installed" else "not installed"} / ${if (providers.localModelLoaded) "loaded" else "not loaded"} · OpenRouter: ${if (providers.openRouterEnabled) "enabled" else "disabled"} · API key: ${if ("openrouter" in providers.saved) "saved in encrypted vault" else "not saved"} · live free quota: ${providers.openRouterStatus?.remainingDailyRequests?.toString() ?: "not checked"} / ${providers.openRouterStatus?.dailyLimit?.toString() ?: "unknown"} · selected model: ${providers.openRouterStatus?.selectedModel ?: "not selected"} · network: ${network.name}",
+                            when {
+                                readiness.localModelReady -> "Local inference available"
+                                providers.openRouterStatus?.ready == true -> "Free-only cloud route available"
+                                providers.openRouterChecking -> "Checking free quota"
+                                else -> "No eligible model route"
+                            },
+                            when {
+                                readiness.localModelReady || providers.openRouterStatus?.ready == true -> DashboardPhaseState.LIVE
+                                else -> DashboardPhaseState.PARTIAL
+                            }
                         )
                         DashboardPhaseRow(
                             "05 · Memory, RAG and knowledge",
@@ -1578,6 +1594,7 @@ private fun ChatScreen(
     vm: ChatViewModel,
     modifier: Modifier,
     audioVm: AudioRuntimeViewModel,
+    providerVm: ProviderSettingsViewModel,
     memoryVm: MemoryRuntimeViewModel,
     mcpVm: McpServerSettingsViewModel,
     onOpenBrowser: () -> Unit,
@@ -1592,6 +1609,7 @@ private fun ChatScreen(
     val motionSource by vm.motionSource.collectAsStateWithLifecycle()
     val audioState by vm.audioState.collectAsStateWithLifecycle()
     val audioRuntime by audioVm.state.collectAsStateWithLifecycle()
+    val providerRuntime by providerVm.state.collectAsStateWithLifecycle()
     val memoryRuntime by memoryVm.state.collectAsStateWithLifecycle()
     val mcpRuntime by mcpVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
@@ -1669,6 +1687,7 @@ private fun ChatScreen(
             SystemDashboardCard(
                 readiness = dashboard,
                 audio = audioRuntime,
+                providers = providerRuntime,
                 memoryEntryCount = memoryRuntime.entries.size,
                 memoryError = memoryRuntime.message,
                 mcpServerCount = mcpRuntime.servers.size,
