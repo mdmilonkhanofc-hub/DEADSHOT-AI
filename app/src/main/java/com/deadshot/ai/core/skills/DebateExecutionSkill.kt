@@ -25,6 +25,16 @@ class DebateExecutionSkill(
         val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase() ?: "RUN"
         val sessionId = SESSION_ID.find(task.instruction)?.groupValues?.get(1)
         when (action) {
+            "VERIFY" -> {
+                val id = requireNotNull(sessionId) { "DEBATE_SESSION_ID is required for independent verification." }
+                val session = runtime.verifyIndependently(id)
+                Result.success(
+                    renderSession(session.id, session.topic, session.state, session.turns) +
+                        "\nIndependent verifier: ${session.verifierId ?: "not run"}" +
+                        "\nVerifier evidence IDs: ${session.verifierEvidenceIds.joinToString(",")}" +
+                        "\nVerifier summary: ${session.verifierSummary ?: "No verified conclusion."}"
+                )
+            }
             "PAUSE" -> {
                 val id = requireNotNull(sessionId) { "DEBATE_SESSION_ID is required to pause a session." }
                 val session = runtime.pause(id)
@@ -42,6 +52,7 @@ class DebateExecutionSkill(
             }
             "RUN" -> {
                 val participants = resolveParticipants(task.instruction)
+                val evidenceIds = resolveEvidenceIds(task.instruction)
                 val rounds = ROUNDS.find(task.instruction)?.groupValues?.get(1)?.toIntOrNull()
                     ?.coerceIn(1, MAX_ROUNDS_PER_COMMAND) ?: DEFAULT_ROUNDS
                 val session = if (sessionId != null) {
@@ -49,10 +60,13 @@ class DebateExecutionSkill(
                         "Debate session is not active in this process. Start a new Debate session."
                     }
                     require(current.state == DebateState.OPEN) { "Debate session is not open." }
+                    require(evidenceIds.isEmpty() || evidenceIds == current.availableEvidenceIds) {
+                        "Evidence IDs cannot be changed while extending an active Debate session."
+                    }
                     current
                 } else {
                     val topic = extractTopic(task.instruction)
-                    runtime.start(topic, participants)
+                    runtime.start(topic, participants, evidenceIds)
                 }
                 val updated = runtime.runRounds(session.id, rounds)
                 Result.success(
@@ -62,7 +76,7 @@ class DebateExecutionSkill(
                         "\nThe debate is not considered converged until independent host-verified evidence is recorded."
                 )
             }
-            else -> throw IllegalArgumentException("Unsupported DEBATE_ACTION. Use RUN, PAUSE, RESUME or STOP.")
+            else -> throw IllegalArgumentException("Unsupported DEBATE_ACTION. Use RUN, VERIFY, PAUSE, RESUME or STOP.")
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -70,10 +84,26 @@ class DebateExecutionSkill(
         Result.failure(error)
     }
 
+    private fun resolveEvidenceIds(instruction: String): List<String> {
+        val raw = EVIDENCE_IDS.find(instruction)?.groupValues?.get(1)?.trim().orEmpty()
+        if (raw.isBlank()) return emptyList()
+        val ids = raw.split(',').map(String::trim)
+        require(ids.size in 1..com.deadshot.ai.core.character.DebateSessionController.MAX_EVIDENCE_IDS) {
+            "Attach between 1 and ${com.deadshot.ai.core.character.DebateSessionController.MAX_EVIDENCE_IDS} verified evidence IDs."
+        }
+        require(ids.distinct().size == ids.size && ids.all { EVIDENCE_ID.matches(it) }) {
+            "Debate evidence IDs are invalid or duplicated."
+        }
+        return ids
+    }
+
     private fun resolveParticipants(instruction: String): List<String> {
         val raw = PARTICIPANTS.find(instruction)?.groupValues?.get(1)?.trim()
         if (raw.isNullOrBlank()) return DEFAULT_PARTICIPANTS
-        if (raw.equals("all", ignoreCase = true)) return characters.all().map { it.characterId }
+        if (raw.equals("all", ignoreCase = true)) {
+            return characters.all().map { it.characterId }
+                .filter { it != com.deadshot.ai.core.character.DebateSessionController.VERIFIER_ID }
+        }
         val ids = raw.split(',', ';').map(String::trim).filter(String::isNotBlank).distinct()
         require(ids.size in 2..com.deadshot.ai.core.character.DebateSessionController.MAX_PARTICIPANTS) {
             "A Debate requires 2 to 12 distinct registered characters."
@@ -131,11 +161,13 @@ class DebateExecutionSkill(
         const val MAX_TOPIC_CHARS = 500
         const val MAX_RETURNED_TURNS = 24
         val DEFAULT_PARTICIPANTS = listOf("normal", "dark")
-        val ACTION = Regex("(?im)^DEBATE_ACTION:\\s*(RUN|PAUSE|RESUME|STOP)\\s*$")
+        val ACTION = Regex("(?im)^DEBATE_ACTION:\\s*(RUN|VERIFY|PAUSE|RESUME|STOP)\\s*$")
         val SESSION_ID = Regex("(?im)^DEBATE_SESSION_ID:\\s*(debate-[A-Fa-f0-9-]{20,50})\\s*$")
         val TOPIC = Regex("(?im)^DEBATE_TOPIC:\\s*(.{4,500})$")
         val PARTICIPANTS = Regex("(?im)^DEBATE_PARTICIPANTS:\\s*([A-Za-z0-9._,-]{3,300})$")
         val ROUNDS = Regex("(?im)^DEBATE_ROUNDS:\\s*(\\d{1,2})\\s*$")
+        val EVIDENCE_IDS = Regex("(?im)^DEBATE_EVIDENCE_IDS:\\s*([A-Za-z0-9_,-]{1,600})\\s*$")
+        val EVIDENCE_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
         val OWNER_COMMAND = Regex("(?is)OWNER COMMAND CONTEXT.*?:\\s*(.*?)\\s*SPECIALIST TASK:")
     }
 }
