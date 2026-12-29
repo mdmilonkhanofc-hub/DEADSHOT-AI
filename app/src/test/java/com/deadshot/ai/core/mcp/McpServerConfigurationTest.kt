@@ -1,6 +1,9 @@
 package com.deadshot.ai.core.mcp
 
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class McpServerConfigurationTest {
@@ -21,4 +24,57 @@ class McpServerConfigurationTest {
             McpServerRegistry().approve(config)
         }
     }
+    @Test fun distinguishesReadOnlyLowRiskAndHighRiskTools() {
+        val config = McpServerConfiguration(
+            serverId = "sample-server",
+            endpoint = "https://example.com/mcp",
+            approvedToolIds = setOf("search", "create_draft", "publish_video", "delete_asset"),
+            ownerApprovedAtEpochMs = System.currentTimeMillis(),
+            enabled = true,
+            readOnlyToolIds = setOf("search"),
+            lowRiskToolIds = setOf("create_draft")
+        )
+
+        assertEquals(McpToolRisk.READ_ONLY, config.riskOf("search"))
+        assertEquals(McpToolRisk.LOW_RISK_WRITE, config.riskOf("create_draft"))
+        assertEquals(McpToolRisk.HIGH_RISK, config.riskOf("publish_video"))
+        assertEquals(McpToolRisk.HIGH_RISK, config.riskOf("delete_asset"))
+        assertFalse(config.requiresOwnerApproval("search"))
+        assertFalse(config.requiresOwnerApproval("create_draft"))
+        assertTrue(config.requiresOwnerApproval("publish_video"))
+        assertTrue(config.requiresOwnerApproval("delete_asset"))
+    }
+
+    @Test fun rejectsLowRiskClassificationOutsideAllowlist() {
+        assertThrows(IllegalArgumentException::class.java) {
+            McpServerConfiguration(
+                "sample-server", "https://example.com/mcp",
+                setOf("search"), System.currentTimeMillis(), true,
+                lowRiskToolIds = setOf("create_draft")
+            )
+        }
+    }
+
+    @Test fun rejectsConflictingReadOnlyAndLowRiskClassifications() {
+        assertThrows(IllegalArgumentException::class.java) {
+            McpServerConfiguration(
+                "sample-server", "https://example.com/mcp",
+                setOf("search"), System.currentTimeMillis(), true,
+                readOnlyToolIds = setOf("search"),
+                lowRiskToolIds = setOf("search")
+            )
+        }
+    }
+
+    @Test fun unknownAndUnapprovedToolsCannotReceiveAnAutomaticRiskClass() {
+        val config = McpServerConfiguration(
+            "sample-server", "https://example.com/mcp",
+            setOf("search"), System.currentTimeMillis(), true,
+            readOnlyToolIds = setOf("search")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            config.riskOf("publish_video")
+        }
+    }
+
 }
