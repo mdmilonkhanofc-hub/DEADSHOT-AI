@@ -23,6 +23,7 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -194,12 +195,13 @@ class LiveScreenShareService : Service() {
     private var ocrEngine: LocalScreenOcrEngine? = null
     private var changedFrameWorker: ChangedFrameAnalysisWorker? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val stopped = AtomicBoolean(false)
+    private val stopped = AtomicBoolean(true)
     private val resourcesReleased = AtomicBoolean(false)
     private var foregroundStarted = false
     private var lastSampleElapsedRealtime = 0L
     private var lastInsightElapsedRealtime = 0L
     private var lastChangedSignature: IntArray? = null
+    private var insightJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -211,12 +213,16 @@ class LiveScreenShareService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_START -> {
-                if (projection != null || !stopped.compareAndSet(false, true).not()) {
+                if (!stopped.compareAndSet(true, false)) {
                     // A second start request never creates a second projection session.
-                    if (projection != null) stopSelf(startId)
+                    stopSelf(startId)
                     return START_NOT_STICKY
                 }
-                stopped.set(false)
+                if (projection != null) {
+                    stopped.set(true)
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
                 try {
                     beginSession(intent)
                 } catch (error: Exception) {
@@ -448,7 +454,8 @@ class LiveScreenShareService : Service() {
         val elapsed = SystemClock.elapsedRealtime()
         if (elapsed - lastInsightElapsedRealtime < MIN_INSIGHT_INTERVAL_MS) return
         lastInsightElapsedRealtime = elapsed
-        serviceScope.launch {
+        if (insightJob?.isActive == true) return
+        insightJob = serviceScope.launch {
             try {
                 val insight = LiveScreenShareSession.createInsight(
                     normalizedCurrent.take(MAX_INSIGHT_INPUT_CHARS),
@@ -473,6 +480,8 @@ class LiveScreenShareService : Service() {
     private fun stopSession(message: String = "Screen monitoring stopped.") {
         if (!stopped.compareAndSet(false, true) && resourcesReleased.get()) return
         LiveScreenShareSession.markStopped(message)
+        insightJob?.cancel()
+        insightJob = null
         releaseResources()
         if (foregroundStarted) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -504,6 +513,7 @@ class LiveScreenShareService : Service() {
         serviceScope.launch {
             runCatching { frameWorker?.closeAndJoin() }
             runCatching { model?.close() }
+            serviceScope.cancel()
         }
     }
 
@@ -522,7 +532,6 @@ class LiveScreenShareService : Service() {
 
     override fun onDestroy() {
         stopSession()
-        serviceScope.cancel()
         super.onDestroy()
     }
 
