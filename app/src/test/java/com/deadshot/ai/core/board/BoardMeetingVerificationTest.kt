@@ -38,6 +38,7 @@ class BoardMeetingVerificationTest {
             evidenceIds = listOf("source-1"),
             passed = true,
             summary = "The cited claim is supported by the owner-reviewed excerpt.",
+            minutesDraft = "The supplied claim is supported.",
             transcriptSha256 = controller.transcriptDigest(beforeVerification)
         )
 
@@ -59,6 +60,7 @@ class BoardMeetingVerificationTest {
             listOf("source-1"),
             passed = true,
             summary = "Evidence supports the material claim.",
+            minutesDraft = "Evidence supports the material claim.",
             transcriptSha256 = controller.transcriptDigest(current)
         )
 
@@ -106,6 +108,7 @@ class BoardMeetingVerificationTest {
                 listOf("source-1"),
                 passed = true,
                 summary = "Not independent.",
+                minutesDraft = "Not independent.",
                 transcriptSha256 = controller.transcriptDigest(current)
             )
         }
