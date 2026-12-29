@@ -11,6 +11,21 @@ enum class ActionKind {
 data class ApprovalDecision(val required: Boolean, val risk: ActionRisk, val reason: String)
 
 object ActionRiskPolicy {
+    /**
+     * Financial execution is an invariant: a standing autonomy grant can never
+     * authorize a purchase, payment, transfer, withdrawal, donation or refund.
+     */
+    fun isFinancialOperation(kind: ActionKind, semanticContext: String): Boolean {
+        if (kind == ActionKind.PURCHASE_OR_TRANSFER) return true
+        val activeIntent = semanticContext.lowercase()
+            .replace(NEGATED_FINANCIAL_INTENT, " ")
+            .replace(BENGALI_NEGATED_INTENT, " ")
+        val reminderOnly = PAYMENT_REMINDER_INTENT.containsMatchIn(activeIntent) &&
+            !IMMEDIATE_PAYMENT_INTENT.containsMatchIn(activeIntent)
+        if (reminderOnly) return false
+        return PAYMENT_INTENT.containsMatchIn(activeIntent) ||
+            BENGALI_PAYMENT_INTENT.containsMatchIn(activeIntent)
+    }
     fun classify(kind: ActionKind): ActionRisk = when (kind) {
         ActionKind.OPEN_APP, ActionKind.NAVIGATE_UI, ActionKind.SCROLL_OR_SEARCH,
         ActionKind.CREATE_LOCAL_DRAFT, ActionKind.EDIT_LOCAL_DRAFT, ActionKind.READ_LOCAL_FILE,
@@ -89,4 +104,20 @@ object ActionRiskPolicy {
     private val BENGALI_NEGATED_INTENT = Regex(
         """(?:(?:করবে না|করবেন না|করো না|কোরো না|করার দরকার নেই|দিও না|দেবেন না|পাঠাবে না|পাঠাবেন না).{0,32}(?:পাবলিশ|প্রকাশ|আপলোড|ডিলিট|মুছে|পেমেন্ট|ট্রান্সফার|শেয়ার|শেয়ার|পাঠা)|(?:পাবলিশ|প্রকাশ|আপলোড|ডিলিট|মুছে|পেমেন্ট|ট্রান্সফার|শেয়ার|শেয়ার|পাঠা).{0,24}(?:করবে না|করবেন না|করো না|কোরো না|করার দরকার নেই|দিও না|দেবেন না|পাঠাবে না|পাঠাবেন না))"""
     )
+    private val PAYMENT_INTENT = Regex(
+        """\\b(pay(?:ment)?|purchase(?:d)?|buy|checkout|transfer|withdraw(?:al)?|deposit|donat(?:e|ion)|subscription|renew(?:al)?|charge|billing|bill payment|refund|send money|bank transfer|money transfer|autopay)\\b"""
+    )
+    private val BENGALI_PAYMENT_INTENT = Regex(
+        """(?:পেমেন্ট|পে কর|পরিশোধ|টাকা পাঠ|টাকা ট্রান্সফার|ট্রান্সফার কর|টাকা তুল|উত্তোলন|জমা দাও|কিনে ফেল|কেনাকাটা কর|সাবস্ক্রিপশন|রিচার্জ|চার্জ কর|বিল পরিশোধ|রিফান্ড|দান কর|অনুদান|অর্ডার কর)"""
+    )
+    private val NEGATED_FINANCIAL_INTENT = Regex(
+        """\\b(do not|don't|dont|never|without|not to|avoid)\\s+(?:[a-z]+\\s+){0,3}(?:pay(?:ment)?|purchase|buy|transfer|withdraw|deposit|donate|checkout|refund|send money)\\b"""
+    )
+    private val PAYMENT_REMINDER_INTENT = Regex(
+        """\\b(remind me to|set a reminder to|reminder to|notify me before|alert me before)\\b"""
+    )
+    private val IMMEDIATE_PAYMENT_INTENT = Regex(
+        """\\b(pay now|pay it|make the payment|execute the payment|send money|transfer now|autopay|auto-pay)\\b|(?:এখনই পেমেন্ট|পেমেন্ট কর|টাকা পাঠা|ট্রান্সফার কর|পরিশোধ কর)"""
+    )
+
 }
