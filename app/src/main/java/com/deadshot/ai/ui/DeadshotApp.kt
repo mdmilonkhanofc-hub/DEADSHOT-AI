@@ -566,7 +566,7 @@ class ChatViewModel(
                     chats.add(
                         "assistant",
                         result.agentName + " লিখিত উত্তর দিয়েছে; voice playback পাওয়া যায়নি: " + result.voiceReason,
-                        "personal-agent-voice-unavailable"
+                        "personal-agent:" + agentId + ":assistant"
                     )
                 }
                 motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
