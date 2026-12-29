@@ -5,6 +5,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MotionFrameTest {
+    @Test fun entranceProgressUsesElapsedFrameTimeAndCompletesAtItsOwnDuration() {
+        val samples = listOf(0L, 250L, 500L, 750L, 1_000L)
+            .map { MotionFrame(it).entranceProgress(1_000L) }
+
+        assertEquals(0f, samples.first(), 0.0001f)
+        assertTrue(samples.zipWithNext().all { (left, right) -> right >= left })
+        assertTrue(samples[2] > 0.8f)
+        assertEquals(1f, samples.last(), 0.0001f)
+    }
+
+    @Test fun entranceProgressRejectsInvalidDurations() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            MotionFrame(0L).entranceProgress(0L)
+        }
+    }
+
     @Test fun oscillationIsBoundedAndRepeats() {
         val start = MotionFrame(0L).oscillation(1_000L)
         val quarter = MotionFrame(250L).oscillation(1_000L)
