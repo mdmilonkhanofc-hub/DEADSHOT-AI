@@ -21,12 +21,13 @@ class SkillBackedSpecialistWorkerAdapter(
     private val skillId: String,
     private val skills: SkillRegistry,
     private val mcpGateway: McpToolGateway? = null,
-    private val readiness: SkillReadiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED
+    private val readiness: SkillReadiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED,
+    requiredEngineId: String? = null
 ) : SpecialistWorkerAdapter {
     override val version: String = "1.0.0-skill-backed"
-    override val requiredEngineId: String =
-        AgentRoleCatalog.find(roleId)?.requiredEngines?.firstOrNull()
-            ?: error("Unknown specialist role: " + roleId)
+    override val requiredEngineId: String = requiredEngineId
+        ?: AgentRoleCatalog.find(roleId)?.requiredEngines?.firstOrNull()
+        ?: error("Unknown specialist role: " + roleId)
 
     override suspend fun execute(task: AgentTask): AgentWorkerResult {
         require(task.roleId == roleId) { "Specialist role mismatch." }
