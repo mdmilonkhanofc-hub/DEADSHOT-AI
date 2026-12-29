@@ -49,6 +49,16 @@ object CreatorTimelineProjectCodec {
 
         val clips = JSONArray()
         project.clips.forEach { clip ->
+            clip.chartData?.let { chart ->
+                require(chart.points.size in 2..12) { "Chart payload must contain 2–12 points." }
+                require(chart.title.length <= 120 && chart.unitLabel.length <= 32 &&
+                    chart.xAxisTitle.length <= 48 && chart.yAxisTitle.length <= 48
+                ) { "Chart labels exceed the timeline schema limits." }
+            }
+            clip.mapData?.let { map ->
+                require(map.points.size in 2..24) { "Map payload must contain 2–24 coordinate points." }
+                require(map.title.length <= 120) { "Map title exceeds the timeline schema limit." }
+            }
             clips.put(JSONObject()
                 .put("id", clip.id)
                 .put("track", clip.track.name)
@@ -176,6 +186,7 @@ object CreatorTimelineProjectCodec {
                 supportingText = item.nullableString("supporting_text"),
                 chartData = item.optJSONObject("chart_data")?.let { chart ->
                     val pointJson = chart.getJSONArray("points")
+                    require(pointJson.length() in 2..12) { "Stored chart payload is outside the 2–12 point limit." }
                     CreatorChartData(
                         title = chart.getString("title"),
                         unitLabel = chart.optString("unit_label", ""),
@@ -190,6 +201,7 @@ object CreatorTimelineProjectCodec {
                 },
                 mapData = item.optJSONObject("map_data")?.let { map ->
                     val pointJson = map.getJSONArray("points")
+                    require(pointJson.length() in 2..24) { "Stored map payload is outside the 2–24 point limit." }
                     CreatorMapData(
                         title = map.getString("title"),
                         points = (0 until pointJson.length()).map { pointIndex ->

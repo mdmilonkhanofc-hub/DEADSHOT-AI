@@ -141,6 +141,30 @@ class CreatorTimelineStructuredVisualTest {
     }
 
     @Test
+    fun codecRejectsOversizedStructuredVisualArrays() {
+        val tooManyChartPoints = (1..13).map { index ->
+            CreatorChartPoint("point-$index", "label-$index", index.toDouble(), "claim-$index")
+        }
+        val chartProject = projectWith(
+            CreatorTimelineClip(
+                id = "chart-overflow", track = CreatorTimelineTrack.GRAPHICS,
+                startFrame = 0, durationFrames = 60,
+                visualTreatment = CreatorVisualTreatment.ANIMATED_CHART,
+                motionDescription = "Data bars expand one after another.",
+                claimIds = tooManyChartPoints.map { it.claimId },
+                chartData = CreatorChartData("Too many points", points = tooManyChartPoints)
+            )
+        )
+        var rejected = false
+        try {
+            CreatorTimelineProjectCodec.encode(chartProject)
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+    }
+
+    @Test
     fun olderTimelineJsonWithoutOptionalChartMapKeysRemainsReadable() {
         val legacyProject = projectWith(
             CreatorTimelineClip(
