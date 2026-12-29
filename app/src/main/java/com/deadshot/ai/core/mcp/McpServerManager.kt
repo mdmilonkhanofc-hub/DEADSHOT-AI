@@ -35,7 +35,7 @@ class McpServerManager(
         val credentialId = McpCredentialId.forServer(serverId)
         val previousSecret = vault.getForAdapter(credentialId)
         val secret = bearerToken.trim()
-        require(secret.length in 8..8_192) { "Enter a valid bearer token. If the server does not need authentication, use a dedicated no-auth connector rather than storing an empty token." }
+        require(secret.isEmpty() || secret.length in 8..8_192) { "Bearer token must be blank or between 8 and 8,192 characters." }
         val configuration = McpServerConfiguration(
             serverId = serverId.trim(),
             endpoint = endpoint.trim(),
@@ -47,7 +47,7 @@ class McpServerManager(
             allowPersonalData = allowPersonalData
         )
         try {
-            vault.put(credentialId, secret)
+            if (secret.isBlank()) vault.remove(credentialId) else vault.put(credentialId, secret)
             registry.approve(configuration)
             gateway.disconnect(serverId)
         } catch (failure: Exception) {
