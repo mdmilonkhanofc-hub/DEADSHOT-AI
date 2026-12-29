@@ -3,31 +3,34 @@ package com.deadshot.ai.core.device
 import kotlin.math.abs
 
 /**
- * Allocation-bounded 8x8 grayscale signature comparison.
- *
- * Signatures are sampled directly from the Android Image plane. This detector
- * does not decode JPEG, allocate a Bitmap, invoke OCR, or load a neural model.
+ * Allocation-bounded perceptual gate for live Android screen frames.
+ * The capture service samples a 32x18 luma grid directly from ImageReader's
+ * pixel buffer. This detector allocates no Bitmap and invokes no model/OCR.
  */
 object FrameChangeDetector {
-    const val GRID_SIZE = 8
-    const val SAMPLE_COUNT = GRID_SIZE * GRID_SIZE
-    private const val PER_SAMPLE_DELTA = 20
-    private const val MIN_CHANGED_SAMPLES = 6
-    private const val MEAN_DELTA_THRESHOLD = 9
+    const val GRID_COLUMNS = 32
+    const val GRID_ROWS = 18
+    const val SAMPLE_COUNT = GRID_COLUMNS * GRID_ROWS
+    private const val PER_SAMPLE_DELTA = 18
+    private const val MIN_CHANGED_SAMPLES = 4
+    private const val MEAN_DELTA_THRESHOLD = 5
 
-    fun hasSignificantChange(previous: IntArray?, current: IntArray): Boolean {
+    data class Change(
+        val significant: Boolean,
+        val changedSamples: Int,
+        val meanDelta: Int
+    )
+
+    fun compare(previous: IntArray?, current: IntArray): Change {
         require(current.size == SAMPLE_COUNT) {
-            "Current frame signature must contain exactly $SAMPLE_COUNT grayscale samples."
+            "Current screen signature must contain exactly $SAMPLE_COUNT samples."
         }
         require(current.all { it in 0..255 }) {
-            "Current frame signature contains an invalid grayscale value."
+            "Screen signature samples must be grayscale values."
         }
-        if (previous == null) return true
+        if (previous == null) return Change(true, SAMPLE_COUNT, 255)
         require(previous.size == SAMPLE_COUNT) {
-            "Previous frame signature must contain exactly $SAMPLE_COUNT grayscale samples."
-        }
-        require(previous.all { it in 0..255 }) {
-            "Previous frame signature contains an invalid grayscale value."
+            "Previous screen signature must contain exactly $SAMPLE_COUNT samples."
         }
 
         var changedSamples = 0
@@ -37,7 +40,14 @@ object FrameChangeDetector {
             totalDelta += delta
             if (delta >= PER_SAMPLE_DELTA) changedSamples++
         }
-        val meanDelta = totalDelta / SAMPLE_COUNT
-        return changedSamples >= MIN_CHANGED_SAMPLES || meanDelta >= MEAN_DELTA_THRESHOLD
+        val meanDelta = (totalDelta / SAMPLE_COUNT).toInt()
+        return Change(
+            significant = changedSamples >= MIN_CHANGED_SAMPLES || meanDelta >= MEAN_DELTA_THRESHOLD,
+            changedSamples = changedSamples,
+            meanDelta = meanDelta
+        )
     }
+
+    fun hasSignificantChange(previous: IntArray?, current: IntArray): Boolean =
+        compare(previous, current).significant
 }
