@@ -55,7 +55,12 @@ class DebateRuntime(
         try {
             repeat(rounds) {
                 for (characterId in session.participantIds) {
-                    session = performTurn(session, characterId)
+                    val current = sessions.get(sessionId) ?: session
+                    if (current.state != DebateState.OPEN) {
+                        session = current
+                        break
+                    }
+                    session = performTurn(current, characterId)
                 }
             }
             session
@@ -95,6 +100,7 @@ class DebateRuntime(
     }
 
     private suspend fun performTurn(session: DebateSession, characterId: String): DebateSession {
+        if (session.state != DebateState.OPEN) return session
         val character = requireNotNull(characters.find(characterId)) { "Debate character is not registered." }
         mutableState.value = mutableState.value.copy(
             session = session,
@@ -135,6 +141,8 @@ class DebateRuntime(
         require(response.text.isNotBlank() && response.text.length <= MAX_TURN_CHARS) {
             "Debate model returned an empty or oversized turn."
         }
+        val currentSession = sessions.get(session.id) ?: return session
+        if (currentSession.state != DebateState.OPEN) return currentSession
 
         val updated = sessions.appendTurn(
             sessionId = session.id,
