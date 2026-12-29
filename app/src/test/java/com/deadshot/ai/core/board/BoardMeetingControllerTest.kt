@@ -138,6 +138,34 @@ class BoardMeetingControllerTest {
         assertTrue(restored.memberStates.values.all { it == BoardMemberState.PAUSED })
     }
 
+    @Test fun agendaAdvancesInOrderAndOwnerFollowUpGetsABoundedNewCheckpoint() {
+        val controller = controller()
+        val id = meetingId()
+        val created = controller.create(id, BoardTeamId.NORMAL, "Agenda", listOf(
+            BoardAgendaItem("objective", "Objective", "Agree on the scope"),
+            BoardAgendaItem("challenge", "Challenge", "Surface risks and dissent"),
+            BoardAgendaItem("decision", "Decision", "Capture the final decision")
+        ))
+        assertEquals("objective", created.activeAgendaItemId)
+        assertTrue(created.completedAgendaItemIds.isEmpty())
+
+        val challenge = controller.advanceAgenda(id)
+        assertEquals("challenge", challenge.activeAgendaItemId)
+        assertEquals(listOf("objective"), challenge.completedAgendaItemIds)
+
+        val decision = controller.advanceAgenda(id)
+        assertEquals("decision", decision.activeAgendaItemId)
+
+        val finishedAgenda = controller.advanceAgenda(id)
+        assertNull(finishedAgenda.activeAgendaItemId)
+        assertEquals(3, finishedAgenda.completedAgendaItemIds.size)
+
+        val followUp = controller.reopenAgendaForFollowUp(id)
+        assertEquals("follow-up-1", followUp.activeAgendaItemId)
+        assertEquals(4, followUp.agenda.size)
+        assertEquals(3, followUp.completedAgendaItemIds.size)
+    }
+
     @Test fun refusesTwoConcurrentBoardMeetings() {
         val controller = controller()
         controller.create(meetingId(), BoardTeamId.NORMAL, "First", listOf(
