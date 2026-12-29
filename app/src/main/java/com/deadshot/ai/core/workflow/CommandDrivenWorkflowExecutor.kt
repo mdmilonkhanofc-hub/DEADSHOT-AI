@@ -16,6 +16,8 @@ import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.motion.MotionEvent
 import com.deadshot.ai.core.motion.MotionEventType
 import com.deadshot.ai.core.motion.MotionRuntime
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.skills.SkillRegistry
 
@@ -59,6 +61,7 @@ class CommandDrivenWorkflowExecutor(
     private val motionRuntime: MotionRuntime? = null
 ) {
     private val profileById = profiles.associateBy { it.id }
+    private val motionSequences = ConcurrentHashMap<String, AtomicLong>()
     private val mutablePendingApproval = MutableStateFlow<PendingWorkflowApproval?>(null)
     val pendingApproval: StateFlow<PendingWorkflowApproval?> = mutablePendingApproval.asStateFlow()
     private var suspendedWorkflow: SuspendedWorkflow? = null
@@ -275,18 +278,6 @@ class CommandDrivenWorkflowExecutor(
         return true
     }
 
-    private fun executeWithMotion(
-        plan: WorkflowPlan,
-        ownerApprovedStepIds: Set<String> = emptySet(),
-        sensitivity: DataSensitivity,
-        resumeResults: List<WorkflowStepResult> = emptyList(),
-        ownerCommandContext: String
-    ): WorkflowExecutionResult {
-        // This helper is intentionally synchronous only for event emission;
-        // actual workflow execution remains in the suspend method below.
-        throw UnsupportedOperationException("Use executeWithMotionSuspending.")
-    }
-
     private suspend fun executeWithMotion(
         plan: WorkflowPlan,
         ownerApprovedStepIds: Set<String> = emptySet(),
@@ -296,9 +287,8 @@ class CommandDrivenWorkflowExecutor(
     ): WorkflowExecutionResult {
         val runtime = motionRuntime
         val taskId = "workflow-" + plan.id
-        var sequence = 0L
         fun emit(type: MotionEventType) {
-            sequence += 1L
+            val sequence = motionSequences.computeIfAbsent(taskId) { AtomicLong(0L) }.incrementAndGet()
             runtime?.dispatch(
                 MotionEvent(
                     taskId = taskId,
@@ -308,7 +298,7 @@ class CommandDrivenWorkflowExecutor(
                 )
             )
         }
-        return workflows.execute(
+        val result = workflows.execute(
             plan = plan,
             ownerApprovedStepIds = ownerApprovedStepIds,
             sensitivity = sensitivity,
@@ -335,6 +325,10 @@ class CommandDrivenWorkflowExecutor(
                 }
             }
         )
+        if (result.status != WorkflowStatus.PAUSED_FOR_APPROVAL) {
+            motionSequences.remove(taskId)
+        }
+        return result
     }
 
     private fun captureApprovalIfNeeded(
