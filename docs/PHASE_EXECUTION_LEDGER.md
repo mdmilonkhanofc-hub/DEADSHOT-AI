@@ -1,76 +1,61 @@
-# Phase execution ledger
+# Phase Execution Ledger — DEADSHOT AI
 
-Plan: Unified Master Architecture v4.0 — exactly 10 phases  
-Branch: implementation/v3.4-foundation  
-Source implementation HEAD at the last code commit: 5f20cee349010ffa47cb7afee7dca43a675b9a6b  
-Audit scope: current source tree, app composition root, screens, adapters, Android manifest/build configuration, motion bindings, cancellation/side-effect boundaries, live dashboard data wiring and test inventory. No exact-head build/test or target-device acceptance is claimed.
+**Single execution plan:** docs/THREE_PHASE_EXECUTION_PLAN_BN.md  
+**Status snapshot:** docs/THREE_PHASE_EXECUTION_STATUS.md  
+**Active branch:** execution/three-phase-plan  
+**Rule:** one active phase at a time; no CI dispatch before all three phases are complete.
 
-## Current implementation evidence (2026-12-29)
+## Plan setup record
 
-- Current source implementation commit: `5f20cee349010ffa47cb7afee7dca43a675b9a6b`.
-- The Chat dashboard is live-state driven, compact by default, and exposes ten phase evidence rows. It does not mark a phase complete: Phase 10 explicitly shows integrated CI, physical Android 11 acceptance, signed release and rollback as not verified.
-- The dashboard reads ProviderSettingsViewModel, AudioRuntimeViewModel, MemoryRuntimeViewModel and McpServerSettingsViewModel state alongside capability, professional-skill, motion-binding and specialist-worker registries.
-- Cancellation/side-effect hardening added after the prior ledger snapshot: executable skill cancellation propagation; mission cancellation transitions and NonCancellable journal persistence; workflow terminal motion events; provider, voice, memory, MCP, GitHub and owner-authority view-model cancellation handling; cancellable Google OAuth token refresh; MCP secret rollback; cancellation-safe memory context retrieval; WorkManager schedule cancellation and NEEDS_REVIEW receipt handling.
-- Added three JVM test cases: two skill cancellation propagation cases and one mission cancellation-transition case. They are source additions only until an exact-head test run succeeds.
-- Current repository inventory at the source implementation HEAD: 164 production Kotlin files, 56 JVM test files and 6 Android instrumentation Kotlin files.
-- Latest Creator media delta: the registered thumbnail skill creates cinematic/editorial/minimal 1280×720 JPEGs from a trusted timeline frame, writes each atomically and verifies the complete set with path confinement, byte bounds, JPEG dimensions/MIME and SHA-256 read-back. Timeline chart/map payloads are typed, claim-linked and persisted compatibly; the Canvas renderer progressively reveals chart bars and schematic WGS84 route paths. The scene planner loads each advertised PENDING claim from the host evidence ledger, supplies bounded exact source excerpts as untrusted data, and rejects every chart value or map coordinate that cannot be matched numerically to the supporting excerpt for that same claim. New test sources cover renderer frame progression, validation, claim links, codec compatibility, payload bounds and evidence matching but remain unrun.
-- These changes improve source-level reliability but do not change the accepted phase count. **Accepted complete remains 0/10** until integrated feature/motion tests, exact-head build, Android 11 acceptance and required release evidence pass.
+- New execution branch created from the existing implementation source branch.
+- New three-phase plan committed.
+- README updated to point at the new plan and state the current feature boundaries.
+- Implementation status rewritten from the old phase model to the new three-phase status.
+- Old versioned execution-plan document removed from this execution branch.
+- No application source code was changed as part of plan setup.
+- No Gradle build, unit-test task, instrumentation test, APK build or GitHub Actions workflow was run as part of plan setup.
 
-- Dashboard completion semantics were hardened: a phase cannot display as accepted from runtime activity, model availability or adapter registration. The new `PhaseAcceptanceLedger` requires feature implementation, integration, motion, real behavior, passing automated tests and target-device acceptance for every phase; Phase 10 additionally requires security review and release/rollback evidence. Initial accepted count remains 0/10 because no complete evidence bundle exists.
-- Shared `MotionRuntime` task-sequence history is capped at 256 retained task IDs to prevent unbounded growth during long-running sessions while preserving the active task. New tests cover the retention bound and stale-event protection. These test sources have not been run by the Gradle suite.
+## Phase acceptance register
 
-- Mission safety hardening now blocks direct step resumption from `AWAITING_APPROVAL`; the exact owner grant is verified at mission transition and atomically resumes only the bound step. Pending approval remains enforced when a mission is paused and later resumed. Approval IDs cannot be reused, requested steps must have verified dependencies, and a mission cannot enter `COMPLETED` until every step is `VERIFIED` with a nonblank evidence reference. New policy tests cover these gates; Gradle execution remains deferred.
-- Workflow approval durability was expanded: versioned checkpoints now retain the exact workflow plan, bounded adapter outputs and complete verifier receipts; restore checks exact task identity, instruction/input hash, output hash, dependency closure and schema. Pending high-risk approval is persisted with AES-GCM under an Android Keystore key; its request digest binds the plan, selected step, owner command, data sensitivity, expiry and originating schedule. The approval is consumed through a durable in-progress marker before executing the external step. If the app dies after consumption, the UI restores a manual-recovery card instead of replaying the external action; expired, unconsumed approvals are separately identified.
-- Scheduled approval is now reconciled with the encrypted WorkManager schedule record. Schedule status includes `APPROVAL_EXECUTING`; the owner approval path atomically claims it once, persists verified/ambiguous outcomes, stops rejected or recovery-required work, and re-enqueues periodic work only after independently verified completion. Stale workers may update only a still-`RUNNING` record and interrupted `RUNNING` work is not automatically replayed. Chat approval/recovery state and the System Dashboard Phase 6 row are wired to live StateFlow; scheduled status rendering distinguishes claimed approval and review state. Test sources were added for checkpoint round-trip/tamper cases, encrypted approval process-restart/replay guard and schedule approval claim/fail-closed outcome. None of these test sources has been executed yet.
-
-- Creator Audio/Timeline continuation was fast-forward integrated from `feat/motion-studio-v4-code-audio` onto this branch (four commits ahead, zero behind). The resulting `CreatorTimelineEditorSkill` is registered in `AppContainer` and its catalogue entry; owner-approved soundtrack stems are validated and tied to the master output through a SHA-256 receipt; `CreatorMotionCodeCompiler` is connected to timeline materialization and Canvas rendering. This is source integration, not test acceptance.
-- The feature branch added three JVM test files/updates for timeline editing, soundtrack manifest validation and sound-design receipt integrity. They remain unrun at this exact head.
-
-- Creator Timeline Editor cancellation is now explicit: `CancellationException` propagates through the Skill boundary, and encrypted timeline save plus previous-preview approval revocation run inside one `NonCancellable` local commit. This prevents Mission Stop from being swallowed as a failed `Result`; exact-head tests are still pending.
-
-## Current phase assessment
-
-**Accepted complete phases: 0/10.** Phases 1–9 now have source implementations in more areas than the previous ledger recorded, but none meets the complete integrated test and target-device acceptance gate. Phase 10 remains incomplete. A registered adapter, profile, navigation route, or generated artifact is not itself proof that the complete phase works end-to-end.
-
-| Phase | Status | Source-verified implementation | Remaining acceptance blockers |
+| Phase | State | Start condition | Acceptance evidence |
 |---|---|---|---|
-| 1. Repository Truth, Android Foundation & Product Shell | IN PROGRESS | Android app module, SDK 37 / target 36 / min 30, Compose, Room, DI, three permanent destinations (Chat, History, Settings), Browser and Document Studio as Chat-launched contextual surfaces, saved destination state, toolbar/system Back return, searchable chat history, Settings GitHub connector entry, branded launcher icon, encrypted owner authority and schedule manager UI. | Security information remains within Settings rather than a separate permanent destination; Settings is still a large multi-section screen. Full lifecycle, accessibility, navigation restoration/rotation tests, dependency/SBOM/licence audit and target-device acceptance remain open. |
-| 2. Motion, Interaction & Frontend Presentation Platform | IN PROGRESS | App-owned display-frame clock and elapsed-frame entrance easing independent of Android global animator scale; Drawer open/close uses a fixed app-owned Compose MotionDurationScale; layered energy-core Orb; animated permanent/contextual page transitions, chat/history message arrival and auto-scroll, Debate, approvals, screen status, active characters, Settings panels, Studio and Browser. Studio/MCP/provider/owner-autonomy/GitHub loading cues use app-clock spinner/progress renderers. Registered professional skills receive version-bound motion profiles and workflow event classes. Reduced/low-resource profiles remain REDUCED rather than STATIC. | Still needs exact-head visual regression, sustained-frame performance and system-scale-zero checks on the target phone, full screen-reader evaluation, complete avatar/TTS lip-sync, and coverage of every domain-specific interaction/state. Frame-clock battery/thermal impact and low-memory behavior are unverified. |
-| 3. Bengali Voice, Audio Runtime & Realtime Multimodal Perception | IN PROGRESS | Real sherpa-onnx/Whisper ASR, streaming wake-word/VAD, optional environment audio processor, microphone foreground service, Android TTS and WAV narration engine. Chat composer starts/stops the foreground microphone service through the AudioRuntimeViewModel and Android permission flow; Settings retains detailed voice/model controls. Voice transcription/session callbacks propagate CancellationException and restore non-error audio UI state when the owner cancels. Live screen capture/change sampling and on-device OCR/insight are also present. | No bundled offline speech weights; model installation relies on verified downloads or Android-installed speech voices. Bangla TTS voice availability is device-dependent. Barge-in, full media/file ingestion, long-session reliability and physical-device voice acceptance remain open. |
-| 4. Master Brain, Fast Decision Engine & Provider Gateway | IN PROGRESS | MasterBrain, privacy-aware ModelRouter, on-device llama.cpp/Qwen runtime, OpenRouter free-only provider, dynamic quota/zero-price checks, encrypted provider key vault, owner-scoped task execution and non-payment standing authority. Chat dashboard reads local-model and provider state, encrypted-key presence and live free-tier quota from runtime/view-model state; credential lookup preserves cancellation. | Owner setup/model import still required; end-to-end provider failover, streaming/cancellation, budget telemetry, cloud error recovery and sustained low-resource device benchmarks remain unverified. |
-| 5. Encrypted Memory, RAG, Knowledge Graph & Context Intelligence | IN PROGRESS | Android Keystore AES-GCM owner memory and encrypted mission/project stores; bounded candidate retrieval with local BM25 re-ranking and Bengali Unicode tokenization; context compiler labels owner memory as untrusted/stale and separates capability metadata from factual evidence. Suspend memory/knowledge retrieval now propagates cancellation instead of silently falling back after owner Stop. | BM25 is lexical re-ranking, not neural/vector RAG. A full document ingestion/provenance pipeline, entity/relationship knowledge graph, claim citations, inspect/correct/export/delete lifecycle and target-device performance tests remain incomplete. |
-| 6. Unified Skills, Specialist Agents, Mission Execution & Characters | IN PROGRESS | 21 professional skill profiles: 18 engine-integrated source paths and 3 model-assisted text-only paths; 16 specialist worker-role adapters; bounded parallel worker execution; encrypted mission DAG/journal; 12 character identities and Debate runtime; encrypted WorkManager schedule records and background command worker. Chat's active foreground command and pending owner-approval operation retain cancellable Jobs; owner Stop maps cancellation to explicit CANCELLED state, persists the mission terminal state in a NonCancellable journal write, and reports that prior external side effects must be checked. Workflow motion receives terminal CANCELLED/FAILED events. Scheduled work now fails closed without independent verification; approval checkpoints persist exact plans, bounded outputs and receipts under AES-GCM/Android Keystore, restore after process death, bind to the originating schedule and use an execution-in-progress marker. Schedule approval has an atomic one-time claim, recovery/expiry state, stale-worker guards and review-only outcomes; Chat approval/recovery and Dashboard Phase 6 status are live-wired. Story/script/storyboard outputs remain persisted text/planning artifacts, not rendered media. | End-to-end validation is deferred: run checkpoint codec/JVM and Keystore/WorkManager instrumentation tests at the final exact-head convergence point; exercise app process-death before/after approval, duplicate taps, cancellation, expiry, schedule deletion, periodic continuation and remote postcondition reconciliation on API 30. Independent verifiers/Boardroom and several adapter/device acceptances remain incomplete. |
-| 7. MCP, OAuth, Connectors, Git & Power Library | IN PROGRESS | MCP Streamable HTTP client/gateway, owner allowlist, schema validation and encrypted credentials; MCP credential replacement rolls back the previous secret in a NonCancellable cleanup when setup is cancelled; Google Identity OAuth/YouTube API with cancellable token refresh; private-first upload with separate public visibility approval; Settings-based GitHub fine-grained PAT verify/rotate/refresh/remove flow using Android Keystore-backed ApiKeyVault; fixed-origin GitHub REST adapter for identity, repository/branch/commit listing, branch creation, bounded repository-tree listing and branch comparison, bounded file reads/writes with SHA, issue creation and pull-request listing/creation; registered GitHub repository skill with approval gate for branch/file/issue/PR mutations. | Not a native Git clone/object database or local merge engine; branch comparison is a bounded GitHub REST comparison, not an arbitrary local diff. No branch deletion, complete GitHub Actions/workflow management, general OAuth/PKCE connector centre, source/skill intake quarantine, SBOM/licence scanning or rollback workflow. External account scopes and real credential acceptance remain owner/device gates. |
-| 8. Browser Automation, Native Android Operator & Screen Intelligence | IN PROGRESS | Sandboxed HTTPS WebView screen with visible DOM inspection, exact-label click, bounded field entry, scroll, SSL failure rejection, no JS bridge/file access, third-party cookies disabled and downloads blocked. Browser financial actions require a one-time approval bound to URL/title/visible DOM snapshot. Native Android path includes exact app launch, visible text tap, safe text entry, scroll, navigation and owner-requested screen intelligence. | Not full device control: accessibility tree is incomplete for custom/protected UI, secure surfaces remain inaccessible, all Android system permissions require owner action, and postcondition verification is limited. Browser is constrained WebView automation, not full Playwright/Chrome automation; downloads and multi-tab sessions are not implemented. |
-| 9. Research, Documents, Productivity, Creator & Media Delivery | IN PROGRESS | Crossref/Europe PMC research adapter; creator WAV narration, owner-approved soundtrack stem loading and hash-bound sound-design receipts, PCM mix, frame-accurate visual timeline editing (bounded move/trim), declarative Motion Code Canvas rendering, timeline materialization, animated MP4 preview/export, rights and QA adapters; YouTube private upload and separate visibility approval. Document Studio generates paginated PDF and real DOCX/XLSX OOXML packages; bounded SAF import reads DOCX, XLSX, CSV and TXT. Thumbnail skill produces three trust-validated JPEG variants with aggregate read-back verification. Timeline chart/map payloads now persist with claim IDs, are range-validated and render as progressive Canvas bars / schematic coordinate routes; scene planner obtains exact excerpts from the local host evidence ledger for pending claim IDs; host logic requires each numeric value/coordinate to match that exact claim excerpt. | PDF import/OCR is unsupported; Office import is bounded text extraction, not full-fidelity editing or spreadsheet formula/chart recalculation. General text-to-image/image editing, chart/map basemap rendering, full editing operations beyond bounded visual clip move/trim (split/reorder/transitions/title editing), automated licensed music/SFX sourcing, LUFS mastering, verified 2K/Shorts rendering, landscape/vertical re-layout, media library and publish recovery remain incomplete. Thumbnail/chart/map test sources are present but unrun. |
-| 10. Security, Reliability, Performance, Device Acceptance & Release | IN PROGRESS | Several fail-closed boundaries exist: Keystore AES-GCM stores, bounded workers, HTTPS-only browser policy, exact device command parser, sensitive-field blocklist, owner approval and manual-only CI workflow. | No complete threat model/security audit, dependency SBOM/licence scan, resource governor, 200-task evaluation, integrated build/test matrix, API 30 physical phone acceptance, signed release, checksum and rollback evidence. |
+| 1 — Core Intelligence, Specialist Agents and Dual Character | NOT_STARTED | Plan setup recorded | Pending |
+| 2 — Real Agent Board Meeting and Full Capability Integration | BLOCKED | Phase 1 accepted | Pending |
+| 3 — System-wide Hardening, Device Acceptance and Release | BLOCKED | Phase 2 accepted | Pending |
 
-## Repository inventory observed at audited HEAD
+## Phase implementation records
 
-- 164 production Kotlin source files.
-- 56 JVM test source files and 6 Android instrumentation test source files.
-- 21 professional skill profiles: 18 engine-integrated source paths and 3 model-assisted text-only paths; 16 specialist worker-role adapters. Integrated source readiness is not target-device verification.
-- No bundled audio model weights were found under app/src/main/assets; the audio runtime uses verified model packs or platform-provided voices.
-- Permanent app destinations: Chat, History and Settings. Browser and Document Studio are temporary Chat-launched surfaces.
-- Permanent app navigation is Chat, History and Settings; Browser and Document Studio are contextual Chat-launched surfaces. Chat includes a collapsed-by-default ten-phase operational dashboard with actual provider/quota, voice, memory, MCP, skill/motion, agent, browser/device, screen-share and Creator adapter evidence; its text expressly distinguishes live/source readiness from phase acceptance. Chat includes real microphone permission/start/stop and owner Stop controls. Settings exposes GitHub connector credential management. Document Studio supports bounded DOCX/XLSX/CSV/TXT import and PDF/DOCX/XLSX export. Creator thumbnail skill emits three distinct 1280×720 local JPEG variants from a validated timeline frame and verifies the set by read-back; general image-generation inference is not implemented.
-- Motion source includes the app-owned frame clock, fixed Drawer transition scale, message scroll, loading/progress renderers and skill-state bindings; frame pacing, battery/thermal impact, accessibility and low-memory behavior are not measured on target hardware.
-- Current branch build, unit tests, Android instrumentation and APK have not been run for source implementation HEAD 5f20cee349010ffa47cb7afee7dca43a675b9a6b. GitHub Actions is manual-dispatch only; the connected GitHub tool surface does not expose workflow dispatch, so no exact-head run was triggered.
+### Phase 1
+- Start commit: not started
+- End commit: pending
+- Changed source paths: pending
+- Behaviour and wiring evidence: pending
+- Targeted checks: pending
+- Defects/dependencies: pending
+- Acceptance: NOT ACCEPTED
 
-## Deferred verification register
+### Phase 2
+- Start commit: blocked by Phase 1
+- End commit: pending
+- Changed source paths: pending
+- Behaviour and wiring evidence: pending
+- Targeted checks: pending
+- Defects/dependencies: pending
+- Acceptance: NOT ACCEPTED
 
-| Item | Evidence | Treatment |
-|---|---|---|
-| JVM tests / debug APK | Older workflow run #23 passed on an earlier SHA only. | Not valid evidence for current source. Run after code convergence. |
-| Android 11 instrumentation | Historical run #25 failed at Android-test compilation because of an unresolved Compose assertion import; that invalid import is removed. Current sources cover navigation, History search, microphone, Settings GitHub controls, PDF output, DOCX/XLSX round-trip, importer boundaries, three-variant thumbnail decode/dimensions/distinctness, and chart/map Canvas frame progression. JVM test sources also cover claim-excerpt numeric matching and PENDING-only source gates. The thumbnail instrumentation test and cancellation/mission JVM tests are source additions only; none have been run on this HEAD. | Run one exact-head Android 11 instrumentation job after implementation convergence. |
-| Physical Android 11 phone | No current acceptance evidence. | Complete real microphone permission/capture, accessibility, WebView, file picker, Keystore, scheduler and media acceptance on API 30. |
-| Current branch build, unit tests and APK | Not run for source implementation HEAD 5f20cee349010ffa47cb7afee7dca43a675b9a6b. | No current build-pass claim or APK artifact exists; run one coordinated exact-head validation after implementation convergence. |
+### Phase 3
+- Start commit: blocked by Phase 2
+- End commit: pending
+- Changed source paths: pending
+- Security/device/release evidence: pending
+- Final CI/clean run: LOCKED
+- Artifact/checksum/signing/rollback evidence: pending
+- Acceptance: NOT ACCEPTED
 
-## Execution notes
+## CI lock
 
-- All changes remain on implementation/v3.4-foundation; main remains untouched.
-- Repository/static source consistency has been reviewed for the described work. No claim is made that the current branch passes Gradle compilation, emulator instrumentation, or physical-device acceptance.
-- GitHub Actions is manual-dispatch only during the implementation window.
-- Do not treat source presence, skill profile readiness, UI copy or generated plans as successful execution evidence.
-- System animator scale is not a kill switch for app-owned motion. This is a deliberate owner requirement; app-level low-resource/reduced-intensity motion remains active but restrained.
-- Standing non-payment authority is now default-OFF on unconfigured installs; only an explicit Settings choice may enable it. The accepted complete count remains 0/10 until integrated automated and target-device gates pass.
-- Run one coordinated integrated build/test/CI matrix after implementation convergence; repair failures before making any release-readiness claim.
+The Android foundation workflow is manual workflow_dispatch-only. It must not be dispatched during Phase 1 or Phase 2, nor during Phase 3 implementation. The final consolidated CI/clean run becomes eligible only after the implementation and pre-CI review of all three phases are complete. Every CI run must record its workflow URL, tested commit SHA, job conclusions and artifact checksum.
+
+## History of this ledger
+
+The prior multi-phase ledger is superseded by this three-phase execution model and is not an active instruction set. Previous code and tests remain source material to inspect; previous phase counts and completion claims do not transfer automatically.
