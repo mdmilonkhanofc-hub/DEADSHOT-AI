@@ -28,7 +28,8 @@ data class PersonalAgentConversationReply(
 class PersonalAgentConversationRuntime(
     private val router: PersonalAgentCommandRouter,
     private val chats: ChatRepository,
-    private val speech: AndroidSpeechOutput
+    private val speech: AndroidSpeechOutput,
+    private val memory: EncryptedPersonalAgentMemoryStore
 ) {
     private val mutexByAgent = PersonalAgentCatalog.all.associate { it.id to Mutex() }
     private val mutableActiveAgentId = MutableStateFlow<String?>(null)
@@ -77,14 +78,14 @@ class PersonalAgentConversationRuntime(
             val assistantSource = "personal-agent:" + agentId + ":assistant"
             chats.add("user", clean, userSource)
 
-            // Rebuild only this Agent's recent transcript. Other employee memory is never mixed in.
-            val previous = chats.observeRecent(MAX_HISTORY_MESSAGES).first()
-                .filter { it.source == userSource || it.source == assistantSource }
-                .takeLast(MAX_AGENT_TURNS)
-            val context = previous.joinToString("\n\n") { message ->
-                (if (message.source == userSource) "OWNER" else profile.displayName) +
-                    ": " + message.content.take(MAX_TURN_CHARS)
+            // Retrieve only this Agent's separately encrypted Android Keystore partition.
+            val memoryPartition = memory.partition(agentId)
+            val previous = memoryPartition.recent(MAX_AGENT_TURNS)
+            val context = previous.joinToString("\n\n") { turn ->
+                (if (turn.role == "owner") "OWNER" else profile.displayName) +
+                    ": " + turn.text.take(MAX_TURN_CHARS)
             }.take(MAX_CONTEXT_CHARS)
+            memoryPartition.append(role = "owner", text = clean)
 
             val intent = PersonalAgentRequestClassifier.classify(clean)
             mutablePresenceStates.value = mutablePresenceStates.value + (
@@ -103,6 +104,7 @@ class PersonalAgentConversationRuntime(
                 val response = result.text.trim().take(MAX_RESPONSE_CHARS)
                 require(response.isNotBlank()) { "The Agent returned an empty response." }
                 chats.add("assistant", response, assistantSource)
+                memoryPartition.append(role = "agent", text = response)
 
                 var voiceCompleted = false
                 var voiceReason: String? = null
@@ -148,7 +150,6 @@ class PersonalAgentConversationRuntime(
         private const val MAX_TURN_CHARS = 4_000
         private const val MAX_RESPONSE_CHARS = 6_000
         private const val MAX_CONTEXT_CHARS = 8_000
-        private const val MAX_HISTORY_MESSAGES = 250
         private const val MAX_AGENT_TURNS = 16
     }
 }
