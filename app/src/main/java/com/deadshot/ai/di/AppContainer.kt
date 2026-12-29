@@ -7,6 +7,7 @@ import androidx.room.Room
 import com.deadshot.ai.core.brain.LocalCommandParser
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.brain.MasterBrain
+import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
 import com.deadshot.ai.core.audio.AudioCaptureController
@@ -51,9 +52,13 @@ import com.deadshot.ai.core.skills.SkillMotionManifest
 import com.deadshot.ai.core.skills.SkillMotionState
 import com.deadshot.ai.core.skills.SkillMotionTestVector
 import com.deadshot.ai.core.skills.SkillRegistrationService
+import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
+import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.ui.ChatViewModel
 import com.deadshot.ai.ui.ProviderSettingsViewModel
 import com.deadshot.ai.ui.AudioRuntimeViewModel
+import com.deadshot.ai.ui.MemoryRuntimeViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -104,6 +109,8 @@ class AppContainer(context: Context) {
     private val chats = ChatRepository(database.messages())
     private val notes = LocalNoteRepository(database.notes())
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles()
+    val professionalSkillRegistry = SkillRegistry()
+    val taskOrchestrator = TaskOrchestrator(professionalSkillRegistry)
     val capabilityRegistry = CapabilityRegistry(emptyList())
     val executableSkillRegistry = ExecutableSkillRegistry(capabilityRegistry, motionProfiles, SentinelPolicyGateway())
     private val skillRegistration = SkillRegistrationService(SkillMotionCompiler(), motionProfiles, capabilityRegistry)
@@ -142,6 +149,29 @@ class AppContainer(context: Context) {
             riskLevel = RiskLevel.LOW, requiresOwnerApproval = false
         )
         executableSkillRegistry.register(LocalNoteSkill(notes))
+        val modelAssistedTextIds = setOf(
+            "documentary_story_architect",
+            "documentary_scriptwriter",
+            "cinematic_storyboard_director",
+            "motion_graphics_typography",
+            "thumbnail_metadata_strategist",
+            "copyright_licensing_auditor",
+            "documentary_quality_controller",
+            "youtube_channel_analyst",
+            "project_memory_archivist",
+            "workflow_orchestrator"
+        )
+        val textOnlyProfiles = professionalSkillProfiles.map { profile ->
+            if (profile.id in modelAssistedTextIds) {
+                profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
+            } else profile
+        }
+        ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
+            registry = professionalSkillRegistry,
+            profiles = textOnlyProfiles,
+            generate = { request -> masterBrain.generate(request) },
+            excludedSkillIds = setOf("android_device_operator")
+        )
     }
 
     private val execution = ExecutionController(

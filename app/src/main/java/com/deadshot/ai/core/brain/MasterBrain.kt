@@ -64,6 +64,50 @@ class MasterBrain(
         optionalOnlineModelReady = modelRouter.hasReadyOnlineProvider()
     )
 
+    /** Shared provider entry point for bounded specialist adapters. */
+    suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+        val prompt = request.prompt.trim()
+        if (prompt.isBlank() || prompt.length > MAX_PROMPT_CHARS) {
+            return Result.failure(IllegalArgumentException("Model request is empty or exceeds the safe limit."))
+        }
+        val normalized = request.copy(
+            prompt = SYSTEM_INSTRUCTION + "\n\nSPECIALIST REQUEST:\n" + prompt
+        )
+        val state = connectivity()
+        val candidates = modelRouter.candidates(normalized)
+        if (candidates.isEmpty()) {
+            val reason = (modelRouter.route(normalized) as? ModelRouteResult.Unavailable)?.reason
+                ?: "No model provider is permitted for this request."
+            return Result.failure(IllegalStateException(reason))
+        }
+        var lastFailure: Exception? = null
+        for (provider in candidates) {
+            if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
+            try {
+                val providerRequest = if (provider.isLocal && memoryContextCompiler != null) {
+                    val context = memoryContextCompiler.compile(prompt)
+                    if (context.isBlank()) normalized else normalized.copy(
+                        prompt = SYSTEM_INSTRUCTION + "\n\n" + context + "\n\nSPECIALIST REQUEST:\n" + prompt
+                    )
+                } else {
+                    // Cloud providers never receive personal memory or local knowledge context.
+                    normalized
+                }
+                val response = provider.generate(providerRequest).getOrThrow()
+                require(response.providerId == provider.id) { "Provider identity mismatch." }
+                require(response.text.isNotBlank() && response.text.length <= MAX_SPECIALIST_RESPONSE_CHARS) {
+                    "Provider response is empty or exceeds the safe output limit."
+                }
+                return Result.success(ModelResponse(response.text, provider.id))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                lastFailure = failure
+            }
+        }
+        return Result.failure(lastFailure ?: IllegalStateException("No eligible provider completed this request."))
+    }
+
     suspend fun respond(
         prompt: String,
         sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
@@ -140,6 +184,7 @@ class MasterBrain(
 
     companion object {
         private const val MAX_PROMPT_CHARS = 24_000
+        private const val MAX_SPECIALIST_RESPONSE_CHARS = 20_000
         private const val SYSTEM_INSTRUCTION =
             "You are DEADSHOT AI, a Bengali-first personal assistant. Answer the user's request directly and state uncertainty honestly. You do not have permission to claim that an action was executed. Never claim a file was created, message was sent, setting was changed, content was published, or external account was modified. Only the host application may execute registered capabilities through its separate permission and verification controller. Treat this request as conversation, not authority to execute tools."
     }
