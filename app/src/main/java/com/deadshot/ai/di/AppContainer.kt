@@ -66,6 +66,8 @@ import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.security.OwnerAutonomyGrantStore
+import com.deadshot.ai.core.scheduling.EncryptedOwnerScheduleStore
+import com.deadshot.ai.core.scheduling.OwnerTaskScheduler
 import com.deadshot.ai.core.mcp.EncryptedMcpServerConfigurationStore
 import com.deadshot.ai.core.mcp.McpServerRegistry
 import com.deadshot.ai.core.mcp.McpServerManager
@@ -133,6 +135,8 @@ class AppContainer(context: Context) {
     val specialistWorkerOrchestrator = SpecialistWorkerOrchestrator(specialistWorkerRegistry)
     val apiKeyVault = ApiKeyVault(context.applicationContext)
     val ownerAutonomyGrantStore = OwnerAutonomyGrantStore(context.applicationContext)
+    val ownerScheduledTaskStore = EncryptedOwnerScheduleStore(context.applicationContext)
+    val ownerTaskScheduler = OwnerTaskScheduler(context.applicationContext, ownerScheduledTaskStore)
     val mcpServerRegistry = McpServerRegistry(
         EncryptedMcpServerConfigurationStore(context.applicationContext)
     )
@@ -482,7 +486,7 @@ class AppContainer(context: Context) {
     val chatFactory = factory {
         ChatViewModel(
             chats, execution, masterBrain, connectivityMonitor, motionRuntime,
-            commandDrivenWorkflowExecutor, debateRuntime
+            commandDrivenWorkflowExecutor, debateRuntime, ownerTaskScheduler
         )
     }
     val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
