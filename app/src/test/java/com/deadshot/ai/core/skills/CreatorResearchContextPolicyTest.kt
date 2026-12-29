@@ -12,18 +12,24 @@ import com.deadshot.ai.core.media.CreatorResearchEvidence
 class CreatorResearchContextPolicyTest {
     @Test
     fun researchContextIsBoundedToFourThousandCharacters() {
-        val source = "evidence ".repeat(1_000)
-        val bounded = CreatorResearchContextPolicy.bounded(source)
-        assertEquals(CreatorResearchContextPolicy.MAX_CHARS, bounded.length)
+        val records = (1..20).map { index ->
+            evidence("clm_$index", "evidence ".repeat(120))
+        }
+        val context = CreatorResearchContextPolicy.format(records)
+        assertTrue(context.length <= CreatorResearchContextPolicy.MAX_CHARS)
     }
 
     @Test
     fun researchContextRemovesControlCharactersButPreservesLineBoundaries() {
-        val bounded = CreatorResearchContextPolicy.bounded(
+        val record = evidence(
+            "clm_control",
             "Claim A: 42\u0000\u0001\nClaim B: 84\tunits"
         )
-        assertTrue(bounded.contains("Claim A: 42\nClaim B: 84\tunits"))
-        assertFalse(bounded.any { Character.isISOControl(it) && it != '\n' && it != '\r' && it != '\t' })
+        val context = CreatorResearchContextPolicy.format(listOf(record))
+        assertTrue(context.contains("Claim A: 42\nClaim B: 84\tunits"))
+        assertFalse(context.any {
+            Character.isISOControl(it) && it != '\n' && it != '\r' && it != '\t'
+        })
     }
 
     @Test
