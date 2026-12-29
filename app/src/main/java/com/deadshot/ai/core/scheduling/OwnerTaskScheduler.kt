@@ -90,17 +90,46 @@ class OwnerTaskScheduler(
     /** Move a worker-owned record to the explicit owner-approval state. */
     suspend fun markAwaitingApproval(id: String, message: String): Boolean {
         val current = store.find(id) ?: return false
-        if (current.status !in setOf(OwnerScheduleStatus.RUNNING, OwnerScheduleStatus.AWAITING_APPROVAL)) {
-            return false
+        var transitioned = false
+        store.update(id) { task ->
+            if (task.status !in setOf(
+                    OwnerScheduleStatus.RUNNING,
+                    OwnerScheduleStatus.APPROVAL_EXECUTING,
+                    OwnerScheduleStatus.AWAITING_APPROVAL
+                )
+            ) {
+                task
+            } else {
+                transitioned = true
+                task.copy(
+                    enabled = false,
+                    status = OwnerScheduleStatus.AWAITING_APPROVAL,
+                    lastResult = message.take(MAX_RESULT_CHARS)
+                )
+            }
         }
-        store.update(id) {
-            it.copy(
-                enabled = false,
-                status = OwnerScheduleStatus.AWAITING_APPROVAL,
-                lastResult = message.take(MAX_RESULT_CHARS)
-            )
+        return transitioned
+    }
+
+    /**
+     * Atomically claims an owner approval so a stale worker, second tap or
+     * concurrent cancellation cannot also start the same scheduled action.
+     */
+    suspend fun claimApprovalExecution(id: String): OwnerScheduledTask? {
+        return try {
+            store.update(id) { task ->
+                check(task.status == OwnerScheduleStatus.AWAITING_APPROVAL) {
+                    "Scheduled task is not waiting for owner approval."
+                }
+                task.copy(
+                    enabled = false,
+                    status = OwnerScheduleStatus.APPROVAL_EXECUTING,
+                    lastResult = "Owner approval claimed; exact workflow step is executing."
+                )
+            }
+        } catch (failure: IllegalStateException) {
+            null
         }
-        return true
     }
 
     /**
@@ -119,6 +148,9 @@ class OwnerTaskScheduler(
         val shouldRepeat = outcome == OwnerScheduleStatus.COMPLETED &&
             store.find(id)?.intervalMillis != null
         val updated = store.update(id) { task ->
+            check(task.status == OwnerScheduleStatus.APPROVAL_EXECUTING) {
+                "Scheduled owner approval is no longer the active execution."
+            }
             task.copy(
                 enabled = shouldRepeat,
                 status = if (shouldRepeat) OwnerScheduleStatus.SCHEDULED else outcome,
@@ -324,8 +356,12 @@ class OwnerScheduledTaskWorker(
         val completedAt = System.currentTimeMillis()
         val continuePeriodic = OwnerScheduleOutcomePolicy.shouldContinuePeriodic(record, status)
         try {
-            store.update(scheduleId) {
-                it.copy(
+            store.update(scheduleId) { current ->
+                // The Chat approval/recovery path may already have claimed or
+                // reconciled this run. A stale worker result must not overwrite it.
+                if (current.status != OwnerScheduleStatus.RUNNING) {
+                    current
+                } else current.copy(
                     status = if (continuePeriodic) OwnerScheduleStatus.SCHEDULED else status,
                     enabled = continuePeriodic,
                     runAtEpochMillis = if (continuePeriodic) {
