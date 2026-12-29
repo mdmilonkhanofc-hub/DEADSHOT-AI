@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 class ChangedFrameAnalysisWorker(
     private val recognize: suspend (ByteArray) -> LocalScreenOcrResult,
     private val isSessionActive: () -> Boolean,
-    private val onResult: (capturedAtEpochMillis: Long, result: LocalScreenOcrResult) -> Unit,
+    private val onResult: suspend (capturedAtEpochMillis: Long, result: LocalScreenOcrResult) -> Unit,
     private val onError: (capturedAtEpochMillis: Long, message: String) -> Unit,
     dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : AutoCloseable {
@@ -68,7 +68,6 @@ class ChangedFrameAnalysisWorker(
                 if (isSessionActive()) {
                     val result = recognize(next.bytes)
                     if (isSessionActive()) onResult(next.capturedAtEpochMillis, result)
-                    lastProcessedAtNanos = System.nanoTime()
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -77,6 +76,7 @@ class ChangedFrameAnalysisWorker(
                     onError(next.capturedAtEpochMillis, (error.message ?: "Changed-frame OCR failed.").take(MAX_ERROR_CHARS))
                 }
             } finally {
+                lastProcessedAtNanos = System.nanoTime()
                 next.bytes.fill(0)
             }
         }
