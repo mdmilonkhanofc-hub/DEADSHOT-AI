@@ -78,7 +78,7 @@ class SkillBackedSpecialistWorkerAdapterTest {
                 )
             )
         )
-        assertEquals(AgentExecutionStatus.SUCCEEDED, result.status)
+        assertEquals(AgentExecutionStatus.SUCCEEDED_UNVERIFIED, result.status)
         assertTrue(result.output.contains("NOT RENDERED MEDIA"))
         assertTrue(result.provenance.contains("scope:text-artifact-only"))
     }
