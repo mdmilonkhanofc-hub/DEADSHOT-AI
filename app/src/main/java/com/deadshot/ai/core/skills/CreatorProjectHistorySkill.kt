@@ -3,7 +3,6 @@ package com.deadshot.ai.core.skills
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.workflow.CreatorProjectRecord
-import java.io.File
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -13,12 +12,10 @@ import kotlinx.coroutines.CancellationException
  */
 class CreatorProjectHistorySkill(
     private val profile: ProfessionalSkillProfile,
-    rootDirectory: File,
-    protector: com.deadshot.ai.core.workflow.CreatorProjectDataProtector
+    private val store: CreatorProjectHistoryStore
 ) : DeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
-    private val store = CreatorProjectHistoryStore(rootDirectory, protector)
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match the Creator project-history engine." }
