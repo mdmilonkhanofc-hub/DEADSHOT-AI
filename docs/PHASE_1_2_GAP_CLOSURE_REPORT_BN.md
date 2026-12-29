@@ -39,6 +39,7 @@ Phase 1 ও Phase 2-এর source-level অসম্পূর্ণ কাজে
 - Final minutes-এর জন্য agenda complete, verifier pass, transcript digest, owner-reviewed evidence/provenance digest এবং exact minutes text digest—সব মেলাতে হবে।
 - যেকোনো transcript/agenda/note/source/minutes পরিবর্তনে আগের verification আর finalization-এর জন্য গ্রহণযোগ্য থাকে না।
 - Source excerpt preview প্রথম 250 character; full stored excerpt hash দিয়ে bind করা হয়। Preview অসম্পূর্ণ হতে পারে, তাই verifier unsupported claim-কে unresolved রাখবে। Model-based verification factual truth-এর cryptographic proof নয়।
+- Specialist skill batch-এ `FAILED`/`BLOCKED`/`TIMED_OUT` result বা result-count mismatch থাকলে agenda checkpoint আর advance করে না; unresolved item record হয়। অতিরিক্ত বড় worker prompt নীরবে truncate না করে reject করা হয়।
 
 ### Persistence ও UI
 
@@ -65,8 +66,8 @@ Tests source branch-এ যোগ করা হয়েছে; **কোনো test
 
 Base `execution/three-phase-plan` থেকে working branch-এ:
 
-- **23টি file changed**
-- **90টি commit ahead**
+- **24টি file changed**
+- **95টি commit ahead**
 - নতুন source classes: `BoardTaskFitSelector`, `BoardMeetingTurnScheduler`, `BoardMeetingVerifier`
 - Updated source surfaces: Board controller, coordinator, encrypted store, evidence resolver/model, DI, ChatViewModel, Board UI, motion runtime
 - Added/expanded 7টি targeted test surface
