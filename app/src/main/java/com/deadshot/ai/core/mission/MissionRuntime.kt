@@ -143,7 +143,7 @@ object MissionStateTransitions {
         MissionState.PREFLIGHT to setOf(MissionState.AWAITING_APPROVAL, MissionState.RUNNING, MissionState.BLOCKED, MissionState.CANCELLED),
         MissionState.AWAITING_APPROVAL to setOf(MissionState.RUNNING, MissionState.PAUSED, MissionState.BLOCKED, MissionState.CANCELLED),
         MissionState.RUNNING to setOf(MissionState.VERIFYING, MissionState.PAUSED, MissionState.FAILED, MissionState.BLOCKED, MissionState.CANCELLED),
-        MissionState.VERIFYING to setOf(MissionState.COMPLETED, MissionState.FAILED, MissionState.PAUSED),
+        MissionState.VERIFYING to setOf(MissionState.COMPLETED, MissionState.FAILED, MissionState.PAUSED, MissionState.CANCELLED),
         MissionState.PAUSED to setOf(MissionState.PREFLIGHT, MissionState.RUNNING, MissionState.CANCELLED, MissionState.BLOCKED),
         MissionState.COMPLETED to emptySet(),
         MissionState.FAILED to emptySet(),
