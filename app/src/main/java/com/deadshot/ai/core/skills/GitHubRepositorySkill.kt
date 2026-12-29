@@ -157,8 +157,7 @@ class GitHubRepositorySkill(
                     ?: throw IllegalStateException("GitHub branch creation output is incomplete.")
                 val branchName = match.groupValues[1]
                 val expectedSha = match.groupValues[2]
-                val actual = client.listBranches(owner, repository).firstOrNull { it.name == branchName }
-                    ?: throw IllegalStateException("GitHub branch read-back could not find $branchName.")
+                val actual = client.readBranch(owner, repository, branchName)
                 require(actual.commitSha.equals(expectedSha, ignoreCase = true)) {
                     "GitHub branch head does not match the created commit."
                 }
