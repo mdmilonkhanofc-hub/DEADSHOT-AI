@@ -27,7 +27,8 @@ data class WorkflowApprovalCheckpoint(
     val requestId: String,
     val createdAtEpochMillis: Long,
     val expiresAtEpochMillis: Long,
-    val executionInProgress: Boolean
+    val executionInProgress: Boolean,
+    val scheduleId: String?
 )
 
 /**
@@ -52,7 +53,8 @@ class EncryptedWorkflowApprovalStore(context: Context) {
         ownerCommand: String,
         requestId: String,
         createdAtEpochMillis: Long,
-        expiresAtEpochMillis: Long
+        expiresAtEpochMillis: Long,
+        scheduleId: String? = null
     ) = withContext(Dispatchers.IO) {
         mutex.withLock {
             require(ownerCommand.isNotBlank() && ownerCommand.length <= MAX_OWNER_COMMAND_CHARS) {
@@ -72,6 +74,9 @@ class EncryptedWorkflowApprovalStore(context: Context) {
             require(requestId.matches(REQUEST_ID_PATTERN)) {
                 "Workflow approval request ID is invalid."
             }
+            require(scheduleId == null || scheduleId.matches(SCHEDULE_ID_PATTERN)) {
+                "Workflow approval schedule ID is invalid."
+            }
             require(createdAtEpochMillis > 0L &&
                 expiresAtEpochMillis > createdAtEpochMillis &&
                 expiresAtEpochMillis - createdAtEpochMillis <= MAX_APPROVAL_TTL_MILLIS
@@ -89,6 +94,7 @@ class EncryptedWorkflowApprovalStore(context: Context) {
                 .put("created_at_epoch_millis", createdAtEpochMillis)
                 .put("expires_at_epoch_millis", expiresAtEpochMillis)
                 .put("execution_in_progress", false)
+                .put("schedule_id", scheduleId ?: JSONObject.NULL)
             require(document.toString().length <= MAX_DOCUMENT_CHARS) {
                 "Workflow approval checkpoint exceeds the secure storage limit."
             }
@@ -181,7 +187,8 @@ class EncryptedWorkflowApprovalStore(context: Context) {
                     requestId = requestId,
                     createdAtEpochMillis = createdAt,
                     expiresAtEpochMillis = expiresAt,
-                    executionInProgress = document.getBoolean("execution_in_progress")
+                    executionInProgress = document.getBoolean("execution_in_progress"),
+                    scheduleId = if (document.isNull("schedule_id")) null else document.getString("schedule_id")
                 )
             }
         }
@@ -287,6 +294,7 @@ class EncryptedWorkflowApprovalStore(context: Context) {
         const val MAX_FUTURE_SKEW_MILLIS = 30_000L
         const val MIN_ENCRYPTED_BYTES = 30
         val REQUEST_ID_PATTERN = Regex("^[a-fA-F0-9]{64}$")
+        val SCHEDULE_ID_PATTERN = Regex("^[A-Za-z0-9._-]{8,80}$")
         val EXPECTED_KEYS = setOf(
             "schema_version",
             "workflow_checkpoint",
@@ -296,7 +304,8 @@ class EncryptedWorkflowApprovalStore(context: Context) {
             "request_id",
             "created_at_epoch_millis",
             "expires_at_epoch_millis",
-            "execution_in_progress"
+            "execution_in_progress",
+            "schedule_id"
         )
         val AAD = "DEADSHOT_WORKFLOW_APPROVAL_V1".toByteArray(Charsets.UTF_8)
     }
