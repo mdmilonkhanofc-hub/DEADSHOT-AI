@@ -19,11 +19,18 @@ class TaskOrchestrator(
      * owner-configured connector policy requires confirmation. Missing skills fail closed.
      */
     fun requiresOwnerApproval(task: BrainTask): Boolean {
-        val skill = skills.find(task.skillId) ?: return true
-        val semanticContext = task.skillId + "\\n" + task.instruction
         val standingAuthority = runCatching {
             ownerAutonomyGrantStore?.isEnabled() == true
         }.getOrDefault(false)
+        return requiresOwnerApproval(task, standingAuthority)
+    }
+
+    private fun requiresOwnerApproval(
+        task: BrainTask,
+        standingAuthority: Boolean
+    ): Boolean {
+        val skill = skills.find(task.skillId) ?: return true
+        val semanticContext = task.skillId + "\\n" + task.instruction
 
         // Financial operations and unknown actions are never covered by a
         // standing grant. Every other known action can use the owner's grant.
@@ -60,7 +67,7 @@ class TaskOrchestrator(
             semanticContext,
             standingAuthority
         )
-        val approvalRequired = requiresOwnerApproval(task)
+        val approvalRequired = requiresOwnerApproval(task, standingAuthority)
         if (approvalRequired && !ownerApproved) {
             return BrainTaskResult(task.id, TaskStatus.NEEDS_APPROVAL, "Owner approval is required before execution.")
         }
