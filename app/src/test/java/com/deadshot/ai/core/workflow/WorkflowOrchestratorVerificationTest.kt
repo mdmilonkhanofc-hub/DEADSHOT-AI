@@ -58,6 +58,43 @@ class WorkflowOrchestratorVerificationTest {
         assertTrue(result.independentlyVerified)
     }
 
+    @Test fun resumeRejectsVerifierReceiptWhenExactOutputHashWasChanged() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(fakeSkill { task, output ->
+                SkillVerificationReceipt.create(
+                    task = task,
+                    output = output,
+                    verifierId = "test.artifact-readback",
+                    verifierVersion = "1.0.0",
+                    artifactId = "artifact-verified-1",
+                    artifactSha256 = "d".repeat(64),
+                    evidenceReference = "readback:artifact-verified-1"
+                )
+            })
+        }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+        val original = workflow.execute(plan())
+        val completedStep = original.steps.single()
+        val originalTaskResult = requireNotNull(completedStep.taskResult)
+        val originalReceipt = requireNotNull(originalTaskResult.verificationReceipt)
+        val tamperedResult = completedStep.copy(
+            taskResult = originalTaskResult.copy(
+                verificationReceipt = originalReceipt.copy(outputSha256 = "0".repeat(64))
+            )
+        )
+
+        val resumed = workflow.execute(plan(), resumeResults = listOf(tamperedResult))
+
+        assertEquals(WorkflowStatus.BLOCKED, resumed.status)
+        assertEquals(WorkflowStepStatus.BLOCKED, resumed.steps.single().status)
+        assertFalse(resumed.independentlyVerified)
+        assertTrue(resumed.steps.single().message.contains("receipt", ignoreCase = true))
+    }
+
     @Test fun unverifiedStepOutputCanFlowAsUntrustedDependencyDataButCannotPassAcceptance() = runBlocking {
         val registry = SkillRegistry().apply {
             register(fakeSkill(null))
