@@ -1,5 +1,6 @@
 package com.deadshot.ai.core.device
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,6 +17,7 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
@@ -221,6 +223,12 @@ class LiveScreenShareService : Service() {
     private var lastSampleElapsedRealtime = 0L
     private var lastEncodedFrameElapsedRealtime = 0L
     private var lastInsightElapsedRealtime = 0L
+    private var lastLoadSampleElapsedRealtime = 0L
+    private var currentLoadDecision = ScreenAnalysisLoadDecision(
+        deferOcr = false,
+        minimumOcrIntervalMillis = ScreenAnalysisLoadController.NORMAL_OCR_INTERVAL_MS,
+        reason = "Normal low-resource screen analysis."
+    )
     private var lastChangedSignature: IntArray? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -339,7 +347,22 @@ class LiveScreenShareService : Service() {
                 val previousText = LiveScreenShareSession.publishOcr(capturedAt, result).orEmpty()
                 maybeAnalyzeMeaningfulTextChange(result.text, previousText)
             },
-            onError = { _, message -> LiveScreenShareSession.publishError(message) }
+            onError = { _, message -> LiveScreenShareSession.publishError(message) },
+            minimumIntervalMillis = {
+                val audioInterval = if (AudioCaptureController.isActive) {
+                    ScreenAnalysisLoadController.BUSY_OCR_INTERVAL_MS
+                } else {
+                    ScreenAnalysisLoadController.NORMAL_OCR_INTERVAL_MS
+                }
+                maxOf(audioInterval, currentLoadDecision.minimumOcrIntervalMillis)
+            },
+            shouldProcessFrame = {
+                refreshScreenAnalysisLoad()
+                !currentLoadDecision.deferOcr
+            },
+            onDeferred = { _, reason ->
+                LiveScreenShareSession.publishError(reason)
+            }
         )
 
         reader.setOnImageAvailableListener({ source ->
@@ -398,6 +421,34 @@ class LiveScreenShareService : Service() {
         lastInsightElapsedRealtime = 0L
         lastChangedSignature = null
         stopped.set(false)
+    }
+
+    /**
+     * Sample Android memory/thermal pressure at most once every five seconds.
+     * The 10 Hz signature detector remains active; only expensive OCR is deferred.
+     */
+    private fun refreshScreenAnalysisLoad() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastLoadSampleElapsedRealtime < RESOURCE_SAMPLE_INTERVAL_MS) return
+        lastLoadSampleElapsedRealtime = now
+        val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+        val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                getSystemService(PowerManager::class.java)?.currentThermalStatus ?: 0
+            }.getOrDefault(0)
+        } else 0
+        currentLoadDecision = ScreenAnalysisLoadController.decide(
+            ScreenAnalysisLoadSignal(
+                lowMemory = memory.lowMemory,
+                availableRamBytes = memory.availMem.coerceAtLeast(0L),
+                thermalStatus = thermalStatus,
+                audioCaptureActive = AudioCaptureController.isActive
+            )
+        )
+        if (currentLoadDecision.deferOcr) {
+            LiveScreenShareSession.publishError(currentLoadDecision.reason)
+        }
     }
 
     private fun Image.perceptualSignature(): IntArray {
@@ -570,6 +621,7 @@ class LiveScreenShareService : Service() {
         private const val CHANNEL_ID = "deadshot-live-screen-intelligence"
         private const val NOTIFICATION_ID = 7413
         private const val FRAME_SAMPLE_INTERVAL_MS = 100L // 10 Hz, low-cost signature sampling
+        private const val RESOURCE_SAMPLE_INTERVAL_MS = 5_000L
         private const val FRAME_ENCODE_INTERVAL_MS = 750L // cap JPEG/OCR enqueue near 1.3 Hz
         private const val MIN_INSIGHT_INTERVAL_MS = 5_000L
         private const val MAX_SOURCE_PIXELS = 8_000_000L
