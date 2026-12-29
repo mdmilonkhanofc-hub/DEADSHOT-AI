@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.deadshot.ai.core.agent.AgentBoardroomStatus
+import com.deadshot.ai.core.agent.AgentBoardroomMode
+import com.deadshot.ai.core.agent.AgentBoardroomRosterPolicy
 import com.deadshot.ai.core.agent.PersonalAgentAvailability
 import com.deadshot.ai.core.agent.PersonalAgentBoardroomRuntime
 import com.deadshot.ai.core.agent.PersonalAgentCatalog
@@ -241,12 +243,14 @@ fun PersonalAgentWorkspaceScreen(
 fun PersonalAgentBoardroomScreen(
     runtime: PersonalAgentBoardroomRuntime,
     onSaveMinutes: (String) -> Unit,
-    onStartBoardroom: (String, List<String>, (String) -> Unit) -> Unit,
+    onStartBoardroom: (String, List<String>, AgentBoardroomMode, (String) -> Unit) -> Unit,
     localModelReady: Boolean,
     modifier: Modifier = Modifier
 ) {
     val runtimeState by runtime.state.collectAsState()
     val session = runtimeState.session
+    var modeKey by rememberSaveable { mutableStateOf(AgentBoardroomMode.MIXED.name) }
+    val mode = AgentBoardroomMode.valueOf(modeKey)
     val selected = remember {
         mutableStateListOf("nexa", "muse", "forge", "phantom", "atlas", "pulse")
     }
@@ -274,8 +278,46 @@ fun PersonalAgentBoardroomScreen(
             minLines = 2,
             maxLines = 4
         )
+        Text("Meeting composition", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(
+                selected = mode == AgentBoardroomMode.NORMAL_ONLY,
+                onClick = {
+                    modeKey = AgentBoardroomMode.NORMAL_ONLY.name
+                    selected.clear()
+                    selected.addAll(AgentBoardroomRosterPolicy.defaultParticipantIds(AgentBoardroomMode.NORMAL_ONLY))
+                },
+                label = { Text("NORMAL") }
+            )
+            FilterChip(
+                selected = mode == AgentBoardroomMode.DARK_ONLY,
+                onClick = {
+                    modeKey = AgentBoardroomMode.DARK_ONLY.name
+                    selected.clear()
+                    selected.addAll(AgentBoardroomRosterPolicy.defaultParticipantIds(AgentBoardroomMode.DARK_ONLY))
+                },
+                label = { Text("DARK") }
+            )
+            FilterChip(
+                selected = mode == AgentBoardroomMode.MIXED,
+                onClick = {
+                    modeKey = AgentBoardroomMode.MIXED.name
+                    selected.clear()
+                    selected.addAll(AgentBoardroomRosterPolicy.defaultParticipantIds(AgentBoardroomMode.MIXED))
+                },
+                label = { Text("MIXED") }
+            )
+        }
         Text("Participants · choose 2 to 6", style = MaterialTheme.typography.labelLarge)
-        PersonalAgentCatalog.all.forEach { agent ->
+        PersonalAgentCatalog.forMode(
+            when (mode) {
+                AgentBoardroomMode.NORMAL_ONLY -> PersonalAgentMode.NORMAL
+                AgentBoardroomMode.DARK_ONLY -> PersonalAgentMode.DARK
+                AgentBoardroomMode.MIXED -> PersonalAgentMode.NORMAL
+            }
+        ).let { firstGroup ->
+            val visible = if (mode == AgentBoardroomMode.MIXED) PersonalAgentCatalog.all else firstGroup
+            visible.forEach { agent ->
             val checked = agent.id in selected
             Card(
                 modifier = Modifier.fillMaxWidth().clickable {
@@ -304,13 +346,14 @@ fun PersonalAgentBoardroomScreen(
                 }
             }
         }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 enabled = topic.isNotBlank() && selected.size in 2..6 && !busy && !running && localModelReady,
                 onClick = {
                     if (!running) {
                         running = true
-                        onStartBoardroom(topic.trim(), selected.toList()) { minutes ->
+                        onStartBoardroom(topic.trim(), selected.toList(), mode) { minutes ->
                             onSaveMinutes(minutes)
                             running = false
                         }
@@ -333,14 +376,17 @@ fun PersonalAgentBoardroomScreen(
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         session?.let { current ->
-            Text("Meeting status: ${current.status}", style = MaterialTheme.typography.labelMedium)
+            Text(
+                "Meeting status: ${current.status} · ${current.mode.name} · ${current.roundsRequested} rounds",
+                style = MaterialTheme.typography.labelMedium
+            )
             current.turns.forEach { turn ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val profile = PersonalAgentCatalog.find(turn.agentId)
                             AgentAvatar(profile?.avatarMonogram ?: "?", profile?.avatarAccentArgb ?: 0xFF94A3B8, 38)
-                            Text(turn.agentName, style = MaterialTheme.typography.titleSmall)
+                            Text(turn.agentName + " · Round " + turn.round, style = MaterialTheme.typography.titleSmall)
                             Spacer(Modifier.weight(1f))
                             Text(if (turn.voiceStarted) "VOICE" else "TEXT", style = MaterialTheme.typography.labelSmall)
                         }
