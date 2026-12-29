@@ -110,6 +110,7 @@ import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.di.AppContainer
 import com.deadshot.ai.ui.McpServerSettingsViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -214,8 +215,8 @@ class ChatViewModel(
     fun send(text: String) {
         val input = text.trim()
         if (input.isBlank() || busy.value) return
-        mutableBusy.value = true
-        activeSendJob = viewModelScope.launch {
+        activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            mutableBusy.value = true
             val taskId = UUID.randomUUID().toString()
             activeTaskId = taskId
             try {
@@ -327,7 +328,7 @@ class ChatViewModel(
                     motionRuntime.dispatch(MotionEvent(taskId, 4, MotionEventType.VERIFICATION_PASSED))
                 } else motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.RESET))
             } catch (cancelled: CancellationException) {
-                motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.CANCELLED))
+                motionRuntime.dispatch(MotionEvent(taskId, Long.MAX_VALUE, MotionEventType.CANCELLED))
                 runCatching {
                     chats.add(
                         "assistant",
@@ -350,6 +351,7 @@ class ChatViewModel(
                 activeSendJob = null
             }
         }
+        activeSendJob?.start()
     }
 }
 
