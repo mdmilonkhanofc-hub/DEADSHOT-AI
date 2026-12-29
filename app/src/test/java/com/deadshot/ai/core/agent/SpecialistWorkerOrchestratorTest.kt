@@ -1,6 +1,9 @@
 package com.deadshot.ai.core.agent
 
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,6 +34,54 @@ class SpecialistWorkerOrchestratorTest {
         })
         val result = SpecialistWorkerOrchestrator(registry).execute(listOf(task())).single()
         assertEquals(AgentExecutionStatus.SUCCEEDED, result.status)
+    }
+
+    @Test fun workerDeadlineReturnsTimedOutResult() = runBlocking {
+        val registry = SpecialistWorkerRegistry()
+        registry.register(object : SpecialistWorkerAdapter {
+            override val roleId = "research_evidence"
+            override val adapterId = "test.slow-research"
+            override val version = "1.0"
+            override val requiredEngineId = "source-retrieval"
+            override suspend fun execute(task: AgentTask): AgentWorkerResult {
+                delay(10_000L)
+                return AgentWorkerResult(
+                    task.id, task.roleId, AgentExecutionStatus.SUCCEEDED, "late",
+                    adapterId, version
+                )
+            }
+        })
+        val result = SpecialistWorkerOrchestrator(registry)
+            .execute(listOf(task().copy(timeoutMillis = 100L))).single()
+        assertEquals(AgentExecutionStatus.TIMED_OUT, result.status)
+    }
+
+    @Test fun parentTimeoutPropagatesInsteadOfBecomingWorkerTimeout() = runBlocking {
+        val registry = SpecialistWorkerRegistry()
+        registry.register(object : SpecialistWorkerAdapter {
+            override val roleId = "research_evidence"
+            override val adapterId = "test.cancellable-research"
+            override val version = "1.0"
+            override val requiredEngineId = "source-retrieval"
+            override suspend fun execute(task: AgentTask): AgentWorkerResult {
+                delay(10_000L)
+                return AgentWorkerResult(
+                    task.id, task.roleId, AgentExecutionStatus.SUCCEEDED, "late",
+                    adapterId, version
+                )
+            }
+        })
+
+        var parentTimedOut = false
+        try {
+            withTimeout(100L) {
+                SpecialistWorkerOrchestrator(registry)
+                    .execute(listOf(task().copy(timeoutMillis = 10_000L)))
+            }
+        } catch (_: TimeoutCancellationException) {
+            parentTimedOut = true
+        }
+        assertTrue("The parent deadline must remain cancellation, not a worker TIMED_OUT result.", parentTimedOut)
     }
 
     @Test fun aggregatorPreservesConflictingClaims() {
