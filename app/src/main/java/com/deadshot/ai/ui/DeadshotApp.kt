@@ -206,7 +206,6 @@ class ProviderSettingsViewModel(
             mutableState.value = mutableState.value.copy(busyId = null)
         }
     }
-}
 
     fun setOpenRouterEnabled(enabled: Boolean) {
         viewModelScope.launch {
@@ -261,7 +260,7 @@ class ProviderSettingsViewModel(
         }
     }
 
-
+    }
 
 @Composable
 fun DeadshotTheme(content: @Composable () -> Unit) {
