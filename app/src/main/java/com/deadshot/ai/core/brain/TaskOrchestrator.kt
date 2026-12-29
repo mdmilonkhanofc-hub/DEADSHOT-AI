@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.domain.ActionRiskPolicy
+import com.deadshot.ai.core.security.OwnerAutonomyGrantStore
+import com.deadshot.ai.core.security.OwnerAutonomyPolicy
 import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.CancellationException
 
@@ -8,17 +10,29 @@ import kotlinx.coroutines.CancellationException
  * Fail-closed executor for explicitly proposed tasks.
  * It does not invent permissions or execute unregistered skills.
  */
-class TaskOrchestrator(private val skills: SkillRegistry) {
+class TaskOrchestrator(
+    private val skills: SkillRegistry,
+    private val ownerAutonomyGrantStore: OwnerAutonomyGrantStore? = null
+) {
     /**
      * Returns true when the action kind, original instruction or target skill's
      * owner-configured connector policy requires confirmation. Missing skills fail closed.
      */
     fun requiresOwnerApproval(task: BrainTask): Boolean {
         val skill = skills.find(task.skillId) ?: return true
-        val semanticRisk = ActionRiskPolicy.decision(
-            task.actionKind,
-            task.skillId + "\\n" + task.instruction
-        ).required
+        val semanticContext = task.skillId + "\\n" + task.instruction
+        val standingAuthority = runCatching {
+            ownerAutonomyGrantStore?.isEnabled() == true
+        }.getOrDefault(false)
+
+        // Financial operations and unknown actions are never covered by a
+        // standing grant. Every other known action can use the owner's grant.
+        if (OwnerAutonomyPolicy.isFinancialOperation(task.actionKind, semanticContext) ||
+            task.actionKind == com.deadshot.ai.core.domain.ActionKind.UNKNOWN
+        ) return true
+        if (standingAuthority) return false
+
+        val semanticRisk = ActionRiskPolicy.decision(task.actionKind, semanticContext).required
         val dynamicSkillRisk = runCatching { skill.requiresOwnerApproval(task) }.getOrDefault(true)
         return task.requiresApproval || semanticRisk || dynamicSkillRisk
     }
@@ -34,7 +48,18 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
             return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task instruction exceeds the supported size limit.")
         }
 
-        // A model cannot grant itself permission by claiming approval in task text.
+        // Only the encrypted owner-controlled grant can delegate non-payment
+        // operations. Model text, planner metadata and remote tool output cannot
+        // enable or expand that grant.
+        val semanticContext = task.skillId + "\\n" + task.instruction
+        val standingAuthority = runCatching {
+            ownerAutonomyGrantStore?.isEnabled() == true
+        }.getOrDefault(false)
+        val delegated = OwnerAutonomyPolicy.mayUseStandingAuthority(
+            task.actionKind,
+            semanticContext,
+            standingAuthority
+        )
         val approvalRequired = requiresOwnerApproval(task)
         if (approvalRequired && !ownerApproved) {
             return BrainTaskResult(task.id, TaskStatus.NEEDS_APPROVAL, "Owner approval is required before execution.")
@@ -44,7 +69,7 @@ class TaskOrchestrator(private val skills: SkillRegistry) {
             ?: return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Requested skill is not registered.")
 
         return try {
-            val execution = skill.execute(task.copy(ownerApproved = ownerApproved))
+            val execution = skill.execute(task.copy(ownerApproved = ownerApproved || delegated))
             execution.exceptionOrNull()?.let { error ->
                 if (error is CancellationException) throw error
             }
