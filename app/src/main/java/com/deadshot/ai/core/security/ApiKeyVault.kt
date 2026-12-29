@@ -16,7 +16,11 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** AES-GCM vault; AES-256 key material is generated and retained by Android Keystore. */
+/**
+ * AES-GCM vault; AES-256 key material is generated and retained by Android Keystore.
+ * If an existing vault loses its Keystore key, decryption fails closed instead of silently
+ * generating a replacement key and making the original ciphertext unrecoverable.
+ */
 class ApiKeyVault(context: Context) {
     private val file = File(context.applicationContext.filesDir, "secure/provider-keys.v1")
     private val alias = "deadshot.provider-vault.v1"
@@ -66,13 +70,13 @@ class ApiKeyVault(context: Context) {
         val iv = ByteArray(ivLength).also(buffer::get)
         val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+        cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
         return JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
     }
 
     private fun writeValues(values: JSONObject) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key())
+        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(values.toString().toByteArray(Charsets.UTF_8))
         val encoded = ByteBuffer.allocate(2 + iv.size + ciphertext.size)
@@ -84,16 +88,21 @@ class ApiKeyVault(context: Context) {
             it.write(encoded)
             it.fd.sync()
         }
-        try { Os.rename(temporary.absolutePath, file.absolutePath) }
-        catch (failure: Exception) {
+        try {
+            Os.rename(temporary.absolutePath, file.absolutePath)
+        } catch (failure: Exception) {
             temporary.delete()
             throw failure
         }
     }
 
-    private fun key(): SecretKey {
+    private fun key(createIfMissing: Boolean): SecretKey {
         val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        check(createIfMissing || !file.exists()) {
+            "The Android Keystore key for the existing provider vault is missing. Refusing to replace it."
+        }
+
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(
