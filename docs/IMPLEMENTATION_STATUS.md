@@ -3,7 +3,7 @@
 **Repository:** `mdmilonkhanofc-hub/DEADSHOT-AI`  
 **Branch:** `implementation/v3.4-foundation`  
 **Audited code HEAD (before documentation-only refresh):** `fb974b6e2458ab0b9e872fb6d3b4dcd8233bbcb2`  
-**Acceptance state:** **0/10 phases accepted complete.** This is source-level implementation progress, not a release declaration.
+**Acceptance state:** **0/10 phases accepted complete.** This is source-level implementation progress, not a release declaration. An unconfigured install keeps standing non-payment authority OFF; only explicit Settings opt-in may enable it.
 
 ## Ten-phase execution status
 

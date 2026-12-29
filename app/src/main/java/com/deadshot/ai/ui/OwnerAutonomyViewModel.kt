@@ -31,22 +31,19 @@ class OwnerAutonomyViewModel(
         viewModelScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    // The owner explicitly granted non-payment autonomy in the
-                    // product instructions. Apply that grant once on first install;
-                    // a previously saved OFF/corrupt state is never overwritten.
-                    if (!grantStore.isConfigured()) grantStore.setEnabled(true)
-                    grantStore.isEnabled()
+                    val configured = grantStore.isConfigured()
+                    configured to grantStore.isEnabled()
                 }
             }
             mutableState.value = result.fold(
-                onSuccess = { enabled ->
+                onSuccess = { (configured, enabled) ->
                     OwnerAutonomyUiState(
                         enabled = enabled,
                         loading = false,
-                        message = if (enabled) {
-                            "আপনার নির্দেশ অনুযায়ী non-payment autonomous authority চালু আছে। Payment সব সময় approval চাইবে।"
-                        } else {
-                            "Saved authority is OFF or could not be verified; autonomous delegation is disabled."
+                        message = when {
+                            enabled -> "Standing non-payment authority is enabled by your saved Settings choice. Payments always require approval."
+                            configured -> "Saved authority is OFF or could not be verified; autonomous delegation remains disabled."
+                            else -> "No standing authority has been granted. It remains OFF until you explicitly enable it in Settings. Payments always require approval."
                         }
                     )
                 },

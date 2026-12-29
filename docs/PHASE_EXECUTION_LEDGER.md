@@ -49,5 +49,5 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 - GitHub Actions is manual-dispatch only during the implementation window.
 - Do not treat source presence, skill profile readiness, UI copy or generated plans as successful execution evidence.
 - System animator scale is not a kill switch for app-owned motion. This is a deliberate owner requirement; app-level low-resource/reduced-intensity motion remains active but restrained.
-- The accepted complete count remains 0/10 until integrated automated and target-device gates pass.
+- Standing non-payment authority is now default-OFF on unconfigured installs; only an explicit Settings choice may enable it. The accepted complete count remains 0/10 until integrated automated and target-device gates pass.
 - Run one coordinated integrated build/test/CI matrix after implementation convergence; repair failures before making any release-readiness claim.

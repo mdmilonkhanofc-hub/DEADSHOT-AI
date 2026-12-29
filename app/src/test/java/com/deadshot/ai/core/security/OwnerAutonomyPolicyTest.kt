@@ -197,4 +197,22 @@ class OwnerAutonomyPolicyTest {
             )
         )
     }
+
+    @Test fun firstInstallStandingAuthorityDefaultsToOffUntilOwnerOptsIn() {
+        assertFalse(OwnerAutonomyGrantStore.DEFAULT_ENABLED)
+        assertTrue(
+            OwnerAutonomyPolicy.requiresOwnerApproval(
+                ActionKind.PUBLISH_CONTENT,
+                "Publish the approved video.",
+                standingAuthorityEnabled = OwnerAutonomyGrantStore.DEFAULT_ENABLED
+            )
+        )
+        assertTrue(
+            OwnerAutonomyPolicy.requiresOwnerApproval(
+                ActionKind.SEND_MESSAGE,
+                "Send the approved message.",
+                standingAuthorityEnabled = OwnerAutonomyGrantStore.DEFAULT_ENABLED
+            )
+        )
+    }
 }

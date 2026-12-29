@@ -29,7 +29,7 @@ class OwnerAutonomyGrantStore(context: Context) {
 
     @Synchronized
     fun isEnabled(): Boolean {
-        val encodedIv = preferences.getString(KEY_IV, null) ?: return false
+        val encodedIv = preferences.getString(KEY_IV, null) ?: return DEFAULT_ENABLED
         val encodedCiphertext = preferences.getString(KEY_CIPHERTEXT, null) ?: return false
         return runCatching {
             val iv = Base64.decode(encodedIv, Base64.NO_WRAP)
@@ -85,14 +85,17 @@ class OwnerAutonomyGrantStore(context: Context) {
         return generator.generateKey()
     }
 
-    private companion object {
-        const val PREFERENCES_NAME = "deadshot-owner-authority-v1"
-        const val KEY_IV = "authority_iv"
-        const val KEY_CIPHERTEXT = "authority_ciphertext"
-        const val KEY_ALIAS = "deadshot.owner-authority.v1"
-        const val KEYSTORE = "AndroidKeyStore"
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val FORMAT_VERSION = 1
-        val AUTHORITY_HEADER = "DEADSHOT_OWNER_AUTHORITY_V1".toByteArray(StandardCharsets.UTF_8)
+    companion object {
+        /** An unconfigured installation has no standing delegation until the owner opts in. */
+        const val DEFAULT_ENABLED = false
+
+        private const val PREFERENCES_NAME = "deadshot-owner-authority-v1"
+        private const val KEY_IV = "authority_iv"
+        private const val KEY_CIPHERTEXT = "authority_ciphertext"
+        private const val KEY_ALIAS = "deadshot.owner-authority.v1"
+        private const val KEYSTORE = "AndroidKeyStore"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val FORMAT_VERSION = 1
+        private val AUTHORITY_HEADER = "DEADSHOT_OWNER_AUTHORITY_V1".toByteArray(StandardCharsets.UTF_8)
     }
 }
