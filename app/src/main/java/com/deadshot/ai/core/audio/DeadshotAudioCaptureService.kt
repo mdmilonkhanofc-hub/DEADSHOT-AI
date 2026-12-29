@@ -18,6 +18,7 @@ import android.os.Process
 import android.os.PowerManager
 import java.util.concurrent.atomic.AtomicBoolean
 import java.io.Closeable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -132,6 +133,9 @@ class DeadshotAudioCaptureService : Service() {
                     intelligenceSession?.close()
                     intelligenceSession = session
                 }
+            } catch (cancelled: CancellationException) {
+                sessionAttachStarted.set(false)
+                throw cancelled
             } catch (error: Throwable) {
                 sessionAttachStarted.set(false)
                 AudioUiStateStore.error("Audio intelligence could not start: ${error.message ?: "unknown error"}")
