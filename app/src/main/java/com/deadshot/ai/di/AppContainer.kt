@@ -71,6 +71,7 @@ import com.deadshot.ai.core.board.BoardRosterResolver
 import com.deadshot.ai.core.board.BoardMeetingController
 import com.deadshot.ai.core.board.BoardMeetingWorkerCoordinator
 import com.deadshot.ai.core.board.BoardMeetingPlaybackSynchronizer
+import com.deadshot.ai.core.board.BoardMeetingVerifier
 import com.deadshot.ai.core.board.EncryptedBoardMeetingStore
 import com.deadshot.ai.core.character.DebateRuntime
 import com.deadshot.ai.core.research.CreatorResearchDebateEvidenceResolver
@@ -233,14 +234,24 @@ class AppContainer(context: Context) {
     val boardMeetingController by lazy {
         BoardMeetingController(
             roster = boardRosterResolver,
-            persistence = EncryptedBoardMeetingStore(context.applicationContext)
+            persistence = EncryptedBoardMeetingStore(context.applicationContext),
+            evidenceResolver = debateEvidenceResolver
         )
     }
     val boardMeetingWorkerCoordinator by lazy {
         BoardMeetingWorkerCoordinator(
             roster = boardRosterResolver,
             controller = boardMeetingController,
-            workers = specialistWorkerOrchestrator
+            workers = specialistWorkerOrchestrator,
+            evidenceResolver = debateEvidenceResolver
+        )
+    }
+    val boardMeetingVerifier by lazy {
+        BoardMeetingVerifier(
+            brain = masterBrain,
+            controller = boardMeetingController,
+            characters = characterRegistry,
+            evidenceResolver = debateEvidenceResolver
         )
     }
     val boardMeetingPlaybackSynchronizer by lazy {
@@ -564,6 +575,7 @@ class AppContainer(context: Context) {
                 boardMeetingController = boardMeetingController,
                 boardMeetingWorkerCoordinator = boardMeetingWorkerCoordinator,
                 boardRosterResolver = boardRosterResolver,
+                boardMeetingVerifier = boardMeetingVerifier,
                 speechOutput = speechOutput
 )
     }
