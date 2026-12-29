@@ -7,12 +7,12 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 
 ## Current implementation evidence (2026-12-29)
 
-- Current source implementation commit: `5f20cee349010ffa47cb7afee7dca43a675b9a6b`.
+- Current source implementation commit: `77c1a6f8297f50fd78dc3e957af37181be6cfd91`.
 - The Chat dashboard is live-state driven, compact by default, and exposes ten phase evidence rows. It does not mark a phase complete: Phase 10 explicitly shows integrated CI, physical Android 11 acceptance, signed release and rollback as not verified.
 - The dashboard reads ProviderSettingsViewModel, AudioRuntimeViewModel, MemoryRuntimeViewModel and McpServerSettingsViewModel state alongside capability, professional-skill, motion-binding and specialist-worker registries.
 - Cancellation/side-effect hardening added after the prior ledger snapshot: executable skill cancellation propagation; mission cancellation transitions and NonCancellable journal persistence; workflow terminal motion events; provider, voice, memory, MCP, GitHub and owner-authority view-model cancellation handling; cancellable Google OAuth token refresh; MCP secret rollback; cancellation-safe memory context retrieval; WorkManager schedule cancellation and NEEDS_REVIEW receipt handling.
 - Added three JVM test cases: two skill cancellation propagation cases and one mission cancellation-transition case. They are source additions only until an exact-head test run succeeds.
-- Current repository inventory at the source implementation HEAD: 164 production Kotlin files, 56 JVM test files and 6 Android instrumentation Kotlin files.
+- Current repository inventory at the source implementation HEAD: 173 production Kotlin files, 61 JVM test files and 7 Android instrumentation Kotlin files.
 - Personal Agent prompt hardening: `PersonalAgentIntelligence.kt` now applies a ten-step reasoning/execution protocol to all six role prompts, covering intent and constraint parsing, fact/assumption separation, dependency planning, exact skill matching, risk/privacy/cost/resource checks, Sentinel-governed execution, independent postcondition verification, bounded recovery, delegation accountability and evidence-based owner reporting. Added JVM test cases for all six role prompts and DARK inherited-skill readiness boundaries. These tests are source-only and have not been run.
 - Boardroom Stop now cancels the active meeting coroutine (including an in-flight cancellable model request), stops TTS and records STOPPED state instead of only setting a flag and waiting for the current generation to return. This source change has not been compiled or tested.
 - Advanced Personal Agent animation source: added `PersonalAgentAnimationSpec.kt` with six unique, bounded visual profiles and `PersonalAgentAnimationSpecTest.kt`; upgraded `AgentPortraitAvatar` with layered radial holographic aura, independent orbital arcs, per-role particles, state-driven scan sweep, shaded face/armor, eye highlights/brow/gaze/blink, role-specific insignia, app-clock summon entrance and EXITING fade/scale/translation. `ANIMATION_ACCEPTANCE.md` and v4.3 plan now distinguish this source-implemented 2D renderer from still-unimplemented rigged 3D and phoneme-level lip-sync. JVM tests have not been run; no physical-device acceptance is claimed.
@@ -51,14 +51,14 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 
 ## Repository inventory observed at audited HEAD
 
-- 164 production Kotlin source files.
-- 56 JVM test source files and 6 Android instrumentation test source files.
+- 173 production Kotlin source files.
+- 61 JVM test source files and 7 Android instrumentation test source files.
 - 21 professional skill profiles: 18 engine-integrated source paths and 3 model-assisted text-only paths; 16 specialist worker-role adapters. Integrated source readiness is not target-device verification.
 - No bundled audio model weights were found under app/src/main/assets; the audio runtime uses verified model packs or platform-provided voices.
 - Permanent app destinations: Chat, History and Settings. Browser and Document Studio are temporary Chat-launched surfaces.
 - Permanent app navigation is Chat, History and Settings; Browser and Document Studio are contextual Chat-launched surfaces. Chat includes a collapsed-by-default ten-phase operational dashboard with actual provider/quota, voice, memory, MCP, skill/motion, agent, browser/device, screen-share and Creator adapter evidence; its text expressly distinguishes live/source readiness from phase acceptance. Chat includes real microphone permission/start/stop and owner Stop controls. Settings exposes GitHub connector credential management. Document Studio supports bounded DOCX/XLSX/CSV/TXT import and PDF/DOCX/XLSX export. Creator thumbnail skill emits three distinct 1280×720 local JPEG variants from a validated timeline frame and verifies the set by read-back; general image-generation inference is not implemented.
 - Motion source includes the app-owned frame clock, fixed Drawer transition scale, message scroll, loading/progress renderers and skill-state bindings; frame pacing, battery/thermal impact, accessibility and low-memory behavior are not measured on target hardware.
-- Current branch build, unit tests, Android instrumentation and APK have not been run for source implementation HEAD 5f20cee349010ffa47cb7afee7dca43a675b9a6b. GitHub Actions is manual-dispatch only; the connected GitHub tool surface does not expose workflow dispatch, so no exact-head run was triggered.
+- Current branch build, unit tests, Android instrumentation and APK have not been run for source implementation HEAD 77c1a6f8297f50fd78dc3e957af37181be6cfd91. GitHub Actions is manual-dispatch only; the connected GitHub tool surface does not expose workflow dispatch, so no exact-head run was triggered.
 
 ## Deferred verification register
 
@@ -67,7 +67,7 @@ Audit scope: current source tree, app composition root, screens, adapters, Andro
 | JVM tests / debug APK | Older workflow run #23 passed on an earlier SHA only. | Not valid evidence for current source. Run after code convergence. |
 | Android 11 instrumentation | Historical run #25 failed at Android-test compilation because of an unresolved Compose assertion import; that invalid import is removed. Current sources cover navigation, History search, microphone, Settings GitHub controls, PDF output, DOCX/XLSX round-trip, importer boundaries, three-variant thumbnail decode/dimensions/distinctness, and chart/map Canvas frame progression. JVM test sources also cover claim-excerpt numeric matching and PENDING-only source gates. The thumbnail instrumentation test and cancellation/mission JVM tests are source additions only; none have been run on this HEAD. | Run one exact-head Android 11 instrumentation job after implementation convergence. |
 | Physical Android 11 phone | No current acceptance evidence. | Complete real microphone permission/capture, accessibility, WebView, file picker, Keystore, scheduler and media acceptance on API 30. |
-| Current branch build, unit tests and APK | Not run for source implementation HEAD 5f20cee349010ffa47cb7afee7dca43a675b9a6b. | No current build-pass claim or APK artifact exists; run one coordinated exact-head validation after implementation convergence. |
+| Current branch build, unit tests and APK | Not run for source implementation HEAD 77c1a6f8297f50fd78dc3e957af37181be6cfd91. | No current build-pass claim or APK artifact exists; run one coordinated exact-head validation after implementation convergence. |
 
 ## Execution notes
 
