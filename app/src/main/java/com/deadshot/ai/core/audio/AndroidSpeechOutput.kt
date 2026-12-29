@@ -196,17 +196,33 @@ class AndroidSpeechOutput(
         val localeKey = characterId + ".locale"
         val engine = tts.defaultEngine.orEmpty()
         val locked = prefs.getString(key, null)
+        val personalAgentIds = listOf(
+            "agent.nexa", "agent.muse", "agent.pulse",
+            "agent.forge", "agent.phantom", "agent.atlas"
+        )
+        val assignedToOtherAgents = personalAgentIds
+            .filter { it != characterId }
+            .mapNotNull { otherId -> prefs.getString(otherId + ".voice", null) }
+            .toSet()
         if (locked != null) {
             if (prefs.getString(engineKey, "") != engine ||
                 !prefs.getString(localeKey, "").equals(locale.toLanguageTag(), true)) return null
+            // Never silently let two Personal Agents share one installed voice identity.
+            if (characterId in personalAgentIds && locked in assignedToOtherAgents) return null
             return voices.firstOrNull { it.name == locked }
         }
+        val eligibleVoices = if (characterId in personalAgentIds) {
+            voices.filterNot { it.name in assignedToOtherAgents }
+        } else voices
+        // There must be a genuinely separate installed offline voice identity for each Agent.
+        // Android exposes no dependable speaker-gender metadata, so this is not proof of a male timbre.
+        if (eligibleVoices.isEmpty()) return null
         val preferredIndex = when (characterId) {
             "normal" -> 0
             "dark" -> 1
-            else -> Math.floorMod(characterId.hashCode(), voices.size)
+            else -> Math.floorMod(characterId.hashCode(), eligibleVoices.size)
         }
-        val selected = voices[preferredIndex.coerceAtMost(voices.lastIndex)]
+        val selected = eligibleVoices[preferredIndex.coerceAtMost(eligibleVoices.lastIndex)]
         val saved = prefs.edit()
             .putString(key, selected.name)
             .putString(engineKey, engine)
