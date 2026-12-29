@@ -88,6 +88,28 @@ class CommandDrivenWorkflowExecutor(
                 if (readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED) {
                     append(" | scope=ENGINE_INTEGRATED_BUT_TARGET_DEVICE_NOT_YET_VERIFIED")
                 }
+                when (skill.id) {
+                    "debate_session" -> append(
+                        " | TASK CONTRACT: include DEBATE_ACTION: RUN; DEBATE_TOPIC: exact owner topic; " +
+                            "DEBATE_PARTICIPANTS: comma-separated registered IDs or all; DEBATE_ROUNDS: 1..20. " +
+                            "Use only registered Debate personas. For PAUSE/RESUME/STOP include the exact returned DEBATE_SESSION_ID."
+                    )
+                    "youtube_channel_analyst" -> append(
+                        " | TASK CONTRACT: read-only live YouTube channel analysis via authorized Google APIs. " +
+                            "Include PERIOD_DAYS: 7..90, or both FROM_DATE and TO_DATE (YYYY-MM-DD) when requested. " +
+                            "Never upload, publish, edit, schedule, delete or reply from this skill."
+                    )
+                    "voice_director" -> append(
+                        " | TASK CONTRACT: generate real offline Bengali/English TTS WAV output, not a narration script only."
+                    )
+                    "sound_designer" -> append(
+                        " | TASK CONTRACT: consume verified WAV narration and produce bounded PCM mix/master artifacts; " +
+                            "do not claim music/SFX/ambience when no licensed stems were supplied."
+                    )
+                    "professional_video_editor" -> append(
+                        " | TASK CONTRACT: operate on the trusted timeline, render an actual MP4 preview/export and report independent media QA evidence."
+                    )
+                }
             }
         }
 
