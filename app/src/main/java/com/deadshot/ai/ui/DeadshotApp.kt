@@ -514,14 +514,16 @@ fun DeadshotApp(container: AppContainer) {
                 )
             }
         ) { padding ->
-            when (destination) {
-                Destination.CHAT -> ChatScreen(chat, Modifier.padding(padding))
-                Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
-                Destination.SETTINGS -> SettingsScreen(
-                    settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
-                    container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
-                    container.youtubePublishCoordinator, Modifier.padding(padding)
-                )
+            MotionEntrance(key = "destination-" + destination.name, durationMillis = 480L) {
+                when (destination) {
+                    Destination.CHAT -> ChatScreen(chat, Modifier.padding(padding))
+                    Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
+                    Destination.SETTINGS -> SettingsScreen(
+                        settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
+                        container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
+                        container.youtubePublishCoordinator, Modifier.padding(padding)
+                    )
+                }
             }
         }
     }
@@ -597,15 +599,19 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
                 }
             }
             Spacer(Modifier.height(10.dp))
-            ScreenIntelligenceCard(screenState)
+            MotionEntrance(key = "screen-intelligence-" + screenState.active) {
+                ScreenIntelligenceCard(screenState)
+            }
             debateState.session?.let { session ->
                 Spacer(Modifier.height(8.dp))
-                DebateSessionCard(
-                    state = debateState,
-                    onPause = { vm.pauseDebate() },
-                    onResume = { vm.resumeDebate() },
-                    onStop = { vm.stopDebate() }
-                )
+                MotionEntrance(key = "debate-session-" + session.id) {
+                    DebateSessionCard(
+                        state = debateState,
+                        onPause = { vm.pauseDebate() },
+                        onResume = { vm.resumeDebate() },
+                        onStop = { vm.stopDebate() }
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
             LazyColumn(
@@ -632,15 +638,21 @@ private fun ChatScreen(vm: ChatViewModel, modifier: Modifier) {
                         }
                     }
                 }
-                items(messages, key = { it.id }) { MessageBubble(it) }
+                items(messages, key = { it.id }) { message ->
+                    MotionEntrance(key = "chat-message-" + message.id) {
+                        MessageBubble(message)
+                    }
+                }
                 pendingApproval?.let { approval ->
                     item(key = "pending-workflow-approval-" + approval.requestId) {
-                        WorkflowApprovalCard(
-                            approval = approval,
-                            busy = busy,
-                            onApprove = { vm.approvePendingWorkflowAction() },
-                            onReject = { vm.rejectPendingWorkflowAction() }
-                        )
+                        MotionEntrance(key = "approval-" + approval.requestId, durationMillis = 520L) {
+                            WorkflowApprovalCard(
+                                approval = approval,
+                                busy = busy,
+                                onApprove = { vm.approvePendingWorkflowAction() },
+                                onReject = { vm.rejectPendingWorkflowAction() }
+                            )
+                        }
                     }
                 }
             }
@@ -760,7 +772,9 @@ private fun DebateSessionCard(
             if (session.turns.isNotEmpty()) {
                 Text("সাম্প্রতিক বক্তব্য", style = MaterialTheme.typography.labelMedium)
                 session.turns.takeLast(MAX_VISIBLE_DEBATE_TURNS).forEach { turn ->
-                    DebateTurnCard(turn = turn)
+                    MotionEntrance(key = "debate-turn-${session.id}-${turn.round}-${turn.index}") {
+                        DebateTurnCard(turn = turn)
+                    }
                 }
                 if (session.turns.size > MAX_VISIBLE_DEBATE_TURNS) {
                     Text(
@@ -1186,13 +1200,15 @@ private fun HistoryScreen(vm: ChatViewModel, modifier: Modifier) {
     ) {
         if (messages.isEmpty()) item { Text("এখনো কোনো conversation সংরক্ষিত নেই।") }
         items(messages.asReversed(), key = { it.id }) { message ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    if (message.role == "user") "You" else "DEADSHOT",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(message.content)
+            MotionEntrance(key = "history-message-" + message.id) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        if (message.role == "user") "You" else "DEADSHOT",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(message.content)
+                }
             }
         }
     }
