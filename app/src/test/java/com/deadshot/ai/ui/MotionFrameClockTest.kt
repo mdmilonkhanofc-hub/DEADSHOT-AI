@@ -7,14 +7,15 @@ import org.junit.Test
 class MotionFrameClockTest {
     @Test
     fun normalMotionRetainsItsFullAmplitude() {
-        val frame = MotionFrame(elapsedMillis = 0L, intensity = 1f)
-        assertEquals(1f, frame.oscillation(periodMillis = 1_000L, phaseRadians = Math.PI / 2), 0.0001f)
-        assertEquals(90f, frame.rotation(periodMillis = 1_000L, degrees = 360f), 0.0001f)
+        val peak = MotionFrame(elapsedMillis = 0L, intensity = 1f)
+        val quarterCycle = MotionFrame(elapsedMillis = 250L, intensity = 1f)
+        assertEquals(1f, peak.oscillation(periodMillis = 1_000L, phaseRadians = Math.PI / 2), 0.0001f)
+        assertEquals(90f, quarterCycle.rotation(periodMillis = 1_000L, degrees = 360f), 0.0001f)
     }
 
     @Test
     fun reducedMotionKeepsAStableBaselineAndSmallNonZeroVariation() {
-        val frame = MotionFrame(elapsedMillis = 0L, intensity = 0.12f)
+        val frame = MotionFrame(elapsedMillis = 250L, intensity = 0.12f)
         val value = frame.oscillation(periodMillis = 1_000L, phaseRadians = Math.PI / 2)
 
         assertTrue(value > 0.5f)
