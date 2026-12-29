@@ -4,7 +4,7 @@
 **Status snapshot:** `docs/THREE_PHASE_EXECUTION_STATUS.md`  
 **Active branch:** `execution/three-phase-plan`  
 **Implementation source baseline:** `implementation/v3.4-foundation`  
-**Acceptance rule:** one active phase at a time; implementation evidence, executed checks and required device acceptance are all mandatory.
+**Acceptance rule:** Phase 1 closure and independent Phase 2 foundation may run in parallel by owner instruction; Phase 2 integration/acceptance remains gated by Phase 1; Phase 3 remains gated by Phase 2. Implementation evidence, executed checks and required device acceptance are mandatory.
 
 ## Plan setup history
 
@@ -70,11 +70,24 @@ This list records source/test presence only. It does **not** imply the tests hav
 
 No Board Meeting implementation has started. Phase 2 and Phase 3 remain blocked.
 
+## Phase 2 early-start record — owner instruction, 29 Dec 2026
+
+**State:** `EARLY_START — FOUNDATION ONLY` · **Integration/acceptance:** BLOCKED by Phase 1.
+
+- Owner direction authorizes Phase 1 acceptance work and independent Phase 2 foundation work in parallel. The previous strictly sequential start rule is superseded only to this limited extent.
+- Source-of-truth references inspected: Advanced Master Plan v3.3 Section 10 (Normal/Dark, Debate, Boardroom), Section 29 (voice identity), Section 15 (specialist worker/capability extensions), and the Bengali Language & Voice Identity Contract.
+- The canonical master plan specifies one Master Brain/safety policy; explicit voice-driven character switching; different character timbre/style/prosody; a registry-driven avatar Board Room; actual playback-driven speaker animation; owner interaction; minutes, decisions, risks and dissent persistence.
+- Current repo source inspection found only Normal/Dark lead character profiles and generic profile catalogue; it did not contain an authoritative six-member Normal/Dark team roster. The older blueprint refers to a prior `MasterAgentCoordinator`/Normal Board/Dark Board, but that implementation and the exact six-member role mapping were not found in the active branch or the accessible source docs. No member/role names are invented.
+- Phase 2 foundation additions in this change: `BoardRosterContract.kt` validates two registry-backed teams with exactly three real members each and active role/engine adapters; `CharacterThemeTokens.kt` defines distinct Normal/Dark visual tokens and transition metadata; associated JVM test sources cover these contracts. These files are not yet wired to a real six-member production roster, Chat Compose theme or Board Meeting coordinator.
+- Next integration dependencies: recover/import the authoritative six-member roster; bind distinct licensed/installed Bengali voices; connect board member IDs to real worker/skill permissions; add durable encrypted BoardMeeting state/minutes, coordinator, turn engine, UI and actual TTS/avatar event synchronization.
+- Local/JVM tests for the new source were **NOT RUN**; current-head Gradle build, instrumentation, physical-device and GitHub Actions were **NOT RUN**. Phase 1 remains `IN_PROGRESS — NOT ACCEPTED`. Phase 2 remains foundation-only.
+
 ## Phase 2 record
 
-- State: BLOCKED by Phase 1.
-- Start/end commit: not applicable.
-- Implementation, wiring, tests and acceptance: not started.
+- State: EARLY_START — independent foundation only; runtime integration and acceptance blocked by Phase 1.
+- Foundation source: `BoardRosterContract.kt`, `CharacterThemeTokens.kt` and focused test sources (source presence only).
+- Start/end commit: recorded in the Phase 2 early-start entry after write succeeds.
+- Board coordinator, durable meeting store, live UI/TTS wiring and end-to-end acceptance: not yet implemented.
 - Scope remains a real Board Meeting coordinator, durable meeting state/minutes, actual registered worker roster, agenda/chair, evidence/dissent-aware synthesis, independent verifier and contextual Chat UI. Debate must not be relabelled as Board Meeting.
 
 ## Phase 3 record

@@ -8,7 +8,7 @@
 
 - পরিকল্পনা ও তিন-ফেজ gate: **সম্পন্ন**
 - Phase 1 — Core Intelligence, Specialist Agents ও Dual Character: **IN_PROGRESS — source implementation landed; tests/review/device acceptance pending**
-- Phase 2 — Real Agent Board Meeting ও Full Capability Integration: **BLOCKED — Phase 1 acceptance pending**
+- Phase 2 — Real Agent Board Meeting ও Full Capability Integration: **EARLY_START — Phase 2A/2B independent foundation work active; runtime integration/acceptance BLOCKED until Phase 1 acceptance**
 - Phase 3 — System-wide Hardening, Device Acceptance ও Release: **BLOCKED — Phase 2 acceptance pending**
 - Accepted phases: **0/3**
 - Final CI/clean run: **LOCKED — তিনটি phase-এর implementation ও pre-CI review সম্পূর্ণ হওয়ার পরেই অনুমোদিত**
@@ -24,11 +24,11 @@
 | Worker adapters | AppContainer canonical mapping থেকে ১৬টি SkillBacked adapter register করে; non-executable readiness fail-closed | timeout, cancellation, receipt/data-scope tests |
 | Worker execution | সর্বোচ্চ ৩ concurrent worker; প্রতি dispatch-এ সর্বোচ্চ ১২ task; receipt task scope/hash/nonce-এ bound | exact-head test results এবং failure/recovery review |
 | Professional skills | ২১ profile; ১৮ `INTEGRATED_NOT_DEVICE_VERIFIED`, ৩ `MODEL_ASSISTED_TEXT_ONLY` | কোনো profile target-device verified নয় |
-| Characters | ১২ registered profile; unique speaker/voice-profile IDs; persisted Normal/Dark Chat + Bengali/English text/voice controls | device regression pending; avatar image assets নেই, monogram fallback আছে |
-| TTS | voiceProfileId-ভিত্তিক offline voice lock, Normal/Dark bounded prosody, pause/stop playback guard | installed Bangla voice inventory ও audible voice distinction phone-এ যাচাই বাকি |
+| Characters | ১২ generic registered profile; Normal/Dark lead identity, stable speaker/voice-profile IDs, persisted mode | Normal/Dark-এর তিন-জন করে canonical team roster, per-member persona/voice binding এবং avatar mapping active source-এ পাওয়া যায়নি; image asset নেই, monogram fallback আছে |
+| TTS | voiceProfileId-ভিত্তিক offline voice lock, Normal/Dark bounded prosody, pause/stop playback guard | lead-character voice distinction-এর audibility এবং ছয় Board agent-এর distinct timbre/voice profile target device-এ যাচাই বাকি |
 | Debate | ২–১২ participant; verified-ledger evidence/citation; local-only independent verifier; bounded evidence/transcript; incomplete transcript convergence blocked | Keystore recovery, audio interruption ও current-head tests pending |
 | Debate persistence | Android Keystore AES-GCM encrypted storage, startup validation/recovery ও fail-closed handling | physical process-death recovery test pending |
-| Board Meeting | আলাদা BoardMeeting coordinator/store/meeting UI নেই | Phase 2-তে তৈরি করতে হবে |
+| Board Meeting | আলাদা coordinator/store/meeting UI নেই; Phase 2 foundation now defines team-roster validation and character theme tokens | six-member authoritative roster import, coordinator/store/meeting UI, DI wiring, TTS/avatar events ও device acceptance বাকি |
 | Permanent navigation | Chat, History, Settings | Board Room Chat থেকে contextual থাকবে |
 
 ## Phase 1 — implementation record (29 Dec 2026)
@@ -64,7 +64,7 @@
 3. Android 11+ physical device-এ Keystore-backed Debate restore, process restart, offline Bangla TTS inventory/voice ID lock, playback interruption এবং বাস্তব audible character differentiation যাচাই।
 4. প্রকৃত test/device receipt ledger-এ নথিভুক্ত করে explicit Phase 1 acceptance। তার আগে Phase 2 শুরু হবে না।
 
-**Board Meeting এখনো শুরু হয়নি।** Debate-কে Board Meeting হিসেবে গণ্য করা যাবে না।
+**Phase 2 foundation start:** roster-validation contract এবং Normal/Dark palette/motion token source/test যোগ করার কাজ শুরু হয়েছে। এগুলো production six-member roster বা live Board Meeting নয়। Debate-কে Board Meeting হিসেবে গণ্য করা যাবে না।
 
 ## বিদ্যমান CI evidence
 

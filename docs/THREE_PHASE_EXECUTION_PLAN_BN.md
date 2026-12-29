@@ -37,6 +37,16 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 | Board Meeting | আলাদা meeting coordinator, board state store, chair/agenda workflow বা Board Meeting UI পাওয়া যায়নি | Phase 2-তে বাস্তবভাবে তৈরি করতে হবে |
 | CI workflow | GitHub Actions manual workflow_dispatch-only | সর্বশেষ উপলভ্য পুরোনো run-এ JVM tests ও debug APK পাস, কিন্তু Android 11 instrumentation-test compilation ব্যর্থ হয়েছিল |
 
+## Owner-approved parallel execution amendment — 29 Dec 2026
+
+মালিকের সর্বশেষ নির্দেশ অনুযায়ী Phase 1 validation/acceptance lane এবং Phase 2-এর independent foundation lane একই সময়ে চলবে। এটি Phase 1 acceptance waive করে না এবং Phase 2 integration/acceptance আগে খুলে দেয় না।
+
+- **Lane A — Phase 1 closure:** exact-head JVM tests, complete source review, Android 11+ physical-device evidence, voice/Keystore verification ও explicit Phase 1 acceptance চলবে।
+- **Lane B — Phase 2 foundation:** Phase 1-এর unresolved implementation-এর ওপর নির্ভরশীল নয় এমন Board roster contract, character/agent voice identity contract, Normal/Dark dynamic theme token, animation contract, Board Room presentation model ও isolated tests এখনই তৈরি করা যাবে।
+- Phase 1-এর worker/permission/receipt/character execution API-র ওপর নির্ভরশীল Board coordinator, durable meeting persistence, live TTS/audio binding ও integrated UI wiring Phase 1 acceptance না হওয়া পর্যন্ত integration-ready/accepted দেখানো যাবে না।
+- Phase 2-এর final integration, end-to-end test, device acceptance ও acceptance decision Phase 1 explicit acceptance-এর পর হবে। Phase 3 Phase 2 acceptance-এর আগে শুরু হবে না।
+- দুইটি foundation lane parallel হওয়া মানে একই feature-এর duplicate registry, agent framework, Master Brain বা permission system তৈরি নয়। বিদ্যমান registry, worker orchestrator, Master Brain, TTS, MotionRuntime ও Sentinel policy-ই reuse করতে হবে।
+
 ## Phase 1 — Core Intelligence, Specialist Agents ও Dual Character সম্পূর্ণ করা
 
 **উদ্দেশ্য:** বিদ্যমান Master Brain, worker registry, skills, character profiles, voice এবং Debate runtime-কে একক নির্ভরযোগ্য foundation-এ আনা। এই ফেজে Board Meeting তৈরি হবে না।
@@ -62,11 +72,39 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 - অনুপস্থিত engine, voice, avatar বা permission-কে সফল হিসেবে দেখানো হয় না।
 - Phase 1-এর সব code review, targeted checks এবং evidence record সম্পূর্ণ।
 
-Phase 1-এর acceptance record মালিকের পর্যালোচনার জন্য প্রস্তুত না হওয়া পর্যন্ত Phase 2 শুরু করা যাবে না।
+Phase 1 acceptance-এর আগে Phase 2-এর কেবল independent foundation lane চলবে। Phase 2-এর runtime integration, DI wiring, live Board Meeting execution ও acceptance Phase 1 লিখিতভাবে accepted না হওয়া পর্যন্ত blocked থাকবে।
 
 ## Phase 2 — Real Agent Board Meeting ও Full Capability Integration
 
 **উদ্দেশ্য:** Debate থেকে আলাদা একটি durable Board Meeting system তৈরি করা এবং agent, skill, memory, evidence, voice, UI ও execution runtime একসঙ্গে সংযুক্ত করা।
+
+### Phase 2A — Character Teams, Voice Identity ও Capability Contract
+
+- Normal এবং Dark-এর জন্য আলাদা তিন-সদস্যের agent team থাকবে (মালিকের নির্ধারিত product requirement)। প্রতিটি member-এর স্থায়ী character/member ID, unique speaker ID, unique voice-profile ID, team affiliation, role, skill/engine binding, communication/personality contract, voice/timbre/prosody, caption identity ও avatar/motion profile থাকবে।
+- Normal team-এর তিন সদস্য Normal-এর সহযোগী/স্বাভাবিক tone-এর সঙ্গে সামঞ্জস্য রাখবে; কিন্তু প্রত্যেকের job-specific speech pattern, sentence length, vocabulary, reasoning role ও voice আলাদা হবে। Dark team-ও Dark-এর strategic/direct/critical identity বজায় রাখবে, কিন্তু তিন সদস্যের role/personality/voice পরস্পর স্বতন্ত্র হবে।
+- Character lead-এর voice এবং তিন agent-এর voice আলাদা identity। Pitch/rate পরিবর্তন একা পৃথক voice প্রমাণ করে না; target device-এ পৃথক timbre/voice model না থাকলে অন্য member-এর voice ধার না করে unavailable দেখাতে হবে।
+- **Roster source-of-truth:** six member ID/role mapping কেবল existing authoritative roster/registry থেকে import করতে হবে। বর্তমান inspected branch-এ Normal/Dark lead profile আছে, কিন্তু দুই team-এর ছয় member-এর canonical mapping নেই। তাই actual six-member mapping না পাওয়া পর্যন্ত test fixture বা অনুমানকে production roster করা নিষিদ্ধ।
+- **Capability asymmetry:** Dark team-এর assigned capability set Normal team-এর চেয়ে বিস্তৃত হবে—বিশেষত advanced coding/engineering, source/repository analysis, secure code review, defensive cybersecurity, vulnerability/threat analysis, controlled security test, Git/CI/dependency/secret/SBOM audit এবং advanced technical investigation যেখানে বাস্তব engine/adapter registered ও ready। Normal team-এর ক্ষমতা তার বিদ্যমান skill/role inventory অনুযায়ী থাকবে। Role label বা prompt নিজে নতুন capability তৈরি করে না; প্রতিটি capability must resolve to an executable registered engine and pass readiness.
+- Dark-এর বেশি capability মানে **বেশি authority নয়**। Normal/Dark উভয়ের জন্য একই Sentinel policy, least privilege, privacy/data-classification, owner approval, network allowlist, secure sandbox ও postcondition/receipt gate অপরিবর্তিত। অনুমোদনহীন intrusion, credential theft, stealth, persistence বা unauthorized access কখনো Dark power হিসেবে যোগ হবে না।
+- Voice identity chain হবে `Board/Character Member → speaker_id → voice_profile_id → licensed TTS model/engine → audio segment → caption/avatar motion`। Bengali `bn-BD` default থাকবে; engine/model, locale, pronunciation, model checksum/license, offline/online status এবং fallback reason রেকর্ড করতে হবে।
+- Normal ↔ Dark character switch voice command-এ হবে; পরবর্তী audio segment-এ নতুন voice profile কার্যকর হবে, চলমান sentence কেটে দেওয়া যাবে না। একই event stream theme, Orb, avatar, caption ও speech identity-কে synchronise করবে।
+
+### Phase 2B — Character-aware Chat Visuals ও Motion
+
+- Normal palette: calm, warm/neutral, clear and welcoming; existing DEADSHOT identity/contrast বজায় রেখে soft cyan/blue/neutral lighting.
+- Dark palette: near-black, charcoal, deep red/crimson/burgundy এবং restrained ember/red edge glow; ominous cinematic feel, কিন্তু text readability ও accessibility অক্ষুণ্ণ।
+- Character transition হবে animated palette/orb/avatar morph; colour, surface, border, glow ও motion একসঙ্গে transition করবে। fixed hard-coded Chat gradient আর active mode-কে ignore করতে পারবে না।
+- Animation state real mode/runtime/playback event থেকে derive হবে। Random speaking/lip-sync/fake progress নয়; reduced-motion, battery/thermal low-power এবং accessibility fallback থাকবে।
+
+### Phase 2C — Dual Board Room Experience
+
+- Normal Board বা Dark Board ডাকা হলে Chat-এর ভেতরে contextual immersive Board Room খুলবে; permanent navigation item হবে না। নির্বাচিত Board-এর তিন বাস্তব member-এর তিনটি avatar seat এবং owner-এর নিজের interaction/turn area থাকবে।
+- প্রতি member card-এ নাম, responsibility, avatar, voice identity, live state (listening/thinking/speaking/challenging/agreeing/disagreeing/blocked), turn order ও evidence status থাকবে।
+- একজন member কথা বললে তার avatar/seat spotlight, waveform/viseme এবং caption একই speaker/event ID অনুসরণ করবে; বাকিরা listener/thinking state-এ থাকবে। owner কথা বললে board members listening state-এ যাবে। TTS unavailable হলে lip-sync/speaking animation হবে না।
+- Owner text বা voice-এ agenda, প্রশ্ন, clarification ও interruption দিতে পারবেন। Meeting chair/host turn order, question routing, dissent, decision এবং action item পরিচালনা করবে; member-রা একই সময়ে parallel LLM process চালাতে বাধ্য নয়—device budget অনুযায়ী sequential turn ও bounded worker execution হবে।
+- Meeting শেষে transcript, evidence, verified decisions, dissent/unresolved items, risks, minutes ও owner-approved action items persist হবে; Board Room বন্ধ হলে স্বাভাবিক Chat-এ ফিরবে।
+- Board Meeting, Debate ও সাধারণ chat আলাদা domain/state/store/completion semantics রাখবে। Existing Debate-কে rename বা reuse করে Board Meeting বলা যাবে না।
+
 
 ### Board Meeting-এর প্রয়োজনীয় workflow
 
@@ -147,4 +185,4 @@ Phase 2-এর লিখিত acceptance না হওয়া পর্যন্
 6. বাস্তব target থাকবে এই repository-র execution/three-phase-plan branch। Legacy/reference repository read-only; সেখানে কোনো নতুন কাজ বা commit নয়।
 7. প্রতিটি phase শেষে ledger-এ commit SHA, changed files, implemented behaviour, local checks, failures, unresolved dependencies এবং acceptance evidence লিখতে হবে।
 
-**পরবর্তী নির্ধারিত কাজ:** Phase 1 শুরু করা। এই পরিকল্পনা branch-এ নথি সেটআপ হওয়া মানে Phase 1 implementation শুরু বা সম্পন্ন হওয়া নয়।
+**পরবর্তী নির্ধারিত কাজ:** Phase 1 closure validation এবং Phase 2A/2B independent foundation implementation parallel; Phase 1 accepted হওয়ার পর Phase 2C runtime integration ও full acceptance.
