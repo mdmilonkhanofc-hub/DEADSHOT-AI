@@ -1,0 +1,176 @@
+package com.deadshot.ai.core.board
+
+import com.deadshot.ai.core.agent.AgentExecutionStatus
+import com.deadshot.ai.core.agent.AgentRoleSkillBindings
+import com.deadshot.ai.core.agent.AgentTask
+import com.deadshot.ai.core.agent.AgentWorkerResult
+import com.deadshot.ai.core.agent.SpecialistWorkerAdapter
+import com.deadshot.ai.core.agent.SpecialistWorkerRegistry
+import com.deadshot.ai.core.character.CharacterRegistry
+import com.deadshot.ai.core.character.DebateEvidenceResolver
+import com.deadshot.ai.core.character.DebateEvidenceSource
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BoardMeetingVerificationTest {
+    @Test
+    fun hostReviewedEvidenceAndCurrentTranscriptAreRequiredToFinalize() {
+        val resolver = evidenceResolver()
+        val controller = controller(resolver)
+        val id = meetingId()
+        controller.create(
+            id,
+            BoardTeamId.NORMAL,
+            "Review a research claim",
+            listOf(BoardAgendaItem("review", "Research review", "Check the supplied claim")),
+            evidenceIds = listOf("source-1")
+        )
+        controller.activate(id)
+        controller.recordWorkerResult(id, "normal_n1", citedWorkerResult())
+
+        val beforeVerification = controller.get(id)!!
+        val verified = controller.recordVerification(
+            id = id,
+            verifierId = BoardMeetingController.INDEPENDENT_VERIFIER_ID,
+            evidenceIds = listOf("source-1"),
+            passed = true,
+            summary = "The cited claim is supported by the owner-reviewed excerpt.",
+            transcriptSha256 = controller.transcriptDigest(beforeVerification)
+        )
+
+        assertTrue(verified.verification!!.passed)
+        val finalSession = controller.finish(id, "The supplied claim is supported.")
+        assertEquals(BoardMeetingStatus.ENDED, finalSession.status)
+        assertEquals("The supplied claim is supported.", finalSession.minutes)
+    }
+
+    @Test
+    fun ownerOrMemberContentChangeInvalidatesTheVerifierResult() {
+        val controller = controller(evidenceResolver())
+        val id = createMeeting(controller)
+        controller.recordWorkerResult(id, "normal_n1", citedWorkerResult())
+        val current = controller.get(id)!!
+        controller.recordVerification(
+            id,
+            BoardMeetingController.INDEPENDENT_VERIFIER_ID,
+            listOf("source-1"),
+            passed = true,
+            summary = "Evidence supports the material claim.",
+            transcriptSha256 = controller.transcriptDigest(current)
+        )
+
+        controller.recordOwnerTurn(id, "Add a new issue to the review.")
+        assertNull(controller.get(id)!!.verification)
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.finish(id, "Unverified minutes")
+        }
+    }
+
+    @Test
+    fun unknownAndUnattachedEvidenceCannotBeAddedToAMeeting() {
+        val controller = controller(evidenceResolver())
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.create(
+                meetingId(),
+                BoardTeamId.NORMAL,
+                "Unknown evidence",
+                listOf(BoardAgendaItem("a", "A", "B")),
+                evidenceIds = listOf("not-verified")
+            )
+        }
+        val id = createMeeting(controller)
+        controller.recordWorkerResult(
+            id,
+            "normal_n1",
+            citedWorkerResult().copy(
+                output = "Unsupported reference [EVIDENCE:other-project-claim]."
+            )
+        )
+    }
+
+    @Test
+    fun participantCannotActAsTheIndependentVerifier() {
+        val controller = controller(evidenceResolver())
+        val id = createMeeting(controller)
+        controller.recordWorkerResult(id, "normal_n1", citedWorkerResult())
+        val current = controller.get(id)!!
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.recordVerification(
+                id,
+                "normal_n2",
+                listOf("source-1"),
+                passed = true,
+                summary = "Not independent.",
+                transcriptSha256 = controller.transcriptDigest(current)
+            )
+        }
+    }
+
+    private fun createMeeting(controller: BoardMeetingController): String {
+        val id = meetingId()
+        controller.create(
+            id,
+            BoardTeamId.NORMAL,
+            "Research review",
+            listOf(BoardAgendaItem("review", "Review", "Check the source")),
+            evidenceIds = listOf("source-1")
+        )
+        controller.activate(id)
+        return id
+    }
+
+    private fun citedWorkerResult() = AgentWorkerResult(
+        taskId = "source-evidence-task",
+        roleId = "research_evidence",
+        status = AgentExecutionStatus.SUCCEEDED_UNVERIFIED,
+        output = "The reviewed source supports the supplied claim. [EVIDENCE:source-1]",
+        adapterId = null,
+        adapterVersion = null
+    )
+
+    private fun controller(resolver: DebateEvidenceResolver): BoardMeetingController =
+        BoardMeetingController(
+            roster = BoardRosterResolver(CharacterRegistry(), workerRegistry()),
+            evidenceResolver = resolver
+        )
+
+    private fun evidenceResolver() = DebateEvidenceResolver { evidenceId ->
+        if (evidenceId != "source-1") null else DebateEvidenceSource(
+            evidenceId = "source-1",
+            projectId = "project-1",
+            claimText = "A sample claim used only to test host evidence binding.",
+            sourceTitle = "Owner-reviewed source",
+            sourceUrl = "https://example.com/source",
+            supportingExcerpt = "The exact source excerpt supports the sample claim.",
+            publishedDate = "2026-12-01"
+        )
+    }
+
+    private fun workerRegistry(): SpecialistWorkerRegistry {
+        val registry = SpecialistWorkerRegistry()
+        val roleIds = BoardTeamCatalog.definitions().flatMap { team ->
+            team.members.flatMap { it.roleIds }
+        }.distinct()
+        roleIds.forEach { roleId ->
+            val binding = AgentRoleSkillBindings.find(roleId)!!
+            registry.register(FakeWorker(roleId, binding.requiredEngineId))
+        }
+        return registry
+    }
+
+    private class FakeWorker(
+        override val roleId: String,
+        override val requiredEngineId: String
+    ) : SpecialistWorkerAdapter {
+        override val adapterId = "board-verification-test-$roleId"
+        override val version = "test"
+
+        override suspend fun execute(task: AgentTask): AgentWorkerResult =
+            error("Board verification controller tests must not dispatch workers.")
+    }
+
+    private fun meetingId() = "board-00000000-0000-0000-0000-000000000003"
+}
