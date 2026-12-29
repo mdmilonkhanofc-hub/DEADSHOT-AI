@@ -1,8 +1,10 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.SkillVerificationReceipt
 import com.deadshot.ai.core.github.GitHubRestClient
 import kotlinx.coroutines.CancellationException
+import java.security.MessageDigest
 
 /** Owner-token authenticated GitHub repository, file, issue and pull-request adapter. */
 class GitHubRepositorySkill(
@@ -136,6 +138,104 @@ class GitHubRepositorySkill(
         Result.failure(failure)
     }
 
+    override suspend fun verifyExecution(
+        task: BrainTask,
+        output: String
+    ): SkillVerificationReceipt? {
+        require(task.skillId == id) { "GitHub verification task skill ID mismatch." }
+        val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase()
+            ?: throw IllegalArgumentException("GITHUB_ACTION is required for verification.")
+        val owner = requireOwner(OWNER.find(task.instruction)?.groupValues?.get(1))
+        val repository = requireRepo(REPOSITORY.find(task.instruction)?.groupValues?.get(1))
+        val artifactId: String
+        val artifactHash: String
+        val evidence: String
+        val verifier: String
+        when (action) {
+            "CREATE_BRANCH" -> {
+                val match = BRANCH_RESULT.find(output)
+                    ?: throw IllegalStateException("GitHub branch creation output is incomplete.")
+                val branchName = match.groupValues[1]
+                val expectedSha = match.groupValues[2]
+                val actual = client.listBranches(owner, repository).firstOrNull { it.name == branchName }
+                    ?: throw IllegalStateException("GitHub branch read-back could not find $branchName.")
+                require(actual.commitSha.equals(expectedSha, ignoreCase = true)) {
+                    "GitHub branch head does not match the created commit."
+                }
+                artifactId = "$owner/$repository:branch:$branchName"
+                artifactHash = sha256("$branchName:$expectedSha")
+                evidence = "github-branch-readback:$owner/$repository:$branchName:$expectedSha"
+                verifier = "github.branch-api-readback"
+            }
+            "WRITE_FILE" -> {
+                val filePath = FILE_PATH_RESULT.find(output)?.groupValues?.get(1)?.trim()
+                    ?: throw IllegalStateException("GitHub file write output omitted its path.")
+                val commitSha = COMMIT_RESULT.find(output)?.groupValues?.get(1)
+                    ?: throw IllegalStateException("GitHub file write output omitted its commit SHA.")
+                val expectedContent = requiredBlock(CONTENT, task.instruction)
+                val targetBranch = required(BRANCH, task.instruction)
+                val actual = client.readFile(owner, repository, filePath, targetBranch)
+                require(actual.path == filePath && actual.content == expectedContent) {
+                    "GitHub file read-back does not exactly match the requested content."
+                }
+                require(commitSha.matches(COMMIT_SHA)) { "GitHub write did not return a valid commit SHA." }
+                artifactId = "$owner/$repository:$targetBranch:$filePath"
+                artifactHash = sha256(actual.content)
+                evidence = "github-file-readback:$owner/$repository:$targetBranch:$filePath:" +
+                    actual.sha + ":" + commitSha
+                verifier = "github.contents-api-readback"
+            }
+            "CREATE_ISSUE" -> {
+                val match = ISSUE_RESULT.find(output)
+                    ?: throw IllegalStateException("GitHub issue creation output omitted its number/title.")
+                val number = match.groupValues[1].toLongOrNull()
+                    ?: throw IllegalStateException("GitHub issue number is invalid.")
+                val expectedTitle = required(TITLE, task.instruction)
+                val expectedBody = optionalBlock(BODY, task.instruction).orEmpty()
+                val actual = client.readIssue(owner, repository, number)
+                require(actual.number == number && actual.title == expectedTitle && actual.body == expectedBody) {
+                    "GitHub issue read-back did not match the exact requested title/body."
+                }
+                artifactId = "$owner/$repository:issue:$number"
+                artifactHash = sha256(number.toString() + "\n" + actual.title + "\n" + actual.body + "\n" + actual.state)
+                evidence = "github-issue-readback:$owner/$repository:$number:" + actual.htmlUrl
+                verifier = "github.issue-api-readback"
+            }
+            "CREATE_PULL_REQUEST" -> {
+                val match = PULL_REQUEST_RESULT.find(output)
+                    ?: throw IllegalStateException("GitHub pull request output omitted its number/title.")
+                val number = match.groupValues[1].toLongOrNull()
+                    ?: throw IllegalStateException("GitHub pull request number is invalid.")
+                val expectedTitle = required(TITLE, task.instruction)
+                val expectedHead = required(HEAD, task.instruction).substringAfter(':')
+                val expectedBase = required(BASE, task.instruction)
+                val actual = client.readPullRequest(owner, repository, number)
+                require(actual.number == number && actual.title == expectedTitle &&
+                    actual.headBranch == expectedHead && actual.baseBranch == expectedBase && actual.state == "open"
+                ) { "GitHub pull request read-back does not match title, head, base and open state." }
+                artifactId = "$owner/$repository:pull:$number"
+                artifactHash = sha256(number.toString() + "\n" + actual.title + "\n" +
+                    actual.headBranch + "\n" + actual.baseBranch + "\n" + actual.state)
+                evidence = "github-pull-request-readback:$owner/$repository:$number:" + actual.htmlUrl
+                verifier = "github.pull-request-api-readback"
+            }
+            else -> return null
+        }
+        return SkillVerificationReceipt.create(
+            task = task,
+            output = output,
+            verifierId = verifier,
+            verifierVersion = "1.0.0",
+            artifactId = artifactId,
+            artifactSha256 = artifactHash,
+            evidenceReference = evidence
+        )
+    }
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
     private fun requireOwner(value: String?): String =
         value?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("GITHUB_OWNER is required.")
 
@@ -172,5 +272,11 @@ class GitHubRepositorySkill(
         val SOURCE_BRANCH = Regex("(?im)^GITHUB_SOURCE_BRANCH:\\s*([^\\r\\n]{1,180})\\s*$")
         val CONTENT = Regex("(?s)GITHUB_CONTENT:\\s*(.*?)\\s*END_GITHUB_CONTENT")
         val BODY = Regex("(?s)GITHUB_BODY:\\s*(.*?)\\s*END_GITHUB_BODY")
+        val BRANCH_RESULT = Regex("(?m)^Branch created: ([A-Za-z0-9._/-]{1,180}) · ([a-fA-F0-9]{40})$")
+        val FILE_PATH_RESULT = Regex("(?m)^GitHub file write committed\\. Path: (.+)$")
+        val COMMIT_RESULT = Regex("(?m)^Commit: ([a-fA-F0-9]{40})$")
+        val ISSUE_RESULT = Regex("(?m)^GitHub issue created: #(\\d+) · (.+)$")
+        val PULL_REQUEST_RESULT = Regex("(?m)^GitHub pull request created: #(\\d+) · (.+)$")
+        val COMMIT_SHA = Regex("^[a-fA-F0-9]{40}$")
     }
 }
