@@ -57,6 +57,33 @@ data class MissionStepSnapshot(
     val updatedAt: Long
 )
 
+data class MissionApprovalRequest(
+    val approvalId: String,
+    val stepId: String,
+    val payloadHash: String,
+    val permissionScope: String,
+    val expiresAt: Long
+)
+
+data class MissionApprovalGrant(
+    val approvalId: String,
+    val missionId: String,
+    val stepId: String,
+    val payloadHash: String,
+    val permissionScope: String,
+    val expiresAt: Long,
+    val ownerConfirmed: Boolean,
+    val proof: String
+)
+
+fun interface MissionApprovalVerifier {
+    fun verifies(grant: MissionApprovalGrant): Boolean
+}
+
+object DenyAllMissionApprovalVerifier : MissionApprovalVerifier {
+    override fun verifies(grant: MissionApprovalGrant): Boolean = false
+}
+
 data class MissionRecord(
     val missionId: String,
     val goal: String,
@@ -64,6 +91,7 @@ data class MissionRecord(
     val state: MissionState,
     val steps: List<MissionStepSnapshot>,
     val approvalIds: List<String>,
+    val pendingApproval: MissionApprovalRequest?,
     val evidenceReferences: List<String>,
     val sequence: Long,
     val createdAt: Long,
@@ -236,6 +264,15 @@ class EncryptedMissionJournal(context: Context) {
         put("updatedAt", record.updatedAt)
         put("expiresAt", record.expiresAt)
         put("approvalIds", JSONArray(record.approvalIds))
+        put("pendingApproval", record.pendingApproval?.let { request ->
+            JSONObject().apply {
+                put("approvalId", request.approvalId)
+                put("stepId", request.stepId)
+                put("payloadHash", request.payloadHash)
+                put("permissionScope", request.permissionScope)
+                put("expiresAt", request.expiresAt)
+            }
+        })
         put("evidenceReferences", JSONArray(record.evidenceReferences))
         put("steps", JSONArray().apply {
             record.steps.forEach { step ->
@@ -269,18 +306,27 @@ class EncryptedMissionJournal(context: Context) {
                 val locks = item.optJSONArray("resourceLocks") ?: JSONArray()
                 MissionStepSnapshot(
                     id = item.getString("id"), capabilityId = item.getString("capabilityId"),
-                    dependencies = (0 until deps.length()).map(deps::getString),
+                    dependencies = (0 until deps.length()).map { deps.getString(it) },
                     sideEffect = MissionSideEffect.valueOf(item.getString("sideEffect")),
                     idempotencyKey = item.optString("idempotencyKey").takeIf(String::isNotBlank),
                     payloadHash = item.optString("payloadHash").takeIf(String::isNotBlank),
-                    resourceLocks = (0 until locks.length()).map(locks::getString).toSet(),
+                    resourceLocks = (0 until locks.length()).map { locks.getString(it) }.toSet(),
                     state = MissionStepState.valueOf(item.getString("state")),
                     evidenceReference = item.optString("evidenceReference").takeIf(String::isNotBlank),
                     updatedAt = item.getLong("updatedAt")
                 )
             },
-            approvalIds = (0 until approvalIds.length()).map(approvalIds::getString),
-            evidenceReferences = (0 until evidence.length()).map(evidence::getString),
+            approvalIds = (0 until approvalIds.length()).map { approvalIds.getString(it) },
+            pendingApproval = json.optJSONObject("pendingApproval")?.let { request ->
+                MissionApprovalRequest(
+                    approvalId = request.getString("approvalId"),
+                    stepId = request.getString("stepId"),
+                    payloadHash = request.getString("payloadHash"),
+                    permissionScope = request.getString("permissionScope"),
+                    expiresAt = request.getLong("expiresAt")
+                )
+            },
+            evidenceReferences = (0 until evidence.length()).map { evidence.getString(it) },
             sequence = json.getLong("sequence"),
             createdAt = json.getLong("createdAt"),
             updatedAt = json.getLong("updatedAt"),
@@ -296,7 +342,10 @@ class EncryptedMissionJournal(context: Context) {
 }
 
 /** Durable mission ledger with optimistic sequence checks and explicit transition validation. */
-class MissionRuntime(private val journal: EncryptedMissionJournal) {
+class MissionRuntime(
+    private val journal: EncryptedMissionJournal,
+    private val approvalVerifier: MissionApprovalVerifier = DenyAllMissionApprovalVerifier
+) {
     suspend fun create(plan: MissionPlan): MissionRecord {
         val ordered = MissionPlanValidator.topologicalOrder(plan)
         val now = System.currentTimeMillis()
@@ -313,7 +362,7 @@ class MissionRuntime(private val journal: EncryptedMissionJournal) {
                     updatedAt = now
                 )
             },
-            approvalIds = emptyList(), evidenceReferences = emptyList(),
+            approvalIds = emptyList(), pendingApproval = null, evidenceReferences = emptyList(),
             sequence = 0L, createdAt = now, updatedAt = now, expiresAt = plan.expiresAt
         )
         journal.insert(record)
@@ -325,26 +374,46 @@ class MissionRuntime(private val journal: EncryptedMissionJournal) {
         expectedSequence: Long,
         next: MissionState,
         evidenceReference: String? = null,
-        approvalId: String? = null
+        approvalRequest: MissionApprovalRequest? = null,
+        approvalGrant: MissionApprovalGrant? = null
     ): MissionRecord {
         return journal.mutate(missionId, expectedSequence) { current ->
-            require(current.expiresAt > System.currentTimeMillis()) { "Mission has expired." }
+            val now = System.currentTimeMillis()
+            require(current.expiresAt > now) { "Mission has expired." }
             require(MissionStateTransitions.allows(current.state, next)) {
                 "Illegal mission transition from " + current.state + " to " + next + "."
             }
-            if (next == MissionState.AWAITING_APPROVAL) require(!approvalId.isNullOrBlank()) {
-                "Approval request must have an exact approval ID."
+            var pending = current.pendingApproval
+            var approvalIds = current.approvalIds
+            if (next == MissionState.AWAITING_APPROVAL) {
+                val request = approvalRequest ?: error("An exact approval request is required.")
+                require(request.approvalId.isNotBlank() && request.stepId in current.steps.map { it.id })
+                require(request.payloadHash.matches(Regex("[a-fA-F0-9]{64}"))) {
+                    "Approval must be bound to a SHA-256 payload hash."
+                }
+                require(request.permissionScope.isNotBlank() && request.expiresAt > now && request.expiresAt <= current.expiresAt) {
+                    "Approval scope or expiry is invalid."
+                }
+                pending = request
+                if (request.approvalId !in approvalIds) approvalIds = approvalIds + request.approvalId
             }
             if (current.state == MissionState.AWAITING_APPROVAL && next == MissionState.RUNNING) {
-                require(!approvalId.isNullOrBlank() && approvalId in current.approvalIds) {
-                    "A matching owner approval record is required to resume this mission."
+                val request = current.pendingApproval ?: error("No pending approval request exists.")
+                val grant = approvalGrant ?: error("An owner approval grant is required.")
+                require(grant.ownerConfirmed && grant.approvalId == request.approvalId &&
+                    grant.missionId == current.missionId && grant.stepId == request.stepId &&
+                    grant.payloadHash == request.payloadHash && grant.permissionScope == request.permissionScope &&
+                    grant.expiresAt == request.expiresAt && grant.expiresAt > now && grant.proof.isNotBlank()) {
+                    "Owner approval does not match the exact pending action."
                 }
+                require(approvalVerifier.verifies(grant)) { "Owner approval proof was not verified." }
+                pending = null
             }
-            val now = System.currentTimeMillis()
             current.copy(
                 state = next,
                 sequence = current.sequence + 1L,
-                approvalIds = if (approvalId != null && approvalId !in current.approvalIds) current.approvalIds + approvalId else current.approvalIds,
+                approvalIds = approvalIds,
+                pendingApproval = pending,
                 evidenceReferences = if (evidenceReference.isNullOrBlank()) current.evidenceReferences else current.evidenceReferences + evidenceReference,
                 updatedAt = now
             )
