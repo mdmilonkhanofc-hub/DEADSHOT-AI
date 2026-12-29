@@ -4,9 +4,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class MotionState { IDLE, THINKING, EXECUTING, AWAITING_APPROVAL, VERIFYING, VERIFIED, FAILED, PAUSED, CANCELLED }
+enum class MotionState { IDLE, THINKING, EXECUTING, AWAITING_APPROVAL, VERIFYING, COMPLETED, VERIFIED, FAILED, PAUSED, CANCELLED }
 enum class MotionEventType {
-    REQUEST_RECEIVED, ACTION_STARTED, APPROVAL_REQUIRED, VERIFICATION_STARTED,
+    REQUEST_RECEIVED, ACTION_STARTED, ACTION_COMPLETED, APPROVAL_REQUIRED, VERIFICATION_STARTED,
     VERIFICATION_PASSED, FAILED, PAUSED, RESUMED, CANCELLED, RESET
 }
 
@@ -25,6 +25,7 @@ object MotionReducer {
     fun reduce(current: MotionState, event: MotionEvent): MotionState = when (event.type) {
         MotionEventType.REQUEST_RECEIVED -> MotionState.THINKING
         MotionEventType.ACTION_STARTED -> MotionState.EXECUTING
+        MotionEventType.ACTION_COMPLETED -> MotionState.COMPLETED
         MotionEventType.APPROVAL_REQUIRED -> MotionState.AWAITING_APPROVAL
         MotionEventType.VERIFICATION_STARTED -> MotionState.VERIFYING
         MotionEventType.VERIFICATION_PASSED -> if (current == MotionState.VERIFYING) MotionState.VERIFIED else current
