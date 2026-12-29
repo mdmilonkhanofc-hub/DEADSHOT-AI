@@ -203,3 +203,32 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 7. প্রতিটি phase শেষে ledger-এ commit SHA, changed files, implemented behaviour, local checks, failures, unresolved dependencies এবং acceptance evidence লিখতে হবে।
 
 **পরবর্তী নির্ধারিত কাজ:** Phase 1 closure validation এবং Phase 2A/2B independent foundation implementation parallel; Phase 1 accepted হওয়ার পর Phase 2C runtime integration ও full acceptance.
+
+
+---
+
+## Implementation update — Phase 1/2 gap closure — 29 Dec 2026
+
+**Working branch:** `work/phase-1-2-gap-closure`  
+**Acceptance:** Phase 1 NOT ACCEPTED; Phase 2 NOT ACCEPTED; Phase 3 BLOCKED. This update records source implementation only and does not waive any gate.
+
+### Phase 1 source updates
+- Added a test assertion for six distinct specialist persona-style profiles alongside the existing unique speaker and voice-profile checks.
+- Motion runtime now scales amplitude/frame publication using Android animator duration, Power Saver and API 29+ thermal state. The product keeps a bounded 12% identity motion when Android animator scale is zero.
+- Physical-device verification of eight preferred offline Bangla voice slots, audible Normal/Dark distinction, Keystore recovery, power/thermal behaviour and accessibility remains outstanding.
+- JVM tests, Gradle compile, APK assembly and independent review have not been run on this working branch.
+
+### Phase 2 source updates
+- Replaced fixed all-role bundles in the Chat Board path with a conservative bilingual role-fit selector and owner-chaired turn scheduler. Only currently registered team roles are eligible; unknown requests do not dispatch; explicit cross-team/mixed seat targets are rejected.
+- Added persisted agenda checkpoints, canonical seat order, per-member skill groups, bounded owner follow-up agenda items and cancellation/join state reconciliation.
+- Added Creator Research owner-reviewed evidence resolution, provenance checks (reviewer identity/time), exact evidence-ID citations, source-content digest and fail-closed evidence attachment.
+- Added a separate non-participant local-only verifier and final minutes gate bound to the complete transcript, current evidence/provenance and exact minutes text. Incomplete agenda, changed source/transcript/minutes or verifier rejection blocks finalization.
+- Encrypted Board persistence schema v4 reads v2/v3. Legacy v2 evidence markers are not trusted.
+- Board UI now displays agenda progression, verified-source IDs, owner decision/dissent/open-item notes, verifier state, final-minutes flow and prior final minutes. Six distinct procedural role emblems, playback-bound aura, live captions, TalkBack semantics and a TTS playback status pulse are wired in.
+- The pulse is a status indicator, not measured audio amplitude. The verifier receives a 250-character source excerpt preview plus a hash of the full stored excerpt; it is not proof that the full source document is true.
+
+### Validation boundary
+The branch includes targeted tests for role fit, owner-directed turns, Board evidence/verifier/finalization, encrypted-session integration, character presentation and reduced-motion math. These tests have **not been executed** on the working branch. No Gradle build, APK assembly, instrumentation or physical-device verification is claimed. GitHub Actions remains locked and was not dispatched. See `docs/THREE_PHASE_EXECUTION_STATUS.md` and `docs/PHASE_EXECUTION_LEDGER.md` for the exact open gates.
+
+### Phase gate
+This work is a source-level implementation increment. The acceptance register remains 0/3. Complete exact-head tests/build/review/device evidence before accepting Phase 1 or 2; Phase 3 remains blocked until both are accepted.
