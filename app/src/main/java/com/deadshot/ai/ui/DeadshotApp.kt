@@ -78,6 +78,10 @@ import com.deadshot.ai.core.device.LiveScreenShareSnapshot
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelProfile
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishCoordinator
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishJob
+import com.deadshot.ai.core.workflow.CreatorYouTubeJobState
+import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.di.AppContainer
 import kotlinx.coroutines.flow.*
@@ -450,7 +454,8 @@ fun DeadshotApp(container: AppContainer) {
                 Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                 Destination.SETTINGS -> SettingsScreen(
                     settings, audioSettings, memorySettings, container.connectivityMonitor,
-                    container.youtubeOAuthSession, container.youtubeApiClient, Modifier.padding(padding)
+                    container.youtubeOAuthSession, container.youtubeApiClient,
+                    container.youtubePublishCoordinator, Modifier.padding(padding)
                 )
             }
         }
@@ -683,6 +688,7 @@ private fun SettingsScreen(
     connectivityMonitor: ConnectivityMonitor,
     youtubeOAuthSession: GoogleYouTubeOAuthSession,
     youtubeApiClient: CreatorYouTubeApiClient,
+    youtubePublishCoordinator: CreatorYouTubePublishCoordinator,
     modifier: Modifier
 ) {
     val context = LocalContext.current
@@ -697,7 +703,33 @@ private fun SettingsScreen(
     val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
     val youtubeScope = rememberCoroutineScope()
     var youtubeProfile by remember { mutableStateOf<CreatorYouTubeChannelProfile?>(null) }
+    var youtubePublishJob by remember { mutableStateOf<CreatorYouTubePublishJob?>(null) }
+    var youtubeTitleDraft by remember(youtubePublishJob?.id) {
+        mutableStateOf(youtubePublishJob?.metadata?.title.orEmpty())
+    }
+    var youtubeDescriptionDraft by remember(youtubePublishJob?.id) {
+        mutableStateOf(youtubePublishJob?.metadata?.description.orEmpty())
+    }
     var youtubeMessage by remember { mutableStateOf<String?>(null) }
+    val youtubeVideoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) youtubeScope.launch {
+            runCatching { youtubePublishCoordinator.importPrivateDraft(context.contentResolver, uri) }
+                .onSuccess {
+                    youtubePublishJob = it
+                    youtubeTitleDraft = it.metadata.title
+                    youtubeDescriptionDraft = it.metadata.description
+                    youtubeMessage = "Final MP4 imported into private storage. Review metadata before upload approval."
+                }
+                .onFailure {
+                    youtubeMessage = it.message ?: "Could not import the selected final MP4."
+                }
+        }
+    }
+    LaunchedEffect(youtubePublishCoordinator) {
+        youtubePublishJob = youtubePublishCoordinator.listJobs().firstOrNull()
+    }
     val youtubeAuthorizationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -915,6 +947,143 @@ private fun SettingsScreen(
                                 " · Views: " + (profile.viewCount?.toString() ?: "not provided"),
                             style = MaterialTheme.typography.bodySmall
                         )
+                    }
+                    Divider()
+                    Text("Approval-bound video delivery", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Choose a final MP4. It is copied to app-private staging storage and uploaded as PRIVATE only after a separate owner approval. A second, separate approval is required before making it PUBLIC.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedButton(
+                        onClick = { youtubeVideoPicker.launch(arrayOf("video/mp4")) }
+                    ) { Text("Select final MP4") }
+                    youtubePublishJob?.let { job ->
+                        Text("Job: " + job.id, style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            "State: " + job.state.name + " · Visibility: " + job.visibility.name,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        OutlinedTextField(
+                            value = youtubeTitleDraft,
+                            onValueChange = { youtubeTitleDraft = it.take(100) },
+                            label = { Text("Video title") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = youtubeDescriptionDraft,
+                            onValueChange = { youtubeDescriptionDraft = it.take(5_000) },
+                            label = { Text("Video description") },
+                            minLines = 3,
+                            maxLines = 6,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (job.state == CreatorYouTubeJobState.DRAFT) {
+                            OutlinedButton(onClick = {
+                                youtubeScope.launch {
+                                    runCatching {
+                                        val metadata = job.metadata.copy(
+                                            title = youtubeTitleDraft.trim(),
+                                            description = youtubeDescriptionDraft.trim()
+                                        )
+                                        youtubePublishCoordinator.saveDraft(
+                                            job.copy(
+                                                metadata = metadata,
+                                                metadataSha256 = metadata.sha256()
+                                            )
+                                        )
+                                    }.onSuccess {
+                                        youtubePublishJob = it
+                                        youtubeMessage = "Metadata draft saved and SHA-256 snapshot updated."
+                                    }.onFailure {
+                                        youtubeMessage = it.message ?: "Metadata draft could not be saved."
+                                    }
+                                }
+                            }) { Text("Save reviewed metadata") }
+                            Button(onClick = {
+                                runCatching { youtubePublishCoordinator.confirmPrivateUpload(job.id) }
+                                    .onSuccess {
+                                        youtubePublishJob = it
+                                        youtubeMessage = "PRIVATE upload approved for this exact video and metadata snapshot."
+                                    }
+                                    .onFailure {
+                                        youtubeMessage = it.message ?: "Private upload approval failed."
+                                    }
+                            }) { Text("Approve PRIVATE upload") }
+                        }
+                        if (job.state == CreatorYouTubeJobState.APPROVED &&
+                            job.visibility == CreatorYouTubeVisibility.PRIVATE
+                        ) {
+                            Button(
+                                enabled = youtubeConnected &&
+                                    GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_UPLOAD in youtubeScopes
+                            ) {
+                                youtubeScope.launch {
+                                    runCatching { youtubePublishCoordinator.uploadPrivate(job.id) }
+                                        .onSuccess {
+                                            youtubePublishJob = it
+                                            youtubeMessage = "Video uploaded as PRIVATE. It has not been published."
+                                        }
+                                        .onFailure {
+                                            youtubePublishJob = youtubePublishCoordinator.getJob(job.id)
+                                            youtubeMessage = it.message ?: "Upload failed; check the job state before retrying."
+                                        }
+                                }
+                            } { Text("Upload as PRIVATE") }
+                        }
+                        if (job.state == CreatorYouTubeJobState.UPLOAD_PENDING) {
+                            Text(
+                                "Upload outcome is uncertain. Do not retry or create another upload until the YouTube channel is reconciled.",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE) {
+                            Text(
+                                "This video is still PRIVATE. Public visibility is a separate high-impact action.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Button(onClick = {
+                                runCatching {
+                                    youtubePublishCoordinator.confirmVisibilityChange(
+                                        job.id, CreatorYouTubeVisibility.PUBLIC
+                                    )
+                                }.onSuccess {
+                                    youtubePublishJob = it
+                                    youtubeMessage = "PUBLIC visibility approved separately for this uploaded video."
+                                }.onFailure {
+                                    youtubeMessage = it.message ?: "Public visibility approval failed."
+                                }
+                            }) { Text("Approve make PUBLIC") }
+                        }
+                        if (job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_APPROVED) {
+                            Button(
+                                enabled = youtubeConnected &&
+                                    GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_MANAGE in youtubeScopes
+                            ) {
+                                youtubeScope.launch {
+                                    runCatching { youtubePublishCoordinator.applyApprovedVisibilityChange(job.id) }
+                                        .onSuccess {
+                                            youtubePublishJob = it
+                                            youtubeMessage = "YouTube confirmed the PUBLIC visibility update."
+                                        }
+                                        .onFailure {
+                                            youtubePublishJob = youtubePublishCoordinator.getJob(job.id)
+                                            youtubeMessage = it.message ?: "Visibility update did not complete."
+                                        }
+                                }
+                            } { Text("Publish publicly") }
+                        }
+                        if (job.state == CreatorYouTubeJobState.PUBLISHED) {
+                            Text(
+                                "YouTube visibility update completed: " + job.visibility.name,
+                                color = Color(0xFF68E0BD),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        job.lastError?.let { error ->
+                            Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                     youtubeMessage?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
