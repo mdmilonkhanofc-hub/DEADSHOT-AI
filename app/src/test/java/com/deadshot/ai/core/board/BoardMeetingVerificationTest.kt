@@ -82,13 +82,15 @@ class BoardMeetingVerificationTest {
             )
         }
         val id = createMeeting(controller)
-        controller.recordWorkerResult(
-            id,
-            "normal_n1",
-            citedWorkerResult().copy(
-                output = "Unsupported reference [EVIDENCE:other-project-claim]."
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.recordWorkerResult(
+                id,
+                "normal_n1",
+                citedWorkerResult().copy(
+                    output = "Unsupported reference [EVIDENCE:other-project-claim]."
+                )
             )
-        )
+        }
     }
 
     @Test
