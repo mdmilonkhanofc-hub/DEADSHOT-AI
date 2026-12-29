@@ -41,7 +41,7 @@ class SkillBackedSpecialistWorkerAdapterTest {
         )
 
         val result = adapter.execute(task)
-        assertEquals(AgentExecutionStatus.SUCCEEDED, result.status)
+        assertEquals(AgentExecutionStatus.SUCCEEDED_UNVERIFIED, result.status)
         assertEquals("WAV manifest SHA-256 verified.", result.output)
         assertEquals("production.voice_director", result.adapterId)
         assertTrue(result.provenance.contains("skill:voice_director"))
