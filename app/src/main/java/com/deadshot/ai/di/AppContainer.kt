@@ -4,7 +4,16 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
-import com.deadshot.ai.core.*
+import com.deadshot.ai.core.brain.LocalCommandParser
+import com.deadshot.ai.core.capability.CapabilityDescriptor
+import com.deadshot.ai.core.capability.CapabilityRegistry
+import com.deadshot.ai.core.capability.OfflineBehavior
+import com.deadshot.ai.core.capability.RiskLevel
+import com.deadshot.ai.core.capability.SentinelPolicyGateway
+import com.deadshot.ai.core.data.ChatRepository
+import com.deadshot.ai.core.data.DeadshotDatabase
+import com.deadshot.ai.core.data.LocalNoteRepository
+import com.deadshot.ai.core.execution.ExecutionController
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.ui.ChatViewModel
