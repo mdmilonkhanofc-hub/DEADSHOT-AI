@@ -80,7 +80,7 @@ class AndroidSpeechOutput(
     suspend fun personalAgentVoiceAssignments(
         languageTag: String = "bn-BD"
     ): List<PersonalAgentVoiceAssignment> = withContext(Dispatchers.Main.immediate) {
-        val ids = PERSONAL_AGENT_CHARACTER_IDS
+        val ids = PersonalAgentVoiceAssignmentPolicy.characterIds
         if (closed || withTimeout(INIT_TIMEOUT_MS) { initResult.await() } != TextToSpeech.SUCCESS) {
             return@withContext ids.map {
                 PersonalAgentVoiceAssignment(
@@ -142,7 +142,7 @@ class AndroidSpeechOutput(
         voiceName: String,
         languageTag: String = "bn-BD"
     ) = playbackMutex.withLock {
-        require(characterId in PERSONAL_AGENT_CHARACTER_IDS) {
+        require(PersonalAgentVoiceAssignmentPolicy.isPersonalAgent(characterId)) {
             "Only the six registered Personal Agent voice identities can be configured here."
         }
         require(voiceName.isNotBlank()) { "Select an installed offline voice first." }
@@ -161,10 +161,12 @@ class AndroidSpeechOutput(
                 "The selected voice is not an installed offline Bengali voice on this device."
             }
             val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val duplicateOwner = PERSONAL_AGENT_CHARACTER_IDS.firstOrNull { otherId ->
-                otherId != characterId && prefs.getString(otherId + ".voice", null) == voiceName
-            }
-            require(duplicateOwner == null) {
+            val currentAssignments = PersonalAgentVoiceAssignmentPolicy.characterIds.mapNotNull { id ->
+                prefs.getString(id + ".voice", null)?.let { id to it }
+            }.toMap()
+            require(
+                PersonalAgentVoiceAssignmentPolicy.canAssign(characterId, voiceName, currentAssignments)
+            ) {
                 "That offline voice is already locked to another Personal Agent. Choose a different voice."
             }
             val saved = prefs.edit()
@@ -315,10 +317,7 @@ class AndroidSpeechOutput(
         val localeKey = characterId + ".locale"
         val engine = tts.defaultEngine.orEmpty()
         val locked = prefs.getString(key, null)
-        val personalAgentIds = listOf(
-            "agent.nexa", "agent.muse", "agent.pulse",
-            "agent.forge", "agent.phantom", "agent.atlas"
-        )
+        val personalAgentIds = PersonalAgentVoiceAssignmentPolicy.characterIds
         val assignedToOtherAgents = personalAgentIds
             .filter { it != characterId }
             .mapNotNull { otherId -> prefs.getString(otherId + ".voice", null) }
@@ -330,6 +329,9 @@ class AndroidSpeechOutput(
             if (characterId in personalAgentIds && locked in assignedToOtherAgents) return null
             return voices.firstOrNull { it.name == locked }
         }
+        // Personal Agent voices require an explicit owner assignment in Settings.
+        // Do not silently choose a default voice on first conversation.
+        if (characterId in personalAgentIds && locked == null) return null
         val eligibleVoices = if (characterId in personalAgentIds) {
             voices.filterNot { it.name in assignedToOtherAgents }
         } else voices
@@ -361,10 +363,6 @@ class AndroidSpeechOutput(
 
     companion object {
         private const val PREFS = "deadshot_offline_character_voice_locks"
-        private val PERSONAL_AGENT_CHARACTER_IDS = listOf(
-            "agent.nexa", "agent.muse", "agent.pulse",
-            "agent.forge", "agent.phantom", "agent.atlas"
-        )
         private const val INIT_TIMEOUT_MS = 20_000L
         private const val SPEECH_TIMEOUT_MS = 180_000L
         private const val MAX_SPEECH_CHARS = 12_000
