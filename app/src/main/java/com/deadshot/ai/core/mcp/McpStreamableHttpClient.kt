@@ -19,7 +19,8 @@ data class McpServerConfiguration(
     val endpoint: String,
     val approvedToolIds: Set<String>,
     val ownerApprovedAtEpochMs: Long,
-    val enabled: Boolean
+    val enabled: Boolean,
+    val readOnlyToolIds: Set<String> = emptySet()
 ) {
     init {
         require(serverId.matches(Regex("[A-Za-z0-9._-]{3,80}")))
@@ -32,6 +33,9 @@ data class McpServerConfiguration(
         }
         require(approvedToolIds.size <= 100)
         require(approvedToolIds.all { it.matches(Regex("[A-Za-z0-9_.:-]{1,128}")) })
+        require(readOnlyToolIds.size <= 100 && readOnlyToolIds.all { it in approvedToolIds }) {
+            "Read-only MCP tools must be a subset of the owner-approved tool allowlist."
+        }
         require(ownerApprovedAtEpochMs > 0L)
     }
 }
@@ -56,6 +60,24 @@ data class McpToolResult(
     val isError: Boolean,
     val untrusted: Boolean = true
 )
+
+/** Exact, short-lived approval for an MCP tool that is not in the read-only allowlist. */
+data class McpToolActionApproval(
+    val serverId: String,
+    val toolName: String,
+    val payloadSha256: String,
+    val approvedAtEpochMillis: Long,
+    val expiresAtEpochMillis: Long,
+    val ownerConfirmed: Boolean
+) {
+    fun matches(serverId: String, toolName: String, payloadSha256: String, now: Long = System.currentTimeMillis()): Boolean =
+        ownerConfirmed &&
+            this.serverId == serverId &&
+            this.toolName == toolName &&
+            this.payloadSha256.equals(payloadSha256, ignoreCase = true) &&
+            approvedAtEpochMillis in 1L..(now + 60_000L) &&
+            expiresAtEpochMillis in (now + 1L)..(now + 5L * 60L * 1000L)
+}
 
 fun interface McpSecretProvider {
     suspend fun bearerToken(serverId: String): String?
@@ -125,13 +147,26 @@ class McpStreamableHttpClient(
         }.take(MAX_TOOLS)
     }
 
-    suspend fun callTool(name: String, arguments: JSONObject): McpToolResult = mutex.withLock {
+    suspend fun callTool(
+        name: String,
+        arguments: JSONObject,
+        ownerApproval: McpToolActionApproval? = null
+    ): McpToolResult = mutex.withLock {
         requireReady()
         require(name in configuration.approvedToolIds) {
             "The requested MCP tool is not in the owner's approved allowlist."
         }
         require(arguments.toString().length <= MAX_ARGUMENTS_CHARS) {
             "MCP tool arguments exceed the mobile payload limit."
+        }
+        if (name !in configuration.readOnlyToolIds) {
+            val payloadHash = actionPayloadHash(name, arguments)
+            requireNotNull(ownerApproval) {
+                "This MCP tool is not classified as read-only and requires an exact owner approval."
+            }
+            require(ownerApproval.matches(configuration.serverId, name, payloadHash)) {
+                "MCP owner approval is expired or does not match the exact server, tool and arguments."
+            }
         }
         val response = postRpc(
             "tools/call",
@@ -172,6 +207,13 @@ class McpStreamableHttpClient(
         sessionId = null
         negotiatedVersion = null
         serverIdentity = null
+    }
+
+    private fun actionPayloadHash(name: String, arguments: JSONObject): String {
+        val bytes = (configuration.serverId + "\\n" + name + "\\n" + arguments.toString())
+            .toByteArray(StandardCharsets.UTF_8)
+        return java.security.MessageDigest.getInstance("SHA-256")
+            .digest(bytes).joinToString("") { "%02x".format(it) }
     }
 
     private fun requireReady() {
