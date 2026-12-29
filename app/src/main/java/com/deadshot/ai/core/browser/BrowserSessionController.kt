@@ -100,7 +100,9 @@ class BrowserSessionController {
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                pendingPayload = null
                 mutableState.value = mutableState.value.copy(
+                    pendingAction = null,
                     address = url.orEmpty(),
                     loading = true,
                     progress = 0,
@@ -174,6 +176,11 @@ class BrowserSessionController {
         val view = webView
             ?: return updateStatus(BrowserActionStatus.FAILED, "Browser view is not attached.")
         pendingPayload = null
+        mutableState.value = mutableState.value.copy(
+            pendingAction = null,
+            actionStatus = BrowserActionStatus.RUNNING,
+            statusMessage = "Opening the requested HTTPS page…"
+        )
         view.loadUrl(normalized)
     }
 
