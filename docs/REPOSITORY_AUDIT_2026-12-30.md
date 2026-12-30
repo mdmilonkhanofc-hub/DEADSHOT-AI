@@ -1,5 +1,16 @@
 # Repository audit — 30 December 2026
 
+## Consolidated integration recheck — 30 December 2026
+
+- Canonical application candidate: PR #12, branch `integration/all-features-2026-12-30`; current source head at this update: `d6beefef3e8bacf826a4f7cde0153bb9db67ea5f`.
+- The candidate contains 372 changed files against `main`. The duplicate Android CI workflow file was removed from the candidate because the canonical workflow is maintained on `main`; this also removes the previous workflow-file add/add conflict.
+- Android instrumentation test compilation previously failed because `NavigationAccessibilitySmokeTest.kt` imported `assertDoesNotExist` as a package-level symbol. That invalid import was removed; the assertion calls remain on the Compose test interaction.
+- The canonical workflow on `main` now closes the diagnostics Python heredoc correctly and includes workflow-file changes in pull-request path filtering. Its push path filter intentionally excludes workflow-only changes while `main` is a bootstrap-only tree; application/Gradle/tooling changes still trigger CI.
+- PR verification must complete on the current candidate head before promotion. A debug APK build alone is not sufficient: API 30 instrumentation, CycloneDX SBOM, SHA-256 generation and artifact upload are also release gates.
+- No exact-current-head passing result is recorded in this note. The previous run was still in progress at the time of this source update; its outcome must be read from GitHub Actions rather than inferred.
+- Production signing and Android 11+ owner-device acceptance remain separate requirements. The release keystore/signing secrets are owner-controlled and are not present in the repository session.
+
+
 ## Scope and canonical target
 
 - Canonical project account/repository: `mdmilonkhanofc-hub/DEADSHOT-AI`.
