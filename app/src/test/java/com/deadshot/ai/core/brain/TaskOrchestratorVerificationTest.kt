@@ -10,6 +10,31 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TaskOrchestratorVerificationTest {
+    @Test fun dynamicSkillManifestCannotBeDowngradedToPublicInput() = runBlocking {
+        val registry = SkillRegistry()
+        var observedSensitivity: DataSensitivity? = null
+        registry.register(object : DeadshotSkill {
+            override val id = "test.skill"
+            override val displayName = "Sensitivity test skill"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                observedSensitivity = task.sensitivity
+                return Result.success("local result")
+            }
+        })
+        val gate = object : DynamicSkillExecutionGate {
+            override fun isManaged(skillId: String) = true
+            override fun isActive(skillId: String) = true
+            override fun requiresOwnerApprovalPerExecution(skillId: String) = false
+            override fun requiredSensitivity(skillId: String) = DataSensitivity.CONFIDENTIAL
+        }
+
+        val result = TaskOrchestrator(registry, dynamicSkillGate = gate)
+            .execute(task().copy(sensitivity = DataSensitivity.PUBLIC))
+
+        assertEquals(TaskStatus.SUCCEEDED_UNVERIFIED, result.status)
+        assertEquals(DataSensitivity.CONFIDENTIAL, observedSensitivity)
+    }
+
     @Test fun successfulExecutionWithoutVerifierIsNotVerified() = runBlocking {
         val registry = SkillRegistry()
         registry.register(fakeSkill(verifier = null))
