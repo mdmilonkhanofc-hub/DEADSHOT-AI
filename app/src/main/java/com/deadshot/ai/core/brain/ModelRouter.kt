@@ -70,7 +70,10 @@ class ModelRouter(
         provider: ModelProvider,
         purpose: ProviderPurpose
     ): Boolean {
-        if (!provider.isReady || !performanceMetrics.isEligible(provider.id)) return false
+        if (!provider.isReady ||
+            !performanceMetrics.isEligible(provider.id) ||
+            !performanceMetrics.isFamilyEligible(provider.family)
+        ) return false
         if (request.image != null && !provider.supportsImages) return false
         if (provider is GroupAwareModelProvider) {
             if (request.group != null && request.group !in provider.supportedGroups) return false
@@ -116,13 +119,19 @@ class ModelRouter(
             reason = failure.message ?: failure.javaClass.simpleName,
             retryAfterMillis = typed?.retryAfterMillis
         )
+        val family = providers.firstOrNull { it.id == providerId }?.family ?: ProviderFamily.OTHER
+        performanceMetrics.recordFamilyFailure(family, type, typed?.retryAfterMillis)
     }
 
     fun providerHealthSnapshots(): List<ProviderHealthSnapshot> =
-        performanceMetrics.snapshots(configuredProviderIds())
+        providers.map { performanceMetrics.snapshot(it.id, it.family) }
 
-    /** Called after the owner replaces credentials or fixes a provider's external policy. */
-    fun resetProviderHealth(providerId: String) = performanceMetrics.reset(providerId)
+    /** Called after the owner replaces credentials or reviews a provider-family quota/billing block. */
+    fun resetProviderHealth(providerId: String) {
+        val family = providers.firstOrNull { it.id == providerId }?.family
+        if (family == null) performanceMetrics.reset(providerId)
+        else performanceMetrics.reset(providerId, family)
+    }
 
     fun route(request: ModelRequest): ModelRouteResult =
         candidates(request).firstOrNull()?.let { ModelRouteResult.Available(it) }
@@ -144,7 +153,9 @@ class ModelRouter(
                 "No local model is loaded. Cloud inference is not used because Local-only mode was requested."
             snapshot.none { it.isReady } ->
                 "No AI provider is configured and ready. Add a provider key and explicitly enable its slot in Settings."
-            snapshot.filter { it.isReady }.all { !performanceMetrics.isEligible(it.id) } ->
+            snapshot.filter { it.isReady }.all {
+                !performanceMetrics.isEligible(it.id) || !performanceMetrics.isFamilyEligible(it.family)
+            } ->
                 "All otherwise-ready providers are in cooldown or blocked after a credential/policy failure."
             else ->
                 "No configured provider is permitted for this request's group, modality, or data sensitivity."
@@ -152,11 +163,15 @@ class ModelRouter(
     }
 
     fun configuredProviderIds(): List<String> = providers.map { it.id }
-    fun hasReadyProvider(): Boolean = providers.any { it.isReady && performanceMetrics.isEligible(it.id) }
+    fun hasReadyProvider(): Boolean = providers.any {
+        it.isReady && performanceMetrics.isEligible(it.id) && performanceMetrics.isFamilyEligible(it.family)
+    }
     fun hasReadyLocalProvider(): Boolean = providers.any {
-        it.isLocal && it.isReady && performanceMetrics.isEligible(it.id)
+        it.isLocal && it.isReady &&
+            performanceMetrics.isEligible(it.id) && performanceMetrics.isFamilyEligible(it.family)
     }
     fun hasReadyOnlineProvider(): Boolean = providers.any {
-        !it.isLocal && it.isReady && performanceMetrics.isEligible(it.id)
+        !it.isLocal && it.isReady &&
+            performanceMetrics.isEligible(it.id) && performanceMetrics.isFamilyEligible(it.family)
     }
 }
