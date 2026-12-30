@@ -128,6 +128,10 @@ object PublicInternetHostPolicy {
         if ((first and 0xe0) != 0x20) return false
         // IETF special-use 2001::/23 (includes Teredo and ORCHID ranges).
         if (first == 0x20 && second == 0x01 && third <= 0x01) return false
+        // Documentation-only 2001:db8::/32 is not a public destination.
+        if (first == 0x20 && second == 0x01 && third == 0x0d &&
+            (bytes[3].toInt() and 0xff) == 0xb8
+        ) return false
         // 6to4 can tunnel an otherwise private IPv4 destination.
         if (first == 0x20 && second == 0x02) return false
         // Documentation prefix 3fff::/20.
