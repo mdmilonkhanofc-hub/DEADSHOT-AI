@@ -23,15 +23,14 @@ class OwnerAutonomyGrantStore(context: Context) {
     )
 
     /** True when the owner has previously chosen a setting, including disabled/corrupt state. */
-    @Synchronized
-    fun isConfigured(): Boolean =
+    fun isConfigured(): Boolean = synchronized(STORE_LOCK) {
         preferences.contains(KEY_IV) || preferences.contains(KEY_CIPHERTEXT)
+    }
 
-    @Synchronized
-    fun isEnabled(): Boolean {
-        val encodedIv = preferences.getString(KEY_IV, null) ?: return DEFAULT_ENABLED
-        val encodedCiphertext = preferences.getString(KEY_CIPHERTEXT, null) ?: return false
-        return runCatching {
+    fun isEnabled(): Boolean = synchronized(STORE_LOCK) {
+        val encodedIv = preferences.getString(KEY_IV, null) ?: return@synchronized DEFAULT_ENABLED
+        val encodedCiphertext = preferences.getString(KEY_CIPHERTEXT, null) ?: return@synchronized false
+        runCatching {
             val iv = Base64.decode(encodedIv, Base64.NO_WRAP)
             val ciphertext = Base64.decode(encodedCiphertext, Base64.NO_WRAP)
             require(iv.size in 12..16 && ciphertext.size > 16) {
@@ -46,8 +45,7 @@ class OwnerAutonomyGrantStore(context: Context) {
         }.getOrDefault(false)
     }
 
-    @Synchronized
-    fun setEnabled(enabled: Boolean) {
+    fun setEnabled(enabled: Boolean) = synchronized(STORE_LOCK) {
         val payload = JSONObject()
             .put("version", FORMAT_VERSION)
             .put("enabled", enabled)
@@ -55,7 +53,10 @@ class OwnerAutonomyGrantStore(context: Context) {
             .toString()
             .toByteArray(StandardCharsets.UTF_8)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
+        cipher.init(
+            Cipher.ENCRYPT_MODE,
+            key(createIfMissing = preferences.getString(KEY_CIPHERTEXT, null) == null)
+        )
         cipher.updateAAD(AUTHORITY_HEADER)
         val ciphertext = cipher.doFinal(payload)
         val editor = preferences.edit()
@@ -89,6 +90,7 @@ class OwnerAutonomyGrantStore(context: Context) {
         /** An unconfigured installation has no standing delegation until the owner opts in. */
         const val DEFAULT_ENABLED = false
 
+        private val STORE_LOCK = Any()
         private const val PREFERENCES_NAME = "deadshot-owner-authority-v1"
         private const val KEY_IV = "authority_iv"
         private const val KEY_CIPHERTEXT = "authority_ciphertext"
