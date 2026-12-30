@@ -49,3 +49,6 @@ class OpenRouterConfiguration(context: Context) {
         private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{1,180}$")
     }
 }
+
+/** Backwards-compatible name for builds carrying the former free-only adapter. */
+typealias OpenRouterFreeConfiguration = OpenRouterConfiguration
