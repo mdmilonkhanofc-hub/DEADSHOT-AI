@@ -2,6 +2,18 @@ name: DEADSHOT AI — Android CI, verification and supply-chain checks
 
 on:
   workflow_dispatch:
+  # Run directly on isolated remediation branches so their exact commits are testable
+  # without opening a duplicate full-source PR or merging into the application branch.
+  push:
+    branches:
+      - "fix/**"
+    paths:
+      - "gradlew"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "app/**"
+      - "tools/**"
+      - ".github/workflows/**"
   # Run the full pipeline once on the consolidated PR, not again on its merge push.
   pull_request:
     branches:
