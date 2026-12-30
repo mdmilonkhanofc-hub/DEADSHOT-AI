@@ -14,9 +14,16 @@ The implementation baseline is the user-reviewed DEADSHOT AI Advanced Master Pla
 - No fixed Debate round limit; a maximum of 12 distinct Debate characters per session.
 - Android 11+ compatibility, Bengali-first voice, resource-aware execution, privacy, and secure secret storage.
 
+## Android implementation
+
+The active repository now carries the reconstructed Android application under `app/`, its Gradle project files, unit-test sources, and selected build/verification helpers under `tools/ci/`. Source migration excludes duplicate overlay folders and historical archive copies.
+
+The current Android integration branch is `feature/gemini-five-slot-android-setup`. Its work includes the five-slot Gemini implementation and CI workflow; build/test/device acceptance status must be confirmed from the branch's actual workflow results before release claims are made.
+
 ## Provider implementation contracts
 
-- [Gemini five-slot Free-Tier setup and Test Connection contract](docs/GEMINI_FIVE_SLOT_FREE_TIER_SETUP_BN.md) — merges the existing provider/free-API requirements with five encrypted key slots, a reviewed free-model allowlist, project-level quota handling, and a real per-slot connection test. It is a setup contract; Android source integration remains pending selective source migration and verification.
+- [Gemini five-slot Free-Tier setup and Test Connection contract](docs/GEMINI_FIVE_SLOT_FREE_TIER_SETUP_BN.md) — five encrypted key slots, an enforced Free-Tier model allowlist, project-level quota handling, and a real per-slot connection test.
+- [Source migration provenance and license status](docs/SOURCE_MIGRATION_PROVENANCE.md) — records the selected source baseline, exclusions, and remaining file-level license review.
 
 ## Engineering rules
 
@@ -29,10 +36,6 @@ The implementation baseline is the user-reviewed DEADSHOT AI Advanced Master Pla
 7. Run local checks before a small number of deliberate CI runs.
 8. Physical-device acceptance and release signing are separate release gates.
 
-## Current status
-
-Repository bootstrap only. Product implementation, Android build, device acceptance, and release readiness are not yet established.
-
 ## Target platform
 
 - Android 11+ (API 30+)
@@ -40,6 +43,8 @@ Repository bootstrap only. Product implementation, Android build, device accepta
 - Owner's Infinix HOT 11S class device, subject to on-device capability discovery
 - No root requirement
 
-## Security
+## Security and acceptance
 
-See [SECURITY.md](SECURITY.md) for reporting and credential-handling requirements.
+See [SECURITY.md](SECURITY.md), [Android 11 device acceptance checklist](docs/ANDROID_11_DEVICE_ACCEPTANCE_TEST.md), [source audit](docs/SOURCE_AUDIT.md), and [PR/branch audit](docs/PR_BRANCH_AUDIT.md).
+
+A Debug APK is not production-signed. A production release requires the release keystore, a verified exact-head build, test reports, APK SHA-256, and target-device acceptance evidence.
