@@ -253,11 +253,13 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
     }
 
     @Synchronized fun list(): List<CreatorYouTubePublishJob> {
-        val files = directory.listFiles().orEmpty().filter { it.extension == "json" }
-        require(files.size <= MAX_PUBLISH_JOBS) {
+        val files = directory.listFiles()
+            ?: throw IOException("Could not enumerate the YouTube publish-job journal safely.")
+        val records = files.filter { it.isFile && it.extension == "json" }
+        require(records.size <= MAX_PUBLISH_JOBS) {
             "YouTube publish-job journal exceeds the configured record limit."
         }
-        return files.map { file ->
+        return records.map { file ->
             get(file.nameWithoutExtension)
                 ?: throw IOException("YouTube publish-job record disappeared during listing.")
         }.sortedByDescending { it.updatedAtEpochMillis }
