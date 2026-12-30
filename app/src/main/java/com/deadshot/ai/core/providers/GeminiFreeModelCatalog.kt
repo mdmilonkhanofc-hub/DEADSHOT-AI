@@ -53,12 +53,12 @@ internal object GeminiInteractionsRequestPolicy {
     fun buildInput(prompt: String, image: ModelImage?): Any {
         if (image == null) return prompt
         return JSONArray()
-            .put(JSONObject().put("type", "text").put("text", prompt))
             .put(
                 JSONObject()
                     .put("type", "image")
                     .put("data", Base64.getEncoder().encodeToString(image.bytes))
                     .put("mime_type", image.mimeType)
             )
+            .put(JSONObject().put("type", "text").put("text", prompt))
     }
 }
