@@ -111,6 +111,76 @@ class MasterBrain(
     }
 
     /**
+     * Streaming counterpart to generate(), used by the command planner so ordinary
+     * conversation text can reach Chat immediately without exposing workflow JSON markers.
+     * Provider failover is allowed only before the first visible token.
+     */
+    suspend fun generateStream(
+        request: ModelRequest,
+        onText: suspend (String) -> Unit
+    ): Result<ModelResponse> {
+        val prompt = request.prompt.trim()
+        if (prompt.isBlank() || prompt.length > MAX_PROMPT_CHARS) {
+            return Result.failure(IllegalArgumentException("Model request is empty or exceeds the safe limit."))
+        }
+        val groupedRequest = request.copy(
+            prompt = SYSTEM_INSTRUCTION + "\\n\\nSPECIALIST REQUEST:\\n" + prompt,
+            group = request.group ?: ProviderGroupClassifier.classify(prompt)
+        )
+        val state = connectivity()
+        val candidates = modelRouter.candidates(groupedRequest)
+        if (candidates.isEmpty()) {
+            val reason = (modelRouter.route(groupedRequest) as? ModelRouteResult.Unavailable)?.reason
+                ?: "No model provider is permitted for this request."
+            return Result.failure(IllegalStateException(reason))
+        }
+
+        var lastFailure: Exception? = null
+        var emittedText = false
+        for (provider in candidates) {
+            if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
+            val startedAt = System.nanoTime()
+            try {
+                val providerRequest = requestForProvider(
+                    groupedRequest, prompt, provider.isLocal, "SPECIALIST REQUEST"
+                )
+                val response = if (provider is StreamingModelProvider) {
+                    provider.generateStream(providerRequest) { chunk ->
+                        if (chunk.isNotEmpty()) {
+                            emittedText = true
+                            onText(chunk)
+                        }
+                    }.getOrThrow()
+                } else {
+                    provider.generate(providerRequest).getOrThrow().also {
+                        if (it.text.isNotBlank()) {
+                            emittedText = true
+                            onText(it.text)
+                        }
+                    }
+                }
+                require(response.providerId == provider.id) { "Provider identity mismatch." }
+                require(response.text.isNotBlank() && response.text.length <= MAX_SPECIALIST_RESPONSE_CHARS) {
+                    "Provider response is empty or exceeds the safe output limit."
+                }
+                modelRouter.recordSuccess(
+                    provider.id, elapsedMillis(startedAt), response.inputTokens, response.outputTokens
+                )
+                return Result.success(response)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                modelRouter.recordFailure(provider.id, failure)
+                lastFailure = failure
+                if (emittedText || mustStopFailover(failure)) break
+            }
+        }
+        return Result.failure(
+            lastFailure ?: IllegalStateException("No eligible provider completed this streamed request.")
+        )
+    }
+
+    /**
      * Dispatch independent planned subtasks concurrently. The planner must supply unique task
      * IDs and real dependencies; this method deliberately does not broadcast one prompt to all APIs.
      */
