@@ -77,13 +77,13 @@ class CreatorDeliveryPackager {
                 metadataWriter.write(request.metadataText)
                 metadataWriter.flush()
                 zip.closeEntry(); names += "metadata-and-references.txt"
-                zip.finish()
-                zip.flush()
-                fileOutput.fd.sync()
                 request.thumbnailOptions.forEachIndexed { index, file ->
                     val ext = file.extension.lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "img"
                     add(file, "thumbnails/thumbnail-${index + 1}.$ext")
                 }
+                zip.finish()
+                zip.flush()
+                fileOutput.fd.sync()
                 }
             }
             require(temp.isFile && temp.length() > 0L) { "Delivery archive is empty or incomplete." }
