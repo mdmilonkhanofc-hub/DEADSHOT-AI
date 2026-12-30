@@ -14,6 +14,10 @@ The implementation baseline is the user-reviewed DEADSHOT AI Advanced Master Pla
 - No fixed Debate round limit; a maximum of 12 distinct Debate characters per session.
 - Android 11+ compatibility, Bengali-first voice, resource-aware execution, privacy, and secure secret storage.
 
+## Provider implementation contracts
+
+- [Gemini five-slot Free-Tier setup and Test Connection contract](docs/GEMINI_FIVE_SLOT_FREE_TIER_SETUP_BN.md) — merges the existing provider/free-API requirements with five encrypted key slots, a reviewed free-model allowlist, project-level quota handling, and a real per-slot connection test. It is a setup contract; Android source integration remains pending selective source migration and verification.
+
 ## Engineering rules
 
 1. The repository is the implementation source of truth.
