@@ -164,13 +164,11 @@ class DynamicSkillRegistry(
         }
 
         if (manifest.requiresOwnerApprovalAtActivation && !ownerApproved) {
-            return synchronized(this) {
-                updateLocked(
-                    requireNotNull(records[skillId]),
-                    DynamicSkillState.PENDING_OWNER_APPROVAL,
-                    "Explicit owner approval is required before activation."
-                )
-            }
+            return updateIfUnchanged(
+                startingRecord,
+                DynamicSkillState.PENDING_OWNER_APPROVAL,
+                "Explicit owner approval is required before activation."
+            )
         }
 
         val missingDependencies = synchronized(this) {
@@ -183,13 +181,11 @@ class DynamicSkillRegistry(
             }
         }
         if (missingDependencies.isNotEmpty()) {
-            return synchronized(this) {
-                updateLocked(
-                    requireNotNull(records[skillId]),
-                    DynamicSkillState.NEEDS_SETUP,
-                    "Dependencies are not active or registered: " + missingDependencies.joinToString()
-                )
-            }
+            return updateIfUnchanged(
+                startingRecord,
+                DynamicSkillState.NEEDS_SETUP,
+                "Dependencies are not active or registered: " + missingDependencies.joinToString()
+            )
         }
 
         val health = try {
