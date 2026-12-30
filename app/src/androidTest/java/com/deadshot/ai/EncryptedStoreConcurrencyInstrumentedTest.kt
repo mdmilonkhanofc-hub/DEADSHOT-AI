@@ -26,7 +26,7 @@ class EncryptedStoreConcurrencyInstrumentedTest {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val isolatedDirectory = File(
             target.cacheDir,
-            "phase3-encrypted-store-\${UUID.randomUUID()}"
+            "phase3-encrypted-store-${UUID.randomUUID()}"
         ).apply {
             check(mkdirs()) { "Could not create isolated test storage." }
         }
@@ -49,7 +49,7 @@ class EncryptedStoreConcurrencyInstrumentedTest {
             val schedules = EncryptedOwnerScheduleStore(isolatedContext)
             val now = System.currentTimeMillis()
             val taskIds = (0 until WRITE_COUNT).map {
-                "phase3-\${UUID.randomUUID().toString().take(12)}"
+                "phase3-${UUID.randomUUID().toString().take(12)}"
             }
             coroutineScope {
                 taskIds.mapIndexed { index, id ->
