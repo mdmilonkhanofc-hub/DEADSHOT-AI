@@ -268,3 +268,12 @@ This increment closes source-level defects and wires deferred release evidence g
 - Added regression-test source for >3 MiB streaming asset import, >60,000-character Creator project history, >250KB AES-GCM payloads and >50,000-character Creator text prompt/output. The existing ZIP packaging test covers expected archive entries and receipt integrity.
 - These tests were **not executed** on the new head. Gradle compile, APK assembly, instrumentation, SBOM/licence review, independent source review and Android 11+ physical-device validation remain **NOT RUN**.
 - Phase 1: NOT ACCEPTED. Phase 2: NOT ACCEPTED. Phase 3: IMPLEMENTATION IN PROGRESS / NOT ACCEPTED. Accepted phases remain **0/3**. GitHub Actions remains manual-only and has not been dispatched for this increment.
+
+
+## General OpenRouter and memory-context integration — 30 Dec 2026
+
+- Replaced free-only OpenRouter configuration/adapter logic with general account-catalogue selection. Valid paid and free model IDs are accepted; provider pricing and fallback are left to the account/API. No local quota polling, zero-price checks, spend acknowledgement, app prompt/output token cap, local RPM throttle or forced `allow_fallbacks=false` remains.
+- Added regression test source for paid model readiness, provider-suffix model IDs, modality-based image support and OpenRouter Responses output extraction.
+- Updated OpenRouter settings UI to enumerate the account catalogue without the previous 16-model display cap and to show provider billing/quota ownership.
+- Corrected personal memory wording. `MasterBrain.requestForProvider()` already compiled relevant saved owner memory locally and appended it to each selected provider request; the Settings UI incorrectly claimed that it was not sent to online models. The UI/compiler labels now match the actual data flow. Credential/Keystore secrets remain outside prompts.
+- Tests/build have not been run on this head.
