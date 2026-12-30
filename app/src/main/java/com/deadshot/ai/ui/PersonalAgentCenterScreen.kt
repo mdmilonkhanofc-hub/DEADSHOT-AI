@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -54,6 +55,7 @@ fun PersonalAgentCenterScreen(
     val presenceByAgent by runtime.presenceStates.collectAsStateWithLifecycle()
     val metricsByAgent by runtime.performanceMetrics.collectAsStateWithLifecycle()
     var selectedAgentId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showingBoardroom by rememberSaveable { mutableStateOf(false) }
     var turns by remember { mutableStateOf<List<PersonalAgentMemoryTurn>>(emptyList()) }
     var draft by rememberSaveable { mutableStateOf("") }
     var busy by rememberSaveable { mutableStateOf(false) }
@@ -89,6 +91,21 @@ fun PersonalAgentCenterScreen(
         }
     }
 
+    BackHandler(enabled = showingBoardroom) {
+        container.personalAgentBoardroomRuntime.stop()
+        showingBoardroom = false
+    }
+
+    if (showingBoardroom) {
+        PersonalAgentBoardroomScreen(
+            runtime = container.personalAgentBoardroomRuntime,
+            directory = directory,
+            onBack = { showingBoardroom = false },
+            modifier = modifier
+        )
+        return
+    }
+
     BackHandler(enabled = selectedAgent != null) {
         runtime.dismiss()
         selectedAgentId = null
@@ -98,7 +115,14 @@ fun PersonalAgentCenterScreen(
     }
 
     if (selectedAgent == null) {
-        PersonalAgentWorkspaceScreen(
+        Column(
+            modifier = modifier.fillMaxSize().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(onClick = { showingBoardroom = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("OPEN PERSONAL AGENT BOARDROOM")
+            }
+            PersonalAgentWorkspaceScreen(
             directory = directory,
             onDirectCommand = { agentId, command ->
                 selectedAgentId = agentId
@@ -124,8 +148,9 @@ fun PersonalAgentCenterScreen(
                 errorMessage = ""
                 statusMessage = ""
             },
-            modifier = modifier
-        )
+                modifier = Modifier.weight(1f)
+            )
+        }
     } else {
         val agent = selectedAgent
         val listState = rememberLazyListState()
