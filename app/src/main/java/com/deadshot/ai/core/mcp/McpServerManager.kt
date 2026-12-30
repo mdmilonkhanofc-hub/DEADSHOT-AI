@@ -38,7 +38,7 @@ class McpServerManager(
         val credentialId = McpCredentialId.forServer(serverId)
         val previousSecret = vault.getForAdapter(credentialId)
         val secret = bearerToken.trim()
-        require(secret.isEmpty() || secret.length in 8..8_192) { "Bearer token must be blank or between 8 and 8,192 characters." }
+        require(secret.isEmpty() || secret.length >= 8) { "Bearer token must be blank or contain at least 8 characters." }
         val configuration = McpServerConfiguration(
             serverId = serverId.trim(),
             endpoint = endpoint.trim(),
