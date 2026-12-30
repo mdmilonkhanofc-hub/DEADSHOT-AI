@@ -9,59 +9,36 @@ import org.junit.Test
 class ProviderFamilyQuotaTest {
     private class FakeProvider(
         override val id: String,
-        override val family: ProviderFamily
+        override val family: ProviderFamily,
+        override val supportedGroups: Set<BrainGroup>
     ) : ModelProvider, GroupAwareModelProvider {
         override val supportsPersonalData = true
         override val supportsImages = false
         override val isLocal = false
         override val isReady = true
-        override val supportedGroups = BrainGroup.entries.toSet()
 
         override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
             Result.success(ModelResponse("ok", id))
     }
 
-    @Test fun rateLimitBlocksSiblingGeminiSlotsAcrossRequestsUntilCooldownExpires() {
-        val gemini1 = FakeProvider("gemini-slot-01", ProviderFamily.GEMINI)
-        val gemini2 = FakeProvider("gemini-slot-02", ProviderFamily.GEMINI)
-        val groq = FakeProvider("groq-shared", ProviderFamily.GROQ)
-        val metrics = ProviderRuntimeMetrics()
-        val router = ModelRouter(listOf(gemini1, gemini2, groq), metrics)
-        val request = ModelRequest(
-            prompt = "general question",
-            sensitivity = DataSensitivity.PUBLIC,
-            group = BrainGroup.GENERAL
-        )
-
-        router.recordFailure(
+    @Test fun rateLimitedProjectDoesNotBecomeFallbackForAnotherGroupsTask() {
+        val gemini1 = FakeProvider(
             "gemini-slot-01",
-            ProviderRequestException(
-                ProviderFailureType.RATE_LIMITED,
-                429,
-                "quota limited",
-                retryAfterMillis = 5_000L
-            )
+            ProviderFamily.GEMINI,
+            setOf(BrainGroup.GENERAL)
         )
-
-        val candidates = router.candidates(request)
-        assertFalse(candidates.any { it.id == gemini2.id })
-        assertTrue(candidates.any { it.id == groq.id })
-
-        // Replacing one slot's credential must not clear the family-wide quota cooldown.
-        router.resetProviderSlotHealth(gemini1.id)
-        assertFalse(router.candidates(request).any { it.id == gemini2.id })
-
-        // Only the explicit family reset action can clear the block.
-        router.resetProviderHealth(gemini1.id)
-        assertTrue(router.candidates(request).any { it.id == gemini2.id })
-    }
-
-    @Test fun billingQuotaFailureHardBlocksGeminiFamilyUntilExplicitReset() {
-        val gemini1 = FakeProvider("gemini-slot-01", ProviderFamily.GEMINI)
-        val gemini2 = FakeProvider("gemini-slot-02", ProviderFamily.GEMINI)
-        val groq = FakeProvider("groq-shared", ProviderFamily.GROQ)
+        val gemini2 = FakeProvider(
+            "gemini-slot-02",
+            ProviderFamily.GEMINI,
+            setOf(BrainGroup.REASONING_RESEARCH)
+        )
+        val groq = FakeProvider(
+            "groq-shared",
+            ProviderFamily.GROQ,
+            BrainGroup.entries.toSet()
+        )
         val router = ModelRouter(listOf(gemini1, gemini2, groq))
-        val request = ModelRequest(
+        val generalRequest = ModelRequest(
             prompt = "general question",
             sensitivity = DataSensitivity.PUBLIC,
             group = BrainGroup.GENERAL
@@ -70,13 +47,22 @@ class ProviderFamilyQuotaTest {
         router.recordFailure(
             gemini1.id,
             ProviderRequestException(
-                ProviderFailureType.BILLING_OR_QUOTA,
-                402,
-                "billing limit"
+                ProviderFailureType.RATE_LIMITED,
+                429,
+                "Gemini project quota limited",
+                retryAfterMillis = 5_000L
             )
         )
 
-        assertFalse(router.candidates(request).any { it.family == ProviderFamily.GEMINI })
-        assertTrue(router.candidates(request).any { it.family == ProviderFamily.GROQ })
+        val generalCandidates = router.candidates(generalRequest)
+        assertFalse(generalCandidates.any { it.id == gemini1.id })
+        assertFalse(generalCandidates.any { it.id == gemini2.id })
+        assertTrue(generalCandidates.any { it.id == groq.id })
+
+        // A separate Group may still use its own independently configured project slot.
+        val researchCandidates = router.candidates(
+            generalRequest.copy(group = BrainGroup.REASONING_RESEARCH)
+        )
+        assertTrue(researchCandidates.any { it.id == gemini2.id })
     }
 }
