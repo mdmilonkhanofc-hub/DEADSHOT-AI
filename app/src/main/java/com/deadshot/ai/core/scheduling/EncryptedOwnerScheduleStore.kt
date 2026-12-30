@@ -117,12 +117,13 @@ class EncryptedOwnerScheduleStore(context: Context) {
         }
         val iv = ByteArray(ivLength).also(buffer::get)
         val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
-        cipher.updateAAD(AAD)
         val plaintext = try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
+            cipher.updateAAD(AAD)
             cipher.doFinal(ciphertext)
         } finally {
+            iv.fill(0)
             ciphertext.fill(0)
             bytes.fill(0)
         }
