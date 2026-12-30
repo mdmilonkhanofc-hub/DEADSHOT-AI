@@ -146,7 +146,7 @@ Normal/Dark lead, পৃথক persona/context, ছয় Board member (N1–N3,
 4. Five real Gemini keys and the Groq key have not yet been configured by the owner; live account identity, model access, quota and billing cannot be verified.
 5. No hard USD spend cap is enforced by the app.
 6. Six-provider network fan-out has unit-test source, but not an executed test result or real provider quota benchmark.
-7. Automatic workflow-to-provider DAG decomposition এবং Group 2 independent-review invocation require further end-to-end wiring/acceptance.
+7. Group 2-এর dedicated Gemini 3 independent-review route এখন optional `MasterBrain.generateWithIndependentReview()` API দিয়ে wired; তবে Task Planner, Board Meeting ও Workflow থেকে স্বয়ংক্রিয় invocation এখনো wired/accepted নয়। Automatic workflow-to-provider DAG decomposition-ও বাকি।
 8. Dynamic Skill group affinity propagation এবং manifest sensitivity সব model-backed host adapter-এ propagate করা require tests/integration.
 9. AtomicArtifactWriter is exposed but not every generated-artifact Skill uses it.
 10. Dual Character/Board Meeting existing source has not been re-accepted on this exact HEAD.
