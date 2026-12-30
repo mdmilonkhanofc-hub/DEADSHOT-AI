@@ -28,6 +28,17 @@ class TaskOrchestrator(
         dynamicSkillGate?.requiredSensitivity(skillId)
 
     /**
+     * Parallel execution requires an explicit adapter opt-in. Dynamic Skills must also
+     * declare the same opt-in in their owner-approved encrypted manifest.
+     */
+    fun isParallelExecutionSafe(skillId: String): Boolean {
+        val skill = skills.find(skillId) ?: return false
+        if (!skill.supportsConcurrentExecution) return false
+        return dynamicSkillGate?.isManaged(skillId) != true ||
+            dynamicSkillGate.supportsConcurrentExecution(skillId)
+    }
+
+    /**
      * Returns true when the action kind, original instruction or target skill's
      * owner-configured connector policy requires confirmation. Missing skills fail closed.
      */
