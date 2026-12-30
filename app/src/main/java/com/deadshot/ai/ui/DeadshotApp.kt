@@ -4620,7 +4620,7 @@ private fun SettingsScreen(
                     UnifiedProviderControls(
                         slot = slot,
                         keySaved = state.saved.contains(provider.id),
-                        busy = state.busyId == provider.id,
+                        busy = state.busyId != null,
                         onModelSave = { model, account, project ->
                             vm.setUnifiedProviderModel(provider.id, model)
                             vm.setUnifiedProviderLabels(provider.id, account, project)
