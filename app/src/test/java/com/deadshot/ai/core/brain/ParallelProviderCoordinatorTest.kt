@@ -60,6 +60,26 @@ class ParallelProviderCoordinatorTest {
         assertTrue(maxOf(gemini.maximumActive.get(), groq.maximumActive.get()) <= 1)
     }
 
+    @Test fun defaultCoordinatorCanUseAllSixCloudSlotsConcurrently() = runBlocking {
+        val providers = listOf(
+            FakeProvider("gemini-slot-01", { "one" }, delayMillis = 80),
+            FakeProvider("gemini-slot-02", { "two" }, delayMillis = 80),
+            FakeProvider("gemini-slot-03", { "three" }, delayMillis = 80),
+            FakeProvider("gemini-slot-04", { "four" }, delayMillis = 80),
+            FakeProvider("gemini-slot-05", { "five" }, delayMillis = 80),
+            FakeProvider("groq-shared", { "groq" }, delayMillis = 80)
+        )
+        val coordinator = ParallelProviderCoordinator(ModelRouter(providers))
+        val results = coordinator.execute(
+            providers.indices.map { index -> item("slot-$index", "Independent research $index") }
+        )
+
+        assertTrue(results.all { it.status == ParallelTaskStatus.SUCCEEDED })
+        assertEquals(6, results.mapNotNull { it.providerId }.toSet().size)
+        assertTrue(providers.all { it.calls.get() == 1 })
+        assertTrue(providers.all { it.maximumActive.get() <= 1 })
+    }
+
     @Test fun dependencyResultsArePassedAsUntrustedInputBeforeDependentTaskRuns() = runBlocking {
         val provider = FakeProvider("gemini-slot-02", { request ->
             if (request.prompt.contains("DEPENDENCY RESULTS")) "child-result" else "verified-source-output"
