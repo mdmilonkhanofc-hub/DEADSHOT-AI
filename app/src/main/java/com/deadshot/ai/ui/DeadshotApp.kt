@@ -96,6 +96,7 @@ import com.deadshot.ai.core.character.DebateRuntimeState
 import com.deadshot.ai.core.character.DebateState
 import com.deadshot.ai.core.character.CharacterPresentationCatalog
 import com.deadshot.ai.core.character.CharacterThemeCatalog
+import com.deadshot.ai.core.character.CharacterStatusColorTokens
 import com.deadshot.ai.core.character.AssistantCharacterMode
 import com.deadshot.ai.core.character.ConversationCharacterModeStore
 import com.deadshot.ai.core.brain.DataSensitivity
@@ -2318,7 +2319,7 @@ private fun SystemDashboardCard(
     var expanded by rememberSaveable { mutableStateOf(false) }
     // Adapter registration and runtime activity are not phase acceptance evidence.
     val acceptedPhaseCount = PhaseAcceptanceLedger.acceptedCount(PhaseAcceptanceLedger.initialEvidence())
-    val aiColor = if (readiness.aiReady) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
+    val aiColor = if (readiness.aiReady) Color(CharacterStatusColorTokens.successArgb) else Color(CharacterStatusColorTokens.warningArgb)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -2556,8 +2557,8 @@ private fun DashboardPhaseRow(
     state: DashboardPhaseState
 ) {
     val tint = when (state) {
-        DashboardPhaseState.PARTIAL -> MaterialTheme.colorScheme.secondary
-        DashboardPhaseState.NOT_VERIFIED -> MaterialTheme.colorScheme.error
+        DashboardPhaseState.PARTIAL -> Color(CharacterStatusColorTokens.warningArgb)
+        DashboardPhaseState.NOT_VERIFIED -> Color(CharacterStatusColorTokens.dangerArgb)
     }
     Column(
         Modifier.fillMaxWidth().padding(vertical = 3.dp),
@@ -2596,8 +2597,8 @@ private fun DashboardStatusRow(
             value,
             style = MaterialTheme.typography.labelMedium,
             color = when (positive) {
-                true -> MaterialTheme.colorScheme.tertiary
-                false -> MaterialTheme.colorScheme.secondary
+                true -> Color(CharacterStatusColorTokens.successArgb)
+                false -> Color(CharacterStatusColorTokens.warningArgb)
                 null -> MaterialTheme.colorScheme.onSurface
             }
         )
@@ -2716,7 +2717,7 @@ private fun ChatScreen(
                     Surface(
                         Modifier.size(7.dp),
                         shape = RoundedCornerShape(50),
-                        color = if (ready) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
+                        color = if (ready) Color(CharacterStatusColorTokens.successArgb) else Color(CharacterStatusColorTokens.warningArgb)
                     ) {}
                     Text(
                         when (network) {
@@ -2950,11 +2951,11 @@ private fun MotionStatusCard(state: MotionState, source: String) {
         MotionState.VERIFYING
     )
     val color = when (state) {
-        MotionState.VERIFIED -> MaterialTheme.colorScheme.tertiary
-        MotionState.FAILED, MotionState.CANCELLED -> MaterialTheme.colorScheme.error
-        MotionState.AWAITING_APPROVAL -> MaterialTheme.colorScheme.secondary
-        MotionState.PAUSED -> MaterialTheme.colorScheme.secondary
-        else -> MaterialTheme.colorScheme.primary
+        MotionState.VERIFIED -> Color(CharacterStatusColorTokens.successArgb)
+        MotionState.FAILED, MotionState.CANCELLED -> Color(CharacterStatusColorTokens.dangerArgb)
+        MotionState.AWAITING_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
+        MotionState.PAUSED -> Color(CharacterStatusColorTokens.pausedArgb)
+        else -> Color(CharacterStatusColorTokens.infoArgb)
     }
     val label = when (state) {
         MotionState.IDLE -> "প্রস্তুত"
@@ -3160,7 +3161,7 @@ private fun DebateSessionCard(
                 Spacer(Modifier.weight(1f))
                 Text(
                     session.state.name.replace('_', ' '),
-                    color = if (session.state == DebateState.OPEN) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
+                    color = if (session.state == DebateState.OPEN) Color(CharacterStatusColorTokens.successArgb) else Color(CharacterStatusColorTokens.warningArgb),
                     style = MaterialTheme.typography.labelSmall
                 )
             }
@@ -3188,7 +3189,7 @@ private fun DebateSessionCard(
                     Surface(
                         modifier = Modifier.size(9.dp),
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = glow)
+                        color = Color(CharacterStatusColorTokens.successArgb).copy(alpha = glow)
                     ) {}
                     val active = CharacterPresentationCatalog.forId(state.speakingCharacterId)
                     Text("এখন বলছে: " + active.displayNameBn, style = MaterialTheme.typography.labelMedium)
@@ -3239,7 +3240,7 @@ private fun DebateSessionCard(
                 Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             state.lastError?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Color(CharacterStatusColorTokens.dangerArgb))
             }
             Text(
                 "সম্মতি ঘোষণা করতে স্বাধীন verifier এবং source-backed evidence আবশ্যক। Debate session-এর মোট round-এর কোনো নির্দিষ্ট সীমা নেই।",
@@ -4951,7 +4952,7 @@ private fun OrbCanvas(
             MotionState.COMPLETED -> personaAccent
             MotionState.VERIFIED -> activeGlow
             MotionState.FAILED, MotionState.CANCELLED -> MaterialTheme.colorScheme.error
-            MotionState.AWAITING_APPROVAL -> MaterialTheme.colorScheme.secondary
+            MotionState.AWAITING_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
             MotionState.PAUSED -> accentSecondary
             else -> personaAccent
         }
