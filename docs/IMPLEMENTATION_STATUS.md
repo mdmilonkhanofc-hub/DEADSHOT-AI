@@ -1,8 +1,10 @@
+> **Current verification note — 30 December 2026:** This document retains earlier phase worklog entries for traceability. The latest exact-head CI run (`#72`, commit `7abb1ce60d95deb8a40df7b7350aabc1a6fae286`) completed environment/model/helper setup, production Kotlin compilation and debug APK packaging, then failed while compiling one test source because `DataSensitivity` was not imported by `OwnerScheduleOutcomePolicyTest.kt`. The missing import is corrected in the current follow-up commit; rerun results are pending. Older “Validation not executed”/“CI not dispatched” notes below are historical snapshots, not the current source state. Phase acceptance remains **0/3** until independent review and physical Android 11+ acceptance are recorded.
+
 # DEADSHOT AI — Implementation Status
 
 **Application source baseline:** `422d8f7af0002b56312ee3d3de46e873797318a8`  
-**Working branch:** `work/phase-1-2-gap-closure`  
-**Canonical integration target:** `execution/three-phase-plan`  
+**Current working branch:** `release/deadshot-finalization`  
+**Canonical integration target:** `main`  
 **Accepted phases:** 0/3
 
 ## Source state and outstanding evidence

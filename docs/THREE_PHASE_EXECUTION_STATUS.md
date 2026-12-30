@@ -1,7 +1,9 @@
+> **Current verification note — 30 December 2026:** CI run `#72` completed environment/native/model/helper checks, production Kotlin compilation and debug APK packaging. It stopped at test-source compilation because one `DataSensitivity` import was missing; the current follow-up commit adds it. A fresh CI run is pending. Older “NOT RUN / manual-only / CI locked” matrix entries below are historical and do not describe the current workflow. Phases remain **0/3 accepted** pending exact-head test/build evidence, independent review and target-device acceptance.
+
 # DEADSHOT AI — Three-Phase Execution Status
 
-**Active consolidated implementation branch:** `integration/phase-1-3-unified`  
-**Base execution plan branch:** `execution/three-phase-plan`  
+**Current consolidated implementation branch:** `release/deadshot-finalization`  
+**Canonical integration target:** `main`  
 **Canonical plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
 **Status updated:** 30 Dec 2026  
