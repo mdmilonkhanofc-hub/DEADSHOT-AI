@@ -32,7 +32,8 @@ class VoiceModeStore(context: Context) {
     }
 
     companion object {
-        private const val PREFERENCES_NAME = "deadshot_voice_mode_v1"
+        // v1 was forced ON at every launch, so it cannot prove owner opt-in. Ignore it on upgrade.
+        private const val PREFERENCES_NAME = "deadshot_voice_mode_v2"
         private const val KEY_ENABLED = "enabled"
     }
 }
