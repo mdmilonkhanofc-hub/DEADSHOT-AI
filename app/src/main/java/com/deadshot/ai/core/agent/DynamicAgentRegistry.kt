@@ -8,9 +8,20 @@ import com.deadshot.ai.core.security.EncryptedRegistryDocumentStore
 import com.deadshot.ai.core.skills.DynamicSkillRegistry
 import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
+
+data class DynamicAgentAdapterHealth(
+    val ready: Boolean,
+    val reason: String? = null
+)
+
+/** Dynamic agents require an explicit host-owned adapter with a real health check. */
+interface DynamicAgentHostAdapter : SpecialistWorkerAdapter {
+    suspend fun healthCheck(): DynamicAgentAdapterHealth
+}
 
 enum class DynamicAgentState {
     PROPOSED,
@@ -179,12 +190,18 @@ class DynamicAgentRegistry(
         }
 
         // A candidate health check happens before persistent activation or worker registration.
-        val health = adapter.healthCheckForActivation()
-        if (health != null) {
+        val dynamicAdapter = adapter as? DynamicAgentHostAdapter
+            ?: error("Dynamic agents require a host adapter that implements a real health check.")
+        val health = try {
+            dynamicAdapter.healthCheck()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        }
+        if (!health.ready) {
             return updateLocked(
                 current,
                 DynamicAgentState.PENDING_OWNER_APPROVAL,
-                "Worker adapter is not ready: $health"
+                "Worker adapter health check failed: " + (health.reason ?: "not ready")
             )
         }
 
@@ -459,15 +476,6 @@ class DynamicAgentRegistry(
         avatarAssetId = null
     )
 
-    private suspend fun SpecialistWorkerAdapter.healthCheckForActivation(): String? {
-        // Adapters are host-created; their first real execution remains independently verified.
-        // Do not infer readiness from a role/profile name. Registration is rejected if required
-        // skill/engine wiring does not exist; provider readiness is checked at task admission.
-        return if (adapterId.isBlank() || version.isBlank() || requiredEngineId.isBlank()) {
-            "Adapter identity or engine contract is incomplete."
-        } else null
-    }
-    
     companion object { /* persistent format is versioned by the encrypted store filename */ }
 }
 
