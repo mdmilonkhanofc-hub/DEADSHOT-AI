@@ -151,13 +151,11 @@ class ModelRouterTest {
         )
 
         assertEquals(listOf("gemini-slot-02"), router.candidates(request).map { it.id })
+        val reviewRequest = request.copy(purpose = ProviderPurpose.INDEPENDENT_REVIEW)
+        assertEquals("gemini-slot-03", router.candidates(reviewRequest).single().id)
         assertEquals(
             "gemini-slot-03",
-            router.candidates(request, ProviderPurpose.INDEPENDENT_REVIEW).single().id
-        )
-        assertEquals(
-            "gemini-slot-03",
-            router.providerFor(request, "gemini-slot-03", ProviderPurpose.INDEPENDENT_REVIEW)?.id
+            router.providerFor(reviewRequest, "gemini-slot-03")?.id
         )
     }
 
