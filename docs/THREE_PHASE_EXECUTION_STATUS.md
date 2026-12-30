@@ -1,10 +1,10 @@
 # DEADSHOT AI — Three-Phase Execution Status
 
-**Active implementation branch:** `work/phase-1-2-gap-closure`  
+**Active implementation branch:** `implementation/high-performance-unified-brain`  
 **Base execution plan branch:** `execution/three-phase-plan`  
 **Canonical plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
-**Status updated:** 29 Dec 2026  
+**Status updated:** 30 Dec 2026  
 **Accepted phases:** 0/3
 
 ## Executive status
@@ -15,6 +15,12 @@
 - **GitHub Actions — NOT DISPATCHED / LOCKED.** Per the execution plan, no Actions run is started during implementation; the consolidated run remains deferred until all three phases and pre-CI reviews are complete.
 
 Owner authorization allows Phase 1 closure work and Phase 2 implementation to proceed in parallel. It does not waive their separate acceptance gates.
+
+## Unified Brain v2 implementation delta — 30 Dec 2026
+
+The active branch now includes the five-Gemini + Groq + Local provider topology, four functional Groups, online-first Group-aware routing, provider health and EWMA, bounded six-request cloud concurrency, quota-family-aware failover, Gemini/Groq streaming, planner JSON stream filtering, distinct Gemini slot labels, model-aware image routing, Dynamic Skill activation race protection and atomic artifact writer DI.
+
+This is source implementation only. No provider credentials were supplied/configured, no hard USD spend cap is enforced, and no exact-head tests/build/device acceptance has been run. Existing Dual Character and Board Meeting code is preserved and remains subject to its original Phase 1/2 acceptance gates. Detailed mapping and known gaps: `docs/UNIFIED_HIGH_PERFORMANCE_BRAIN_IMPLEMENTATION_BN_v2.md`.
 
 ## Source baseline retained
 
