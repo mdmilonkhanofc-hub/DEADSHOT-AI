@@ -112,6 +112,10 @@ class ModelRouter(
     ): Boolean {
         if (!provider.isReady || !performanceMetrics.isEligible(provider.id)) return false
         if (request.image != null && !provider.supportsImages) return false
+        if (purpose == ProviderPurpose.INDEPENDENT_REVIEW &&
+            (provider !is GroupAwareModelProvider ||
+                provider.purpose != ProviderPurpose.INDEPENDENT_REVIEW)
+        ) return false
         if (provider is GroupAwareModelProvider) {
             if (request.group != null && request.group !in provider.supportedGroups) return false
             if (provider.purpose != purpose) return false
