@@ -21,7 +21,10 @@ data class ProviderHealthSnapshot(
     val familyHardBlocked: Boolean = false
 ) {
     val inCooldown: Boolean get() = System.currentTimeMillis() < cooldownUntilEpochMillis
-    val healthy: Boolean get() = !hardBlocked && !inCooldown
+    val familyInCooldown: Boolean get() =
+        System.currentTimeMillis() < familyCooldownUntilEpochMillis
+    val healthy: Boolean get() =
+        !hardBlocked && !inCooldown && !familyHardBlocked && !familyInCooldown
 }
 
 /**
