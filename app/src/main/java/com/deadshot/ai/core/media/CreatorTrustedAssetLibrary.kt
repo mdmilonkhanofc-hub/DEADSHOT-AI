@@ -27,10 +27,8 @@ data class CreatorTrustedAssetRecord(
  * Model output can request an ID, but cannot supply a filesystem path or self-clear rights.
  */
 class CreatorTrustedAssetLibrary(
-    private val root: File,
-    private val maxAssetBytes: Long = DEFAULT_MAX_ASSET_BYTES
+    private val root: File
 ) {
-    init { require(maxAssetBytes > 0L) }
 
     @Synchronized
     fun importAsset(
@@ -44,9 +42,7 @@ class CreatorTrustedAssetLibrary(
         require(sourceReference.isNotBlank()) { "Asset provenance reference is required." }
         require(source.isFile && source.canRead()) { "Source asset is not a readable file." }
         val sourceLength = source.length()
-        require(sourceLength > 0L && sourceLength <= maxAssetBytes) {
-            "Asset is empty or exceeds the explicitly configured import budget."
-        }
+        require(sourceLength > 0L) { "Asset is empty." }
         if (rights == CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE) {
             require(!licenseEvidence.isNullOrBlank()) { "Commercial clearance requires recorded license evidence." }
         }
@@ -65,9 +61,9 @@ class CreatorTrustedAssetLibrary(
         require(!directory.exists()) { "Asset ID already exists; import with a new ID to preserve originals." }
         if (!directory.mkdir()) throw IOException("Could not create private asset directory.")
 
-        // This is a streaming file copy, not an in-memory media import. The default
-        // budget is Long.MAX_VALUE; available storage and filesystem errors are the
-        // effective capacity. A caller may still pass an explicit deployment budget.
+        // This is a streaming file copy, not an in-memory media import. No application
+        // byte ceiling is applied: available storage and filesystem/runtime capability
+        // determine the effective capacity.
         if (directory.usableSpace < sourceLength) {
             val availableBytes = directory.usableSpace
             directory.delete()
@@ -92,7 +88,7 @@ class CreatorTrustedAssetLibrary(
                         } catch (overflow: ArithmeticException) {
                             throw IOException("Asset byte count exceeded the supported file-system range.", overflow)
                         }
-                        if (total > sourceLength || total > maxAssetBytes) {
+                        if (total > sourceLength) {
                             throw IOException("Source asset changed or exceeded its configured import budget.")
                         }
                         if (directory.usableSpace < read.toLong()) {
@@ -244,7 +240,6 @@ class CreatorTrustedAssetLibrary(
     }
 
     companion object {
-        const val DEFAULT_MAX_ASSET_BYTES = Long.MAX_VALUE
         private const val COPY_BUFFER_BYTES = 64 * 1024
         val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
     }
