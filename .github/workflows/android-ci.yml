@@ -23,6 +23,7 @@ on:
       - "*.gradle.kts"
       - "app/**"
       - "tools/**"
+      - ".github/workflows/**"
 
 permissions:
   contents: read
