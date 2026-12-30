@@ -1,0 +1,44 @@
+package com.deadshot.ai.core.scheduling
+
+import com.deadshot.ai.core.workflow.WorkflowExecutionResult
+import com.deadshot.ai.core.workflow.WorkflowStatus
+
+/**
+ * Maps a workflow result to the durable scheduled-task state.
+ *
+ * A scheduled command is COMPLETED only when the workflow itself completed
+ * and every step carries an independent verification receipt. Draft-only,
+ * partially verified, approval-pending and ambiguous outcomes stop periodic
+ * execution and require owner review.
+ */
+object OwnerScheduleOutcomePolicy {
+    fun resolve(
+        execution: WorkflowExecutionResult?,
+        approvalCheckpointPersisted: Boolean = false
+    ): OwnerScheduleStatus {
+        if (execution == null) return OwnerScheduleStatus.NEEDS_REVIEW
+        return when (execution.status) {
+            WorkflowStatus.PAUSED_FOR_APPROVAL ->
+                if (approvalCheckpointPersisted) OwnerScheduleStatus.AWAITING_APPROVAL
+                else OwnerScheduleStatus.NEEDS_REVIEW
+            WorkflowStatus.FAILED,
+            WorkflowStatus.BLOCKED -> OwnerScheduleStatus.FAILED
+            WorkflowStatus.COMPLETED ->
+                if (execution.independentlyVerified) {
+                    OwnerScheduleStatus.COMPLETED
+                } else {
+                    OwnerScheduleStatus.NEEDS_REVIEW
+                }
+            WorkflowStatus.COMPLETED_WITH_UNVERIFIED_STEPS,
+            WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS -> OwnerScheduleStatus.NEEDS_REVIEW
+        }
+    }
+
+    fun shouldContinuePeriodic(
+        task: OwnerScheduledTask,
+        outcome: OwnerScheduleStatus
+    ): Boolean =
+        task.enabled &&
+            task.intervalMillis != null &&
+            outcome == OwnerScheduleStatus.COMPLETED
+}
