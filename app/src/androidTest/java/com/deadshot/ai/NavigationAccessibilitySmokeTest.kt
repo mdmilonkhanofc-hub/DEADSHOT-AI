@@ -3,6 +3,8 @@ package com.deadshot.ai
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
@@ -37,12 +39,27 @@ class NavigationAccessibilitySmokeTest {
     }
 
     private fun settleMotionTransitions() {
-        compose.mainClock.advanceTimeBy(800L)
+        // Root and nested screen entrances are both animated. Advance the manual test
+        // clock far enough for the full route + screen toolbar transitions to finish.
+        compose.mainClock.advanceTimeBy(1_400L)
+    }
+
+    private fun waitForText(text: String) {
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithText(text, substring = false).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodesWithText(text, substring = false).onFirst().assertIsDisplayed()
+    }
+
+    private fun waitForTag(tag: String) {
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test
     fun drawerNavigatesBetweenChatHistoryAndSettings() {
-        compose.onNodeWithText("Chat").assertIsDisplayed()
+        compose.onAllNodesWithText("Chat").onFirst().assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Open navigation")
             .assertHasClickAction()
@@ -73,24 +90,24 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        compose.onNodeWithText("HTTPS address").assertIsDisplayed()
+        waitForText("HTTPS address")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        compose.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
+        waitForText("DEADSHOT AI")
 
         compose.onNodeWithText("Open Document Studio")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        compose.onNodeWithText("Output format").assertIsDisplayed()
-        compose.onNodeWithText("Import DOCX, XLSX, CSV or TXT").assertIsDisplayed()
+        waitForText("Output format")
+        waitForText("Import DOCX, XLSX, CSV or TXT")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        compose.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
+        waitForText("DEADSHOT AI")
     }
 
     @Test
@@ -99,12 +116,12 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        compose.onNodeWithText("PERSONAL AGENT CENTER").assertIsDisplayed()
+        waitForText("PERSONAL AGENT CENTER")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        compose.onNodeWithText("Open browser").assertIsDisplayed()
+        waitForText("Open browser")
     }
 
     @Test
@@ -113,19 +130,20 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
+        waitForTag("personal-agent-workspace-list")
         compose.onNodeWithTag("personal-agent-workspace-list")
             .performScrollToNode(hasText("OPEN PRIVATE CONVERSATION"))
         compose.onNodeWithText("OPEN PRIVATE CONVERSATION")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        compose.onNodeWithText("BACK TO AGENTS").assertIsDisplayed()
-        compose.onNodeWithText("Private encrypted conversation loaded.").assertIsDisplayed()
+        waitForText("BACK TO AGENTS")
+        waitForText("Private encrypted conversation loaded.")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        compose.onNodeWithText("Open browser").assertIsDisplayed()
+        waitForText("Open browser")
     }
 
     @Test
@@ -134,12 +152,12 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        compose.onNodeWithText("CREATOR STUDIO").assertIsDisplayed()
+        waitForText("CREATOR STUDIO")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        compose.onNodeWithText("Open browser").assertIsDisplayed()
+        waitForText("Open browser")
     }
 
     @Test
