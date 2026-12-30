@@ -250,3 +250,16 @@ This work is a source-level implementation increment. The acceptance register re
 ### Board minutes UI overflow correction
 
 At application source baseline `422d8f7af0002b56312ee3d3de46e873797318a8`, the minutes field no longer silently truncates owner text at 4,000 characters. It displays count/overflow feedback, preserves the full draft and disables finalization above the shared complete-review bound. Compose/physical-device validation remains open.
+
+
+---
+
+## Owner-approved sequencing amendment — 30 Dec 2026
+
+The owner explicitly instructed that Phase 3 implementation begin before Phase 1 and Phase 2 have received final acceptance. This instruction authorizes Phase 3 implementation and pre-CI review on the separate branch `work/phase-3-hardening`; it does **not** mark Phase 1 or Phase 2 accepted, waive their test/build/review/device evidence, or authorize GitHub Actions dispatch.
+
+- Phase 1 and Phase 2 remain independently **NOT ACCEPTED** until their exact-head validation, review, physical-device evidence and owner sign-off are complete.
+- Phase 3 implementation is **IN PROGRESS** under this explicit sequencing exception. Cross-phase integration defects found during Phase 3 must be recorded and routed to the appropriate phase; Phase 3 cannot certify unaccepted Phase 1/2 behaviour.
+- The final consolidated CI lock remains unchanged: no Actions run until implementation, wiring, review and targeted/local checks across all three phases are complete and frozen.
+- Android 11+ physical-device acceptance remains an owner-side final acceptance activity; source-level review or emulator evidence cannot substitute for it.
+- This amendment supersedes the earlier sequencing sentence that said Phase 3 could not start before Phase 1 and Phase 2 acceptance. All technical acceptance criteria and release gates remain in force.
