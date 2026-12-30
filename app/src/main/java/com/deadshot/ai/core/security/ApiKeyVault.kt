@@ -119,8 +119,6 @@ class ApiKeyVault(context: Context) {
             "Provider vault has reached the configured credential limit."
         }
         val plaintext = values.toString().toByteArray(Charsets.UTF_8)
-        var ciphertext: ByteArray? = null
-        var encoded: ByteArray? = null
         var temporary: File? = null
         try {
             require(plaintext.size <= MAX_VAULT_BYTES - 64) {
@@ -128,24 +126,30 @@ class ApiKeyVault(context: Context) {
             }
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
-            ciphertext = cipher.doFinal(plaintext)
-            encoded = ByteBuffer.allocate(2 + cipher.iv.size + ciphertext.size)
-                .put(FORMAT_VERSION.toByte()).put(cipher.iv.size.toByte()).put(cipher.iv).put(ciphertext).array()
-            require(encoded.size <= MAX_VAULT_BYTES) {
-                "Encrypted provider vault exceeds the storage limit."
+            val ciphertext = cipher.doFinal(plaintext)
+            try {
+                val encoded = ByteBuffer.allocate(2 + cipher.iv.size + ciphertext.size)
+                    .put(FORMAT_VERSION.toByte()).put(cipher.iv.size.toByte()).put(cipher.iv).put(ciphertext).array()
+                try {
+                    require(encoded.size <= MAX_VAULT_BYTES) {
+                        "Encrypted provider vault exceeds the storage limit."
+                    }
+                    val parent = file.parentFile ?: error("Vault directory is unavailable.")
+                    if (!parent.exists() && !parent.mkdirs()) error("Vault directory could not be created.")
+                    temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
+                    FileOutputStream(temporary).use {
+                        it.write(encoded)
+                        it.fd.sync()
+                    }
+                    Os.rename(temporary.absolutePath, file.absolutePath)
+                } finally {
+                    encoded.fill(0)
+                }
+            } finally {
+                ciphertext.fill(0)
             }
-            val parent = file.parentFile ?: error("Vault directory is unavailable.")
-            if (!parent.exists() && !parent.mkdirs()) error("Vault directory could not be created.")
-            temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
-            FileOutputStream(temporary).use {
-                it.write(encoded)
-                it.fd.sync()
-            }
-            Os.rename(temporary.absolutePath, file.absolutePath)
         } finally {
             plaintext.fill(0)
-            ciphertext?.fill(0)
-            encoded?.fill(0)
             temporary?.let { if (it.exists()) it.delete() }
         }
     }
