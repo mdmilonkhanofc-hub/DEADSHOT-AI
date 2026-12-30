@@ -25,6 +25,7 @@ class ModelRouter(
     // Per-provider mutexes prevent simultaneous writes to the same HTTP adapter session.
     private val globalProviderPermits = Semaphore(MAX_CONCURRENT_PROVIDER_REQUESTS)
     private val providerLocks = ConcurrentHashMap<String, Mutex>()
+    private val providerInFlight = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
 
     init {
         require(this.providers.map { it.id }.distinct().size == this.providers.size) {
@@ -34,6 +35,8 @@ class ModelRouter(
 
     suspend fun <T> withProviderPermit(providerId: String, block: suspend () -> T): T {
         val lock = providerLocks.getOrPut(providerId) { Mutex() }
+        val inFlight = providerInFlight.getOrPut(providerId) { java.util.concurrent.atomic.AtomicInteger(0) }
+        inFlight.incrementAndGet()
         var lockAcquired = false
         var permitAcquired = false
         try {
@@ -47,8 +50,13 @@ class ModelRouter(
         } finally {
             if (permitAcquired) globalProviderPermits.release()
             if (lockAcquired) lock.unlock()
+            inFlight.decrementAndGet()
         }
     }
+
+    /** Includes direct Brain calls and queued work waiting for this provider slot. */
+    fun inFlightCount(providerId: String): Int =
+        providerInFlight[providerId]?.get()?.coerceAtLeast(0) ?: 0
 
     @Synchronized
     fun replaceProviders(next: List<ModelProvider>) {
