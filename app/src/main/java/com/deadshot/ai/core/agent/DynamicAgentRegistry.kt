@@ -212,25 +212,35 @@ class DynamicAgentRegistry(
 
         var registeredAdapter = false
         try {
-            workers.register(adapter)
-            registeredAdapter = true
-            val active = current.copy(
-                state = DynamicAgentState.ACTIVE,
-                stateReason = "Owner approved; host adapter, Skill, engine and memory scope are bound.",
-                updatedAtEpochMillis = System.currentTimeMillis()
-            )
-            records[agentId] = active
-            persistLocked()
-            agentPermits[agentId] = Semaphore(spec.maxConcurrentTasks)
-            return active
+            synchronized(this) {
+                val latest = records[agentId]
+                check(latest != null && latest.state != DynamicAgentState.RETIRED &&
+                    latest.updatedAtEpochMillis == current.updatedAtEpochMillis
+                ) {
+                    "Agent state changed during health check. Activation was cancelled; review the latest state."
+                }
+                workers.register(adapter)
+                registeredAdapter = true
+                val active = current.copy(
+                    state = DynamicAgentState.ACTIVE,
+                    stateReason = "Owner approved; host adapter, Skill, engine and memory scope are bound.",
+                    updatedAtEpochMillis = System.currentTimeMillis()
+                )
+                records[agentId] = active
+                persistLocked()
+                agentPermits.getOrPut(agentId) { Semaphore(spec.maxConcurrentTasks) }
+                active
+            }
         } catch (failure: Exception) {
             if (registeredAdapter) workers.unregisterDynamic(spec.roleId)
-            records[agentId] = current.copy(
-                state = DynamicAgentState.SUSPENDED,
-                stateReason = "Activation failed and was rolled back: " +
-                    (failure.message ?: failure.javaClass.simpleName)
-            )
-            runCatching { synchronized(this) { persistLocked() } }
+            synchronized(this) {
+                records[agentId] = current.copy(
+                    state = DynamicAgentState.SUSPENDED,
+                    stateReason = "Activation failed and was rolled back: " +
+                        (failure.message ?: failure.javaClass.simpleName)
+                )
+                runCatching { persistLocked() }
+            }
             throw failure
         }
         } finally {
@@ -245,7 +255,6 @@ class DynamicAgentRegistry(
         workers.find(current.spec.roleId)?.let {
             workers.unregisterDynamic(current.spec.roleId)
         }
-        agentPermits.remove(agentId)
         return updateLocked(current, DynamicAgentState.SUSPENDED, reason)
     }
 
