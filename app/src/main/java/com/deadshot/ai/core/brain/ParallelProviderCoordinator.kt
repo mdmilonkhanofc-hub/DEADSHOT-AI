@@ -213,9 +213,8 @@ class ParallelProviderCoordinator(
         val request = item.request.copy(
             prompt = item.request.prompt + dependencyContext,
             group = item.group,
-            sensitivity = effectiveSensitivity,
-            group = item.group,
-            purpose = item.purpose
+            purpose = item.purpose,
+            sensitivity = effectiveSensitivity
         )
         val candidates = if (item.providerId == null) {
             router.candidates(request, item.purpose)
@@ -243,7 +242,9 @@ class ParallelProviderCoordinator(
             providerId = item.providerId,
             status = ParallelTaskStatus.BLOCKED,
             failureReason = "No ready provider is permitted for group ${item.group.id}, purpose ${item.purpose}, and this data scope.",
-            sensitivity = effectiveSensitivity
+            sensitivity = effectiveSensitivity,
+            group = item.group,
+            purpose = item.purpose
         )
 
         val started = System.nanoTime()
