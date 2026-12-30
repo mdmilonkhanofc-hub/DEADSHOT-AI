@@ -81,11 +81,10 @@ class AndroidKeystoreCreatorProjectDataProtector(
     override fun encrypt(plaintext: ByteArray): ByteArray = delegate.encrypt(plaintext)
     override fun decrypt(ciphertext: ByteArray): ByteArray = delegate.decrypt(ciphertext)
 
-    @Synchronized
-    private fun loadOrCreateKey(createIfMissing: Boolean): SecretKey {
+    private fun loadOrCreateKey(createIfMissing: Boolean): SecretKey = synchronized(KEYSTORE_LOCK) {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
         keyStore.load(null)
-        (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
+        (keyStore.getKey(alias, null) as? SecretKey)?.let { return@synchronized it }
         if (!createIfMissing) {
             throw IOException(
                 "The Android Keystore key for existing Creator project data is missing. " +
@@ -105,10 +104,11 @@ class AndroidKeystoreCreatorProjectDataProtector(
                 .setKeySize(256)
                 .build()
         )
-        return generator.generateKey()
+        generator.generateKey()
     }
 
     private companion object {
+        private val KEYSTORE_LOCK = Any()
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val DEFAULT_ALIAS = "deadshot.creator.project.history.aes.v1"
     }
