@@ -25,7 +25,7 @@ Groq is shared across Groups for supported tasks. Local Brain is shared as an of
 2. **Perception:** text, voice, audio, image/document input and screen observation.
 3. **Context and memory:** conversation context, encrypted personal memory, project knowledge and local RAG.
 4. **Master Brain:** deterministic fast path, intent classification, Group assignment, online-first routing and response.
-5. **Provider pool:** five Gemini adapters, shared Groq adapter, Local Brain adapter, health telemetry, latency-aware routing and provider-family quota policy.
+5. **Provider pool:** five Gemini adapters, shared Groq adapter, Local Brain adapter, health telemetry, latency-aware routing and same-request sibling-key quota protection.
 6. **Planning and workers:** workflow planner, dependency graph, parallel provider coordinator, bounded specialist workers and result aggregation.
 7. **Capability and Skill Registry:** existing native Skills, dynamic Skill manifests, Agent roles, connectors, MCP, browser, Git, device and media engines.
 8. **Sentinel and secret broker:** permissions, risk, owner approval, data sensitivity, API credential access and spend authorization.
