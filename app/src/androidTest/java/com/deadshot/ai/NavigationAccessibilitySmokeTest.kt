@@ -75,6 +75,18 @@ class NavigationAccessibilitySmokeTest {
     }
 
     @Test
+    fun creatorStudioOpensSavedTimelineBrowserAndReturnsToChat() {
+        compose.onNodeWithText("Creator Studio")
+            .assertHasClickAction()
+            .performClick()
+        compose.onNodeWithText("CREATOR STUDIO").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Return to Chat")
+            .assertHasClickAction()
+            .performClick()
+        compose.onNodeWithText("Open browser").assertIsDisplayed()
+    }
+
+    @Test
     fun documentStudioImportsDocxAsEditableText() {
         val bytes = officePackage(
             "word/document.xml" to
