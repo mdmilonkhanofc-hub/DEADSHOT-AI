@@ -31,7 +31,7 @@ data class ProviderWorkResult(
     val failureReason: String? = null,
     val elapsedMillis: Long = 0L,
     /** Effective sensitivity includes the most restrictive dependency input. */
-    val sensitivity: DataSensitivity = DataSensitivity.PUBLIC
+    val sensitivity: DataSensitivity = DataSensitivity.CONFIDENTIAL
 )
 
 /**
@@ -156,9 +156,11 @@ class ParallelProviderCoordinator(
         item: ProviderWorkItem,
         completed: Map<String, ProviderWorkResult>
     ): DataSensitivity {
-        val dependencySensitivity = item.dependsOn.mapNotNull { completed[it]?.sensitivity }
+        val dependencyResults = item.dependsOn.mapNotNull { completed[it] }
+        if (dependencyResults.size != item.dependsOn.size) return DataSensitivity.CONFIDENTIAL
+        val dependencySensitivity = dependencyResults.map { it.sensitivity }
         return (dependencySensitivity + item.request.sensitivity).maxByOrNull(::sensitivityRank)
-            ?: item.request.sensitivity
+            ?: DataSensitivity.CONFIDENTIAL
     }
 
     private fun sensitivityRank(value: DataSensitivity): Int = when (value) {
