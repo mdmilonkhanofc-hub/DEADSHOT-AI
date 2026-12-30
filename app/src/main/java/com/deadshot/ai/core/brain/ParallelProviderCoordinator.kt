@@ -51,6 +51,8 @@ class ParallelProviderCoordinator(
     private val globalPermits = Semaphore(maxConcurrentRequests)
     private val providerLocks = ConcurrentHashMap<String, Mutex>()
     private val providerLoads = ConcurrentHashMap<String, AtomicInteger>()
+    /** Selection and load reservation are atomic so simultaneous tasks do not all pick one slot. */
+    private val providerSelectionLock = Any()
 
     init {
         require(maxConcurrentRequests in 1..MAX_ALLOWED_CONCURRENT_REQUESTS)
@@ -190,20 +192,25 @@ class ParallelProviderCoordinator(
         } else {
             listOfNotNull(router.providerFor(request, item.providerId, item.purpose))
         }
-        val provider = candidates.withIndex()
-            .minWithOrNull(compareBy<IndexedValue<ModelProvider>>(
-                { providerLoads[it.value.id]?.get() ?: 0 },
-                { it.index }
-            ))?.value ?: return ProviderWorkResult(
-                taskId = item.taskId,
-                providerId = item.providerId,
-                status = ParallelTaskStatus.BLOCKED,
-                failureReason = "No ready provider is permitted for group ${item.group.id}, purpose ${item.purpose}, and this data scope."
-            )
+        val reservation = synchronized(providerSelectionLock) {
+            candidates.withIndex()
+                .minWithOrNull(compareBy<IndexedValue<ModelProvider>>(
+                    { providerLoads[it.value.id]?.get() ?: 0 },
+                    { it.index }
+                ))?.value?.let { selected ->
+                    val load = providerLoads.getOrPut(selected.id) { AtomicInteger(0) }
+                    load.incrementAndGet()
+                    selected to load
+                }
+        }
+        val (provider, load) = reservation ?: return ProviderWorkResult(
+            taskId = item.taskId,
+            providerId = item.providerId,
+            status = ParallelTaskStatus.BLOCKED,
+            failureReason = "No ready provider is permitted for group ${item.group.id}, purpose ${item.purpose}, and this data scope."
+        )
 
         val started = System.nanoTime()
-        val load = providerLoads.getOrPut(provider.id) { AtomicInteger(0) }
-        load.incrementAndGet()
         val lock = providerLocks.getOrPut(provider.id) { Mutex() }
         return try {
             val response = lock.withLock {
