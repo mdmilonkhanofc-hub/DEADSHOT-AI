@@ -99,8 +99,8 @@ class CreatorTimelineEditorSkillTest {
         val skill = skill(root, store, approval)
         val task = BrainTask(
             id = "preview-approval-without-owner",
-            instruction = "WORKFLOW: project-edit-001\\nTIMELINE_OPERATION: approve_preview\\n" +
-                "EXPECTED_TIMELINE_SHA256: $timelineHash\\n" +
+            instruction = "WORKFLOW: project-edit-001\nTIMELINE_OPERATION: approve_preview\n" +
+                "EXPECTED_TIMELINE_SHA256: $timelineHash\n" +
                 "EXPECTED_PREVIEW_SHA256: ${"0".repeat(64)}",
             skillId = "creator_timeline_editor",
             requiresApproval = true,
