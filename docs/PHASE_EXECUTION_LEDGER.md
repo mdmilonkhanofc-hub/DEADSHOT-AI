@@ -116,11 +116,11 @@ The Board Room minutes field previously clipped user input with `take(4,000)`, w
 ## Follow-up source closeout — 30 Dec 2026
 
 **Working branch:** `work/phase-1-2-closeout-fixes`  
-**Latest source commit:** `3736a52332ed33bda09e7f2936077b3afd0ddab1`
+**Latest source commit:** `2ebd1effb10b6e5eafb79b2706f6d4e9e7d953c5`
 
 - Phase 1: Motion intensity now responds to live animator-scale changes, Power Saver broadcasts, thermal-status listener events and app resume. The intensity calculation is a pure tested policy with 12% identity-motion floor. Corrected a pre-existing reduced-motion test whose phase offset yielded 0.50 while asserting a value above 0.50.
 - Phase 2: Task-fit routes timeline materialization/create requests to the existing `timeline_materializer` role and editing/review requests to `timeline_editor`. Added English and Bangla routing regression tests.
-- Phase 2 UI: System Dashboard, Chat/network state, MotionStatusCard, Debate surfaces/status, speaker monograms, Orb approval state and Board avatar foregrounds now use active theme tokens/character accents instead of component-level fixed palette colors.
+- Phase 2 UI: System Dashboard, Chat/network state, MotionStatusCard, Debate surfaces/status, speaker monograms, Orb approval state and Board avatar foregrounds now use active theme surface/accent tokens, registered character accents and centralized semantic status-color tokens instead of component-level palette literals.
 - Added `MotionIntensityPolicyTest` (6 cases); expanded `BoardTaskFitSelectorTest` (3 cases); corrected `MotionFrameClockTest`.
 - Source read-back and change-scope review completed. Automated test execution, Gradle build, emulator/instrumentation, physical-device evidence and independent reviewer acceptance remain outstanding.
 
