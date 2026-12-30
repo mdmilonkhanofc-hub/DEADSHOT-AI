@@ -245,6 +245,18 @@ class DynamicSkillRegistry(
     @Synchronized
     fun find(skillId: String): DynamicSkillRecord? = records[skillId]
 
+    /** Explicit manifest affinity lets future Skills bypass heuristic prompt classification. */
+    @Synchronized
+    fun groupFor(skillId: String): BrainGroup? = records[skillId]?.manifest?.groupAffinity
+
+    @Synchronized
+    fun matchingCapabilities(capabilityTag: String): List<DynamicSkillRecord> {
+        require(capabilityTag.matches(Regex("[a-z][a-z0-9._-]{1,63}")))
+        return records.values.filter {
+            it.state == DynamicSkillState.ACTIVE && capabilityTag in it.manifest.capabilityTags
+        }
+    }
+
     @Synchronized
     fun all(): List<DynamicSkillRecord> = records.values.toList()
 
