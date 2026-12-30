@@ -13,6 +13,8 @@ class ModelAssistedSpecialistSkill(
 ) : DeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
+    // Pure text/planning adapter; no external side effects, so independent tasks may run in parallel.
+    override val supportsConcurrentExecution: Boolean = true
 
     override suspend fun execute(task: BrainTask): Result<String> {
         return try {
