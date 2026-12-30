@@ -223,3 +223,25 @@ These locks coordinate instances inside the same app process only. Android compo
 | Accepted phases | 0/3 |
 
 This increment closes source-level defects and wires deferred release evidence generation. It does not mark any phase accepted or release-ready.
+
+
+## Owner policy and Phase 3 implementation update — 30 Dec 2026
+
+**Owner direction:** enable ordinary conversation, personal/confidential task context, selected project/workflow context and supported creative inputs to reach enabled online providers without extra application-imposed privacy or paid-use opt-ins. Provider-owned safety policies, terms, billing, quota, rate limits, API permissions, model context/modality limits and applicable law remain authoritative. API keys, Android Keystore keys and authentication secrets stay in the encrypted local vault and are never prompt content. Quota/billing rejection is not bypassed by rotating sibling keys.
+
+**Online Brain source branch:** `implementation/high-performance-unified-brain`, current HEAD `aa5f6f9e993b0425f184bebe2b73954950bee39e`, PR #5 (Draft, base `execution/three-phase-plan`).
+
+- Removed app-level PERSONAL/CONFIDENTIAL cloud routing blocks and per-provider privacy/spend acknowledgement gates. Memory/project context can accompany cloud requests.
+- Removed fixed MasterBrain prompt (24,000 chars), specialist output (20,000 chars), TaskOrchestrator instruction (16,000 chars), provider DAG task-count (12 tasks) and dependency text (16,000/48,000 chars) ceilings.
+- Replaced Gemini/Groq fixed 100,000-character / 1.5 MB response ceilings with a runtime-derived Android heap budget. Image admission no longer has a fixed 2 MB ceiling; it checks current heap headroom. Model/provider modality and provider context windows still apply.
+- Updated routing, DAG and large-image regression test source. No test has been executed on this branch.
+
+**Creator media source branch:** `work/phase-3-hardening`, current HEAD `3c352a64879376a6bc916199c49eaf2fa1afdadf`, PR #4 (Draft, base `work/phase-1-2-closeout-fixes`).
+
+- Removed the default 512 MiB trusted-asset import cap; default budget is Long.MAX_VALUE. Import streams through a 64 KiB buffer, checks available storage and source consistency, computes SHA-256 and atomically finalizes asset plus manifest.
+- Removed the 8 GiB delivery ZIP cap and 200,000-character metadata cap. ZIP inputs and metadata stream to a temporary archive; available storage is checked and completed archive is synced and atomically finalized.
+- Added regression test source for 3 MiB+ asset import, explicit opt-in deployment budgets and ZIP contents. Tests remain NOT RUN.
+
+**Explicit remaining size/resource scope:** Office Open XML import remains a separate ByteArray-based document parser with 12 MB compressed-input and 10 MB expanded-input bounds; arbitrary-size Office document import requires a separate streaming XML/parser redesign. Control-plane timeline/history/encrypted metadata limits remain metadata retention/schema constraints, not media-file caps. Provider/Skill concurrency back-pressure remains in place to protect Android resources. The Creator registry supports JPEG/PNG/WebP/MP4/M4V/WebM/WAV; this change removes byte-size caps, not format or encoder specifications.
+
+**Integration and acceptance:** PR #3 is the Phase 1–2 closeout draft (`work/phase-1-2-closeout-fixes`, current HEAD `86266f1dac07ba092ef2dac2acdc875f131170cf`, base `execution/three-phase-plan`). PR #4 and PR #5 remain separate and have not been consolidated; the Brain/provider and Phase 3 branches modify overlapping files. Do not treat their separate source commits as one integrated build. Current Actions active-run count is 0; no CI was dispatched. JVM tests, Gradle compile, APK assembly, instrumentation, independent review and Android 11+ target-device acceptance remain NOT RUN. Accepted phases remain **0/3**.
