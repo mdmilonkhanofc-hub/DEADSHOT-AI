@@ -189,15 +189,20 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
         }
 
+        // Account for bytes already downloaded. The exact server artifact length is checked
+        // again from Content-Range/Content-Length before opening the output stream.
+        val existingBytes = partial.length()
+        require(existingBytes in 0L..MAX_MODEL_BYTES) {
+            "The partial Qwen download exceeds the mobile model-size limit."
+        }
         val availableBytes = StatFs(modelDirectory.absolutePath).availableBytes
-        require(availableBytes >= MAX_MODEL_BYTES + MINIMUM_FREE_SPACE_BYTES) {
-            "Not enough free storage for Qwen2.5-1.5B. Keep at least 1 GiB free after the model download."
+        val minimumRemainingBytes = (MINIMUM_QWEN25_SIZE_BYTES - existingBytes).coerceAtLeast(0L)
+        require(availableBytes >= minimumRemainingBytes + MINIMUM_FREE_SPACE_BYTES) {
+            "Not enough free storage to resume Qwen2.5-1.5B while keeping at least 1 GiB free."
         }
 
         var connection: HttpURLConnection? = null
         try {
-            val existingBytes = partial.length()
-            require(existingBytes <= MAX_MODEL_BYTES) { "The partial Qwen download exceeds the mobile model-size limit." }
             connection = (URL(QWEN25_DOWNLOAD_URL).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
                 connectTimeout = 20_000
