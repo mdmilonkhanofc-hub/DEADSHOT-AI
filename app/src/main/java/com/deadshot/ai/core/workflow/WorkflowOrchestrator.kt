@@ -84,8 +84,10 @@ data class WorkflowExecutionResult(
  *
  * The model may propose a plan, but this host class validates the graph,
  * checks each real adapter and its readiness, enforces ActionRiskPolicy through
- * TaskOrchestrator, and passes dependency outputs as untrusted data. No shell,
- * dynamic code, network URL or arbitrary skill loading is supported.
+ * TaskOrchestrator, and passes dependency outputs as untrusted data. Independent ready
+ * steps run in waves of at most three; the same Skill ID is serialized, and approval
+ * preflight pauses a wave before sibling side effects. No shell, dynamic code, network
+ * URL or arbitrary skill loading is supported.
  *
  * A step is attempted once by default. Automatic retries are intentionally
  * omitted until each adapter declares and proves idempotency.
