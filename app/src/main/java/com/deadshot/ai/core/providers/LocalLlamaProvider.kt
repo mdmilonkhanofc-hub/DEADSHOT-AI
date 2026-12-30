@@ -15,12 +15,14 @@ class LocalLlamaProvider(
     override val isLocal: Boolean = true
     override val supportsPersonalData: Boolean = true
     override val supportsImages: Boolean = false
+    // Installed models are lazily loaded on demand; memory preflight runs at load time.
     override val isReady: Boolean
-        get() = runtime.isQwen35Loaded
+        get() = runtime.isQwen35Installed
 
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
         return try {
-            require(isReady) { "Load Qwen3.5-2B before using the local Master Brain." }
+            require(isReady) { "Install Qwen3.5-2B before using the local Master Brain." }
+            if (!runtime.isQwen35Loaded) runtime.loadSelectedModel()
             require(request.image == null) {
                 "The on-device Qwen Master Brain is text-only. Use the separately approved image-analysis route."
             }
