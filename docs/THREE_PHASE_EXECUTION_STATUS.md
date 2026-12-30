@@ -136,7 +136,7 @@ Implementation work for Phases 1 and 2 is being carried on a separate working br
 - Gradle compile and debug APK assembly have **NOT RUN**.
 - Android instrumentation and Android 11+ physical-device validation have **NOT RUN**.
 - GitHub Actions remains manual-only and was **NOT DISPATCHED** under the three-phase CI lock.
-- Phase 1 and Phase 2 remain **NOT ACCEPTED**; Phase 3 remains **BLOCKED**. The source corrections do not waive exact-HEAD testing, independent review, device evidence or explicit owner acceptance.
+- Phase 1 and Phase 2 remain **NOT ACCEPTED**; Phase 3 implementation is **IN PROGRESS** under the owner-approved sequencing amendment. No acceptance gate is waived.
 
 
 ## Phase 3 implementation increment — 30 Dec 2026
@@ -146,7 +146,9 @@ Implementation work for Phases 1 and 2 is being carried on a separate working br
 ### Security/privacy correction
 - `CreatorProjectDataProtector.kt`: encryption may create the Android Keystore key, but decryption now requires the pre-existing key and fails closed if it is missing. It never generates a replacement key while attempting to read existing ciphertext.
 - Added `CreatorProjectDataProtectorTest.kt`: AES-GCM round trip, missing-key fail-closed behaviour and ciphertext-tamper authentication failure.
-- This closes a key-lifecycle defect found during Phase 3 source review. It does not establish Android Keystore hardware-backed status or physical-device recovery behaviour.
+- `WorkflowOrchestrator.kt` now blocks owner command context above 8,000 characters before any dispatch and rejects rendered prompts above 12,000 characters instead of silently truncating them. Regression tests cover both no-dispatch paths.
+- `ApiKeyVault.kt` serializes all vault operations across instances with a process-wide coroutine mutex and uses unique temporary files for atomic replacement. `ApiKeyVaultInstrumentedTest.kt` covers eight concurrent writes from separate vault instances.
+- These source changes close identified key-lifecycle, vault concurrency and prompt-boundary defects. They do not establish Android Keystore hardware-backed status or physical-device recovery behaviour.
 
 ### Validation boundary
 - Source changes and regression-test source have been committed and read back from the branch.
