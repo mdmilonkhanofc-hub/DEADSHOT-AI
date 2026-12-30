@@ -1,23 +1,41 @@
 package com.deadshot.ai.core.brain
 
+import com.deadshot.ai.core.providers.ProviderPurpose
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelRouterTest {
-    private class StubProvider(
+    private open class StubProvider(
         override val id: String,
         override val isLocal: Boolean,
         override val isReady: Boolean = true,
-        override val supportsPersonalData: Boolean = false
+        override val supportsPersonalData: Boolean = false,
+        override val supportsImages: Boolean = false
     ) : ModelProvider {
         override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
             Result.failure(UnsupportedOperationException("No inference in router unit tests."))
     }
 
-    @Test fun confidentialCloudRequestIsRejectedWithActualProviderName() {
-        val router = ModelRouter(listOf(StubProvider("openrouter-free", isLocal = false)))
+    private class GroupProvider(
+        id: String,
+        group: BrainGroup,
+        private val providerPurpose: ProviderPurpose = ProviderPurpose.PRIMARY,
+        isLocal: Boolean = false,
+        isReady: Boolean = true,
+        supportsPersonalData: Boolean = false,
+        supportsImages: Boolean = false,
+        priority: Int = 10
+    ) : StubProvider(id, isLocal, isReady, supportsPersonalData, supportsImages),
+        GroupAwareModelProvider {
+        override val supportedGroups: Set<BrainGroup> = setOf(group)
+        override val purpose: ProviderPurpose = providerPurpose
+        override val routingPriority: Int = priority
+    }
+
+    @Test fun confidentialCloudRequestIsRejected() {
+        val router = ModelRouter(listOf(StubProvider("gemini-slot-01", isLocal = false)))
         val result = router.route(
             ModelRequest(
                 prompt = "private prompt",
@@ -26,12 +44,11 @@ class ModelRouterTest {
             )
         ) as ModelRouteResult.Unavailable
 
-        assertTrue(result.reason.contains("OpenRouter"))
-        assertFalse(result.reason.contains("Gemini"))
+        assertTrue(result.reason.contains("Confidential"))
     }
 
     @Test fun personalCloudDataRequiresSeparateExplicitProviderConsent() {
-        val router = ModelRouter(listOf(StubProvider("openrouter-free", isLocal = false)))
+        val router = ModelRouter(listOf(StubProvider("gemini-slot-01", isLocal = false)))
         val result = router.route(
             ModelRequest(
                 prompt = "personal prompt",
@@ -40,13 +57,12 @@ class ModelRouterTest {
             )
         ) as ModelRouteResult.Unavailable
 
-        assertTrue(result.reason.contains("personal-data transfer"))
-        assertTrue(result.reason.contains("OpenRouter"))
+        assertTrue(result.reason.contains("Personal-data transfer"))
     }
 
     @Test fun personalAutoRouteStaysLocalWhenCloudConsentIsOff() {
         val local = StubProvider("local-qwen", isLocal = true, supportsPersonalData = true)
-        val cloud = StubProvider("openrouter-free", isLocal = false, supportsPersonalData = false)
+        val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = false)
         val candidates = ModelRouter(listOf(local, cloud)).candidates(
             ModelRequest(
                 prompt = "personal prompt",
@@ -59,7 +75,7 @@ class ModelRouterTest {
     }
 
     @Test fun personalCloudRouteRequiresAndHonoursExplicitConsent() {
-        val cloud = StubProvider("openrouter-free", isLocal = false, supportsPersonalData = true)
+        val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = true)
         val result = ModelRouter(listOf(cloud)).route(
             ModelRequest(
                 prompt = "personal prompt",
@@ -69,11 +85,11 @@ class ModelRouterTest {
         )
 
         assertTrue(result is ModelRouteResult.Available)
-        assertEquals("openrouter-free", (result as ModelRouteResult.Available).provider.id)
+        assertEquals("gemini-slot-01", (result as ModelRouteResult.Available).provider.id)
     }
 
     @Test fun confidentialDataNeverUsesCloudEvenAfterPersonalDataConsent() {
-        val cloud = StubProvider("openrouter-free", isLocal = false, supportsPersonalData = true)
+        val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = true)
         val result = ModelRouter(listOf(cloud)).route(
             ModelRequest(
                 prompt = "confidential prompt",
@@ -85,16 +101,83 @@ class ModelRouterTest {
         assertTrue(result is ModelRouteResult.Unavailable)
     }
 
-    @Test fun unavailableCloudProviderMessageNamesTheFreeOnlyIntegration() {
-        val cloud = StubProvider("openrouter-free", isLocal = false, isReady = false)
-        val result = ModelRouter(listOf(cloud)).route(
+    @Test fun autoRoutePrefersEligibleOnlineProviderOverReadyLocalModel() {
+        val local = StubProvider("local-qwen", isLocal = true, supportsPersonalData = true)
+        val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = true)
+        val candidates = ModelRouter(listOf(local, cloud)).candidates(
             ModelRequest(
                 prompt = "public prompt",
                 sensitivity = DataSensitivity.PUBLIC,
-                providerMode = ProviderMode.CLOUD_ONLY
+                providerMode = ProviderMode.AUTO,
+                group = BrainGroup.GENERAL
             )
-        ) as ModelRouteResult.Unavailable
+        )
 
-        assertTrue(result.reason.contains("OpenRouter free-tier"))
+        assertEquals(listOf("gemini-slot-01", "local-qwen"), candidates.map { it.id })
+    }
+
+    @Test fun groupRoutingDoesNotLeakPrimaryRequestsIntoOtherGeminiSlots() {
+        val general = GroupProvider("gemini-slot-01", BrainGroup.GENERAL)
+        val engineering = GroupProvider("gemini-slot-04", BrainGroup.ENGINEERING)
+        val groq = object : StubProvider("groq-shared", isLocal = false) ,
+            GroupAwareModelProvider {
+            override val supportedGroups = BrainGroup.entries.toSet()
+            override val routingPriority = 30
+        }
+        val candidates = ModelRouter(listOf(general, engineering, groq)).candidates(
+            ModelRequest(
+                prompt = "Build Android app",
+                sensitivity = DataSensitivity.PUBLIC,
+                group = BrainGroup.ENGINEERING
+            )
+        )
+
+        assertEquals(listOf("gemini-slot-04", "groq-shared"), candidates.map { it.id })
+    }
+
+    @Test fun independentReviewSlotIsNeverARegularPrimaryCandidate() {
+        val primary = GroupProvider("gemini-slot-02", BrainGroup.REASONING_RESEARCH)
+        val reviewer = GroupProvider(
+            "gemini-slot-03",
+            BrainGroup.REASONING_RESEARCH,
+            providerPurpose = ProviderPurpose.INDEPENDENT_REVIEW,
+            priority = 80
+        )
+        val router = ModelRouter(listOf(primary, reviewer))
+        val request = ModelRequest(
+            prompt = "Review research claims",
+            sensitivity = DataSensitivity.PUBLIC,
+            group = BrainGroup.REASONING_RESEARCH
+        )
+
+        assertEquals(listOf("gemini-slot-02"), router.candidates(request).map { it.id })
+        assertEquals(
+            "gemini-slot-03",
+            router.candidates(request, ProviderPurpose.INDEPENDENT_REVIEW).single().id
+        )
+        assertEquals(
+            "gemini-slot-03",
+            router.providerFor(request, "gemini-slot-03", ProviderPurpose.INDEPENDENT_REVIEW)?.id
+        )
+    }
+
+    @Test fun imageRequestsRequireAnImageCapablePermittedProvider() {
+        val textOnly = StubProvider("groq-shared", isLocal = false, supportsImages = false)
+        val vision = GroupProvider(
+            "gemini-slot-05",
+            BrainGroup.MULTIMODAL_CREATIVE,
+            supportsImages = true
+        )
+        val router = ModelRouter(listOf(textOnly, vision))
+        val result = router.candidates(
+            ModelRequest(
+                prompt = "Describe the image",
+                image = ModelImage("image/jpeg", byteArrayOf(1, 2, 3)),
+                sensitivity = DataSensitivity.PUBLIC,
+                group = BrainGroup.MULTIMODAL_CREATIVE
+            )
+        )
+
+        assertEquals(listOf("gemini-slot-05"), result.map { it.id })
     }
 }
