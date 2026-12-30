@@ -498,9 +498,9 @@ class BoardMeetingController(
         voiceProfileId: String
     ): Boolean {
         val session = sessions[meetingId] ?: return false
-        if (session.activeSpeakerId != speakerId) return false
-        val turn = session.turns.lastOrNull() ?: return false
-        if (turn.characterId != characterId || turn.speakerId != speakerId) return false
+        // A STARTED playback event precedes the active-speaker state and transcript turn.
+        // Check the canonical roster here; the synchronizer and beginMemberPlayback
+        // enforce the single-speaker transition and the member's assigned role.
         return roster.matchesPlaybackIdentity(session.teamId, characterId, speakerId, voiceProfileId)
     }
 
