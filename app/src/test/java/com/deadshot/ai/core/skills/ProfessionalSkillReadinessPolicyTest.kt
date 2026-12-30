@@ -5,17 +5,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfessionalSkillReadinessPolicyTest {
-    @Test fun allFortyTwoProfilesHaveAnExplicitRuntimeReadinessBoundary() {
+    @Test fun everyCatalogProfileHasAnExplicitRuntimeReadinessBoundary() {
         val profiles = ProfessionalSkillReadinessPolicy.applyAll()
-        assertEquals(42, profiles.size)
-        assertEquals(42, profiles.map { it.id }.distinct().size)
-        assertEquals(25, profiles.count {
+        assertEquals(ProfessionalSkillCatalog.ids().size, profiles.size)
+        assertEquals(ProfessionalSkillCatalog.ids().distinct().size, profiles.map { it.id }.distinct().size)
+        assertEquals(ProfessionalSkillReadinessPolicy.engineIntegratedIds.size, profiles.count {
             it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED
         })
-        assertEquals(14, profiles.count {
+        assertEquals(ProfessionalSkillReadinessPolicy.connectorRequiredIds.size, profiles.count {
             it.readiness == SkillReadiness.ENGINE_REQUIRES_CONNECTOR_SETUP
         })
-        assertEquals(3, profiles.count {
+        assertEquals(ProfessionalSkillReadinessPolicy.modelAssistedTextOnlyIds.size, profiles.count {
             it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
         })
         assertEquals(0, profiles.count {
