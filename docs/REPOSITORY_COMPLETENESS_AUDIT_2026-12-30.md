@@ -1,0 +1,214 @@
+# DEADSHOT AI — Repository Completeness Audit
+**Audit date:** 30 December 2026  
+**Repository:** \`mdmilonkhanofc-hub/DEADSHOT-AI\`  
+**Candidate:** PR #12 — \`integration/all-features-2026-12-30\`  
+**Exact source baseline:** \`c44d77fcf72b9f3391b02ab47f153cd6f2bb6af5\`  
+**Acceptance state:** 0/3 phases accepted; not a production release.
+
+## Executive result
+
+The repository contains a substantial Android implementation, but it is **not fully complete and is not release-ready**. The earlier build/test failures have identifiable root causes and most of those source defects have been corrected. There are still real capability-integration gaps, unverified acceptance gates and one CI test-contract mismatch that this audit change corrects.
+
+At the audit snapshot, Actions had 205 recorded runs: 83 failures, 120 cancellations, one success and one in progress. The last completed verification on the previous candidate (#202) passed SDK/NDK/CMake setup, model/Python helper tests, JVM unit tests and debug APK assembly, but was cancelled while API 30 instrumentation was executing. No instrumentation XML report or completed test case was produced; SBOM, checksums and final artifact upload were skipped. Runs #203 and #204 were then cancelled during the JVM build/test stage after subsequent PR commits superseded them. Run #205 was checking the current source baseline and had passed setup/model/helper stages; JVM tests and APK assembly were still in progress when this audit commit was prepared.
+
+A cancelled or superseded run is neither a pass nor proof of a test failure. The next exact-head run must complete after the batched audit changes.
+
+## 1. Exact repository inventory
+
+GitHub's recursive tree for the exact source baseline above returned **373 blob files** (not 466). The current source inventory is:
+
+| File group | Count |
+|---|---:|
+| Production Kotlin under \`app/src/main\` | 213 |
+| JVM test Kotlin | 98 |
+| Android instrumentation test Kotlin | 11 |
+| Markdown documentation under \`docs/\` | 19 |
+| Python CI/helper scripts | 4 |
+| Native C++ source | 1 |
+| Native header | 1 |
+| Other resources, manifests, build/configuration and binary files | Remaining entries in the 373-file tree |
+
+An earlier follow-up audit note records 466 tracked paths and 216 app/native source files; that count does not match the exact recursive Git tree at this audit baseline. This report uses the exact tree response above. Counts are inventory, not proof that every function is complete.
+
+The source contains 22 specialist role-to-skill-to-engine bindings, 26 Professional Skill profiles, six Personal Agents and their skill cards, one Android application module, native llama.cpp integration, provider adapters, encrypted persistence, Board/Character flows and Creator Studio.
+
+## 2. CI run history and root causes
+
+### 2.1 Run totals
+
+| Result | Count at audit snapshot |
+|---|---:|
+| Failed | 83 |
+| Cancelled | 120 |
+| Successful | 1 |
+| In progress | 1 |
+| **Total** | **205** |
+
+The 83 failed runs are recurring root-cause families, not 83 different defects:
+
+| Historically failing step family | Failed runs |
+|---|---:|
+| JVM/unit/native build and test steps | 45 |
+| API 30 navigation/accessibility instrumentation | 28 |
+| Earlier Android 11 navigation/accessibility smoke tests | 2 |
+| Local model metadata generation | 2 |
+| Local model manifest test import | 1 |
+| Android platform/NDK/CMake installation | 1 |
+| Android SDK setup | 4 |
+| **Total** | **83** |
+
+### 2.2 Root causes confirmed in logs
+
+1. **Android SDK setup/package identifiers.** Earlier workflows requested obsolete or incorrect packages, including the obsolete \`tools\` package and \`platforms;android-37\`. The canonical workflow now installs \`platforms;android-37.0\`, platform tools, Build Tools, NDK and CMake explicitly.
+2. **Compile SDK mismatch.** Compose dependencies required compile SDK 37 while an earlier revision used API 36. The current app configuration uses \`compileSdk = 37\`.
+3. **Python helper import.** An earlier invocation failed with \`ModuleNotFoundError: bundle_model_assets\`. The current workflow uses \`python -m unittest discover -s tools/ci\`; the helper stages passed on #202–#205.
+4. **Kotlin/Compose API drift.** Earlier revisions used a nonexistent speech callback and omitted the Compose layout \`weight\` import. The current Boardroom runtime consumes the actual \`AndroidSpeechOutput.speak(...).started\` result and the UI imports the proper extension.
+5. **Native C++ numeric-literal suffixes.** Earlier revisions used invalid user-defined suffixes such as \`_048\`, \`_096\`, \`_192\`, \`_384\` and \`_768\`. The current native file uses ordinary integer constants.
+6. **Personal Agent test expectation drift.** Two earlier tests expected an outdated animation fallback and prompt wording. The current assertions check the actual bounded fallback and current prompt contract.
+7. **Instrumentation source/navigation.** A previous revision imported \`assertDoesNotExist\` as a package-level symbol, which does not exist. The invalid import was removed and navigation/frame-clock test helpers were revised. An exact-head passing emulator run is still outstanding.
+8. **Workflow size contract.** The latest workflow commit removed fixed title, step-count, instruction, dependency-count and dependency-output limits while preserving ID, adapter, dependency, cycle and sensitivity validation. One old test still expected the removed 160-character title, 20-step and 3,000-character instruction ceilings. This audit replaces that contradictory test with malformed-plan fail-closed cases and extends the large-context regression test to cover a long title, 21 steps and large owner/dependency content.
+
+### 2.3 Why many runs were generated
+
+The CI workflow is triggered by every qualifying PR update. Its concurrency group is scoped to the PR and sets \`cancel-in-progress: true\`; a new commit starts a new run and cancels the previous in-flight run. This explains the rapid #198–#205 run sequence and most recent cancellations. Multiple manual retries for one candidate would add noise and supersede evidence. Code and audit changes are therefore batched into one commit; the resulting exact-head CI run is the one that must be allowed to finish.
+
+### 2.4 Recent run outcomes
+
+- **#202:** SDK/toolchain, native source, model helper, Python/audio helper, JVM unit tests and debug APK assembly passed. The API 30 emulator booted after transient ADB \`device offline\` messages; connected instrumentation started, but the operation was cancelled before XML results or completed test cases. SBOM/checksum/final APK upload were skipped.
+- **#203:** SDK/native/model/helper stages passed; the JVM build/test stage was cancelled before a result was recorded. Emulator and SBOM stages were skipped.
+- **#204:** SDK/native/model/helper stages passed; the JVM build/test stage was cancelled before a result was recorded. Emulator and SBOM stages were skipped.
+- **#205:** At the audit snapshot, SDK/native/model/helper stages had passed and JVM unit tests plus debug APK assembly were still running. This run targets the pre-audit-fix commit and will be superseded by the single batched audit commit.
+
+## 3. Function and registry completeness
+
+### 3.1 Personal Agent backend mapping
+
+The Personal Agent catalogue has 50 skill cards:
+
+- 30 cards declare a backend skill ID.
+- 20 cards have a null backend mapping and are not executable yet.
+- The 30 mapped cards resolve to 18 distinct backend IDs.
+- All 18 distinct mapped IDs exist in the Professional Skill catalogue; no mapped-to-missing-catalogue ID was found.
+
+The 20 not-yet-executable entries are:
+
+| Skill ID | Capability |
+|---|---|
+| \`calls-messages\` | Calls, SMS and notifications |
+| \`schedule\` | Calendar and reminders |
+| \`files\` | General file/document handling |
+| \`accounts\` | Social account management |
+| \`publishing\` | General social publishing and scheduling |
+| \`community\` | Comments, replies and direct messages |
+| \`audience\` | Audience and sentiment analysis |
+| \`monitor\` | Trend and competitor monitoring |
+| \`coding\` | Full-stack coding |
+| \`android-apps\` | Android/mobile app development |
+| \`web-apps\` | Web/backend application development |
+| \`testing\` | Debugging and automated test execution |
+| \`delivery\` | DevOps and deployment |
+| \`ethical-testing\` | Penetration testing |
+| \`vulnerability\` | Vulnerability assessment |
+| \`web-mobile-security\` | Web/mobile application security |
+| \`network\` | Network security assessment |
+| \`forensics\` | Digital forensics and malware analysis |
+| \`incident\` | Incident response and hardening |
+| \`data\` | Advanced data analysis |
+
+These are catalogue-only entries, not backend bugs hidden by the UI. The current execution router fails closed if a skill has no registered executable backend. They must not be assigned arbitrary existing adapters just to make them appear complete.
+
+### 3.2 Professional Skills and specialist roles
+
+- 26 Professional Skill profiles exist.
+- 23 are integrated in source but not yet verified on the target Android device.
+- 3 are model-assisted text-only profiles; they are not media-rendering, device-control or publishing engines.
+- 22 specialist role-to-skill-to-engine bindings are present.
+- A catalogue or profile record does not prove a real provider, account, device or permission path works end to end.
+
+### 3.3 Brain/workflow integration gaps
+
+1. \`MasterBrain.generateParallel()\` exists as a batch API, but no production call site was found in the reviewed product source. Automatic planner-to-provider DAG execution is not yet wired through this function.
+2. \`MasterBrain.generateWithIndependentReview()\` exists and has tests, but no automatic invocation was found in Task Planner, Board Meeting or Workflow product paths.
+3. Dynamic Skill \`groupAffinity\` is persisted and exposed through \`groupFor()\`, but the live TaskOrchestrator does not consume it for provider routing.
+4. \`AtomicArtifactWriter\` is implemented and DI-exposed, but ordinary generated-artifact Skills do not yet share it as a common commit boundary. Purpose-specific Room, Keystore, timeline and Board/Debate stores retain their own transactional persistence.
+5. The Knowledge Engine has a catalogue/configuration, but there is no verified bundled knowledge-document corpus. A catalogue is not a populated RAG knowledge base.
+6. OpenRouter is registered in AppContainer and can participate when enabled/configured. The active source pool contains five Gemini slots, Groq, OpenRouter and local inference. DeepSeek and Cloudflare do not have live provider adapters in this tree.
+7. The local model manifest/installer targets **Qwen2.5-1.5B-Instruct GGUF**. The local inference path is text-only; it is not local image/vision inference or image generation.
+8. No general-purpose AI image-generation or image-editing provider adapter is implemented.
+
+### 3.4 Creator Studio and YouTube
+
+- The exact-preview owner approval action is wired in Creator Studio.
+- Final MP4 rendering, independent media QA, immutable receipt and delivery-ZIP packaging are wired in source.
+- The final delivery ZIP still expects the owner to supply exactly three separately rendered Shorts, three or five thumbnail files and a metadata/references TXT. This is not an automatic Shorts/thumbnail production pipeline.
+- Thumbnail composition is a structured local Canvas path, not a generative image model.
+- \`CreatorYouTubePublishCoordinator\` is constructed in \`AppContainer\`, but \`CreatorStudioScreen\` does not invoke it. The screen explicitly describes YouTube upload as a separate owner-approved action. The UI path that creates/reviews/approves/uploads the private draft and separately approves a visibility change remains incomplete.
+- The arbitrary 1.5 GiB ceiling was removed from YouTube MP4 import; import is streamed and admitted by actual available staging storage plus the reserve and format checks. Creator trusted-media imports likewise do not have an arbitrary fixed app byte ceiling.
+
+### 3.5 Documents and native inference
+
+- Office import supports DOCX/XLSX/CSV/TXT. PDF import is deliberately rejected because an on-device PDF text/OCR engine is not registered.
+- Office Open XML parsing remains a separate in-memory parser with compressed/expanded archive safety bounds (12 MiB compressed / 10 MiB expanded); a file-backed streaming parser redesign is needed before these parser safety bounds can be reconsidered.
+- The old Kotlin TODO about system-prompt return status was obsolete: the implementation already checks the native result, switches to Error and throws. The TODO is removed and the existing behaviour documented.
+- Native context compaction preserves the system prompt, discards the oldest half of post-system dialogue and rebases sequence positions. Full sliding-window replay/re-evaluation is a future optimisation, not an implemented function.
+
+## 4. Security, release and device acceptance gaps
+
+| Gate | Evidence |
+|---|---|
+| Automated SAST/security scan | No successful automated security-scan result recorded |
+| Dependabot/code/secret alert state | Not available through the connected read surface; state unknown, not zero |
+| Main branch protection | Earlier repository settings review observed it unprotected; recheck before merge |
+| Root project LICENSE | Missing; a redistribution/licensing decision is required |
+| Production signing | Requires owner-supplied external keystore and protected \`DEADSHOT_RELEASE_*\` secrets |
+| Exact-head API 30 instrumentation | No complete pass yet; #202 cancelled before XML results |
+| SBOM/licence review/checksum artifact | Not completed on the latest exact head |
+| Android 11+ owner phone | Not accepted on the target device |
+| Offline Bangla TTS | Eight preferred slots are defined; actual installed voices and distinct audible timbres are unverified |
+| Local Qwen quality/RAM/thermal | Requires target-device load, quality, sustained-memory, offline and thermal tests |
+| Phase acceptance | 0/3 |
+
+There were zero open non-PR GitHub issues at the last open-issues query. That does not imply zero source defects or zero capability gaps.
+
+## 5. Fixes included in the audit commit
+
+- Corrected the workflow regression test contract: test only true malformed-plan invariants (invalid ID, blank title/instruction, empty plan, unknown skill/dependency, duplicate ID and dependency cycle) and verify that invalid plans never invoke a Skill adapter.
+- Extended the large workflow regression test to verify that a 200+ character title, 21 steps, large instructions, owner context and dependency output are preserved.
+- Removed the stale Kotlin system-prompt TODO and documented its existing native-error handling.
+- Replaced the misleading native context-shift TODO with an accurate description of current half-context compaction.
+- Reconciled README/architecture/status/phase/Brain documentation with the current branch, OpenRouter registration, Qwen2.5 model, and actual #202–#205 verification state.
+- Added this full-tree completeness register and preserved the older audit as a historical worklog.
+
+## 6. Work still required before production acceptance
+
+1. Allow the next exact-head CI run to finish. Review actual JVM test results, API 30 instrumentation XML, SBOMs, checksum files and uploaded APK; do not equate a cancelled run with a pass.
+2. Wire/test Brain parallel DAG execution, independent-review invocation and Dynamic Skill group-affinity routing—or continue to mark them explicitly as optional/unwired.
+3. Implement real backend adapters for the 20 missing Personal Agent cards with correct permissions, owner approvals, provider contracts and independently verified postconditions.
+4. Wire the Creator YouTube screen to the approval-bound coordinator, including private upload, reconciliation of uncertain results, and a distinct second approval for visibility changes.
+5. Complete Shorts/thumbnail generation and delivery automation if required by the product scope.
+6. Decide whether general image generation/editing is required and implement a real supported provider path; local Qwen is text-only.
+7. Populate and verify the knowledge corpus, or explicitly present knowledge retrieval as unavailable.
+8. Complete automated security scanning, dependency/licence review, main branch protection and the root project LICENSE decision.
+9. Obtain production keystore/secrets and complete signed release artifact verification.
+10. Run target-device Android 11+ acceptance: install/update, Bangla voices, accessibility/TalkBack, Keystore recovery, process-death recovery, RAM pressure, thermal behaviour, offline inference and large media workflows.
+11. Complete independent review and explicit owner sign-off for each phase. Do not merge PR #12 or claim production readiness before these gates are evidenced.
+
+**Bottom line:** Historical build/test failures have largely been corrected. Run #202 proved JVM unit tests and debug APK assembly on its exact candidate, but emulator instrumentation and supply-chain gates did not finish. #203/#204 were cancelled before full JVM evidence; #205 was still running during this audit. The repository still has 20 Personal Agent cards without executable backends, unwired Brain integrations, an unconnected YouTube UI path and unaccepted device/security/release gates. These are real remaining issues, not cosmetic TODOs.
+
+
+## Follow-up remediation — 30 December 2026
+
+This section supersedes the earlier §3.1 Personal Agent mapping counts after the remediation commit.
+
+- All 50 built-in Personal Agent skill cards now declare a canonical Professional Skill backend ID; no null backend mapping remains.
+- The Professional Skill catalog now contains 46 unique profiles: 23 host-engine-integrated profiles and 23 model-assisted text/planning-only profiles.
+- The 20 formerly unmapped cards have explicit Master Brain text/planning adapters. They are not native OS, social-account, security-scanning, code-build or deployment executors. Their prompt contract forbids claiming that calls, SMS, Calendar writes, file mutations, account access, publishing, scans, builds or deployments occurred.
+- Fixed the AppContainer registration defect that excluded all MODEL_ASSISTED_TEXT_ONLY profiles from SkillRegistry, including documentary_scriptwriter.
+- Added regression coverage for all 50 card mappings, all 46 readiness classifications and registration of every text-only adapter.
+- Android CI now creates an APK SHA-256 and uploads the installable debug APK immediately after Gradle assemble and before emulator instrumentation. Emulator test failures remain failures but no longer prevent preservation of the built APK.
+- These source changes do not certify the text-only profiles as external action engines, do not prove target-device acceptance and do not establish production signing.
+
+
+### Agent readiness UI correction
+
+A follow-up UI review found that the Agent directory previously treated any SkillRegistry membership as a green WIRED/CONNECTED native capability. It now classifies every card using the Professional Skill readiness policy and displays distinct states for text/planning-only, engine-integrated but not device-verified, device-verified, unclassified, and setup-required backends. Agent-level chips distinguish mixed and text-only agents from engine-integrated agents. This prevents the 20 new planning adapters from being presented as native Android, social, security or deployment engines.

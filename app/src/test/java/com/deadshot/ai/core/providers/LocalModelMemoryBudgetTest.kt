@@ -1,0 +1,114 @@
+package com.deadshot.ai.core.providers
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LocalModelMemoryBudgetTest {
+    @Test
+    fun q8ContextAndAudioWorkloadsIncreaseTheAdmissionBudget() {
+        val modelBytes = 1_200L * 1024L * 1024L
+        val base = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
+            concurrentAudioWorkers = 0
+        )
+        val withAudio = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
+            concurrentAudioWorkers = 1
+        )
+        val fullContext = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = LocalModelMemoryBudget.MAX_CONTEXT_TOKENS,
+            concurrentAudioWorkers = 0
+        )
+        assertEquals(24L * 1024L * 1024L, withAudio - base)
+        assertEquals(480L * 1024L * 1024L, fullContext - base)
+    }
+
+    @Test
+    fun budgetIncludesModelWorkingSetUiAndOtherSkills() {
+        val modelBytes = 1_000L * 1024L * 1024L
+        val required = LocalModelMemoryBudget.requiredRamBytes(modelBytes)
+        val expected = modelBytes + modelBytes / 16L +
+            192L * 1024L * 1024L +
+            2_048L * 16L * 1024L +
+            96L * 1024L * 1024L +
+            384L * 1024L * 1024L
+        assertEquals(expected, required)
+    }
+
+    @Test
+    fun choosesLargestContextThatFitsAndFallsBackSafely() {
+        val modelBytes = 1_200L * 1024L * 1024L
+        val atSixteenK = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = 16_384
+        )
+        val atThirtyTwoK = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = 32_768
+        )
+        assertEquals(
+            16_384,
+            LocalModelMemoryBudget.largestAdmissibleContextTokens(atSixteenK, modelBytes)
+        )
+        assertEquals(
+            16_384,
+            LocalModelMemoryBudget.largestAdmissibleContextTokens(atThirtyTwoK - 1, modelBytes)
+        )
+        val minimum = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS
+        )
+        assertEquals(
+            0,
+            LocalModelMemoryBudget.largestAdmissibleContextTokens(minimum - 1, modelBytes)
+        )
+    }
+
+    @Test
+    fun importedModelCacheEstimateIsMoreConservativeThanPinnedQwen() {
+        val modelBytes = 1_200L * 1024L * 1024L
+        val qwen = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = 4_096,
+            contextBytesPerToken = LocalModelMemoryBudget.QWEN_Q8_CONTEXT_BYTES_PER_TOKEN
+        )
+        val imported = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = 4_096,
+            contextBytesPerToken = LocalModelMemoryBudget.IMPORTED_CONTEXT_BYTES_PER_TOKEN
+        )
+        assertEquals(192L * 1024L * 1024L, imported - qwen)
+    }
+
+    @Test
+    fun canAdmitUsesExactBoundary() {
+        val modelBytes = 1_200L * 1024L * 1024L
+        val required = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            concurrentAudioWorkers = 1
+        )
+        assertTrue(LocalModelMemoryBudget.canAdmit(required, modelBytes, concurrentAudioWorkers = 1))
+        assertFalse(LocalModelMemoryBudget.canAdmit(required - 1, modelBytes, concurrentAudioWorkers = 1))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsUnsupportedContextSize() {
+        LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            1_000L,
+            contextTokens = 1_024
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsExcessiveAudioWorkerCount() {
+        LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            1_000L,
+            concurrentAudioWorkers = 5
+        )
+    }
+}

@@ -1,0 +1,519 @@
+package com.deadshot.ai.core.scheduling
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.Data
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.await
+import androidx.work.workDataOf
+import com.deadshot.ai.DeadshotApplication
+import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.workflow.WorkflowStatus
+import com.deadshot.ai.core.workflow.WorkflowExecutionResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/**
+ * WorkManager-backed persistent task scheduler. Commands are kept only in the
+ * encrypted Keystore-backed store; WorkManager input data contains an opaque ID.
+ */
+class OwnerTaskScheduler(
+    context: Context,
+    private val store: EncryptedOwnerScheduleStore
+) {
+    private val workManager = WorkManager.getInstance(context.applicationContext)
+
+    suspend fun schedule(
+        command: String,
+        runAtEpochMillis: Long,
+        intervalMillis: Long? = null,
+        requiresNetwork: Boolean = false
+    ): OwnerScheduledTask {
+        val normalized = command.trim()
+        require(normalized.isNotBlank() && normalized.length <= MAX_COMMAND_CHARS) {
+            "Scheduled command is empty or too long."
+        }
+        val now = System.currentTimeMillis()
+        require(runAtEpochMillis > now + MINIMUM_LEAD_TIME_MILLIS) {
+            "Choose a future time at least five seconds from now."
+        }
+        require(intervalMillis == null || intervalMillis >= OwnerScheduledTask.MIN_PERIODIC_INTERVAL_MILLIS) {
+            "Android periodic work must repeat at least every 15 minutes."
+        }
+
+        val task = OwnerScheduledTask(
+            id = UUID.randomUUID().toString(),
+            command = normalized,
+            runAtEpochMillis = runAtEpochMillis,
+            intervalMillis = intervalMillis,
+            requiresNetwork = requiresNetwork,
+            enabled = true,
+            status = OwnerScheduleStatus.SCHEDULED,
+            createdAtEpochMillis = now
+        )
+        store.put(task)
+        try {
+            enqueue(task)
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) { runCatching { store.remove(task.id) } }
+            throw cancelled
+        } catch (failure: Exception) {
+            withContext(NonCancellable) { runCatching { store.remove(task.id) } }
+            throw failure
+        }
+        return task
+    }
+
+    suspend fun cancel(id: String): Boolean {
+        val current = store.find(id) ?: return false
+        if (current.status !in setOf(
+                OwnerScheduleStatus.SCHEDULED,
+                OwnerScheduleStatus.RUNNING,
+                OwnerScheduleStatus.AWAITING_APPROVAL
+            )
+        ) {
+            return false
+        }
+        workManager.cancelUniqueWork(uniqueName(id)).await()
+        var cancelled = false
+        store.update(id) { latest ->
+            if (latest.status in setOf(
+                    OwnerScheduleStatus.SCHEDULED,
+                    OwnerScheduleStatus.RUNNING,
+                    OwnerScheduleStatus.AWAITING_APPROVAL
+                )
+            ) {
+                cancelled = true
+                latest.copy(
+                    enabled = false,
+                    status = OwnerScheduleStatus.CANCELLED,
+                    lastResult = "Cancelled by owner. Any earlier external side effects must be checked before creating a replacement task."
+                )
+            } else latest
+        }
+        return cancelled
+    }
+
+    suspend fun list(): List<OwnerScheduledTask> = store.list()
+
+    suspend fun get(id: String): OwnerScheduledTask? = store.find(id)
+
+    /** Move a worker-owned record to the explicit owner-approval state. */
+    suspend fun markAwaitingApproval(id: String, message: String): Boolean {
+        val current = store.find(id) ?: return false
+        var transitioned = false
+        store.update(id) { task ->
+            if (task.status !in setOf(
+                    OwnerScheduleStatus.RUNNING,
+                    OwnerScheduleStatus.APPROVAL_EXECUTING,
+                    OwnerScheduleStatus.AWAITING_APPROVAL
+                )
+            ) {
+                task
+            } else {
+                transitioned = true
+                task.copy(
+                    enabled = false,
+                    status = OwnerScheduleStatus.AWAITING_APPROVAL,
+                    lastResult = message.take(MAX_RESULT_CHARS)
+                )
+            }
+        }
+        return transitioned
+    }
+
+    /**
+     * Atomically claims an owner approval so a stale worker, second tap or
+     * concurrent cancellation cannot also start the same scheduled action.
+     */
+    suspend fun claimApprovalExecution(id: String): OwnerScheduledTask? {
+        return try {
+            store.update(id) { task ->
+                check(task.status == OwnerScheduleStatus.AWAITING_APPROVAL) {
+                    "Scheduled task is not waiting for owner approval."
+                }
+                task.copy(
+                    enabled = false,
+                    status = OwnerScheduleStatus.APPROVAL_EXECUTING,
+                    lastResult = "Owner approval claimed; exact workflow step is executing."
+                )
+            }
+        } catch (failure: IllegalStateException) {
+            null
+        }
+    }
+
+    /**
+     * Commits the final result after an owner resumes a scheduled workflow.
+     * A verified periodic run gets a fresh WorkManager request; all ambiguous,
+     * rejected or unverified outcomes remain disabled and require review.
+     */
+    suspend fun recordApprovalOutcome(
+        id: String,
+        execution: WorkflowExecutionResult?,
+        approvalCheckpointPersisted: Boolean = false
+    ): OwnerScheduledTask {
+        val outcome = OwnerScheduleOutcomePolicy.resolve(execution, approvalCheckpointPersisted)
+        val now = System.currentTimeMillis()
+        val summary = execution?.summary()?.take(MAX_RESULT_CHARS)
+            ?: "Owner-approved workflow returned no execution receipt."
+        val shouldRepeat = outcome == OwnerScheduleStatus.COMPLETED &&
+            store.find(id)?.intervalMillis != null
+        val updated = store.update(id) { task ->
+            check(task.status == OwnerScheduleStatus.APPROVAL_EXECUTING) {
+                "Scheduled owner approval is no longer the active execution."
+            }
+            task.copy(
+                enabled = shouldRepeat,
+                status = if (shouldRepeat) OwnerScheduleStatus.SCHEDULED else outcome,
+                runAtEpochMillis = if (shouldRepeat) {
+                    now + requireNotNull(task.intervalMillis)
+                } else {
+                    task.runAtEpochMillis
+                },
+                lastRunAtEpochMillis = now,
+                lastResult = summary
+            )
+        }
+        if (shouldRepeat) {
+            try {
+                enqueue(updated)
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) {
+                    runCatching {
+                        store.update(id) {
+                            it.copy(
+                                enabled = false,
+                                status = OwnerScheduleStatus.NEEDS_REVIEW,
+                                lastResult = "Verified run completed, but the next periodic schedule could not be enqueued. Review before retrying."
+                            )
+                        }
+                    }
+                }
+                throw cancelled
+            } catch (failure: Exception) {
+                store.update(id) {
+                    it.copy(
+                        enabled = false,
+                        status = OwnerScheduleStatus.NEEDS_REVIEW,
+                        lastResult = "Verified run completed, but the next periodic schedule could not be enqueued: " +
+                            (failure.message ?: failure.javaClass.simpleName)
+                    )
+                }
+                throw failure
+            }
+        }
+        return updated
+    }
+
+    /**
+     * Reconciles approval claims left in progress after process death. This also
+     * covers a crash after the external action completed but before the schedule
+     * receipt was committed; ambiguous outcomes are never automatically replayed.
+     */
+    suspend fun reconcileInterruptedApprovalExecutions(): Int {
+        val interrupted = store.list().filter {
+            it.status == OwnerScheduleStatus.APPROVAL_EXECUTING
+        }
+        var reconciled = 0
+        interrupted.forEach { task ->
+            workManager.cancelUniqueWork(uniqueName(task.id)).await()
+            store.update(task.id) { current ->
+                if (current.status == OwnerScheduleStatus.APPROVAL_EXECUTING) {
+                    reconciled += 1
+                    current.copy(
+                        enabled = false,
+                        status = OwnerScheduleStatus.NEEDS_REVIEW,
+                        lastRunAtEpochMillis = System.currentTimeMillis(),
+                        lastResult = "Process stopped before the owner-approved workflow outcome was durably committed. Check remote side effects; automatic replay is disabled."
+                    )
+                } else current
+            }
+        }
+        return reconciled
+    }
+
+    /** Record a rejected or interrupted scheduled workflow without replaying it. */
+    suspend fun markApprovalNeedsReview(id: String, message: String): Boolean {
+        if (store.find(id) == null) return false
+        // A stale or periodic WorkManager request must not wake up and replay
+        // a task after the owner has rejected/reconciled its approval.
+        workManager.cancelUniqueWork(uniqueName(id)).await()
+        store.update(id) {
+            it.copy(
+                enabled = false,
+                status = OwnerScheduleStatus.NEEDS_REVIEW,
+                lastRunAtEpochMillis = System.currentTimeMillis(),
+                lastResult = message.take(MAX_RESULT_CHARS)
+            )
+        }
+        return true
+    }
+
+    suspend fun delete(id: String): Boolean {
+        val current = store.find(id) ?: return false
+        workManager.cancelUniqueWork(uniqueName(id)).await()
+        store.remove(id)
+        return current.enabled
+    }
+
+    private suspend fun enqueue(task: OwnerScheduledTask) {
+        val delay = (task.runAtEpochMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(
+                if (task.requiresNetwork) NetworkType.CONNECTED else NetworkType.NOT_REQUIRED
+            )
+            .build()
+        val input = workDataOf(KEY_SCHEDULE_ID to task.id)
+        val name = uniqueName(task.id)
+        if (task.intervalMillis == null) {
+            val request = OneTimeWorkRequestBuilder<OwnerScheduledTaskWorker>()
+                .setInputData(input)
+                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                .setConstraints(constraints)
+                .addTag(TAG_OWNER_SCHEDULE)
+                .build()
+            workManager.enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, request).await()
+        } else {
+            val request = PeriodicWorkRequestBuilder<OwnerScheduledTaskWorker>(
+                task.intervalMillis,
+                TimeUnit.MILLISECONDS
+            )
+                .setInputData(input)
+                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                .setConstraints(constraints)
+                .addTag(TAG_OWNER_SCHEDULE)
+                .build()
+            workManager.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.REPLACE, request).await()
+        }
+    }
+
+    private fun uniqueName(id: String) = "deadshot-owner-schedule-$id"
+
+    companion object {
+        const val MAX_COMMAND_CHARS = 12_000
+        const val MAX_RESULT_CHARS = 8_000
+        const val MINIMUM_LEAD_TIME_MILLIS = 5_000L
+        const val TAG_OWNER_SCHEDULE = "deadshot-owner-scheduled-task"
+        const val KEY_SCHEDULE_ID = "owner_schedule_id"
+    }
+}
+
+/** Executes the owner's original command through the same live workflow engine as Chat. */
+class OwnerScheduledTaskWorker(
+    context: Context,
+    parameters: WorkerParameters
+) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result {
+        val scheduleId = inputData.getString(OwnerTaskScheduler.KEY_SCHEDULE_ID)
+            ?: return Result.failure()
+        val application = applicationContext as? DeadshotApplication ?: return Result.failure()
+        val container = try {
+            application.container
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return Result.failure()
+        }
+        val store = container.ownerScheduledTaskStore
+        val record = try {
+            store.find(scheduleId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return Result.failure()
+        } ?: return Result.failure()
+        if (!record.enabled) return Result.success()
+
+        var executionClaimed = false
+        var priorRunInterrupted = false
+        try {
+            store.update(scheduleId) { current ->
+                when {
+                    !current.enabled -> current
+                    current.status == OwnerScheduleStatus.SCHEDULED -> {
+                        executionClaimed = true
+                        current.copy(status = OwnerScheduleStatus.RUNNING, lastResult = null)
+                    }
+                    current.status == OwnerScheduleStatus.RUNNING -> {
+                        priorRunInterrupted = true
+                        current.copy(
+                            status = OwnerScheduleStatus.NEEDS_REVIEW,
+                            enabled = false,
+                            lastResult = "A previous scheduled execution was interrupted before its result was committed. It was not replayed."
+                        )
+                    }
+                    else -> current
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                runCatching {
+                    store.update(scheduleId) { current ->
+                        if (current.status in setOf(
+                                OwnerScheduleStatus.SCHEDULED,
+                                OwnerScheduleStatus.RUNNING
+                            )
+                        ) {
+                            current.copy(
+                                status = OwnerScheduleStatus.CANCELLED,
+                                enabled = false,
+                                lastResult = "Cancelled before command execution began."
+                            )
+                        } else current
+                    }
+                }
+            }
+            throw cancelled
+        } catch (_: Exception) {
+            return Result.failure()
+        }
+        if (!executionClaimed) {
+            return if (priorRunInterrupted) Result.failure() else Result.success()
+        }
+
+        val execution = try {
+            container.commandDrivenWorkflowExecutor.handle(
+                ownerCommand = record.command,
+                sensitivity = DataSensitivity.PERSONAL,
+                originatingScheduleId = record.id
+            )
+        } catch (cancelled: CancellationException) {
+            // Scheduled commands may contain external side effects. Never silently
+            // retry a cancelled run; persist a terminal state requiring reconciliation.
+            withContext(NonCancellable) {
+                runCatching {
+                    store.update(scheduleId) { current ->
+                        if (current.status == OwnerScheduleStatus.RUNNING) {
+                            current.copy(
+                                status = OwnerScheduleStatus.CANCELLED,
+                                enabled = false,
+                                lastRunAtEpochMillis = System.currentTimeMillis(),
+                                lastResult = "Cancelled by owner or WorkManager. Check external side effects before scheduling again."
+                            )
+                        } else current
+                    }
+                }
+            }
+            throw cancelled
+        } catch (failure: Exception) {
+            val message = failure.message ?: failure.javaClass.simpleName
+            withContext(NonCancellable) {
+                runCatching {
+                    store.update(scheduleId) { current ->
+                        if (current.status == OwnerScheduleStatus.RUNNING) {
+                            current.copy(
+                                status = OwnerScheduleStatus.FAILED,
+                                enabled = false,
+                                lastRunAtEpochMillis = System.currentTimeMillis(),
+                                lastResult = "Execution failed; no automatic retry was made: $message"
+                            )
+                        } else current
+                    }
+                }
+            }
+            // No automatic retries: the command may have reached an external system
+            // before a transport failure was observed.
+            return Result.failure()
+        }
+
+        val result = execution.execution
+        // A generated draft or an execution without an independent receipt must
+        // never be persisted as COMPLETED or trigger another periodic side effect.
+        val approvalCheckpointPersisted =
+            container.commandDrivenWorkflowExecutor.pendingApproval.value?.scheduleId == record.id
+        val status = OwnerScheduleOutcomePolicy.resolve(result, approvalCheckpointPersisted)
+        val message = execution.text.take(MAX_RESULT_CHARS)
+        val completedAt = System.currentTimeMillis()
+        val continuePeriodic = OwnerScheduleOutcomePolicy.shouldContinuePeriodic(record, status)
+        try {
+            store.update(scheduleId) { current ->
+                // The Chat approval/recovery path may already have claimed or
+                // reconciled this run. A stale worker result must not overwrite it.
+                if (current.status != OwnerScheduleStatus.RUNNING) {
+                    current
+                } else current.copy(
+                    status = if (continuePeriodic) OwnerScheduleStatus.SCHEDULED else status,
+                    enabled = continuePeriodic,
+                    runAtEpochMillis = if (continuePeriodic) {
+                        completedAt + requireNotNull(current.intervalMillis)
+                    } else current.runAtEpochMillis,
+                    lastRunAtEpochMillis = completedAt,
+                    lastResult = message
+                )
+            }
+        } catch (cancelled: CancellationException) {
+            // Execution may already have completed. Mark it for review, not retry.
+            withContext(NonCancellable) {
+                runCatching {
+                    store.update(scheduleId) { current ->
+                        if (current.status == OwnerScheduleStatus.RUNNING) {
+                            current.copy(
+                                status = OwnerScheduleStatus.NEEDS_REVIEW,
+                                enabled = false,
+                                lastRunAtEpochMillis = completedAt,
+                                lastResult = "Execution result was produced but the schedule receipt commit was cancelled. Verify side effects before retrying."
+                            )
+                        } else current
+                    }
+                }
+            }
+            throw cancelled
+        } catch (failure: Exception) {
+            // A real workflow result exists but could not be durably committed.
+            // Mark review instead of allowing WorkManager to retry the side effect.
+            withContext(NonCancellable) {
+                runCatching {
+                    store.update(scheduleId) { current ->
+                        if (current.status == OwnerScheduleStatus.RUNNING) {
+                            current.copy(
+                                status = OwnerScheduleStatus.NEEDS_REVIEW,
+                                enabled = false,
+                                lastRunAtEpochMillis = completedAt,
+                                lastResult = "Execution result could not be durably committed: " +
+                                    (failure.message ?: failure.javaClass.simpleName) +
+                                    ". Verify external side effects before retrying."
+                            )
+                        } else current
+                    }
+                }
+            }
+            return Result.failure()
+        }
+
+        // A periodic schedule continues only after a successful, completed run.
+        // Approval, review, failure or blocked outcomes terminate periodic work;
+        // there is no automatic replay of potentially external side effects.
+        val workResult = if (continuePeriodic || status == OwnerScheduleStatus.COMPLETED) {
+            Result.success(
+                Data.Builder()
+                    .putString("owner_schedule_id", scheduleId)
+                    .putString("owner_schedule_status", status.name)
+                    .build()
+            )
+        } else {
+            Result.failure(
+                Data.Builder()
+                    .putString("owner_schedule_id", scheduleId)
+                    .putString("owner_schedule_status", status.name)
+                    .putString("owner_schedule_result", message.take(1_000))
+                    .build()
+            )
+        }
+        return workResult
+    }
+
+    private companion object {
+        const val MAX_RESULT_CHARS = 8_000
+    }
+}

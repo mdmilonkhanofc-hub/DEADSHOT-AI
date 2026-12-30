@@ -1,0 +1,52 @@
+package com.deadshot.ai.core.providers
+
+import com.deadshot.ai.core.brain.ModelImage
+import java.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Modality and request-payload helpers for OpenRouter models. */
+internal object OpenRouterModelPolicy {
+    fun supportsImageInput(architecture: JSONObject?): Boolean {
+        val inputs = architecture?.optJSONArray("input_modalities") ?: return false
+        return (0 until inputs.length()).any { inputs.optString(it).equals("image", ignoreCase = true) }
+    }
+
+    fun buildResponsesImagePayload(model: String, prompt: String, image: ModelImage): JSONObject {
+        require(model.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._/:@+-]{1,180}$"))) {
+            "A valid OpenRouter model ID is required."
+        }
+        require(prompt.isNotBlank()) { "Image prompt is empty." }
+        val dataUrl = "data:" + image.mimeType + ";base64," + Base64.getEncoder().encodeToString(image.bytes)
+        val content = JSONArray()
+            .put(JSONObject().put("type", "input_text").put("text", prompt))
+            .put(
+                JSONObject()
+                    .put("type", "input_image")
+                    .put("image_url", dataUrl)
+            )
+        return JSONObject()
+            .put("model", model)
+            .put("input", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+            .put("stream", false)
+            .put("store", false)
+    }
+
+    fun extractResponsesOutputText(root: JSONObject): String {
+        root.optString("output_text").trim().takeIf(String::isNotEmpty)?.let { return it }
+        val output = root.optJSONArray("output") ?: return ""
+        val chunks = mutableListOf<String>()
+        for (index in 0 until output.length()) {
+            val message = output.optJSONObject(index) ?: continue
+            if (message.optString("type") != "message" || message.optString("role") != "assistant") continue
+            val content = message.optJSONArray("content") ?: continue
+            for (partIndex in 0 until content.length()) {
+                val part = content.optJSONObject(partIndex) ?: continue
+                if (part.optString("type") == "output_text") {
+                    part.optString("text").trim().takeIf(String::isNotEmpty)?.let(chunks::add)
+                }
+            }
+        }
+        return chunks.joinToString("\n").trim()
+    }
+}

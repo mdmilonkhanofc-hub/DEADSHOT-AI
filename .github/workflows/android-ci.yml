@@ -18,10 +18,10 @@ permissions:
   contents: read
 
 concurrency:
-  # One active CI run per PR; a newer commit supersedes the stale in-flight run.
+  # Do not terminate native compilation mid-build. Keep the newest pending PR run queued.
   # Manual/non-PR runs are grouped by ref.
   group: deadshot-android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -84,8 +84,33 @@ jobs:
       - name: Run audio CI helper tests
         run: python3 -m unittest discover -s tools/ci -p 'test_*.py' -v
 
-      - name: Run JVM unit tests and assemble debug APK
-        run: ./gradlew --no-daemon --stacktrace --console=plain :app:testDebugUnitTest :app:assembleDebug
+      - name: Assemble debug APK
+        id: assemble_debug_apk
+        run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
+
+      - name: Run JVM unit tests
+        run: ./gradlew --no-daemon --stacktrace --console=plain :app:testDebugUnitTest
+
+      - name: Generate and validate debug APK checksum
+        if: steps.assemble_debug_apk.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          sha256sum "$APK" > app/build/outputs/apk/debug/SHA256-DEBUG-APK.txt
+          sha256sum --check app/build/outputs/apk/debug/SHA256-DEBUG-APK.txt
+
+      - name: Upload installable debug APK before emulator verification
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: deadshot-android-debug-build
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/SHA256-DEBUG-APK.txt
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload JVM unit-test diagnostics
         if: always()
