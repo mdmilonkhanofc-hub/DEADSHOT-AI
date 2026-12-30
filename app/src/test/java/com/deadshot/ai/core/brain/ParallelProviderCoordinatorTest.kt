@@ -188,7 +188,7 @@ class ParallelProviderCoordinatorTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun rejectsDependencyCyclesBeforeCallingAnyProvider() = runBlocking {
+    fun rejectsDependencyCyclesBeforeCallingAnyProvider() = runBlocking<Unit> {
         val provider = FakeProvider("gemini-slot-02", { "unused" })
         val coordinator = ParallelProviderCoordinator(ModelRouter(listOf(provider)))
         coordinator.execute(
