@@ -27,6 +27,21 @@ object CharacterVoicePolicy {
         "dark_d3" to 7
     )
 
+    // Debate-only expert profiles share one of the two lead timbres. They do
+    // not reserve extra voices and never take a voice assigned to one of the six agents.
+    private val sharedLeadVoiceOwners = mapOf(
+        "researcher" to "normal",
+        "historian" to "normal",
+        "technologist" to "normal",
+        "strategist" to "normal",
+        "skeptic" to "dark",
+        "creator" to "normal",
+        "economist" to "normal",
+        "ethicist" to "normal",
+        "futurist" to "normal",
+        "verifier" to "dark"
+    )
+
     fun preferredVoiceIndex(characterId: String, availableVoiceCount: Int): Int? {
         require(availableVoiceCount >= 0) { "Available offline voice count cannot be negative." }
         require(characterId.matches(Regex("[a-z][a-z0-9._-]{1,63}"))) {
@@ -62,6 +77,16 @@ object CharacterVoicePolicy {
 
     fun hasDedicatedVoiceSlot(characterId: String): Boolean =
         characterId in requiredDistinctSlots
+
+    fun voiceSlotOwnerCharacterId(characterId: String): String? =
+        characterId.takeIf { it in requiredDistinctSlots } ?: sharedLeadVoiceOwners[characterId]
+
+    fun voiceLockProfileId(characterId: String, requestedProfileId: String): String =
+        when (sharedLeadVoiceOwners[characterId]) {
+            "normal" -> "voice.bn-BD.normal"
+            "dark" -> "voice.bn-BD.dark"
+            else -> requestedProfileId
+        }
 
     fun isDynamicAgentCharacter(characterId: String): Boolean =
         characterId.startsWith("dynamic.")
