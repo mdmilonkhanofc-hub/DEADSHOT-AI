@@ -25,9 +25,9 @@ class ProfessionalSkillRegistrarTest {
     fun preRegisteredCreatorTextEnginesAreNotRegisteredTwice() = runBlocking {
         val registry = SkillRegistry()
         val expected = ProfessionalSkillReadinessPolicy.modelAssistedTextOnlyIds
-        val existing = expected.associateWith { id ->
+        val existing = expected.associateWith { skillId ->
             object : DeadshotSkill {
-                override val id: String = id
+                override val id: String = skillId
                 override val displayName: String = id
                 override suspend fun execute(task: com.deadshot.ai.core.brain.BrainTask): Result<String> =
                     Result.success("persisted creator artifact")
