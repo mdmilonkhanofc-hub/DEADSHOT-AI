@@ -2,14 +2,65 @@ package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
+import com.deadshot.ai.core.skills.DynamicSkillExecutionGate
 import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TaskOrchestratorVerificationTest {
+    @Test fun dynamicSkillManifestCannotBeDowngradedToPublicInput() = runBlocking {
+        val registry = SkillRegistry()
+        var observedSensitivity: DataSensitivity? = null
+        registry.register(object : DeadshotSkill {
+            override val id = "test.skill"
+            override val displayName = "Sensitivity test skill"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                observedSensitivity = task.sensitivity
+                return Result.success("local result")
+            }
+        })
+        val gate = object : DynamicSkillExecutionGate {
+            override fun isManaged(skillId: String) = true
+            override fun isActive(skillId: String) = true
+            override fun requiresOwnerApprovalPerExecution(skillId: String) = false
+            override fun requiredSensitivity(skillId: String) = DataSensitivity.CONFIDENTIAL
+        }
+
+        val result = TaskOrchestrator(registry, dynamicSkillGate = gate)
+            .execute(task().copy(sensitivity = DataSensitivity.PUBLIC))
+
+        assertEquals(TaskStatus.FAILED, result.status) // Dynamic Skills must also provide an independent verifier.
+        assertEquals(DataSensitivity.CONFIDENTIAL, observedSensitivity)
+    }
+
+    @Test fun dynamicSkillParallelExecutionRequiresManifestAndAdapterOptIn() {
+        val registry = SkillRegistry()
+        registry.register(object : DeadshotSkill {
+            override val id = "parallel.dynamic.skill"
+            override val displayName = "Parallel dynamic skill"
+            override val supportsConcurrentExecution = true
+            override suspend fun execute(task: BrainTask): Result<String> = Result.success("output")
+        })
+        var manifestParallelSafe = false
+        val gate = object : DynamicSkillExecutionGate {
+            override fun isManaged(skillId: String) = true
+            override fun isActive(skillId: String) = true
+            override fun requiresOwnerApprovalPerExecution(skillId: String) = false
+            override fun requiredSensitivity(skillId: String) = DataSensitivity.PUBLIC
+            override fun supportsConcurrentExecution(skillId: String) = manifestParallelSafe
+        }
+        val orchestrator = TaskOrchestrator(registry, dynamicSkillGate = gate)
+
+        assertFalse(orchestrator.isParallelExecutionSafe("parallel.dynamic.skill"))
+        manifestParallelSafe = true
+        assertTrue(orchestrator.isParallelExecutionSafe("parallel.dynamic.skill"))
+    }
+
     @Test fun successfulExecutionWithoutVerifierIsNotVerified() = runBlocking {
         val registry = SkillRegistry()
         registry.register(fakeSkill(verifier = null))
@@ -37,6 +88,22 @@ class TaskOrchestratorVerificationTest {
         val result = TaskOrchestrator(registry).execute(request)
         assertEquals(TaskStatus.SUCCEEDED, result.status)
         assertNotNull(result.verificationReceipt)
+    }
+
+    @Test fun verificationReceiptCannotBeReusedAcrossSensitivityScopes() {
+        val publicTask = task().copy(sensitivity = DataSensitivity.PUBLIC)
+        val personalTask = publicTask.copy(sensitivity = DataSensitivity.PERSONAL)
+        val receipt = SkillVerificationReceipt.create(
+            task = publicTask,
+            output = "same output",
+            verifierId = "test.readback",
+            verifierVersion = "1.0.0",
+            artifactId = "artifact-scope",
+            artifactSha256 = "a".repeat(64),
+            evidenceReference = "db-readback:artifact-scope"
+        )
+
+        assertFalse(receipt.matches(personalTask, "same output"))
     }
 
     @Test fun receiptForDifferentInputCannotVerifyCurrentExecution() = runBlocking {
