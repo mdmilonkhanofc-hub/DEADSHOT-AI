@@ -13,7 +13,7 @@ class ProfessionalSkillCatalogTest {
 
     @Test fun profilesAreUniqueAndNotMisreportedAsLiveSkills() {
         val profiles = ProfessionalSkillCatalog.all()
-        assertEquals(42, profiles.size)
+        assertEquals(43, profiles.size)
         assertEquals(profiles.size, profiles.map { it.id }.toSet().size)
         assertTrue(profiles.any { it.id == "creator_timeline_editor" })
         assertTrue(profiles.all { it.readiness == SkillReadiness.SPECIFIED_ONLY })
@@ -26,16 +26,16 @@ class ProfessionalSkillCatalogTest {
         val integrated = ProfessionalSkillReadinessPolicy.engineIntegratedIds
         val connector = ProfessionalSkillReadinessPolicy.connectorRequiredIds
         val textOnly = ProfessionalSkillReadinessPolicy.modelAssistedTextOnlyIds
-        assertEquals(25, integrated.size)
+        assertEquals(26, integrated.size)
         assertEquals(14, connector.size)
         assertEquals(3, textOnly.size)
         assertTrue(integrated.intersect(connector).isEmpty())
         assertTrue(integrated.intersect(textOnly).isEmpty())
         assertTrue(connector.intersect(textOnly).isEmpty())
-        assertEquals(42, (integrated + connector + textOnly).size)
+        assertEquals(43, (integrated + connector + textOnly).size)
         assertEquals(ProfessionalSkillCatalog.ids().toSet(), integrated + connector + textOnly)
         val runtime = ProfessionalSkillReadinessPolicy.applyAll()
-        assertEquals(25, runtime.count { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED })
+        assertEquals(26, runtime.count { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED })
         assertEquals(14, runtime.count { it.readiness == SkillReadiness.ENGINE_REQUIRES_CONNECTOR_SETUP })
         assertEquals(3, runtime.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
@@ -43,7 +43,7 @@ class ProfessionalSkillCatalogTest {
     @Test fun allPersonalAgentCardsHaveProfessionalBackendContracts() {
         val cards = com.deadshot.ai.core.agent.PersonalAgentCatalog.all
             .flatMap { it.skillGroups }.flatMap { it.skills }
-        assertEquals(50, cards.size)
+        assertEquals(51, cards.size)
         assertTrue(cards.all { !it.backendSkillId.isNullOrBlank() })
         cards.mapNotNull { it.backendSkillId }.forEach { id ->
             assertNotNull("Missing professional profile: " + id, ProfessionalSkillCatalog.find(id))

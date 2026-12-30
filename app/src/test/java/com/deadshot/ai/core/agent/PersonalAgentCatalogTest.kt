@@ -35,7 +35,7 @@ class PersonalAgentCatalogTest {
 
     @Test fun allFiftyPersonalAgentSkillCardsHaveProfessionalProfiles() {
         val cards = PersonalAgentCatalog.all.flatMap { it.skillGroups }.flatMap { it.skills }
-        assertEquals(50, cards.size)
+        assertEquals(51, cards.size)
         assertTrue(cards.all { !it.backendSkillId.isNullOrBlank() })
         cards.mapNotNull { it.backendSkillId }.forEach { id ->
             assertNotNull("Missing professional backend for " + id, ProfessionalSkillCatalog.find(id))
