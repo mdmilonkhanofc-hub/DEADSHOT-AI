@@ -552,6 +552,7 @@ class WorkflowOrchestrator(
 
     private companion object {
         const val MAX_STEPS = 20
+        const val MAX_PARALLEL_SKILL_STEPS = 3
         const val MAX_DEPENDENCY_OUTPUT_CHARS = 4_000
         const val MAX_TASK_INSTRUCTION_CHARS = 16_000
         const val MAX_OWNER_COMMAND_CONTEXT_CHARS = 8_000
