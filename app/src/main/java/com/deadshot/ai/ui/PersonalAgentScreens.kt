@@ -107,12 +107,12 @@ fun PersonalAgentWorkspaceScreen(
         ) {
             items(visibleAgents, key = { it.id }) { agent ->
                 val active = directory.availableBackendSkillIds(agent)
-                val ownTypes = agent.skillGroups.flatMap { it.skills }.map(directory::backendType)
-                val engineCount = ownTypes.count {
-                    it == PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED ||
-                        it == PersonalAgentSkillBackendType.VERIFIED_ON_TARGET_DEVICE
-                }
-                val textOnlyCount = ownTypes.count { it == PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY }
+                val backendCounts = directory.backendCounts(agent)
+                val engineCount = backendCounts.getOrDefault(
+                    PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED, 0
+                ) + backendCounts.getOrDefault(PersonalAgentSkillBackendType.VERIFIED_ON_TARGET_DEVICE, 0)
+                val textOnlyCount = backendCounts.getOrDefault(PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY, 0)
+                val setupCount = backendCounts.getOrDefault(PersonalAgentSkillBackendType.NOT_CONNECTED, 0)
                 val status = directory.availability(agent)
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable {
@@ -135,7 +135,7 @@ fun PersonalAgentWorkspaceScreen(
                             Text(agent.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(agent.domain, style = MaterialTheme.typography.bodySmall)
                             Text(
-                                "${active.size} registered backend IDs · ${engineCount} engine · ${textOnlyCount} text-only",
+                                "${active.size} allowlisted IDs · ${engineCount} engine · ${textOnlyCount} text-only · ${setupCount} setup",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

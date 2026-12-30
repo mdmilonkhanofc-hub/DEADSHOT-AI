@@ -377,6 +377,9 @@ object PersonalAgentCatalog {
             PersonalAgentSkillBackendType.REGISTERED_UNCLASSIFIED -> "REGISTERED · READINESS REVIEW"
         }
 
+        fun backendCounts(profile: PersonalAgentProfile): Map<PersonalAgentSkillBackendType, Int> =
+            resolveSkills(profile, linkedSetOf()).groupingBy(::backendType).eachCount()
+
         fun availability(profile: PersonalAgentProfile): PersonalAgentAvailability {
             val states = resolveSkills(profile, linkedSetOf()).map(::backendType)
             val connected = states.filter { it != PersonalAgentSkillBackendType.NOT_CONNECTED }
