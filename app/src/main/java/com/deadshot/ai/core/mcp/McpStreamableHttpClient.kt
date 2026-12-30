@@ -24,8 +24,7 @@ data class McpServerConfiguration(
     val readOnlyToolIds: Set<String> = emptySet(),
     /** Owner-approved low-risk writes may run without a per-call confirmation. */
     val lowRiskToolIds: Set<String> = emptySet(),
-    /** Separate owner consent for personal data sent to this remote server. */
-    /** Legacy persisted field; online content sharing is owner-authorized globally. */
+    /** Legacy compatibility field; owner-authorized online sharing is global. */
     val allowPersonalData: Boolean = true
 ) {
     init {
