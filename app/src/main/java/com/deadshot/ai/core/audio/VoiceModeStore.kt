@@ -16,7 +16,13 @@ class VoiceModeStore(context: Context) {
         PREFERENCES_NAME,
         Context.MODE_PRIVATE
     )
-    private val mutableEnabled = MutableStateFlow(preferences.getBoolean(KEY_ENABLED, true))
+    // A new app process always starts in voice mode. An OFF command remains in
+    // effect for the lifetime of the current process; relaunch restores the default.
+    private val mutableEnabled = MutableStateFlow(true)
+
+    init {
+        preferences.edit().putBoolean(KEY_ENABLED, true).apply()
+    }
 
     val enabled: StateFlow<Boolean> = mutableEnabled.asStateFlow()
 

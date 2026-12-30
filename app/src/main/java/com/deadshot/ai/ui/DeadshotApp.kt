@@ -2869,14 +2869,14 @@ private fun ChatScreen(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
         if (result[Manifest.permission.RECORD_AUDIO] == true) {
-            vm.setVoiceModeEnabled(true)
-            if (audioRuntime.asrInstalled && audioRuntime.wakeWordInstalled) {
+            // Permission may return after the owner has already turned Voice Mode off.
+            if (vm.voiceModeEnabled.value && audioRuntime.asrInstalled && audioRuntime.wakeWordInstalled) {
                 audioVm.startListening(context)
-            } else {
+            } else if (vm.voiceModeEnabled.value) {
                 audioVm.setMessage("Microphone permission granted. Voice Mode চালু আছে; listening শুরু করতে Settings থেকে verified Whisper ও Wake Word model install করুন।")
             }
         } else {
-            audioVm.setMessage("মাইক্রোফোন অনুমতি না থাকায় voice listening শুরু হয়নি। Android Settings থেকে permission দিয়ে Voice Mode আবার চালু করুন।")
+            audioVm.setMessage("মাইক্রোফোন অনুমতি না থাকায় voice listening শুরু হয়নি। Voice Mode OFF/ON করে আবার permission দিন।")
         }
     }
     var autoStartPermissionRequested by rememberSaveable { mutableStateOf(false) }
@@ -3164,29 +3164,9 @@ private fun ChatScreen(
                     IconButton(
                         enabled = listening || !busy,
                         onClick = {
-                            if (voiceModeEnabled) {
-                                vm.setVoiceModeEnabled(false)
-                                audioVm.stopListening(context)
-                            } else {
-                                vm.setVoiceModeEnabled(true)
-                                if (
-                                    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                    PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    if (audioRuntime.asrInstalled && audioRuntime.wakeWordInstalled) {
-                                        audioVm.startListening(context)
-                                    } else {
-                                        audioVm.setMessage("Voice Mode চালু আছে; listening চালু করতে Settings থেকে verified voice model install করুন।")
-                                    }
-                                } else {
-                                    autoStartPermissionRequested = true
-                                    val requested = buildList {
-                                        add(Manifest.permission.RECORD_AUDIO)
-                                        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-                                    }.toTypedArray()
-                                    microphonePermissionLauncher.launch(requested)
-                                }
-                            }
+                            // One state transition drives the permission/service lifecycle
+                            // in LaunchedEffect, preventing duplicate foreground-service starts.
+                            vm.setVoiceModeEnabled(!voiceModeEnabled)
                         }
                     ) {
                         Icon(
