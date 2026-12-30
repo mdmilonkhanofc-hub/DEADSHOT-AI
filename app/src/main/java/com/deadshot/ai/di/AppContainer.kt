@@ -199,11 +199,7 @@ class AppContainer(context: Context) {
     val openRouterProvider = OpenRouterFreeProvider(
         apiKey = { apiKeyVault.getForAdapter("openrouter") },
         configuration = openRouterConfig
-    ).also {
-        // Legacy credentials are retained, but OpenRouter is no longer part of the active
-        // seven-endpoint Brain pool. Do not delete owner data during provider migration.
-        if (openRouterConfig.isEnabled()) openRouterConfig.setEnabled(false)
-    }
+    )
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
     val youtubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
     // Single atomic commit boundary for ordinary app-owned generated artifacts.
@@ -230,7 +226,7 @@ class AppContainer(context: Context) {
         configuration = unifiedProviderConfiguration
     )
     val modelRouter = ModelRouter(
-        geminiProviders + listOf(groqProvider, localLlamaProvider)
+        geminiProviders + listOf(groqProvider, openRouterProvider, localLlamaProvider)
     )
     val parallelProviderCoordinator = ParallelProviderCoordinator(modelRouter)
     val masterBrain = MasterBrain(
