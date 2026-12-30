@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
+import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.board.EncryptedBoardMeetingStore
 import com.deadshot.ai.core.character.EncryptedDebateSessionStore
 import com.deadshot.ai.core.scheduling.EncryptedOwnerScheduleStore
@@ -92,6 +93,13 @@ class EncryptedStoreConcurrencyInstrumentedTest {
         val corruptBytes = byteArrayOf(0x01, 0x02, 0x03, 0x04)
 
         try {
+            val vault = ApiKeyVault(isolatedContext)
+            vault.put("phase3-provider", "phase3-test-secret-value")
+            val vaultFile = File(isolatedDirectory, "secure/provider-keys.v1")
+            vaultFile.writeBytes(corruptBytes)
+            assertTrue(runCatching { vault.getForAdapter("phase3-provider") }.isFailure)
+            assertArrayEquals(corruptBytes, vaultFile.readBytes())
+
             val memory = EncryptedMemoryStore(isolatedContext)
             memory.save("preserve this encrypted memory", category = "phase3-test")
             val memoryFile = File(isolatedDirectory, "secure/personal-memory.v1")
