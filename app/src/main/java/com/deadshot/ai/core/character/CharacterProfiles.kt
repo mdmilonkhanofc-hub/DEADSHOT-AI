@@ -279,6 +279,14 @@ class DebateSessionController(
         it.copy(state = DebateState.OPEN)
     }
 
+    /** Explicitly ends an open or paused session and persists its terminal state. */
+    @Synchronized fun stop(sessionId: String): DebateSession = update(sessionId) {
+        require(it.state == DebateState.OPEN || it.state == DebateState.PAUSED) {
+            "Only an open or paused Debate can be stopped."
+        }
+        it.copy(state = DebateState.STOPPED)
+    }
+
     /** Only the registered independent Verifier can evaluate host-verified session evidence. */
     @Synchronized internal fun recordVerifierResult(
         sessionId: String,

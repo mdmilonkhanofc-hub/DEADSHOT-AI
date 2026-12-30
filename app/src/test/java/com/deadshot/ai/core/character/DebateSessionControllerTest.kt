@@ -87,6 +87,26 @@ class DebateSessionControllerTest {
         }
     }
 
+    @Test fun stopPersistsTerminalStateAndAllowsAnotherSession() {
+        val persistence = object : DebateSessionPersistence {
+            var saved: List<DebateSession> = emptyList()
+            override fun loadAll(): List<DebateSession> = saved
+            override fun saveAll(sessions: List<DebateSession>) { saved = sessions.toList() }
+        }
+        val controller = DebateSessionController(CharacterRegistry(), persistence = persistence)
+        controller.start("debate-stop-1", "First topic", listOf("normal", "dark"))
+        assertEquals(DebateState.STOPPED, controller.stop("debate-stop-1").state)
+        assertEquals(DebateState.STOPPED, persistence.saved.single().state)
+        assertEquals(null, controller.latestResumableSession())
+        assertEquals(
+            DebateState.OPEN,
+            controller.start("debate-stop-2", "Second topic", listOf("normal", "dark")).state
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            controller.stop("debate-stop-1")
+        }
+    }
+
     @Test fun failedVerificationDoesNotUnpauseAnExplicitlyPausedDebate() {
         val controller = DebateSessionController(CharacterRegistry()) { it == "trusted-id" }
         controller.start("paused", "topic", listOf("normal", "dark"), listOf("trusted-id"))
