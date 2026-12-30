@@ -66,7 +66,8 @@ object BoardTaskFitSelector {
             "অনুমোদিত ন্যারেশন থেকে টাইমলাইন", "এডিটেবল টাইমলাইন তৈরি"
         ),
         "timeline_editor" to listOf(
-            "edit timeline", "timeline edit", "review the video timeline", "inspect timeline",
+            "edit timeline", "timeline edit", "video timeline", "create a video timeline",
+            "review the video timeline", "inspect timeline",
             "clip timing", "frame accurate", "trim clip", "cut clip",
             "টাইমলাইন সম্পাদনা", "টাইমলাইন এডিট", "টাইমলাইন পর্যালোচনা",
             "ক্লিপের সময়", "ক্লিপের সময়", "ফ্রেম নির্ভুল", "ক্লিপ ট্রিম", "ক্লিপ কাট"
