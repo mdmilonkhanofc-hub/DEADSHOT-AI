@@ -14,7 +14,9 @@ data class ProviderHealthSnapshot(
     val cooldownUntilEpochMillis: Long,
     val hardBlocked: Boolean,
     val lastFailureType: ProviderFailureType?,
-    val lastFailureReason: String?
+    val lastFailureReason: String?,
+    val totalInputTokens: Long?,
+    val totalOutputTokens: Long?
 ) {
     val inCooldown: Boolean get() = System.currentTimeMillis() < cooldownUntilEpochMillis
     val healthy: Boolean get() = !hardBlocked && !inCooldown
@@ -35,12 +37,21 @@ class ProviderRuntimeMetrics {
         var cooldownUntil: Long = 0,
         var hardBlocked: Boolean = false,
         var lastFailureType: ProviderFailureType? = null,
-        var lastFailureReason: String? = null
+        var lastFailureReason: String? = null,
+        var inputTokens: Long = 0L,
+        var outputTokens: Long = 0L,
+        var observedUsage = false
     )
 
     private val stats = ConcurrentHashMap<String, MutableStats>()
 
-    fun recordSuccess(providerId: String, elapsedMillis: Long, now: Long = System.currentTimeMillis()) {
+    fun recordSuccess(
+        providerId: String,
+        elapsedMillis: Long,
+        inputTokens: Long? = null,
+        outputTokens: Long? = null,
+        now: Long = System.currentTimeMillis()
+    ) {
         require(providerId.isNotBlank())
         val entry = stats.getOrPut(providerId) { MutableStats() }
         synchronized(entry) {
@@ -48,6 +59,14 @@ class ProviderRuntimeMetrics {
             val sample = max(1L, elapsedMillis).toDouble()
             entry.ewmaLatency = entry.ewmaLatency?.let { it * EWMA_WEIGHT_OLD + sample * EWMA_WEIGHT_NEW } ?: sample
             entry.lastSuccess = now
+            if (inputTokens != null && inputTokens >= 0L) {
+                entry.inputTokens += inputTokens
+                entry.observedUsage = true
+            }
+            if (outputTokens != null && outputTokens >= 0L) {
+                entry.outputTokens += outputTokens
+                entry.observedUsage = true
+            }
             entry.cooldownUntil = 0
             entry.lastFailureType = null
             entry.lastFailureReason = null
@@ -116,7 +135,9 @@ class ProviderRuntimeMetrics {
                 cooldownUntilEpochMillis = entry.cooldownUntil,
                 hardBlocked = entry.hardBlocked,
                 lastFailureType = entry.lastFailureType,
-                lastFailureReason = entry.lastFailureReason
+                lastFailureReason = entry.lastFailureReason,
+                totalInputTokens = entry.inputTokens.takeIf { entry.observedUsage },
+                totalOutputTokens = entry.outputTokens.takeIf { entry.observedUsage }
             )
         }
     }
