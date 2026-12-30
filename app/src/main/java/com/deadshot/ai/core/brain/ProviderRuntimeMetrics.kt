@@ -123,7 +123,7 @@ class ProviderRuntimeMetrics {
     fun snapshot(providerId: String): ProviderHealthSnapshot {
         val entry = stats[providerId]
         if (entry == null) return ProviderHealthSnapshot(
-            providerId, 0, 0, null, null, null, 0, false, null, null
+            providerId, 0, 0, null, null, null, 0, false, null, null, null, null
         )
         synchronized(entry) {
             return ProviderHealthSnapshot(
