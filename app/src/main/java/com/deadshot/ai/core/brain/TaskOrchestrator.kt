@@ -15,6 +15,10 @@ class TaskOrchestrator(
     private val ownerAutonomyGrantStore: OwnerAutonomyGrantStore? = null,
     private val dynamicSkillGate: DynamicSkillExecutionGate? = null
 ) {
+    /** Current minimum data scope required by a Dynamic Skill manifest. */
+    fun requiredSensitivity(skillId: String): DataSensitivity? =
+        dynamicSkillGate?.requiredSensitivity(skillId)
+
     /**
      * Returns true when the action kind, original instruction or target skill's
      * owner-configured connector policy requires confirmation. Missing skills fail closed.
