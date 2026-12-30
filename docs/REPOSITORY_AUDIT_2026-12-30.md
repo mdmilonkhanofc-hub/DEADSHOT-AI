@@ -67,3 +67,34 @@ Reviewed high-impact Android, provider, MCP, media, export, persistence and CI b
 - A root `LICENSE` file is not present. Third-party notices exist, but that does not establish a project redistribution licence.
 - CI must pass JVM tests, debug APK assembly, API 30 x86_64 emulator instrumentation, CycloneDX SBOM generation, checksum verification and artifact upload on the exact commit.
 - All three phases remain **0/3 accepted** until independent review and owner-device Android 11+ acceptance evidence are recorded. A CI pass does not prove physical-device acceptance or production release readiness.
+
+## Follow-up source audit — 30 December 2026
+
+**Canonical candidate:** PR #12, branch `integration/all-features-2026-12-30`.  
+**Audited code head:** `d082aa817c7949b5093eb3c702ff9844f1fd22ee`.  
+**Repository inventory:** 466 tracked paths; 216 application/native source files; 109 test source files. This follow-up includes a repository-tree inventory and focused source review of workflow orchestration, provider routing, Skill registration/readiness, Creator media import/export, YouTube delivery, Android lifecycle overrides and security-sensitive boundaries. It is not a substitute for a successful automated SAST run or physical-device acceptance.
+
+### Source corrections committed
+
+- Removed the extra 1.5 GiB ceiling from `CreatorYouTubePublishCoordinator.importPrivateDraft`. Import remains streamed in fixed-size chunks and is admitted by the actual free staging storage after the 512 MiB reserve; the minimum valid MP4 size and MP4-header checks remain.
+- Removed the fixed owner-context, step-instruction, dependency-output, workflow-step-count, dependency-count and workflow-result truncation limits from `WorkflowOrchestrator`. The original data now reaches the host Skill/provider request without silent truncation.
+- Replaced repeated full-list dependency scans in the workflow planner and executor with Kahn topological ordering, O(V+E) in vertices and edges.
+- Added a workflow execution regression test that exercises 21 steps and carries owner context, task instructions and dependency output beyond the former 3,000/16,000-character limits.
+
+### Confirmed implementation status and remaining work
+
+- The candidate contains 26 professional Skill profiles: 23 concrete engine registrations and three model-assisted text-only adapters (documentary story architect, scriptwriter and storyboard director). The 23 integrated paths are not target-device verified.
+- Creator Studio's verified final-export and delivery-ZIP flow is wired to its screen. The YouTube publishing coordinator is constructed in `AppContainer`, but the Creator Studio screen does not invoke it; the UI still describes upload/publication as a separate owner-approved action. The owner-facing YouTube publish flow remains incomplete.
+- `OfficeArtifactImportEngine` explicitly rejects PDF import because an on-device PDF text/OCR engine is not enabled. Its Office Open XML importer remains bounded to 12 MiB compressed and 10 MiB expanded input with ZIP/XML safeguards. These document-parser controls are separate from Creator media file limits.
+- A full generative image creation/editing engine is not implemented by the current text-only Local Brain or the thumbnail renderer.
+- Android 11+ target-device acceptance remains outstanding: Bangla offline TTS voice availability/timbres, sustained RAM and thermal behaviour, accessibility/TalkBack, Keystore recovery, process-death recovery and large-media stress.
+- The current exact-head GitHub Actions run must complete JVM tests, Debug APK assembly, API 30 instrumentation, CycloneDX SBOM, APK/SBOM SHA-256 generation and artifact upload. A cancelled or superseded run is not a pass.
+- The canonical `main` branch is still bootstrap-only while PR #12 is open. The consolidated source is not yet merged into `main`.
+- The Daybreak automated security-scan connector denied access in this session; no successful automated SAST result is available. Root project `LICENSE` is also absent.
+- A production-signed APK still requires the owner's release keystore and protected signing secrets. No production release or phase acceptance is claimed; phase acceptance remains 0/3.
+
+### Override / incomplete-function review
+
+The reviewed Android lifecycle overrides call their superclass methods where required (`Application.onCreate`, `Activity.onCreate`, service destruction, accessibility service connection/unbind). `onInterrupt()` and `onConfigurationChanged()` are intentionally no-op callbacks in their current contracts, not unfinished return-value stubs. No `TODO`, `FIXME`, `NotImplementedError` or `UnsupportedOperationException` placeholder was found in the focused workflow/provider/Creator/board source set, apart from the explicit unsupported PDF-import path described above. This is a focused review, not a proof that every function in every source file is defect-free.
+
+**Release decision:** do not merge or mark this repository complete until the exact-head CI gates pass, remaining product integrations are implemented or explicitly deferred, independent review is complete, owner-device acceptance evidence is recorded, and the required release artifacts are available.
