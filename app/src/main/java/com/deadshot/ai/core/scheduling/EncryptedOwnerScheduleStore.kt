@@ -106,42 +106,58 @@ class EncryptedOwnerScheduleStore(context: Context) {
             "Encrypted owner schedule store size is invalid."
         }
         val bytes = file.readBytes()
-        require(bytes.size in MIN_ENCRYPTED_BYTES..MAX_STORE_BYTES && bytes[0].toInt() == FORMAT_VERSION) {
-            "Encrypted owner schedule store format is invalid."
-        }
-        val buffer = ByteBuffer.wrap(bytes)
-        buffer.get()
-        val ivLength = buffer.get().toInt() and 0xff
-        require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
-            "Encrypted owner schedule store is truncated."
-        }
-        val iv = ByteArray(ivLength).also(buffer::get)
-        val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
-        val plaintext = try {
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
-            cipher.updateAAD(AAD)
-            cipher.doFinal(ciphertext)
-        } finally {
-            iv.fill(0)
-            ciphertext.fill(0)
-            bytes.fill(0)
-        }
         try {
-            val records = JSONObject(String(plaintext, Charsets.UTF_8))
-            require(records.length() <= MAX_TASKS) {
-                "Owner schedule contains too many scheduled tasks."
+            require(bytes.size in MIN_ENCRYPTED_BYTES..MAX_STORE_BYTES &&
+                bytes[0].toInt() == FORMAT_VERSION
+            ) {
+                "Encrypted owner schedule store format is invalid."
             }
-            val iterator = records.keys()
-            while (iterator.hasNext()) {
-                val id = iterator.next()
-                require(decode(records.getJSONObject(id)).id == id) {
-                    "Scheduled task key does not match the encrypted record identity."
+            val buffer = ByteBuffer.wrap(bytes)
+            buffer.get()
+            val ivLength = buffer.get().toInt() and 0xff
+            require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
+                "Encrypted owner schedule store is truncated."
+            }
+            val iv = ByteArray(ivLength).also(buffer::get)
+            try {
+                val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
+                try {
+                    val plaintext = try {
+                        val cipher = Cipher.getInstance(TRANSFORMATION)
+                        cipher.init(
+                            Cipher.DECRYPT_MODE,
+                            key(createIfMissing = false),
+                            GCMParameterSpec(128, iv)
+                        )
+                        cipher.updateAAD(AAD)
+                        cipher.doFinal(ciphertext)
+                    } finally {
+                        ciphertext.fill(0)
+                    }
+                    try {
+                        val records = JSONObject(String(plaintext, Charsets.UTF_8))
+                        require(records.length() <= MAX_TASKS) {
+                            "Owner schedule contains too many scheduled tasks."
+                        }
+                        val iterator = records.keys()
+                        while (iterator.hasNext()) {
+                            val id = iterator.next()
+                            require(decode(records.getJSONObject(id)).id == id) {
+                                "Scheduled task key does not match the encrypted record identity."
+                            }
+                        }
+                        records
+                    } finally {
+                        plaintext.fill(0)
+                    }
+                } finally {
+                    ciphertext.fill(0)
                 }
+            } finally {
+                iv.fill(0)
             }
-            records
         } finally {
-            plaintext.fill(0)
+            bytes.fill(0)
         }
     }
 
