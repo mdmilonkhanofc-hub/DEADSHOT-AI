@@ -465,7 +465,7 @@ object ProfessionalSkillCatalog {
                 g("privacy_boundary", "Browser data stays in the local WebView unless a separate owner-approved provider request is made.")
             )
         )
-    )
+    ) + PersonalAgentSkillProfiles.all
 
     fun all(): List<ProfessionalSkillProfile> = profiles.toList()
 
@@ -516,7 +516,27 @@ object ProfessionalSkillReadinessPolicy {
     val modelAssistedTextOnlyIds: Set<String> = setOf(
         "documentary_story_architect",
         "documentary_scriptwriter",
-        "cinematic_storyboard_director"
+        "cinematic_storyboard_director",
+        "personal_communications_planner",
+        "personal_schedule_planner",
+        "personal_file_operations_planner",
+        "social_account_operations_planner",
+        "social_publishing_planner",
+        "social_community_management_planner",
+        "social_audience_insights_planner",
+        "social_trend_monitoring_planner",
+        "full_stack_engineering_planner",
+        "android_application_engineering_planner",
+        "web_backend_engineering_planner",
+        "software_testing_planner",
+        "devops_delivery_planner",
+        "authorized_security_testing_planner",
+        "vulnerability_assessment_planner",
+        "application_security_review_planner",
+        "network_security_assessment_planner",
+        "digital_forensics_planner",
+        "incident_response_planner",
+        "advanced_data_analysis_planner"
     )
 
     init {

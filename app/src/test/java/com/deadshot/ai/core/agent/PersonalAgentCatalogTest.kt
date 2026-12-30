@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.agent
 
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -30,6 +32,15 @@ class PersonalAgentCatalogTest {
         assertTrue(PersonalAgentCatalog.forMode(PersonalAgentMode.DARK).all { it.inheritedAgentIds.containsAll(normal) })
     }
 
+    @Test fun allFiftyPersonalAgentSkillCardsHaveProfessionalProfiles() {
+        val cards = PersonalAgentCatalog.all.flatMap { it.skillGroups }.flatMap { it.skills }
+        assertEquals(50, cards.size)
+        assertTrue(cards.all { !it.backendSkillId.isNullOrBlank() })
+        cards.mapNotNull { it.backendSkillId }.forEach { id ->
+            assertNotNull("Missing professional backend for " + id, ProfessionalSkillCatalog.find(id))
+        }
+    }
+
     @Test fun noUnregisteredSkillIsAdvertisedAsConnected() {
         val directory = PersonalAgentCatalog.Directory(SkillRegistry())
         assertEquals(PersonalAgentAvailability.NEEDS_ENGINE_SETUP, directory.availability(PersonalAgentCatalog.find("phantom")!!))
@@ -40,11 +51,10 @@ class PersonalAgentCatalogTest {
     }
 
     @Test fun darkAgentsReceiveOnlyTheirExplicitNormalSkillAllowlist() {
-        val registeredIds = setOf(
-            "android_device_operator", "workflow_orchestrator", "project_memory_archivist",
-            "mcp_tool_gateway", "github_repository", "browser_automation", "research_verification",
-            "youtube_channel_analyst", "documentary_scriptwriter", "thumbnail_metadata_strategist"
-        )
+        val registeredIds = PersonalAgentCatalog.all
+            .flatMap { it.skillGroups }.flatMap { it.skills }
+            .mapNotNull { it.backendSkillId }.toSet() +
+            setOf("mcp_tool_gateway", "github_repository", "browser_automation")
         val registry = SkillRegistry()
         registeredIds.forEach { id ->
             registry.register(object : com.deadshot.ai.core.skills.DeadshotSkill {
@@ -58,12 +68,13 @@ class PersonalAgentCatalogTest {
         val phantom = PersonalAgentCatalog.find("phantom")!!
         val atlas = PersonalAgentCatalog.find("atlas")!!
         val forgeOwnIds = forge.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }.toSet()
+        val phantomOwnIds = phantom.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }.toSet()
         val atlasOwnIds = atlas.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }.toSet()
         assertEquals(
             forgeOwnIds + forge.inheritedBackendSkillIds,
             directory.availableBackendSkillIds(forge)
         )
-        assertEquals(phantom.inheritedBackendSkillIds, directory.availableBackendSkillIds(phantom))
+        assertEquals(phantomOwnIds + phantom.inheritedBackendSkillIds, directory.availableBackendSkillIds(phantom))
         assertEquals(
             atlasOwnIds + atlas.inheritedBackendSkillIds,
             directory.availableBackendSkillIds(atlas)

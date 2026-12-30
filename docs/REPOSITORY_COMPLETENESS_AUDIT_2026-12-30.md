@@ -194,3 +194,16 @@ There were zero open non-PR GitHub issues at the last open-issues query. That do
 11. Complete independent review and explicit owner sign-off for each phase. Do not merge PR #12 or claim production readiness before these gates are evidenced.
 
 **Bottom line:** Historical build/test failures have largely been corrected. Run #202 proved JVM unit tests and debug APK assembly on its exact candidate, but emulator instrumentation and supply-chain gates did not finish. #203/#204 were cancelled before full JVM evidence; #205 was still running during this audit. The repository still has 20 Personal Agent cards without executable backends, unwired Brain integrations, an unconnected YouTube UI path and unaccepted device/security/release gates. These are real remaining issues, not cosmetic TODOs.
+
+
+## Follow-up remediation — 30 December 2026
+
+This section supersedes the earlier §3.1 Personal Agent mapping counts after the remediation commit.
+
+- All 50 built-in Personal Agent skill cards now declare a canonical Professional Skill backend ID; no null backend mapping remains.
+- The Professional Skill catalog now contains 46 unique profiles: 23 host-engine-integrated profiles and 23 model-assisted text/planning-only profiles.
+- The 20 formerly unmapped cards have explicit Master Brain text/planning adapters. They are not native OS, social-account, security-scanning, code-build or deployment executors. Their prompt contract forbids claiming that calls, SMS, Calendar writes, file mutations, account access, publishing, scans, builds or deployments occurred.
+- Fixed the AppContainer registration defect that excluded all MODEL_ASSISTED_TEXT_ONLY profiles from SkillRegistry, including documentary_scriptwriter.
+- Added regression coverage for all 50 card mappings, all 46 readiness classifications and registration of every text-only adapter.
+- Android CI now creates an APK SHA-256 and uploads the installable debug APK immediately after Gradle assemble and before emulator instrumentation. Emulator test failures remain failures but no longer prevent preservation of the built APK.
+- These source changes do not certify the text-only profiles as external action engines, do not prove target-device acceptance and do not establish production signing.

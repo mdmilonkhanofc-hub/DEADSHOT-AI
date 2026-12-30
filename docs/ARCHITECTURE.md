@@ -50,7 +50,7 @@ AI providers return proposals/results; they never directly mutate authoritative 
 
 ## Existing subsystems to preserve
 
-The current implementation branch contains source for the 26-skill profile catalog, 22 specialist roles, Normal/Dark character system, six Board members (N1–N3 and D1–D3), Board Meeting controller, encrypted meeting state, evidence resolution, local-only verifier and contextual Board UI. These systems are reused by the new Brain; they are not replaced with duplicate registries or controllers.
+The current implementation branch contains source for the 46-skill profile catalog (23 engine-integrated, 23 text/planning-only), 22 specialist roles, Normal/Dark character system, six Board members (N1–N3 and D1–D3), Board Meeting controller, encrypted meeting state, evidence resolution, local-only verifier and contextual Board UI. These systems are reused by the new Brain; they are not replaced with duplicate registries or controllers.
 
 Source presence is not device acceptance. Readiness labels such as integrated-not-device-verified and model-assisted-text-only must remain distinct from verified-on-target-device.
 

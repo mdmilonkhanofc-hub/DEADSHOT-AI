@@ -89,15 +89,15 @@ object PersonalAgentCatalog {
                 group("device", "Device & Phone Operations", "Owner-approved Android and device operations.",
                     skill("android-control", "Android Device Control", "Supported no-root device actions.", "android_device_operator"),
                     skill("app-control", "App & Screen Operations", "App navigation and screen-aware assistance; OS permissions required.", "android_device_operator"),
-                    skill("calls-messages", "Calls, SMS & Notifications", "Call, message and notification workflows. Dedicated integrations must be enabled.", null)
+                    skill("calls-messages", "Calls, SMS & Notifications", "Text-only call/message drafts and permission planning; no calls, SMS or notification access is performed.", "personal_communications_planner")
                 ),
                 group("personal", "Personal Productivity", "Tasks, reminders, schedules and daily routines.",
-                    skill("schedule", "Calendar & Reminders", "Personal scheduling and reminder workflows.", null),
+                    skill("schedule", "Calendar & Reminders", "Text-only calendar and reminder proposals; no Calendar write or system notification is performed.", "personal_schedule_planner"),
                     skill("routine", "Daily Routine Automation", "Owner-controlled repeatable personal routines.", "workflow_orchestrator"),
                     skill("task", "Personal Task Management", "Break personal goals into bounded tasks.", "workflow_orchestrator")
                 ),
                 group("memory", "Personal Files & Memory", "Organize private information and recoverable project records.",
-                    skill("files", "File & Document Handling", "Local file/document workflows; supported formats only.", null),
+                    skill("files", "File & Document Handling", "Text-only file organisation and document workflow planning; no arbitrary storage access or file mutation.", "personal_file_operations_planner"),
                     skill("memory", "Personal Knowledge & Project Memory", "Encrypted local project history and archive.", "project_memory_archivist")
                 )
             )
@@ -148,18 +148,18 @@ object PersonalAgentCatalog {
             voiceCharacterId = "normal_n3",
             skillGroups = listOf(
                 group("social-accounts", "Social Account Operations", "Account-level operations for the owner's authorized accounts.",
-                    skill("accounts", "Account Management", "Authorized account setup and status; platform OAuth required.", null),
-                    skill("publishing", "Publishing & Scheduling", "Create, schedule and publish posts; no general social publishing adapter is currently registered.", null),
-                    skill("community", "Comments, Replies & DMs", "Read and reply to owner-approved comments/messages; connector not yet registered.", null)
+                    skill("accounts", "Account Management", "Text-only account setup and OAuth planning; no account authentication or live inspection.", "social_account_operations_planner"),
+                    skill("publishing", "Publishing & Scheduling", "Text-only post drafts and content calendars; no social post is published or scheduled.", "social_publishing_planner"),
+                    skill("community", "Comments, Replies & DMs", "Text-only reply drafts from owner-supplied content; no inbox is read and no reply is sent.", "social_community_management_planner")
                 ),
                 group("analytics-growth", "Audience Analytics & Growth", "Analyze channel metrics and plan measurable improvements.",
                     skill("analytics", "Social & Channel Analytics", "Live authorized YouTube channel analytics.", "youtube_channel_analyst"),
-                    skill("audience", "Audience & Sentiment Analysis", "Analyze accessible audience feedback; direct social connector required.", null),
+                    skill("audience", "Audience & Sentiment Analysis", "Analysis of owner-supplied feedback only; no live audience data is fetched.", "social_audience_insights_planner"),
                     skill("growth", "Growth & Competitor Strategy", "Evidence-led experiments and growth planning.", "youtube_channel_analyst")
                 ),
                 group("brand-presence", "Brand & Online Presence", "Consistent personal brand communication.",
                     skill("brand", "Brand Voice & Reputation", "Keep personal communication consistent and owner-controlled.", "documentary_story_architect"),
-                    skill("monitor", "Trend & Competitor Monitoring", "Monitoring requires an approved live source.", null)
+                    skill("monitor", "Trend & Competitor Monitoring", "Text-only monitoring strategy; no continuous or live trend monitoring occurs.", "social_trend_monitoring_planner")
                 )
             )
         ),
@@ -184,9 +184,9 @@ object PersonalAgentCatalog {
             ),
             skillGroups = listOf(
                 group("engineering", "Software Engineering", "Advanced engineering work; engine availability is checked independently.",
-                    skill("coding", "Full-Stack Coding", "Create, refactor and review application code; local code-edit/build engine is not yet registered.", null),
-                    skill("android-apps", "Android & Mobile App Development", "Android app implementation and device acceptance; dedicated build pipeline required.", null),
-                    skill("web-apps", "Web & Backend Application Development", "Frontend, backend and API implementation; dedicated runtime required.", null)
+                    skill("coding", "Full-Stack Coding", "Text-only architecture and supplied-code review planning; no local code write, build or deployment.", "full_stack_engineering_planner"),
+                    skill("android-apps", "Android & Mobile App Development", "Text-only Android implementation and device-test planning; no app compilation or installation.", "android_application_engineering_planner"),
+                    skill("web-apps", "Web & Backend Application Development", "Text-only web/API design and implementation planning; no code execution or deployment.", "web_backend_engineering_planner")
                 ),
                 group("architecture", "Architecture & Integration", "Design robust systems and service boundaries.",
                     skill("architecture", "System & Database Architecture", "Architecture planning and data modeling.", "workflow_orchestrator"),
@@ -194,8 +194,8 @@ object PersonalAgentCatalog {
                     skill("integration", "AI & Third-Party Integration", "Integrate approved connected capabilities.", "mcp_tool_gateway")
                 ),
                 group("quality", "Testing & Delivery", "Verification, regression control and release evidence.",
-                    skill("testing", "Debugging & Automated Testing", "Debug and run tests; local build/test engine required.", null),
-                    skill("delivery", "DevOps & Deployment", "Deployment pipeline operations; dedicated engine and credentials required.", null)
+                    skill("testing", "Debugging & Automated Testing", "Text-only failure analysis and regression test planning; no test process is executed.", "software_testing_planner"),
+                    skill("delivery", "DevOps & Deployment", "Text-only CI/CD and release planning; no cloud deployment or infrastructure change.", "devops_delivery_planner")
                 )
             )
         ),
@@ -218,14 +218,14 @@ object PersonalAgentCatalog {
             ),
             skillGroups = listOf(
                 group("assessment", "Authorized Security Assessment", "Security testing is restricted to owned or explicitly authorized targets.",
-                    skill("ethical-testing", "Ethical Hacking & Penetration Testing", "Permission-bound testing; dedicated pentest engine is not yet registered.", null),
-                    skill("vulnerability", "Vulnerability Assessment", "Validated vulnerability discovery and impact analysis; scanner adapter required.", null),
-                    skill("web-mobile-security", "Web & Mobile App Security", "Application security review; scanner/analysis engine required.", null)
+                    skill("ethical-testing", "Ethical Hacking & Penetration Testing", "Authorised-scope planning only; no penetration test, probing or exploit execution.", "authorized_security_testing_planner"),
+                    skill("vulnerability", "Vulnerability Assessment", "Text-only advisory/source triage; no scanner execution or validated live finding is claimed.", "vulnerability_assessment_planner"),
+                    skill("web-mobile-security", "Web & Mobile App Security", "Text-only threat modelling and test-case planning; not a full SAST/DAST scan.", "application_security_review_planner")
                 ),
                 group("defense", "Threat Intelligence & Defense", "Detection, incident handling and hardening.",
-                    skill("network", "Network Security", "Network assessment and defense; authorized scanner required.", null),
-                    skill("forensics", "Digital Forensics & Malware Analysis", "Controlled forensic analysis; sandbox engine required.", null),
-                    skill("incident", "Incident Response & Hardening", "Evidence-led defensive response and remediation.", null)
+                    skill("network", "Network Security", "Authorised network assessment planning only; no host discovery or network scanning.", "network_security_assessment_planner"),
+                    skill("forensics", "Digital Forensics & Malware Analysis", "Evidence-preserving forensic planning from supplied text only; no binary execution or sandboxing.", "digital_forensics_planner"),
+                    skill("incident", "Incident Response & Hardening", "Text-only incident response planning; no device isolation, account changes or remediation execution.", "incident_response_planner")
                 )
             )
         ),
@@ -263,7 +263,7 @@ object PersonalAgentCatalog {
                 group("intelligence", "Advanced Research & Analysis", "Technical research and evidence-aware decision support.",
                     skill("research", "Technical Research", "Source-grounded scholarly retrieval.", "research_verification"),
                     skill("browser", "Browser & Web Inspection", "Read-only HTTPS page inspection.", "browser_automation"),
-                    skill("data", "Advanced Data Analysis", "Structured analysis; specialized data connectors may be required.", null)
+                    skill("data", "Advanced Data Analysis", "Analysis of data explicitly supplied in the task; no external dataset or notebook access.", "advanced_data_analysis_planner")
                 )
             )
         )

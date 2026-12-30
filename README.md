@@ -21,7 +21,7 @@ This is an implemented Android project, **not a bootstrap-only repository**. The
 The consolidated source contains:
 
 - **22 specialist roles** with canonical role-to-Skill-to-engine bindings.
-- **26 professional Skill profiles**: 23 are integrated in source but not target-device verified; 3 are model-assisted text-only profiles. A profile or catalog entry is not proof of end-to-end capability.
+- **46 professional Skill profiles**: 23 have concrete host-engine registrations but are not target-device verified; 23 are model-assisted text/planning-only profiles. The additional 20 Personal Agent backends are registered planning adapters, not native call/SMS, Calendar, social-account, publishing, security-scanning, build or deployment executors. A profile or catalog entry is not proof of end-to-end capability.
 - **One online-first provider pool** with five independently configured Gemini slots, one shared Groq slot, an optional account-catalogue-based OpenRouter adapter, and an on-device Local Brain. Provider availability depends on a saved credential, enabled slot, provider/model capability, account permissions, connectivity and provider-side quota/billing.
 - **Six Board members** (Normal N1–N3 and Dark D1–D3), distinct character/persona/speaker identities, owner-chaired meeting state, evidence references, encrypted persistence and verifier-gated minutes.
 - **Eight preferred offline TTS voice slots**. Actual Bangla voice availability and distinct audible timbres depend on Android's installed TTS voices and have not been accepted on the target phone.

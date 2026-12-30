@@ -13,7 +13,7 @@ class ProfessionalSkillCatalogTest {
 
     @Test fun profilesAreUniqueAndNotMisreportedAsLiveSkills() {
         val profiles = ProfessionalSkillCatalog.all()
-        assertEquals(26, profiles.size)
+        assertEquals(46, profiles.size)
         assertEquals(profiles.size, profiles.map { it.id }.toSet().size)
         assertTrue(profiles.any { it.id == "creator_timeline_editor" })
         assertTrue(profiles.all { it.readiness == SkillReadiness.SPECIFIED_ONLY })
@@ -26,15 +26,29 @@ class ProfessionalSkillCatalogTest {
         val integrated = ProfessionalSkillReadinessPolicy.engineIntegratedIds
         val textOnly = ProfessionalSkillReadinessPolicy.modelAssistedTextOnlyIds
         assertEquals(23, integrated.size)
-        assertEquals(3, textOnly.size)
+        assertEquals(23, textOnly.size)
         assertTrue(integrated.intersect(textOnly).isEmpty())
-        assertEquals(26, (integrated + textOnly).size)
+        assertEquals(46, (integrated + textOnly).size)
         assertTrue((integrated + textOnly).all { id ->
             ProfessionalSkillCatalog.find(id) != null
         })
         val runtime = ProfessionalSkillReadinessPolicy.applyAll()
         assertEquals(23, runtime.count { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED })
-        assertEquals(3, runtime.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertEquals(23, runtime.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+    }
+
+    @Test fun allPersonalAgentCardsHaveProfessionalBackendContracts() {
+        val cards = com.deadshot.ai.core.agent.PersonalAgentCatalog.all
+            .flatMap { it.skillGroups }.flatMap { it.skills }
+        assertEquals(50, cards.size)
+        assertTrue(cards.all { !it.backendSkillId.isNullOrBlank() })
+        cards.mapNotNull { it.backendSkillId }.forEach { id ->
+            assertNotNull("Missing professional profile: " + id, ProfessionalSkillCatalog.find(id))
+        }
+        assertEquals(20, PersonalAgentSkillProfiles.all.size)
+        assertTrue(PersonalAgentSkillProfiles.all.all {
+            ProfessionalSkillReadinessPolicy.apply(it).readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
+        })
     }
 
     @Test fun productionRolesCarryConcreteEngineAndQualityRequirements() {

@@ -576,9 +576,7 @@ class AppContainer(context: Context) {
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = professionalSkillRegistry,
             profiles = professionalSkillProfiles,
-            generate = { request -> masterBrain.generate(request) },
-            excludedSkillIds = ProfessionalSkillReadinessPolicy.engineIntegratedIds +
-                ProfessionalSkillReadinessPolicy.modelAssistedTextOnlyIds + setOf("android_device_operator")
+            generate = { request -> masterBrain.generate(request) }
         )
         // Compile and bind a version-matched motion profile for every real
         // registered professional skill; no profile is created for a catalogue-only item.
