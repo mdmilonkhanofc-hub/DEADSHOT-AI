@@ -117,7 +117,7 @@ class GeminiModelProvider(
                         if (status >= 400) connection.errorStream else connection.inputStream,
                         MAX_ERROR_BYTES
                     )
-                    throw mapHttpFailure(status, errorBody)
+                    throw mapHttpFailure(status, errorBody, connection.getHeaderField("Retry-After"))
                 }
 
                 val text = if (streaming) {
@@ -226,7 +226,7 @@ class GeminiModelProvider(
         }
     }
 
-    private fun mapHttpFailure(status: Int, body: String): ProviderRequestException {
+    private fun mapHttpFailure(status: Int, body: String, retryAfter: String?): ProviderRequestException {
         val message = runCatching {
             JSONObject(body).optJSONObject("error")?.optString("message")
         }.getOrNull()?.takeIf { it.isNotBlank() && it != "null" }
@@ -240,7 +240,7 @@ class GeminiModelProvider(
             in 500..599 -> ProviderFailureType.SERVER_ERROR
             else -> ProviderFailureType.UNKNOWN
         }
-        return ProviderRequestException(type, status, message)
+        return ProviderRequestException(type, status, message, ProviderRequestException.parseRetryAfterMillis(retryAfter))
     }
 
     private fun readBounded(stream: java.io.InputStream?, limit: Int): String {
