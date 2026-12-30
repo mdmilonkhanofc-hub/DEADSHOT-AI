@@ -50,6 +50,7 @@ class OpenRouterModelProvider(
     private val configuration: OpenRouterConfiguration
 ) : ModelProvider {
     override val id: String = "openrouter"
+    override val endpointOrigin: String = "openrouter.ai"
     override val supportsPersonalData: Boolean = true
     override val isLocal: Boolean = false
     override val supportsImages: Boolean
