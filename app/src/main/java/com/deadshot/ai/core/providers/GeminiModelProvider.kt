@@ -1,0 +1,331 @@
+package com.deadshot.ai.core.providers
+
+import android.util.Base64
+import com.deadshot.ai.core.brain.BrainGroup
+import com.deadshot.ai.core.brain.GroupAwareModelProvider
+import com.deadshot.ai.core.brain.ModelProvider
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ModelResponse
+import com.deadshot.ai.core.brain.ProviderFamily
+import com.deadshot.ai.core.brain.ProviderPurpose
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * One stateless Interactions API adapter per Gemini key.
+ *
+ * Each slot owns its routing identity and request lock. Credentials are resolved from the
+ * Android Keystore vault at call time and are never copied into preferences or logs.
+ * No provider-side conversation history is retained: store=false is always sent.
+ */
+private data class ProviderCompletion(
+    val text: String,
+    val inputTokens: Long? = null,
+    val outputTokens: Long? = null
+)
+
+class GeminiModelProvider(
+    override val id: String,
+    private val apiKey: suspend () -> String?,
+    private val configuration: UnifiedProviderConfiguration
+) : ModelProvider, GroupAwareModelProvider, StreamingModelProvider {
+    override val family: ProviderFamily = ProviderFamily.GEMINI
+    private val definition = UnifiedProviderConfiguration.GEMINI_SLOTS.firstOrNull { it.id == id }
+        ?: error("Unknown Gemini slot ID.")
+
+    private val requestLock = Mutex()
+
+    override val supportedGroups: Set<BrainGroup> = setOf(definition.group)
+    override val purpose: ProviderPurpose = if (id == "gemini-slot-03") {
+        ProviderPurpose.INDEPENDENT_REVIEW
+    } else {
+        ProviderPurpose.PRIMARY
+    }
+    override val routingPriority: Int = if (purpose == ProviderPurpose.INDEPENDENT_REVIEW) 80 else 10
+
+    override val supportsPersonalData: Boolean
+        get() = configuration.allowsPersonalData(id)
+
+    override val supportsImages: Boolean
+        get() = definition.supportsImagesByDefault &&
+            configuration.allowsImageData(id) &&
+            configuration.modelId(id) in IMAGE_CAPABLE_MODEL_IDS
+
+    override val isLocal: Boolean = false
+
+    override val isReady: Boolean
+        get() = configuration.isEnabled(id) &&
+            MODEL_ID.matches(configuration.modelId(id))
+
+    override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
+        runProviderCall { performRequest(request, streaming = false, onText = {}) }
+
+    override suspend fun generateStream(
+        request: ModelRequest,
+        onText: suspend (String) -> Unit
+    ): Result<ModelResponse> = runProviderCall {
+        performRequest(request, streaming = true, onText = onText)
+    }
+
+    private suspend fun runProviderCall(block: suspend () -> ModelResponse): Result<ModelResponse> =
+        try {
+            requestLock.withLock { block() }.let(Result.Companion::success)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
+
+    private suspend fun performRequest(
+        request: ModelRequest,
+        streaming: Boolean,
+        onText: suspend (String) -> Unit
+    ): ModelResponse {
+        require(isReady) {
+            "Gemini slot is disabled, has no stored key, or has an invalid model ID."
+        }
+        require(request.image == null || supportsImages) {
+            "The selected Gemini model does not support image input."
+        }
+        val secret = apiKey()?.trim().orEmpty()
+        if (secret.isBlank()) {
+            throw ProviderRequestException(
+                ProviderFailureType.MISSING_CREDENTIAL, null,
+                "No API key is stored for $id."
+            )
+        }
+        val model = configuration.modelId(id)
+        return withContext(Dispatchers.IO) {
+            val connection = URL("$BASE_URL/interactions").openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = CONNECT_TIMEOUT_MS
+                connection.readTimeout = INFERENCE_READ_TIMEOUT_MS
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("x-goog-api-key", secret)
+
+                val payload = buildRequestBody(request, model, streaming)
+                    .toString()
+                    .toByteArray(Charsets.UTF_8)
+                connection.setFixedLengthStreamingMode(payload.size)
+                connection.outputStream.use { it.write(payload) }
+
+                val status = connection.responseCode
+                if (status !in 200..299) {
+                    val errorBody = readBounded(
+                        if (status >= 400) connection.errorStream else connection.inputStream,
+                        MAX_ERROR_BYTES
+                    )
+                    throw mapHttpFailure(status, errorBody, connection.getHeaderField("Retry-After"))
+                }
+
+                val completion = if (streaming) {
+                    readSse(connection, onText)
+                } else {
+                    val body = JSONObject(readBounded(connection.inputStream, ProviderResponseMemoryBudget.maximumBufferedResponseBytes().toInt()))
+                    ProviderCompletion(
+                        text = extractOutputText(body),
+                        inputTokens = extractTokenCount(body, INPUT_TOKEN_FIELDS),
+                        outputTokens = extractTokenCount(body, OUTPUT_TOKEN_FIELDS)
+                    )
+                }
+                if (completion.text.isBlank()) {
+                    throw ProviderRequestException(
+                        ProviderFailureType.INVALID_RESPONSE, status,
+                        "Gemini Interactions API returned no text output."
+                    )
+                }
+                ModelResponse(
+                    text = completion.text,
+                    providerId = id,
+                    inputTokens = completion.inputTokens,
+                    outputTokens = completion.outputTokens
+                )
+            } finally {
+                connection.disconnect()
+            }
+        }
+    }
+
+    private fun buildRequestBody(
+        request: ModelRequest,
+        model: String,
+        streaming: Boolean
+    ): JSONObject {
+        val content = JSONArray()
+            .put(JSONObject().put("type", "text").put("text", request.prompt))
+        request.image?.let { image ->
+            content.put(
+                JSONObject()
+                    .put("type", "image")
+                    .put("data", Base64.encodeToString(image.bytes, Base64.NO_WRAP))
+                    .put("mime_type", image.mimeType)
+            )
+        }
+        val payload = JSONObject()
+            .put("model", model)
+            .put("store", false)
+            .put("input", JSONArray().put(
+                JSONObject()
+                    .put("type", "user_input")
+                    .put("content", content)
+            ))
+            .put("stream", streaming)
+        // Keep the slot's tuned thinking budget only while its documented default model
+        // is selected. Custom model IDs use the provider's own default to avoid invalid levels.
+        if (model == definition.defaultModel) {
+            payload.put(
+                "generation_config",
+                JSONObject().put("thinking_level", definition.defaultThinkingLevel)
+            )
+        }
+        return payload
+    }
+
+    private suspend fun readSse(
+        connection: HttpURLConnection,
+        onText: suspend (String) -> Unit
+    ): ProviderCompletion {
+        val maxResponseChars = ProviderResponseMemoryBudget.maximumBufferedResponseBytes() / 2L
+        val accumulated = StringBuilder()
+        var inputTokens: Long? = null
+        var outputTokens: Long? = null
+        BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (!line.startsWith("data:")) continue
+                val data = line.substringAfter("data:").trim()
+                if (data.isBlank() || data == "[DONE]") continue
+                val json = try {
+                    JSONObject(data)
+                } catch (failure: Exception) {
+                    throw ProviderRequestException(
+                        ProviderFailureType.INVALID_RESPONSE, connection.responseCode,
+                        "Gemini interaction stream contained invalid JSON."
+                    )
+                }
+                extractTokenCount(json, INPUT_TOKEN_FIELDS)?.let { inputTokens = it }
+                extractTokenCount(json, OUTPUT_TOKEN_FIELDS)?.let { outputTokens = it }
+                if (json.optString("event_type") != "step.delta") continue
+                val delta = json.optJSONObject("delta") ?: continue
+                if (delta.optString("type") != "text") continue
+                val chunk = delta.optString("text")
+                if (chunk.isBlank()) continue
+                if (accumulated.length.toLong() + chunk.length > maxResponseChars) {
+                    throw ProviderRequestException(
+                        ProviderFailureType.INVALID_RESPONSE, connection.responseCode,
+                        "Gemini response exceeded the current Android heap budget."
+                    )
+                }
+                accumulated.append(chunk)
+                onText(chunk)
+            }
+        }
+        return ProviderCompletion(accumulated.toString(), inputTokens, outputTokens)
+    }
+
+    private fun extractTokenCount(json: JSONObject, fieldNames: List<String>): Long? {
+        val usage = json.optJSONObject("usage")
+            ?: json.optJSONObject("usage_metadata")
+            ?: json.optJSONObject("usageMetadata")
+            ?: json
+        for (field in fieldNames) {
+            val value = usage.optLong(field, -1L)
+            if (value >= 0L) return value
+        }
+        return null
+    }
+
+    private fun extractOutputText(interaction: JSONObject): String {
+        val steps = interaction.optJSONArray("steps") ?: return ""
+        return buildString {
+            for (index in 0 until steps.length()) {
+                val step = steps.optJSONObject(index) ?: continue
+                if (step.optString("type") != "model_output") continue
+                val blocks = step.optJSONArray("content") ?: continue
+                for (blockIndex in 0 until blocks.length()) {
+                    val block = blocks.optJSONObject(blockIndex) ?: continue
+                    if (block.optString("type") == "text") {
+                        append(block.optString("text").takeIf { it != "null" }.orEmpty())
+                    }
+                }
+            }
+        }
+    }
+
+    private fun mapHttpFailure(status: Int, body: String, retryAfter: String?): ProviderRequestException {
+        val message = runCatching {
+            JSONObject(body).optJSONObject("error")?.optString("message")
+        }.getOrNull()?.takeIf { it.isNotBlank() && it != "null" }
+            ?.take(240) ?: "Gemini Interactions request failed with HTTP $status."
+        val type = when (status) {
+            400 -> ProviderFailureType.INVALID_REQUEST
+            401 -> ProviderFailureType.INVALID_CREDENTIAL
+            403 -> ProviderFailureType.PERMISSION_DENIED
+            402 -> ProviderFailureType.BILLING_OR_QUOTA
+            429 -> ProviderFailureType.RATE_LIMITED
+            in 500..599 -> ProviderFailureType.SERVER_ERROR
+            else -> ProviderFailureType.UNKNOWN
+        }
+        return ProviderRequestException(type, status, message, ProviderRequestException.parseRetryAfterMillis(retryAfter))
+    }
+
+    private fun readBounded(stream: java.io.InputStream?, limit: Int): String {
+        if (stream == null) return ""
+        return stream.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8_192)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > limit) {
+                    throw ProviderRequestException(
+                        ProviderFailureType.INVALID_RESPONSE, null,
+                        "Provider response exceeded the current Android heap budget."
+                    )
+                }
+                output.write(buffer, 0, count)
+            }
+            output.toString(Charsets.UTF_8.name())
+        }
+    }
+
+    private companion object {
+        const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+        // Curated from Google's current Interactions API supported-model documentation.
+        // Unknown/custom model IDs remain text-only until their modality is explicitly verified.
+        val IMAGE_CAPABLE_MODEL_IDS = setOf(
+            "gemini-4-argon",
+            "gemini-4-carbon",
+            "gemini-4-hydrogen",
+            "gemini-4-neon",
+            "gemini-helium",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "gemini-omni-1.2-flash",
+            "gemini-omni-1.1-flash-preview",
+            "gemini-omni-flash-preview"
+        )
+        const val CONNECT_TIMEOUT_MS = 12_000
+        // Per-read idle timeout, not a total generation or output-length cap.
+        const val INFERENCE_READ_TIMEOUT_MS = 5 * 60 * 1000
+        const val MAX_ERROR_BYTES = 16_384
+        val INPUT_TOKEN_FIELDS = listOf("total_input_tokens", "input_tokens", "prompt_tokens", "promptTokenCount")
+        val OUTPUT_TOKEN_FIELDS = listOf("total_output_tokens", "output_tokens", "completion_tokens", "candidatesTokenCount")
+        val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+    }
+}

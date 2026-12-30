@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deadshot_accessibility_service_description">DEADSHOT uses explicitly enabled Android accessibility access for owner-requested navigation and foreground screen text inspection. It does not collect or upload background accessibility events.</string>
+</resources>
