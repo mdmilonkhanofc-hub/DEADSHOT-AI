@@ -14,7 +14,9 @@ class CharacterVoicePolicyTest {
     )
 
     @Test fun noOfflineVoiceProducesNoSelectionAndNegativeInventoryIsRejected() {
-        boardIdentities.forEach { assertNull(CharacterVoicePolicy.preferredVoiceIndex(it, 0)) }
+        CharacterVoicePolicy.requiredVoiceSlots().keys.forEach {
+            assertNull(CharacterVoicePolicy.preferredVoiceIndex(it, 0))
+        }
         assertThrows(IllegalArgumentException::class.java) {
             CharacterVoicePolicy.preferredVoiceIndex("normal", -1)
         }
@@ -31,33 +33,30 @@ class CharacterVoicePolicyTest {
         assertEquals(indexes.size, indexes.distinct().size)
     }
 
-    @Test fun eightOfflineVoicesGiveStableUniqueSlotsForAllBoardIdentities() {
-        val expected = mapOf(
-            "normal" to 0, "dark" to 1, "normal_n1" to 2, "normal_n2" to 3,
-            "normal_n3" to 4, "dark_d1" to 5, "dark_d2" to 6, "dark_d3" to 7
-        )
+    @Test fun allBuiltInCharactersHaveDistinctStableVoiceSlots() {
+        val slots = CharacterVoicePolicy.requiredVoiceSlots()
+        assertEquals(18, slots.size)
+        assertEquals((0..17).toSet(), slots.values.toSet())
         repeat(20) {
-            expected.forEach { (id, slot) ->
-                assertEquals(slot, CharacterVoicePolicy.preferredVoiceIndex(id, 8))
+            slots.forEach { (id, slot) ->
+                assertEquals(slot, CharacterVoicePolicy.preferredVoiceIndex(id, 18))
             }
         }
+    }
+
+    @Test fun missingCharacterSlotsAndUnregisteredDynamicCharactersDoNotAlias() {
+        val slots = CharacterVoicePolicy.requiredVoiceSlots()
+        slots.forEach { (id, slot) ->
+            assertNull(CharacterVoicePolicy.preferredVoiceIndex(id, slot))
+        }
+        assertNull(CharacterVoicePolicy.preferredVoiceIndex("specialist.custom", 32))
+        assertNull(CharacterVoicePolicy.preferredVoiceIndex("dynamic.generated", 32))
     }
 
     @Test fun eachBoardMemberHasDistinctProsodyAsWellAsVoiceIdentity() {
         val profiles = boardIdentities.map(CharacterVoicePolicy::prosody)
         assertEquals(profiles.size, profiles.distinct().size)
         assertNotEquals(CharacterVoicePolicy.prosody("normal"), CharacterVoicePolicy.prosody("dark"))
-    }
-
-    @Test fun everySelectedGeneralVoiceIndexStaysWithinItsInventory() {
-        for (count in 1..32) {
-            listOf("researcher", "historian", "technologist", "strategist", "skeptic",
-                "creator", "economist", "ethicist", "futurist", "verifier", "specialist.custom"
-            ).forEach { character ->
-                val index = CharacterVoicePolicy.preferredVoiceIndex(character, count)
-                assertTrue(index in 0 until count)
-            }
-        }
     }
 
     @Test fun invalidCharacterIdsAreRejectedAndUnknownProfilesUseNeutralProsody() {
@@ -71,11 +70,7 @@ class CharacterVoicePolicyTest {
     }
 
     @Test fun everyBuiltInProsodyRemainsWithinSafeAndroidTtsBounds() {
-        val ids = boardIdentities + listOf(
-            "researcher", "historian", "technologist", "strategist", "skeptic",
-            "creator", "economist", "ethicist", "futurist", "verifier"
-        )
-        ids.forEach { id ->
+        CharacterVoicePolicy.requiredVoiceSlots().keys.forEach { id ->
             val prosody = CharacterVoicePolicy.prosody(id)
             assertTrue(prosody.pitch in 0.5f..2.0f)
             assertTrue(prosody.speechRate in 0.5f..2.0f)
