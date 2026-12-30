@@ -24,7 +24,6 @@ class AesGcmCreatorProjectDataProtector(
     private val secretKey: (createIfMissing: Boolean) -> SecretKey
 ) : CreatorProjectDataProtector {
     override fun encrypt(plaintext: ByteArray): ByteArray {
-        require(plaintext.size <= MAX_PLAINTEXT_BYTES) { "Project data exceeds the encryption size limit." }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey(true))
         val iv = cipher.iv ?: throw IOException("AES-GCM did not provide a fresh initialization vector.")
@@ -43,8 +42,8 @@ class AesGcmCreatorProjectDataProtector(
     }
 
     override fun decrypt(ciphertext: ByteArray): ByteArray {
-        require(ciphertext.size in (MAGIC.size + 1 + GCM_IV_BYTES + GCM_TAG_BYTES)..MAX_CIPHERTEXT_BYTES) {
-            "Encrypted Creator project data has an invalid size."
+        require(ciphertext.size >= MAGIC.size + 1 + GCM_IV_BYTES + GCM_TAG_BYTES) {
+            "Encrypted Creator project data is truncated."
         }
         val buffer = ByteBuffer.wrap(ciphertext)
         val magic = ByteArray(MAGIC.size)
@@ -75,8 +74,6 @@ class AesGcmCreatorProjectDataProtector(
         const val GCM_IV_BYTES = 12
         const val GCM_TAG_BITS = 128
         const val GCM_TAG_BYTES = GCM_TAG_BITS / 8
-        const val MAX_PLAINTEXT_BYTES = 250_000
-        const val MAX_CIPHERTEXT_BYTES = MAX_PLAINTEXT_BYTES + 128
         val MAGIC = byteArrayOf(0x44, 0x53, 0x43, 0x50, 0x01)
     }
 }
