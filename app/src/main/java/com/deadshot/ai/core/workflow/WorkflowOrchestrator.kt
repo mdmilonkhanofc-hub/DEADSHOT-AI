@@ -393,6 +393,7 @@ class WorkflowOrchestrator(
                             taskId = taskResult.taskId,
                             skillId = spec.skillId,
                             executionNonce = executionNonce,
+                            sensitivity = taskResult.sensitivity,
                             inputSha256 = inputSha256,
                             output = output,
                             nowEpochMillis = receipt.verifiedAtEpochMillis
