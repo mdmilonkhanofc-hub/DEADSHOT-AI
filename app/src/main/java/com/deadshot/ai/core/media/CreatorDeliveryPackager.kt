@@ -2,6 +2,7 @@ package com.deadshot.ai.core.media
 
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
