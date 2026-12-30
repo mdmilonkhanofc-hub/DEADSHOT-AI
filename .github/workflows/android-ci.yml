@@ -58,11 +58,11 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager --install \
-            "platforms;android-37" \
+            "platforms;android-37.0" \
             "build-tools;36.0.0" \
             "ndk;29.0.13113456" \
             "cmake;3.31.6"
-          test -f "$ANDROID_SDK_ROOT/platforms/android-37/android.jar"
+          test -f "$ANDROID_SDK_ROOT/platforms/android-37.0/android.jar"
           test -x "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt"
           test -x "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
           test -d "$ANDROID_SDK_ROOT/ndk/29.0.13113456"
