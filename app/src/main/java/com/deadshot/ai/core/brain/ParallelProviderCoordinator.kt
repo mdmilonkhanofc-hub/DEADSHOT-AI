@@ -1,6 +1,5 @@
 package com.deadshot.ai.core.brain
 
-import com.deadshot.ai.core.providers.ProviderPurpose
 import com.deadshot.ai.core.providers.ProviderRequestException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -245,8 +244,8 @@ class ParallelProviderCoordinator(
         ((System.nanoTime() - startedNanos).coerceAtLeast(0L) / 1_000_000L)
 
     companion object {
-        const val DEFAULT_MAX_CONCURRENT_REQUESTS = 3
-        const val MAX_ALLOWED_CONCURRENT_REQUESTS = 5
+        const val DEFAULT_MAX_CONCURRENT_REQUESTS = 6
+        const val MAX_ALLOWED_CONCURRENT_REQUESTS = 6
         const val MAX_TASKS_PER_DISPATCH = 12
         const val MAX_DEPENDENCY_OUTPUT_CHARS = 16_000
         const val MAX_DEPENDENCY_CONTEXT_CHARS = 48_000
