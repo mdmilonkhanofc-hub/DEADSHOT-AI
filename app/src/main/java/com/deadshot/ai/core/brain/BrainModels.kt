@@ -110,6 +110,9 @@ data class ModelImage(val mimeType: String, val bytes: ByteArray) {
 
 enum class ProviderMode { AUTO, LOCAL_ONLY, CLOUD_ONLY }
 
+/** Provider families prevent quota failover from rotating across sibling API keys/projects. */
+enum class ProviderFamily { GEMINI, GROQ, LOCAL, OTHER }
+
 data class ModelRequest(
     val prompt: String,
     val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
@@ -146,6 +149,7 @@ sealed class ModelRouteResult {
 
 interface ModelProvider {
     val id: String
+    val family: ProviderFamily get() = ProviderFamily.OTHER
     val supportsPersonalData: Boolean
 
     /** True only when the provider can genuinely interpret attached image bytes. */
