@@ -6,6 +6,7 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.security.EncryptedRegistryDocumentStore
 import com.deadshot.ai.core.capability.OfflineBehavior
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -191,6 +192,8 @@ class DynamicSkillRegistry(
 
         val health = try {
             adapter.healthCheck()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Exception) {
             return synchronized(this) {
                 updateLocked(
