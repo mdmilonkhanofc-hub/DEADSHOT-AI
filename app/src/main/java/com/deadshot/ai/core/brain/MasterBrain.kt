@@ -214,14 +214,25 @@ class MasterBrain(
         )
         val candidates = modelRouter.candidates(request)
         var lastFailure: Exception? = null
+        var emittedText = false
         for (provider in candidates) {
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             try {
                 val providerRequest = requestForProvider(request, requestText, provider.isLocal, "USER REQUEST")
                 val response = if (provider is StreamingModelProvider) {
-                    provider.generateStream(providerRequest, onText).getOrThrow()
+                    provider.generateStream(providerRequest) { chunk ->
+                        if (chunk.isNotEmpty()) {
+                            emittedText = true
+                            onText(chunk)
+                        }
+                    }.getOrThrow()
                 } else {
-                    provider.generate(providerRequest).getOrThrow().also { onText(it.text) }
+                    provider.generate(providerRequest).getOrThrow().also {
+                        if (it.text.isNotBlank()) {
+                            emittedText = true
+                            onText(it.text)
+                        }
+                    }
                 }
                 require(response.providerId == provider.id && response.text.isNotBlank()) {
                     "Provider returned an invalid response."
@@ -231,7 +242,9 @@ class MasterBrain(
                 throw cancelled
             } catch (failure: Exception) {
                 lastFailure = failure
-                if (mustStopFailover(failure)) break
+                // Once a stream has reached the UI, another provider must not append a
+                // second answer to the same partial response. Retry only before first text.
+                if (emittedText || mustStopFailover(failure)) break
             }
         }
         return MasterBrainResult(
