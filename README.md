@@ -100,3 +100,14 @@ Phase 1 and Phase 2 remain independently unaccepted. Phase 3 implementation does
 ## Consolidated validation status
 
 Draft PR #6 targets `execution/three-phase-plan`. Phase 1/2 motion and theme corrections, Phase 3 hardening and Unified Brain/provider changes are consolidated for review. No exact-head JVM tests, Gradle compile, APK assembly, instrumentation or Android 11+ physical-device acceptance have run. Accepted phases remain **0/3**. Do not merge until those checks and independent review pass.
+
+
+## MCP, command-workflow and live Creator wiring audit — 30 December 2026
+
+Owner-authorized conversation, PERSONAL/CONFIDENTIAL task/project context may be sent to connected/enabled MCP servers only through their exact owner-approved tool allowlist. The former per-server personal-data consent UI and gateway block are removed. MCP response/request/tool-result buffering, tool descriptions, tool count, server count, tool-allowlist count and encrypted registry storage no longer have the former fixed byte/character/count ceilings; payload buffering and encrypted registry file size use current Android heap headroom. Tool schema validation, safe server setup, credential isolation, remote-result untrusted-data handling and exact owner approval for high-risk side effects remain.
+
+Command-driven workflow command, character/screen context, planner prompt and step-status output no longer use fixed character truncation. Local KnowledgeAugmentingProvider no longer shortens its context. The inactive legacy OpenRouter free-only adapter is not part of the current Unified Brain provider pool; current online model adapters are the configured Gemini slots and Groq.
+
+Creator source import and ZIP packaging helpers have no fixed default media-byte cap, but their wiring into the live Creator Studio production import/export path has not yet been verified. Treat end-to-end unlimited Creator file handling as NOT VERIFIED until those callsites are proven and large-file device tests pass. Office XML import (12 MB compressed / 10 MB expanded) remains a separate bounded parser needing a streaming redesign.
+
+MCP/command/workflow/Creator test source has been added or updated but **has not been executed**. No exact-head JVM test, Gradle build, APK assembly, instrumentation or Android 11+ physical-device acceptance has run. Accepted phases remain **0/3**.
