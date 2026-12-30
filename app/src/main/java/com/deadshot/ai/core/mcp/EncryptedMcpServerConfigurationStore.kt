@@ -24,7 +24,7 @@ class EncryptedMcpServerConfigurationStore(
     override fun load(): List<McpServerConfiguration> = synchronized(STORE_LOCK) {
         val backup = File(file.baseFile.path + ".bak")
         if (!file.baseFile.exists() && !backup.exists()) return emptyList()
-        val storedLength = if (file.baseFile.exists()) file.baseFile.length() else backup.length()
+        val storedLength = if (backup.exists()) backup.length() else file.baseFile.length()
         require(storedLength in MIN_ENCRYPTED_STORE_BYTES.toLong()..MAX_ENCRYPTED_STORE_BYTES.toLong()) {
             "Encrypted MCP configuration file size is invalid."
         }
