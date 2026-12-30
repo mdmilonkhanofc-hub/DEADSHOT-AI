@@ -22,8 +22,16 @@ class EncryptedMcpServerConfigurationStore(
     private val file = AtomicFile(File(root, "mcp-servers.v1"))
 
     override fun load(): List<McpServerConfiguration> = synchronized(STORE_LOCK) {
-        if (!file.baseFile.exists()) return emptyList()
+        val backup = File(file.baseFile.path + ".bak")
+        if (!file.baseFile.exists() && !backup.exists()) return emptyList()
+        val storedLength = if (file.baseFile.exists()) file.baseFile.length() else backup.length()
+        require(storedLength in MIN_ENCRYPTED_STORE_BYTES.toLong()..MAX_ENCRYPTED_STORE_BYTES.toLong()) {
+            "Encrypted MCP configuration file size is invalid."
+        }
         val encrypted = file.openRead().use { it.readBytes() }
+        require(encrypted.size in MIN_ENCRYPTED_STORE_BYTES..MAX_ENCRYPTED_STORE_BYTES) {
+            "Encrypted MCP configuration file size is invalid."
+        }
         val plaintext = try {
             protector.decrypt(encrypted)
         } finally {
@@ -63,7 +71,12 @@ class EncryptedMcpServerConfigurationStore(
 
     override fun save(configurations: List<McpServerConfiguration>) = synchronized(STORE_LOCK) {
         // Refuse to replace an existing encrypted record if its Keystore key or authentication is broken.
-        if (file.baseFile.exists()) {
+        val backup = File(file.baseFile.path + ".bak")
+        if (file.baseFile.exists() || backup.exists()) {
+            val storedLength = if (file.baseFile.exists()) file.baseFile.length() else backup.length()
+            require(storedLength in MIN_ENCRYPTED_STORE_BYTES.toLong()..MAX_ENCRYPTED_STORE_BYTES.toLong()) {
+                "Existing encrypted MCP configuration file size is invalid."
+            }
             val existing = file.openRead().use { it.readBytes() }
             try {
                 protector.decrypt(existing).fill(0)
@@ -138,6 +151,8 @@ class EncryptedMcpServerConfigurationStore(
         const val SCHEMA_VERSION = 1
         const val MAX_SERVERS = 32
         const val MAX_TOOLS_PER_SERVER = 100
+        const val MIN_ENCRYPTED_STORE_BYTES = 30
         const val MAX_STORE_BYTES = 512 * 1024
+        const val MAX_ENCRYPTED_STORE_BYTES = MAX_STORE_BYTES + 128
     }
 }
