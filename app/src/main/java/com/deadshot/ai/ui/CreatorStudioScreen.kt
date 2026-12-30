@@ -711,77 +711,106 @@ fun CreatorTimelinePreviewScreen(
                         require(mime in setOf("audio/wav", "audio/x-wav", "audio/wave")) {
                             "Select an uncompressed PCM WAV soundtrack file."
                         }
-                        val temp = File.createTempFile("deadshot-audio-", ".wav", context.cacheDir)
+                        val projectsRoot = File(context.filesDir, "creator-projects").canonicalFile
+                        val projectRoot = File(projectsRoot, projectId).canonicalFile
+                        require(projectRoot.toPath().startsWith(projectsRoot.toPath()) && projectRoot != projectsRoot) {
+                            "Soundtrack project path escaped private storage."
+                        }
+                        val audioDirectory = File(projectRoot, "generated/audio").canonicalFile
+                        require(audioDirectory.toPath().startsWith(projectRoot.toPath())) {
+                            "Soundtrack audio path escaped the project."
+                        }
+                        val stemDirectory = File(audioDirectory, "audio-stems").canonicalFile
+                        require(stemDirectory.toPath().startsWith(audioDirectory.toPath())) {
+                            "Soundtrack stem path escaped the project."
+                        }
+                        if (!stemDirectory.exists() && !stemDirectory.mkdirs()) {
+                            throw IllegalStateException("Could not create the private soundtrack stem directory.")
+                        }
+
+                        val manifestFile = File(audioDirectory, "soundtrack-manifest.json")
+                        val manifest = if (manifestFile.isFile) {
+                            require(manifestFile.length() in 1..(256 * 1024L)) { "Existing soundtrack manifest is oversized." }
+                            org.json.JSONObject(manifestFile.readText(Charsets.UTF_8)).also {
+                                require(it.getInt("schema_version") == 1 && it.getString("project_id") == projectId)
+                            }
+                        } else {
+                            org.json.JSONObject().put("schema_version", 1).put("project_id", projectId)
+                        }
+                        val stems = manifest.optJSONArray("stems") ?: org.json.JSONArray()
+                        require(stems.length() < 24) { "This project already has the maximum of 24 soundtrack stems." }
+                        val stemId = "stem-" + UUID.randomUUID().toString().replace("-", "").take(20)
+                        val fileName = "$stemId.wav"
+                        val partial = File.createTempFile(".$stemId-", ".part", stemDirectory)
+                        val destination = File(stemDirectory, fileName)
+                        val manifestTemp = File(audioDirectory, ".soundtrack-manifest.tmp")
                         var finalStem: File? = null
                         try {
+                            val expectedLength = runCatching {
+                                context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                            }.getOrDefault(-1L)
+                            if (expectedLength > 0L && stemDirectory.usableSpace < expectedLength) {
+                                throw IOException(
+                                    "Not enough free storage for this soundtrack stem. Required $expectedLength bytes; " +
+                                        "available ${stemDirectory.usableSpace} bytes."
+                                )
+                            }
+
                             val input = context.contentResolver.openInputStream(uri)
                                 ?: throw IllegalStateException("Selected audio could not be opened.")
+                            var importedBytes = 0L
                             input.use { source ->
-                                FileOutputStream(temp).use { target ->
+                                FileOutputStream(partial).use { target ->
                                     val buffer = ByteArray(64 * 1024)
                                     while (true) {
                                         val count = source.read(buffer)
                                         if (count < 0) break
-                                        require(android.os.StatFs(temp.parentFile!!.absolutePath).availableBytes > 0L) {
-                                            "Device storage is exhausted; the incomplete temporary soundtrack was discarded."
+                                        importedBytes = try {
+                                            Math.addExact(importedBytes, count.toLong())
+                                        } catch (overflow: ArithmeticException) {
+                                            throw IOException("Soundtrack byte count exceeded the supported file-system range.", overflow)
+                                        }
+                                        if (expectedLength > 0L && importedBytes > expectedLength) {
+                                            throw IOException("Soundtrack source grew beyond its reported size during import.")
+                                        }
+                                        val availableBytes = stemDirectory.usableSpace
+                                        if (availableBytes < count.toLong()) {
+                                            throw IOException(
+                                                "Soundtrack import stopped because available storage was exhausted. " +
+                                                    "Remaining $availableBytes bytes; next chunk $count bytes."
+                                            )
                                         }
                                         target.write(buffer, 0, count)
                                     }
+                                    target.flush()
                                     target.fd.sync()
                                 }
                             }
-                            CreatorPcmWavReader.inspect(temp)
-                            val projectsRoot = File(context.filesDir, "creator-projects").canonicalFile
-                            val projectRoot = File(projectsRoot, projectId).canonicalFile
-                            require(projectRoot.toPath().startsWith(projectsRoot.toPath())) {
-                                "Soundtrack project path escaped private storage."
+                            if (expectedLength > 0L && importedBytes != expectedLength) {
+                                throw IOException("Soundtrack source changed while it was being imported.")
                             }
-                            val audioDirectory = File(projectRoot, "generated/audio").canonicalFile
-                            require(audioDirectory.toPath().startsWith(projectRoot.toPath())) {
-                                "Soundtrack audio path escaped the project."
-                            }
-                            val stemDirectory = File(audioDirectory, "audio-stems").canonicalFile
-                            require(stemDirectory.toPath().startsWith(audioDirectory.toPath())) {
-                                "Soundtrack stem path escaped the project."
-                            }
-                            if (!stemDirectory.exists() && !stemDirectory.mkdirs()) {
-                                throw IllegalStateException("Could not create the private soundtrack stem directory.")
-                            }
-                            val manifestFile = File(audioDirectory, "soundtrack-manifest.json")
-                            val manifest = if (manifestFile.isFile) {
-                                require(manifestFile.length() in 1..(256 * 1024L)) { "Existing soundtrack manifest is oversized." }
-                                org.json.JSONObject(manifestFile.readText(Charsets.UTF_8)).also {
-                                    require(it.getInt("schema_version") == 1 && it.getString("project_id") == projectId)
-                                }
-                            } else {
-                                org.json.JSONObject().put("schema_version", 1).put("project_id", projectId)
-                            }
-                            val stems = manifest.optJSONArray("stems") ?: org.json.JSONArray()
-                            require(stems.length() < 24) { "This project already has the maximum of 24 soundtrack stems." }
-                            val stemId = "stem-" + UUID.randomUUID().toString().replace("-", "").take(20)
-                            val fileName = "$stemId.wav"
-                            val partial = File(stemDirectory, "$fileName.part")
-                            val destination = File(stemDirectory, fileName)
-                            FileOutputStream(partial).use { output ->
-                                temp.inputStream().use { source -> source.copyTo(output) }
-                                output.fd.sync()
-                            }
-                            require(partial.renameTo(destination)) { "Could not finalize the imported private WAV stem." }
+                            require(importedBytes > 0L) { "Selected soundtrack file is empty." }
+                            CreatorPcmWavReader.inspect(partial)
+                            val stemSha256 = creatorFileSha256(partial)
+                            java.nio.file.Files.move(
+                                partial.toPath(), destination.toPath(),
+                                java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                            )
                             finalStem = destination
+
                             stems.put(
                                 org.json.JSONObject()
                                     .put("id", stemId)
                                     .put("path", "generated/audio/audio-stems/$fileName")
                                     .put("role", soundtrackRole)
                                     .put("size_bytes", destination.length())
-                                    .put("sha256", creatorFileSha256(destination))
+                                    .put("sha256", stemSha256)
                                     .put("owner_approved", true)
                                     .put("rights_reference", rightsReference)
                                     .put("start_frame", 0)
                                     .put("gain", gain.toDouble())
                             )
                             manifest.put("stems", stems)
-                            val manifestTemp = File(audioDirectory, ".soundtrack-manifest.tmp")
                             FileOutputStream(manifestTemp).use { output ->
                                 output.write(manifest.toString().toByteArray(Charsets.UTF_8))
                                 output.fd.sync()
@@ -799,15 +828,15 @@ fun CreatorTimelinePreviewScreen(
                                     java.nio.file.StandardCopyOption.REPLACE_EXISTING
                                 )
                             }
-                            // A new stem invalidates the old audio master; it must be remixed before preview.
                             File(audioDirectory, "narration-master.wav").delete()
                             File(audioDirectory, "narration-mix.wav").delete()
                             stemId to destination.length()
                         } catch (failure: Exception) {
+                            manifestTemp.delete()
                             finalStem?.delete()
                             throw failure
                         } finally {
-                            temp.delete()
+                            partial.delete()
                         }
                     }
                     soundtrackStemCount = withContext(Dispatchers.IO) {
