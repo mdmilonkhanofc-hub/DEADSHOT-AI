@@ -81,6 +81,7 @@ class MasterBrain(
         )
         val state = connectivity()
         val candidates = modelRouter.candidates(groupedRequest)
+        val quotaBlockedFamilies = mutableSetOf<ProviderFamily>()
         if (candidates.isEmpty()) {
             val reason = (modelRouter.route(groupedRequest) as? ModelRouteResult.Unavailable)?.reason
                 ?: "No model provider is permitted for this request."
@@ -89,6 +90,7 @@ class MasterBrain(
 
         var lastFailure: Exception? = null
         for (provider in candidates) {
+            if (provider.family in quotaBlockedFamilies) continue
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             val startedAt = System.nanoTime()
             try {
@@ -105,6 +107,7 @@ class MasterBrain(
             } catch (failure: Exception) {
                 modelRouter.recordFailure(provider.id, failure)
                 lastFailure = failure
+                blockProviderFamilyAfterQuotaFailure(failure, provider.family, quotaBlockedFamilies)
                 if (mustStopFailover(failure)) break
             }
         }
@@ -220,6 +223,7 @@ class MasterBrain(
             group = group ?: ProviderGroupClassifier.classify(requestText)
         )
         val candidates = modelRouter.candidates(request)
+        val quotaBlockedFamilies = mutableSetOf<ProviderFamily>()
         val hasLocal = candidates.any { it.isLocal }
         val hasOnline = candidates.any { !it.isLocal }
         val decision = fastDecisionEngine.classify(
@@ -322,6 +326,7 @@ class MasterBrain(
             } catch (failure: Exception) {
                 modelRouter.recordFailure(provider.id, failure)
                 lastFailure = failure
+                blockProviderFamilyAfterQuotaFailure(failure, provider.family, quotaBlockedFamilies)
                 // Once a stream has reached the UI, another provider must not append a
                 // second answer to the same partial response. Retry only before first text.
                 if (emittedText || mustStopFailover(failure)) break
@@ -353,17 +358,21 @@ class MasterBrain(
     private fun elapsedMillis(startedNanos: Long): Long =
         ((System.nanoTime() - startedNanos).coerceAtLeast(0L) / 1_000_000L)
 
-    private fun mustStopFailover(failure: Exception): Boolean {
-        val type = (failure as? ProviderRequestException)?.type ?: return false
-        // A 429 or billing/quota rejection must not trigger key/project rotation.
-        // Invalid credentials and provider-specific permission failures are isolated to
-        // that slot; another explicitly enabled provider may still be eligible.
-        return type in setOf(
-            ProviderFailureType.RATE_LIMITED,
-            ProviderFailureType.BILLING_OR_QUOTA,
-            ProviderFailureType.INVALID_REQUEST
-        )
+    private fun blockProviderFamilyAfterQuotaFailure(
+        failure: Exception,
+        family: ProviderFamily,
+        blockedFamilies: MutableSet<ProviderFamily>
+    ) {
+        val type = (failure as? ProviderRequestException)?.type ?: return
+        if (type == ProviderFailureType.RATE_LIMITED || type == ProviderFailureType.BILLING_OR_QUOTA) {
+            // Never rotate among sibling keys/projects after a quota or billing rejection.
+            // A different, independently enabled provider family (or Local) may still run.
+            blockedFamilies += family
+        }
     }
+
+    private fun mustStopFailover(failure: Exception): Boolean =
+        (failure as? ProviderRequestException)?.type == ProviderFailureType.INVALID_REQUEST
 
     companion object {
         private const val MAX_PROMPT_CHARS = 24_000
