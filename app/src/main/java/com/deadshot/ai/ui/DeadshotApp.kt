@@ -1574,12 +1574,10 @@ class ProviderSettingsViewModel(
                     )
                 }
             } catch (cancelled: CancellationException) {
-                openRouterConfig.setEnabled(false)
                 mutableState.value = mutableState.value.copy(
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
+                    openRouterEnabled = openRouterConfig.isEnabled(),
                     openRouterChecking = false,
-                    message = "Provider setting update cancelled."
+                    message = "Provider setting update cancelled; the saved provider setting was preserved."
                 )
                 throw cancelled
             } catch (failure: Exception) {
@@ -1604,12 +1602,10 @@ class ProviderSettingsViewModel(
                     message = "Model selection saved; provider remains disabled."
                 )
             } catch (cancelled: CancellationException) {
-                openRouterConfig.setEnabled(false)
                 mutableState.value = mutableState.value.copy(
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
+                    openRouterEnabled = openRouterConfig.isEnabled(),
                     openRouterChecking = false,
-                    message = "Model selection cancelled."
+                    message = "Model selection cancelled; saved provider and model settings were preserved."
                 )
                 throw cancelled
             } catch (failure: Exception) {
