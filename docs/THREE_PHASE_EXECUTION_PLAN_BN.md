@@ -4,7 +4,7 @@
 **Phase 1/2 closeout শাখা:** work/phase-1-2-closeout-fixes  
 **Phase 3 hardening শাখা:** work/phase-3-hardening  
 **Canonical integration target:** execution/three-phase-plan  
-**কোডের ভিত্তি:** `422d8f7af0002b56312ee3d3de46e873797318a8` — work/phase-1-2-gap-closure source snapshot  
+**ঐতিহাসিক Phase 1/2 source baseline:** `422d8f7af0002b56312ee3d3de46e873797318a8` — 29 Dec 2026 snapshot; current implementation branches are listed above  
 **মালিকানাধীন প্রকল্প:** mdmilonkhanofc-hub/DEADSHOT-AI
 
 এই নথিই পরবর্তী কাজের একমাত্র কার্যকর execution plan। আগের সংস্করণ-নির্ভর roadmap, phase count ও execution rule আর প্রযোজ্য নয়। পুরোনো implementation মুছে ফেলা হবে না; প্রয়োজনীয় বিদ্যমান কোড যাচাই করে পুনর্ব্যবহার করা হবে। কোনো feature কেবল নাম, catalog entry, screen বা placeholder থাকার কারণে Complete গণ্য হবে না।
@@ -231,7 +231,7 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 The branch includes targeted tests for role fit, owner-directed turns, Board evidence/verifier/finalization, encrypted-session integration, character presentation and reduced-motion math. These tests have **not been executed** on the working branch. No Gradle build, APK assembly, instrumentation or physical-device verification is claimed. GitHub Actions remains locked and was not dispatched. See `docs/THREE_PHASE_EXECUTION_STATUS.md` and `docs/PHASE_EXECUTION_LEDGER.md` for the exact open gates.
 
 ### Phase gate
-This work is a source-level implementation increment. The acceptance register remains 0/3. Complete exact-head tests/build/review/device evidence before accepting Phase 1 or 2; Phase 3 remains blocked until both are accepted.
+This work is a source-level implementation increment. The acceptance register remains 0/3. Complete exact-head tests/build/review/device evidence before accepting Phase 1 or 2. Phase 3 was historically blocked at the time of this 29 Dec update; the owner-approved sequencing amendment dated 30 Dec permits Phase 3 implementation on its separate branch without waiving Phase 1/2 acceptance.
 
 
 ---
