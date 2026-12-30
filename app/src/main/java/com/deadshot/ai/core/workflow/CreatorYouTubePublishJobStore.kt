@@ -270,24 +270,26 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             "YouTube publish job exceeds the encrypted journal size limit."
         }
         val temp = File.createTempFile(".publish-", ".tmp", directory)
-        var encrypted: ByteArray? = null
         try {
-            encrypted = protector.encrypt(plaintext)
-            require(encrypted.size in MIN_ENCRYPTED_JOB_BYTES..MAX_ENCRYPTED_JOB_BYTES) {
-                "Encrypted YouTube publish job exceeds the journal size limit."
-            }
-            FileOutputStream(temp).use {
-                it.write(encrypted)
-                it.fd.sync()
-            }
+            val encrypted = protector.encrypt(plaintext)
             try {
-                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                require(encrypted.size in MIN_ENCRYPTED_JOB_BYTES..MAX_ENCRYPTED_JOB_BYTES) {
+                    "Encrypted YouTube publish job exceeds the journal size limit."
+                }
+                FileOutputStream(temp).use {
+                    it.write(encrypted)
+                    it.fd.sync()
+                }
+                try {
+                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+            } finally {
+                encrypted.fill(0)
             }
         } finally {
             plaintext.fill(0)
-            encrypted?.fill(0)
             if (temp.exists()) temp.delete()
         }
     }
