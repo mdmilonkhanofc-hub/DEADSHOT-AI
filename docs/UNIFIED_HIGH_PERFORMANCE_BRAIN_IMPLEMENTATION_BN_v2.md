@@ -40,10 +40,13 @@ Groq declares support for all four groups. It is not a second Gemini key and doe
 
 Provider model catalogue ও availability পরিবর্তনশীল। Settings-এ model ID owner-editable। Default model-এর জন্য workload-specific Interactions thinking level ব্যবহৃত হয়: Group 1 minimal, Group 2 high, Group 3/4 medium, independent review medium। Custom model ID-তে unsupported thinking level পাঠানো হয় না। Image input কেবল Group 4 slot এবং curated multimodal model allowlist-এ অনুমোদিত। অজানা/custom model ID-কে image-capable ধরে নেওয়া হয় না।
 
+Gemini Developer API REST call uses `POST https://generativelanguage.googleapis.com/v1beta/interactions`, the `x-goog-api-key` header and `store=false`; the API key is bound to its Google AI Studio project. This is distinct from Vertex AI's project/location endpoint. Five Gemini slots use separate owner-provided key/project pairs.
+
 References:
 - https://ai.google.dev/gemini-api/docs/get-started
 - https://docs.cloud.google.com/gemini/platform/models/google-models
 - https://docs.cloud.google.com/gemini/platform/models/gemini/choosing-a-model
+- https://docs.cloud.google.com/gemini/platform/models/capabilities/thinking
 
 ## 2. Account, key, privacy and spend controls
 
