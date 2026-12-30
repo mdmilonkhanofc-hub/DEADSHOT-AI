@@ -4,6 +4,7 @@ import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.media.CreatorNarrationBeat
 import com.deadshot.ai.core.media.CreatorNarrationRole
 import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
+import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorTimelineCanvas
 import com.deadshot.ai.core.media.CreatorTimelineClip
 import com.deadshot.ai.core.media.CreatorTimelineProject
@@ -88,6 +89,28 @@ class CreatorTimelineEditorSkillTest {
         assertEquals(project, store.load(project.id))
     }
 
+    @Test
+    fun previewApprovalRequiresHostConfirmedExactTaskBeforeSavingReceipt() = runBlocking {
+        val root = temporary.newFolder("creator-preview-approval")
+        val store = CreatorTimelineProjectStore(root, protector)
+        val approval = CreatorPreviewApprovalStore(root, protector)
+        val project = sampleProject()
+        val timelineHash = store.save(project)
+        val skill = skill(root, store, approval)
+        val task = BrainTask(
+            id = "preview-approval-without-owner",
+            instruction = "WORKFLOW: project-edit-001\\nTIMELINE_OPERATION: approve_preview\\n" +
+                "EXPECTED_TIMELINE_SHA256: $timelineHash\\n" +
+                "EXPECTED_PREVIEW_SHA256: ${"0".repeat(64)}",
+            skillId = "creator_timeline_editor",
+            requiresApproval = true,
+            ownerApproved = false
+        )
+
+        assertTrue(skill.execute(task).isFailure)
+        assertEquals(null, approval.load(project.id))
+    }
+
     private fun skill(root: java.io.File, store: CreatorTimelineProjectStore, approval: CreatorPreviewApprovalStore) =
         CreatorTimelineEditorSkill(
             profile = ProfessionalSkillProfile(
@@ -97,7 +120,8 @@ class CreatorTimelineEditorSkillTest {
             ),
             projectsRootDirectory = root,
             timelineStore = store,
-            previewApprovalStore = approval
+            previewApprovalStore = approval,
+            previewArtifactStore = CreatorPreviewArtifactStore(root, protector)
         )
 
     private fun sampleProject() = CreatorTimelineProject(
