@@ -2,13 +2,14 @@
 
 Single-owner, Bengali-first Android personal assistant.
 
-- **Working implementation branch:** `work/phase-1-2-gap-closure`
+- **Active Phase 3 implementation branch:** `work/phase-3-hardening`
+- **Phase 1/2 closeout branch:** `work/phase-1-2-closeout-fixes`
 - **Canonical integration target:** `execution/three-phase-plan`
 - **Three-phase plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`
-- **Status:** `docs/THREE_PHASE_EXECUTION_STATUS.md`
+- **Execution status:** `docs/THREE_PHASE_EXECUTION_STATUS.md`
 - **Execution ledger:** `docs/PHASE_EXECUTION_LEDGER.md`
 - **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`
-- **Application source baseline:** `422d8f7af0002b56312ee3d3de46e873797318a8` (29 Dec 2026; subsequent branch commits only update documents).
+- **Third-party inventory / SBOM / release gates:** `docs/THIRD_PARTY_COMPONENTS_AND_RELEASE_GATES.md`
 
 ## Product invariants
 
@@ -31,7 +32,7 @@ Single-owner, Bengali-first Android personal assistant.
 
 The source contains one MasterBrain/ModelRouter, specialist role/skill/engine wiring, bounded worker execution and timeout/cancellation/scope/nonce/receipt controls; persisted Normal/Dark character mode; bilingual owner command handling; Debate with owner-reviewed evidence and encrypted Android Keystore persistence; and character-aware TTS identity policy.
 
-Phase 1 is **not accepted**. Exact-head test/build, independent review, Android 11+ Keystore recovery, real Bangla voice inventory and audible Normal/Dark distinction still require evidence.
+Phase 1 is **NOT ACCEPTED**. Exact-head test/build, independent review, Android 11+ Keystore recovery, real Bangla voice inventory and audible Normal/Dark distinction still require evidence.
 
 ## Phase 2 Board Room source implementation
 
@@ -47,16 +48,40 @@ The UI includes agenda state, attached evidence IDs, owner decisions/dissent/ope
 
 Dark capabilities remain bounded to owner-supplied defensive indicator/advisory triage, heuristic static source/config review, 19 offline defensive text analyzers, supplied-log triage and scoped owner-approved GitHub operations. This is not full SAST, live penetration testing, arbitrary network scanning or arbitrary local shell/build execution.
 
+Phase 2 is **NOT ACCEPTED** until exact-head tests/build, complete Board review, accessibility checks and Android 11+ physical-device evidence are recorded.
+
+## Phase 3 hardening implementation
+
+The owner explicitly authorized Phase 3 implementation to begin before Phase 1 and Phase 2 acceptance. Current source hardening includes:
+
+- Creator project decryption fails closed when its existing Keystore key is missing; it does not generate a replacement key while reading old ciphertext.
+- API-key vault operations are serialized across instances and use unique temporary files plus atomic replacement.
+- Encrypted memory, Board, Debate, workflow-approval, scheduled-task, MCP configuration and owner-authority persistence now share process-wide locks across instances. Existing encrypted records are not overwritten by a replacement Keystore key after key loss; temporary files are unique and cleaned up.
+- Owner instructions above 8,000 characters and rendered workflow prompts above 12,000 characters are rejected instead of silently truncated.
+- Google Identity Services OAuth dependency is declared for the existing YouTube authorization client; tokens remain memory-only.
+- Release signing reads owner-supplied environment variables and refuses release signing without an external keystore and all required values. No signing secret is stored in source control.
+- Final manual-only CI is configured to generate a CycloneDX aggregate dependency SBOM and checksum it with the build artifact.
+
+Phase 3 is **IN PROGRESS — NOT ACCEPTED**. These are source changes and configured checks, not proof of a successful build, executed test, resolved SBOM review or device acceptance.
+
 ## Phase state
 
 | Phase | State |
 |---|---|
 | 1 — Core intelligence, specialist agents, Normal/Dark and Debate | Source foundation present — **NOT ACCEPTED** |
-| 2 — Character teams, multi-skill agents, animated Chat and Board Meeting | Gap-closure source implementation on work branch — **NOT ACCEPTED** |
-| 3 — Hardening, device acceptance and release | **BLOCKED** until Phases 1 and 2 are separately accepted |
+| 2 — Character teams, multi-skill agents, animated Chat and Board Meeting | Gap-closure source implementation — **NOT ACCEPTED** |
+| 3 — Hardening, device acceptance and release | **IN PROGRESS — NOT ACCEPTED** under owner-approved sequencing amendment |
 
-## Verification boundary
+## Verification boundary and release gate
 
-JVM tests, Gradle compile, debug APK assembly, Android instrumentation and Android 11+ physical-device acceptance have **NOT RUN** on the current working branch. Offline Bangla voice timbres, Keystore process-death recovery, TalkBack order, caption timing, Power Saver/thermal behavior and sustained frame pacing remain **NOT VERIFIED** on the target phone.
+- Targeted JVM tests: **NOT RUN** on the current Phase 3 HEAD.
+- Gradle compile: **NOT RUN**.
+- Debug APK assembly: **NOT RUN**.
+- Android instrumentation: **NOT RUN**.
+- Android 11/API 30 physical-device acceptance: **NOT RUN**.
+- Eight distinct offline Bangla TTS voices, Keystore hardware properties/recovery, TalkBack order, caption timing, Power Saver/thermal behaviour, low-memory recovery and sustained frame pacing: **NOT VERIFIED**.
+- CycloneDX SBOM task and artifact checksums are configured in the manual workflow, but have not been generated or reviewed.
+- Release signing credentials/keystore, signature verification, install/upgrade and rollback evidence are not present.
+- GitHub Actions remains intentionally locked until all three phases and pre-CI reviews are complete and frozen. The final workflow is manual-only; no Actions run is claimed.
 
-GitHub Actions remains intentionally locked until all three phases and pre-CI reviews are complete. No phase is marked complete based on source changes alone.
+Phase 1 and Phase 2 remain independently unaccepted. Phase 3 implementation does not waive their acceptance gates. See `docs/THREE_PHASE_EXECUTION_STATUS.md`, `docs/PHASE_EXECUTION_LEDGER.md` and `docs/THIRD_PARTY_COMPONENTS_AND_RELEASE_GATES.md` for current blockers.
