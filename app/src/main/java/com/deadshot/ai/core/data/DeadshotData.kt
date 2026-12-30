@@ -38,6 +38,10 @@ interface ChatMessageDao {
 
     @Query("SELECT * FROM chat_messages ORDER BY createdAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<ChatMessageEntity>>
+
+    /** Full chronological conversation history for model context; no fixed row-count cap. */
+    @Query("SELECT * FROM chat_messages WHERE conversationId = 'default' ORDER BY createdAt ASC")
+    suspend fun loadConversationHistory(): List<ChatMessageEntity>
 }
 
 @Dao
@@ -84,6 +88,19 @@ class ChatRepository(private val dao: ChatMessageDao) {
                 ChatMessage(it.id, it.role, it.content, it.createdAt, it.source)
             }
         }
+
+    /**
+     * Return the entire persisted default conversation as chronological context.
+     * The UI's recent-message window is deliberately separate from model history.
+     * No arbitrary row, token or character truncation is applied here.
+     */
+    suspend fun fullConversationHistory(): String = buildString {
+        dao.loadConversationHistory().forEach { message ->
+            append('[').append(message.role.uppercase()).append("] ")
+            appendLine(message.content)
+            appendLine()
+        }
+    }.trimEnd()
 
     suspend fun add(role: String, content: String, source: String) {
         dao.insert(
