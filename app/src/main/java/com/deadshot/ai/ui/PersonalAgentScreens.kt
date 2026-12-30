@@ -794,6 +794,9 @@ fun PersonalAgentBoardroomScreen(
     var starting by rememberSaveable { mutableStateOf(false) }
     val session = runtimeState.session
     val active = session?.activeAgentId?.let(directory::findAgent)
+    val meetingActive = session?.status == AgentBoardroomStatus.DISCUSSING ||
+        session?.status == AgentBoardroomStatus.SUMMARIZING
+    val setupEnabled = !starting && !meetingActive
 
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -825,7 +828,7 @@ fun PersonalAgentBoardroomScreen(
                     selected = mode == value,
                     onClick = { mode = value },
                     label = { Text(label) },
-                    enabled = !starting && session?.status !in setOf(AgentBoardroomStatus.DISCUSSING, AgentBoardroomStatus.SUMMARIZING)
+                    enabled = setupEnabled
                 )
             }
         }
@@ -853,7 +856,7 @@ fun PersonalAgentBoardroomScreen(
             }
         }
 
-        val running = starting || session?.status in setOf(AgentBoardroomStatus.DISCUSSING, AgentBoardroomStatus.SUMMARIZING)
+        val running = starting || meetingActive
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = {
@@ -929,16 +932,22 @@ fun PersonalAgentBoardroomScreen(
                         }
                     }
                 }
-            }
-            current.chairpersonSummary?.let { summary ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("MAIN BRAIN · CHAIRPERSON SUMMARY", fontWeight = FontWeight.Bold)
-                        Text(summary, style = MaterialTheme.typography.bodyMedium)
+                current.chairpersonSummary?.let { summary ->
+                    item(key = "chairperson-summary") {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("MAIN BRAIN · CHAIRPERSON SUMMARY", fontWeight = FontWeight.Bold)
+                                Text(summary, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+                current.error?.let { error ->
+                    item(key = "boardroom-error") {
+                        Text(error, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
-            current.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         } ?: Text(
             "Boardroom এখনো শুরু হয়নি। Topic লিখে NORMAL, DARK অথবা MIXED roster চালু করুন।",
             modifier = Modifier.weight(1f),
