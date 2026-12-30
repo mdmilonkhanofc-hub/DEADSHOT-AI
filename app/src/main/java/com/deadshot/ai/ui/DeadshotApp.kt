@@ -2868,7 +2868,11 @@ private fun ChatScreen(
     ) { result ->
         if (result[Manifest.permission.RECORD_AUDIO] == true) {
             vm.setVoiceModeEnabled(true)
-            audioVm.startListening(context)
+            if (audioRuntime.asrInstalled && audioRuntime.wakeWordInstalled) {
+                audioVm.startListening(context)
+            } else {
+                audioVm.setMessage("Microphone permission granted. Voice Mode চালু আছে; listening শুরু করতে Settings থেকে verified Whisper ও Wake Word model install করুন।")
+            }
         } else {
             audioVm.setMessage("মাইক্রোফোন অনুমতি না থাকায় voice listening শুরু হয়নি। Android Settings থেকে permission দিয়ে Voice Mode আবার চালু করুন।")
         }
@@ -2882,23 +2886,25 @@ private fun ChatScreen(
             return@LaunchedEffect
         }
         if (listening) return@LaunchedEffect
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            if (!autoStartPermissionRequested) {
+                autoStartPermissionRequested = true
+                val requested = buildList {
+                    add(Manifest.permission.RECORD_AUDIO)
+                    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                }.toTypedArray()
+                microphonePermissionLauncher.launch(requested)
+            }
+            return@LaunchedEffect
+        }
+        autoStartPermissionRequested = true
         if (!audioRuntime.asrInstalled || !audioRuntime.wakeWordInstalled) {
             audioVm.setMessage("Voice Mode চালু আছে, কিন্তু verified Whisper/Wake Word model install না হওয়া পর্যন্ত microphone auto-start হবে না। Settings থেকে voice models install করুন।")
             return@LaunchedEffect
         }
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            autoStartPermissionRequested = true
-            audioVm.startListening(context)
-        } else if (!autoStartPermissionRequested) {
-            autoStartPermissionRequested = true
-            val requested = buildList {
-                add(Manifest.permission.RECORD_AUDIO)
-                if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-            }.toTypedArray()
-            microphonePermissionLauncher.launch(requested)
-        }
+        audioVm.startListening(context)
     }
     val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
     val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
