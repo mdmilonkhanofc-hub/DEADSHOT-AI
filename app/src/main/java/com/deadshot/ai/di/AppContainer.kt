@@ -42,6 +42,10 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishCoordinator
 import com.deadshot.ai.core.agent.SkillBackedSpecialistWorkerAdapter
+import com.deadshot.ai.core.agent.PersonalAgentCatalog
+import com.deadshot.ai.core.agent.PersonalAgentCommandRouter
+import com.deadshot.ai.core.agent.PersonalAgentConversationRuntime
+import com.deadshot.ai.core.agent.EncryptedPersonalAgentMemoryStore
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.DataSensitivity
@@ -293,6 +297,7 @@ class AppContainer(context: Context) {
         BoardMeetingPlaybackSynchronizer(boardMeetingController)
     }
     private val chats = ChatRepository(database.messages())
+    val personalAgentMemoryStore = EncryptedPersonalAgentMemoryStore(context.applicationContext)
     private val notes = LocalNoteRepository(database.notes())
     val professionalSkillProfiles =
         ProfessionalSkillReadinessPolicy.applyAll(ProfessionalSkillCatalog.runtimeProfiles())
@@ -325,6 +330,7 @@ class AppContainer(context: Context) {
         creatorProjectsRoot, youtubePublishJobStore, youtubeApiClient
     )
     val professionalSkillRegistry = SkillRegistry()
+    val personalAgentDirectory = PersonalAgentCatalog.Directory(professionalSkillRegistry)
     val dynamicSkillRegistry = DynamicSkillRegistry(context.applicationContext, professionalSkillRegistry)
     val dynamicAgentRegistry = DynamicAgentRegistry(
         context.applicationContext,
@@ -615,6 +621,16 @@ class AppContainer(context: Context) {
         mcpGateway = mcpToolGateway,
         motionRuntime = motionRuntime,
         skillMotionBindings = professionalSkillMotionBindings
+    )
+    val personalAgentCommandRouter = PersonalAgentCommandRouter(
+        directory = personalAgentDirectory,
+        workflowExecutor = commandDrivenWorkflowExecutor,
+        brain = masterBrain
+    )
+    val personalAgentConversationRuntime = PersonalAgentConversationRuntime(
+        router = personalAgentCommandRouter,
+        speech = speechOutput,
+        memory = personalAgentMemoryStore
     )
 
     private val execution = ExecutionController(
