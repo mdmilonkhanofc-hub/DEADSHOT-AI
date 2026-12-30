@@ -79,6 +79,13 @@ class TaskOrchestrator(
             )
         }
 
+        // Dynamic Skill manifests may require a more restrictive data scope than
+        // the caller requested. Never allow a task to downgrade that manifest policy.
+        val requiredSensitivity = dynamicSkillGate?.requiredSensitivity(task.skillId)
+        val effectiveTask = task.copy(
+            sensitivity = mostRestrictiveSensitivity(task.sensitivity, requiredSensitivity)
+        )
+
         // Only the encrypted owner-controlled grant can delegate non-payment
         // operations. Model text, planner metadata and remote tool output cannot
         // enable or expand that grant.
@@ -91,7 +98,7 @@ class TaskOrchestrator(
             semanticContext,
             standingAuthority
         )
-        val approvalRequired = requiresOwnerApproval(task, standingAuthority)
+        val approvalRequired = requiresOwnerApproval(effectiveTask, standingAuthority)
         if (approvalRequired && !ownerApproved) {
             return BrainTaskResult(task.id, TaskStatus.NEEDS_APPROVAL, "Owner approval is required before execution.")
         }
@@ -100,7 +107,7 @@ class TaskOrchestrator(
             ?: return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Requested skill is not registered.")
 
         return try {
-            val executionTask = task.copy(ownerApproved = ownerApproved || delegated)
+            val executionTask = effectiveTask.copy(ownerApproved = ownerApproved || delegated)
             val output = skill.execute(executionTask).getOrElse { failure ->
                 if (failure is CancellationException) throw failure
                 return BrainTaskResult(
@@ -146,6 +153,18 @@ class TaskOrchestrator(
         } catch (error: Exception) {
             BrainTaskResult(task.id, TaskStatus.FAILED, error.message ?: "Unexpected skill error.")
         }
+    }
+
+    private fun mostRestrictiveSensitivity(
+        requested: DataSensitivity,
+        required: DataSensitivity?
+    ): DataSensitivity {
+        fun rank(value: DataSensitivity): Int = when (value) {
+            DataSensitivity.PUBLIC -> 0
+            DataSensitivity.PERSONAL -> 1
+            DataSensitivity.CONFIDENTIAL -> 2
+        }
+        return if (required == null || rank(requested) >= rank(required)) requested else required
     }
 
     private companion object {
