@@ -4,11 +4,11 @@ from __future__ import annotations
 import argparse, json, shutil
 from pathlib import Path
 
-QWEN_REPO = "gguf/Qwen3.5-2B-GGUF"
-QWEN_REVISION = "19bb3a8fe3d2976d563e3c61e69c75e61806f2bc"
-QWEN_FILE = "qwen3.5-2b-Q4_K_M.gguf"
+QWEN_REPO = "Qwen/Qwen2.5-1.5B-Instruct-GGUF"
+QWEN_REVISION = "91cad51170dc346986eccefdc2dd33a9da36ead9"
+QWEN_FILE = "qwen2.5-1.5b-instruct-q5_k_m.gguf"
 QWEN_URL = "https://huggingface.co/" + QWEN_REPO + "/resolve/" + QWEN_REVISION + "/" + QWEN_FILE
-QWEN_SHA256 = "9a3d0aa6c920f096441139b6a254542da855223fdad06855ea00c6c087fd713d"
+QWEN_SHA256 = "b46661073c18e5b56a41fa320975f866a00def1ff08feef4718e013258896f8c"
 
 def build_manifest() -> dict:
     return {
@@ -16,12 +16,15 @@ def build_manifest() -> dict:
         "assets_are_bundled": False,
         "total_size_bytes": 0,
         "models": [{
-            "id": "qwen35", "name": "Qwen3.5-2B Q4_K_M", "role": "master_brain",
+            "id": "qwen25", "name": "Qwen2.5-1.5B-Instruct Q5_K_M", "role": "master_brain",
             "license": "Apache-2.0", "file": QWEN_FILE, "download_url": QWEN_URL,
             "source_repository": QWEN_REPO, "source_revision": QWEN_REVISION,
-            "sha256": QWEN_SHA256, "minimum_size_bytes": 1_000 * 1024 * 1024,
+            "sha256": QWEN_SHA256, "exact_size_bytes": 1_285_494_304,
+            "minimum_size_bytes": 1_000 * 1024 * 1024,
             "maximum_size_bytes": 1_500 * 1024 * 1024,
-            "native_context_from_model_card": 262144, "app_context_profile": 2048,
+            "native_context_from_model_card": 32768,
+            "app_context_profiles": [2048, 4096, 8192, 16384, 32768],
+            "app_context_profile": "largest_ram_admitted",
             "runtime_status": "OWNER_DOWNLOAD_REQUIRED_DEVICE_BENCHMARK_REQUIRED"
         }],
         "notice": "No model weights are bundled. The local Qwen runtime is text-only; image understanding uses separate, explicitly approved lightweight OCR or online providers."

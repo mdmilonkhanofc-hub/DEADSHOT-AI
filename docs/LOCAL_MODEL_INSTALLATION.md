@@ -1,20 +1,38 @@
 # Local Qwen2.5-1.5B-Instruct Text Master Brain
 
-The local inference engine uses a pinned llama.cpp Android NDK build for ARM64. No GGUF weights are packaged in the APK.
+The local inference path uses the repository's pinned llama.cpp Android NDK/JNI adapter for ARM64. The model is not bundled in the APK. Model weights are downloaded only after an explicit owner action from Settings.
 
 ## On-device installation
 
-1. Open Settings → Local Master Brain.
-2. Tap Download Qwen2.5-1.5B-Instruct Q5_K_M text model. The app resumes downloads using HTTP Range where supported, checks Content-Range and file size, validates the GGUF header, verifies the pinned file SHA-256, then atomically swaps the file into app-private storage.
-3. Tap Load local Master Brain. The runtime checks available RAM and model integrity before llama.cpp loads the text model. It does not auto-load on app start.
-4. The local Qwen engine is text-only. It does not download, map, initialize or execute a separate vision projector or image model. Image/screen understanding must use an independently consented OCR or online provider path; raw screen frames must never be forwarded automatically.
-5. The app never includes GGUF weights in the APK and never silently routes local/private prompts to a cloud provider. Local inference is marked ready only after native model loading succeeds.
+1. Install the APK normally.
+2. Open Settings → Local Master Brain.
+3. Tap **Download Qwen2.5-1.5B-Instruct Q5_K_M**. The app downloads an immutable Hugging Face revision using HTTP Range where supported. The pinned artifact is 1,285,494,304 bytes.
+4. A completed transfer is accepted only after HTTP range/length checks, the GGUF header check and the pinned SHA-256 pass. Installation uses an app-private temporary file and an atomic replacement/rollback; interrupted downloads remain resumable.
+5. Tap **Load**. The app checks model integrity and current Android memory pressure before native initialization. It chooses the largest supported Qwen context from 32K, 16K, 8K, 4K or 2K that fits the current RAM snapshot while preserving foreground UI, other-skill and active audio-worker reserves. If even 2K does not fit, loading fails with a memory diagnostic.
+6. The native loader applies and verifies the selected context override for this exact Qwen model. K/V cache uses Q8_0. Other imported GGUF models retain their own metadata but are capped at a 4K mobile context until their architecture and memory profile are explicitly validated.
+7. Qwen2.5-1.5B-Instruct documents a 32,768-token context window and 8,192-token maximum generation. The application does not force 32K when available RAM is insufficient; it selects the largest profile admitted by the device's current memory. Native inference clamps the requested output length to the actual remaining context after the system prompt, user prompt and preserved conversation.
+8. The local model is text-only. It does not download, map, initialize or execute a separate vision projector or image model. Vision remains in the separately configured system.
+9. The app never includes GGUF weights in the APK, never auto-downloads on first launch and never silently routes local/private prompts to a cloud provider.
 
-## Pinned upstream source material
+## Pinned upstream model artifact
 
-- Qwen text model: repository `Qwen/Qwen2.5-1.5B-Instruct-GGUF`, file `qwen2.5-1.5b-instruct-q5_k_m.gguf`, upstream download ref `main`, SHA-256 `b46661073c18e5b56a41fa320975f866a00def1ff08feef4718e013258896f8c`. The runtime verifies the exact file bytes; the URL itself follows the upstream `main` ref, not an immutable commit.
-- llama.cpp native engine commit: `2d69dd657e5ef863759e435e42feed3bcbf01dff`. CI prepares this exact source into `.ci/llama.cpp`; source is not copied as a floating Git submodule.
+- Repository: `Qwen/Qwen2.5-1.5B-Instruct-GGUF`
+- Revision: `91cad51170dc346986eccefdc2dd33a9da36ead9`
+- File: `qwen2.5-1.5b-instruct-q5_k_m.gguf`
+- Quantization: `Q5_K_M`
+- Exact size: `1,285,494,304` bytes
+- SHA-256: `b46661073c18e5b56a41fa320975f866a00def1ff08feef4718e013258896f8c`
+- License: Apache-2.0
 
-## Device constraints
+## Native adapter
 
-The runtime targets ARM64/API 30+ and uses CPU inference. The default text context is a conservative 2K mobile profile. A hard 4K ceiling is available only when the full RAM preflight admits it. The estimate includes a conservative 64 KiB per-token KV-cache reserve, model working-set allowance, native/runtime headroom, foreground UI reserve and concurrent audio workers. GGUF file length is not treated as resident RAM. The RAM estimate is a preflight only; native allocation and actual device performance remain the final authority.
+- llama.cpp commit: `2d69dd657e5ef863759e435e42feed3bcbf01dff`
+- Android API: 30+; ABI: `arm64-v8a`; CPU inference.
+- Existing Kotlin `LocalLlamaProvider` → `LocalLlamaRuntime` → `InferenceEngine` JNI adapter is reused.
+- Native load progress comes from llama.cpp `llama_model_params.progress_callback`; it is not a timer-based estimate.
+- K/V cache uses `GGML_TYPE_Q8_0`. The selected Qwen context is applied through the `qwen2.context_length` metadata override and verified before native context allocation.
+- No extra inference runtime or vision adapter is required.
+
+## Memory behavior
+
+The admission estimate includes the pinned model file, mmap working-set headroom, the Q8 K/V cache estimate, native runtime, a 96 MiB UI reserve, a 384 MiB reserve for other skills, and active audio-worker overhead. Qwen context admission is recomputed from Android's current `availMem` at load time. GGUF file length is not treated as resident RAM. The estimate is a preflight only; Android's allocator remains authoritative.
