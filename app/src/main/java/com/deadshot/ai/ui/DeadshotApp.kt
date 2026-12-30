@@ -82,6 +82,9 @@ import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.AudioModelPackInstaller
 import com.deadshot.ai.core.audio.AudioMonitoringPreferences
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
+import com.deadshot.ai.core.audio.VoiceModeCommand
+import com.deadshot.ai.core.audio.VoiceModeStore
+import com.deadshot.ai.core.character.CharacterRegistry
 import com.deadshot.ai.core.data.ChatMessage
 import com.deadshot.ai.core.data.ChatRepository
 import com.deadshot.ai.core.execution.ExecutionController
@@ -225,7 +228,9 @@ class ChatViewModel(
     private val boardMeetingWorkerCoordinator: BoardMeetingWorkerCoordinator,
     private val boardRosterResolver: BoardRosterResolver,
     private val boardMeetingVerifier: BoardMeetingVerifier,
-    private val speechOutput: AndroidSpeechOutput
+    private val speechOutput: AndroidSpeechOutput,
+    private val voiceModeStore: VoiceModeStore? = null,
+    private val characterRegistry: CharacterRegistry? = null
 ) : ViewModel() {
     val messages: StateFlow<List<ChatMessage>> = chats.observeRecent().stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
@@ -239,6 +244,7 @@ class ChatViewModel(
     val debateState = debateRuntime.state
     val characterMode = characterModeStore.mode
     val boardMeetings = boardMeetingController.sessionSnapshots
+    val voiceModeEnabled: StateFlow<Boolean> = voiceModeStore?.enabled ?: MutableStateFlow(false)
     private val mutableBusy = MutableStateFlow(false)
     private val mutableStreamingText = MutableStateFlow("")
     val streamingText = mutableStreamingText.asStateFlow()
@@ -353,6 +359,36 @@ class ChatViewModel(
                     }
                 }
             }
+        }
+    }
+
+    fun setVoiceModeEnabled(enabled: Boolean) {
+        val store = voiceModeStore ?: return
+        if (!store.setEnabled(enabled)) {
+            viewModelScope.launch {
+                chats.add("assistant", "Voice mode setting সংরক্ষণ করা যায়নি।", "voice-mode-error")
+            }
+            return
+        }
+        if (!enabled) speechOutput.stopPlayback()
+    }
+
+    fun stopVoiceOutput() {
+        speechOutput.stopPlayback()
+    }
+
+    private fun speakIfVoiceEnabled(text: String) {
+        if (voiceModeStore?.enabled?.value != true || text.isBlank()) return
+        val characterId = characterModeStore.mode.value.characterId
+        val profile = characterRegistry?.find(characterId)
+        viewModelScope.launch {
+            speechOutput.speak(
+                text = text,
+                languageTag = "bn-BD",
+                characterId = characterId,
+                voiceProfileId = profile?.voiceProfileId ?: characterId,
+                speakerId = profile?.speakerId ?: "speaker.$characterId"
+            )
         }
     }
 
@@ -999,6 +1035,24 @@ class ChatViewModel(
                 chats.add("user", input, "chat")
                 motionRuntime.dispatch(MotionEvent(taskId, 1, MotionEventType.REQUEST_RECEIVED))
 
+                val requestedVoiceMode = VoiceModeCommand.parse(input)
+                if (requestedVoiceMode != null) {
+                    val store = voiceModeStore
+                        ?: error("Voice mode storage is not configured.")
+                    check(store.setEnabled(requestedVoiceMode)) {
+                        "Voice mode preference could not be saved."
+                    }
+                    val confirmation = if (requestedVoiceMode) {
+                        "ভয়েস মোড চালু হয়েছে। মাইক্রোফোনের জন্য Android permission ও verified voice model প্রয়োজন।"
+                    } else {
+                        "ভয়েস মোড বন্ধ হয়েছে। এখন থেকে টেক্সটে কথোপকথন চলবে।"
+                    }
+                    chats.add("assistant", confirmation, "voice-mode")
+                    if (requestedVoiceMode) speakIfVoiceEnabled(confirmation) else speechOutput.stopPlayback()
+                    motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
+                    return@launch
+                }
+
                 val requestedCharacterMode = characterModeStore.applyOwnerCommand(input)
                 if (requestedCharacterMode != null) {
                     chats.add(
@@ -1151,6 +1205,7 @@ class ChatViewModel(
                     "assistant", answer,
                     if (reply.verified) "verified-local-execution" else "assistant-response"
                 )
+                speakIfVoiceEnabled(answer)
                 mutableStreamingText.value = ""
                 if (reply.verified) {
                     motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.VERIFICATION_STARTED))
@@ -2805,14 +2860,43 @@ private fun ChatScreen(
     val memoryRuntime by memoryVm.state.collectAsStateWithLifecycle()
     val mcpRuntime by mcpVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
+    val voiceModeEnabled by vm.voiceModeEnabled.collectAsStateWithLifecycle()
     val network by vm.connectivity.collectAsStateWithLifecycle()
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
         if (result[Manifest.permission.RECORD_AUDIO] == true) {
+            vm.setVoiceModeEnabled(true)
             audioVm.startListening(context)
         } else {
-            audioVm.setMessage("মাইক্রোফোন অনুমতি না থাকায় voice listening শুরু হয়নি।")
+            audioVm.setMessage("মাইক্রোফোন অনুমতি না থাকায় voice listening শুরু হয়নি। Android Settings থেকে permission দিয়ে Voice Mode আবার চালু করুন।")
+        }
+    }
+    var autoStartPermissionRequested by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(voiceModeEnabled, audioRuntime.asrInstalled, audioRuntime.wakeWordInstalled) {
+        if (!voiceModeEnabled) {
+            autoStartPermissionRequested = false
+            if (listening) audioVm.stopListening(context)
+            vm.stopVoiceOutput()
+            return@LaunchedEffect
+        }
+        if (listening) return@LaunchedEffect
+        if (!audioRuntime.asrInstalled || !audioRuntime.wakeWordInstalled) {
+            audioVm.setMessage("Voice Mode চালু আছে, কিন্তু verified Whisper/Wake Word model install না হওয়া পর্যন্ত microphone auto-start হবে না। Settings থেকে voice models install করুন।")
+            return@LaunchedEffect
+        }
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            autoStartPermissionRequested = true
+            audioVm.startListening(context)
+        } else if (!autoStartPermissionRequested) {
+            autoStartPermissionRequested = true
+            val requested = buildList {
+                add(Manifest.permission.RECORD_AUDIO)
+                if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            }.toTypedArray()
+            microphonePermissionLauncher.launch(requested)
         }
     }
     val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
@@ -3071,19 +3155,24 @@ private fun ChatScreen(
                     IconButton(
                         enabled = listening || !busy,
                         onClick = {
-                            if (listening) {
+                            if (listening || voiceModeEnabled) {
+                                vm.setVoiceModeEnabled(false)
                                 audioVm.stopListening(context)
-                            } else if (
-                                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                PackageManager.PERMISSION_GRANTED
-                            ) {
-                                audioVm.startListening(context)
                             } else {
-                                val requested = buildList {
-                                    add(Manifest.permission.RECORD_AUDIO)
-                                    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-                                }.toTypedArray()
-                                microphonePermissionLauncher.launch(requested)
+                                vm.setVoiceModeEnabled(true)
+                                if (
+                                    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                    PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    audioVm.startListening(context)
+                                } else {
+                                    autoStartPermissionRequested = true
+                                    val requested = buildList {
+                                        add(Manifest.permission.RECORD_AUDIO)
+                                        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                                    }.toTypedArray()
+                                    microphonePermissionLauncher.launch(requested)
+                                }
                             }
                         }
                     ) {
