@@ -12,8 +12,8 @@ internal object LocalModelMemoryBudget {
     private const val MINIMUM_AVAILABLE_RAM_BYTES = 512L * MIB
     private const val RUNTIME_HEADROOM_BYTES = 192L * MIB
     private const val WEIGHT_WORKING_SET_DIVISOR = 16L
-    // Qwen2.5-1.5B: 28 layers × 2 KV heads × 128 dimensions × K/V × FP16.
-    private const val CONTEXT_BYTES_PER_TOKEN = 28L * 1024L
+    // Conservative 64 KiB per token for the configured Qwen3.5-2B mobile profile.
+    private const val CONTEXT_BYTES_PER_TOKEN = 64L * 1024L
     private const val DEFAULT_UI_RESERVE_BYTES = 96L * MIB
     private const val AUDIO_WORKER_RESERVE_BYTES = 24L * MIB
 
@@ -26,7 +26,7 @@ internal object LocalModelMemoryBudget {
 
     fun requiredRamBytesWithRuntimePressure(
         modelBytes: Long,
-        contextTokens: Int = MAX_CONTEXT_TOKENS,
+        contextTokens: Int = MIN_CONTEXT_TOKENS,
         concurrentAudioWorkers: Int = 0,
         uiReserveBytes: Long = DEFAULT_UI_RESERVE_BYTES
     ): Long {
@@ -68,6 +68,6 @@ internal object LocalModelMemoryBudget {
         )
     }
 
-    const val MIN_CONTEXT_TOKENS = 1
-    const val MAX_CONTEXT_TOKENS = 32_768
+    const val MIN_CONTEXT_TOKENS = 2_048
+    const val MAX_CONTEXT_TOKENS = 4_096
 }
