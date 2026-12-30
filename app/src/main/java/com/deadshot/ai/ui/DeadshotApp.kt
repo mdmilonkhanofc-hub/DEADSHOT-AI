@@ -1342,9 +1342,6 @@ class ProviderSettingsViewModel(
                         } else if (id == UnifiedProviderConfiguration.GROQ_ID ||
                             UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
                             unifiedProviderConfiguration.setEnabled(id, false)
-                            unifiedProviderConfiguration.setAllowPersonalData(id, false)
-                            unifiedProviderConfiguration.setAllowImageData(id, false)
-                            unifiedProviderConfiguration.setSpendPolicyAcknowledgement(id, false)
                         }
                         mutableState.value = ProviderUiState(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
@@ -1398,7 +1395,7 @@ class ProviderSettingsViewModel(
         if (provider == null) {
             mutableState.value = mutableState.value.copy(
                 providerHealth = modelRouter.providerHealthSnapshots(),
-                message = "$id is not currently eligible. Check its key, enabled state, model, privacy and spend-policy acknowledgement."
+                message = "$id is not currently eligible. Check its key, enabled state, model ID and account/project labels."
             )
             return
         }
@@ -1568,9 +1565,6 @@ class ProviderSettingsViewModel(
             if (enabled) {
                 check(id in mutableState.value.saved) {
                     "Save this provider's API key in the encrypted vault first."
-                }
-                check(unifiedProviderConfiguration.hasSpendPolicyAcknowledgement(id)) {
-                    "Explicitly authorize possible paid usage for this provider before enabling it."
                 }
                 if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
                     unifiedProviderConfiguration.validateGeminiIdentity(id)
@@ -4736,9 +4730,6 @@ private fun SettingsScreen(
                             vm.setUnifiedProviderLabels(provider.id, account, project)
                         },
                         onEnabled = { vm.setUnifiedProviderEnabled(provider.id, it) },
-                        onPersonalData = { vm.setUnifiedProviderPersonalData(provider.id, it) },
-                        onImageData = { vm.setUnifiedProviderImageData(provider.id, it) },
-                        onSpendAcknowledgement = { vm.setUnifiedProviderSpendAcknowledgement(provider.id, it) },
                         health = state.providerHealth.firstOrNull { it.providerId == provider.id },
                         onTestProvider = { vm.testProvider(provider.id) },
                         onResetProviderHealth = { vm.resetProviderHealth(provider.id) },
@@ -5222,9 +5213,6 @@ private fun UnifiedProviderControls(
     keySaved: Boolean,
     onModelSave: (String, String, String) -> Unit,
     onEnabled: (Boolean) -> Unit,
-    onPersonalData: (Boolean) -> Unit,
-    onImageData: (Boolean) -> Unit,
-    onSpendAcknowledgement: (Boolean) -> Unit,
     health: ProviderHealthSnapshot? = null,
     onTestProvider: () -> Unit = {},
     onResetProviderHealth: () -> Unit = {},
@@ -5292,7 +5280,7 @@ private fun UnifiedProviderControls(
                     Text("Enable provider slot", style = MaterialTheme.typography.bodyMedium)
                     Text(
                         if (slot.enabled) "Configured for routing; first successful request still verifies connectivity."
-                        else "Disabled until key, model and explicit paid-use authorization are ready.",
+                        else "Disabled until the API key, model ID and required account/project labels are ready.",
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
@@ -5302,49 +5290,14 @@ private fun UnifiedProviderControls(
                     onCheckedChange = onEnabled
                 )
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Allow personal-data transfer", style = MaterialTheme.typography.bodyMedium)
-                    Text("Off by default. Only enable when this provider/account is approved for personal conversation data.",
-                        style = MaterialTheme.typography.labelSmall)
-                }
-                Switch(checked = slot.allowPersonalData, onCheckedChange = onPersonalData)
-            }
-            if (slot.id == "gemini-slot-05") {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Allow image-data transfer", style = MaterialTheme.typography.bodyMedium)
-                        Text("Only use with a selected model that supports image input.",
-                            style = MaterialTheme.typography.labelSmall)
-                    }
-                    Switch(checked = slot.allowImageData, onCheckedChange = onImageData)
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Authorize possible paid usage", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "Requests may incur charges after any free quota. The app cannot enforce a hard USD cap; leave disabled if you require free-only use.",
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-                Switch(
-                    checked = slot.spendPolicyAcknowledged,
-                    onCheckedChange = onSpendAcknowledgement
-                )
-            }
+            Text(
+                "Conversation sharing is enabled for this provider pool. Owner conversations and project context may be sent to the selected online provider. API keys and encryption keys remain in the separate local credential vault.",
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                "Image inputs are forwarded when the selected provider/model supports image input. Provider terms, safety policies, account quotas and billing remain provider-controlled.",
+                style = MaterialTheme.typography.labelSmall
+            )
             Divider()
             Text(
                 when {
