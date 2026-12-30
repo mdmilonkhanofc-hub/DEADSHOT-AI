@@ -94,7 +94,7 @@ class GeminiModelProvider(
             "Gemini slot is disabled, has no stored key, or has an invalid model ID."
         }
         require(request.image == null || supportsImages) {
-            "Image transfer is disabled for this Gemini slot."
+            "The selected Gemini model does not support image input."
         }
         val secret = apiKey()?.trim().orEmpty()
         if (secret.isBlank()) {
