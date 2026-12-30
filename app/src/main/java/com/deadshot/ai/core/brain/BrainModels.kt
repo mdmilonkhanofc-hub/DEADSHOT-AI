@@ -39,15 +39,32 @@ data class SkillVerificationReceipt(
     val verifiedAtEpochMillis: Long
 ) {
     fun matches(task: BrainTask, output: String, nowEpochMillis: Long = System.currentTimeMillis()): Boolean =
-        taskId == task.id &&
-            skillId == task.skillId &&
-            executionNonce == task.executionNonce &&
+        matchesStoredExecution(
+            taskId = task.id,
+            skillId = task.skillId,
+            executionNonce = task.executionNonce,
+            inputSha256 = taskInputSha256(task),
+            output = output,
+            nowEpochMillis = nowEpochMillis
+        )
+
+    fun matchesStoredExecution(
+        taskId: String,
+        skillId: String,
+        executionNonce: String,
+        inputSha256: String,
+        output: String,
+        nowEpochMillis: Long = System.currentTimeMillis()
+    ): Boolean =
+        this.taskId == taskId &&
+            this.skillId == skillId &&
+            this.executionNonce == executionNonce &&
             verifierId.isNotBlank() &&
             verifierVersion.isNotBlank() &&
             artifactId.isNotBlank() &&
             evidenceReference.isNotBlank() &&
             SHA256.matches(artifactSha256) &&
-            inputSha256 == taskInputSha256(task) &&
+            this.inputSha256 == inputSha256 &&
             outputSha256 == sha256(output) &&
             verifiedAtEpochMillis >= nowEpochMillis - MAX_RECEIPT_AGE_MILLIS &&
             verifiedAtEpochMillis <= nowEpochMillis + MAX_FUTURE_SKEW_MILLIS
@@ -80,11 +97,16 @@ data class SkillVerificationReceipt(
             verifiedAtEpochMillis = verifiedAtEpochMillis
         )
 
+        fun inputSha256(task: BrainTask): String = taskInputSha256(task)
+
         private fun taskInputSha256(task: BrainTask): String {
             val canonicalInput = listOf(
+                task.id,
                 task.skillId,
                 task.actionKind.name,
                 task.sensitivity.name,
+                task.ownerApproved.toString(),
+                task.executionNonce,
                 task.instruction
             ).joinToString("") { field -> "${field.length}:$field" }
             return sha256(canonicalInput)
@@ -106,7 +128,9 @@ data class BrainTaskResult(
     val output: String? = null,
     val verificationReceipt: SkillVerificationReceipt? = null,
     /** Effective scope used by the host after manifest and dependency policy inheritance. */
-    val sensitivity: DataSensitivity = DataSensitivity.CONFIDENTIAL
+    val sensitivity: DataSensitivity = DataSensitivity.CONFIDENTIAL,
+    val executionNonce: String? = null,
+    val inputSha256: String? = null
 )
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }
