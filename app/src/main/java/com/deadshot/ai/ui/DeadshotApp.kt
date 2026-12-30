@@ -26,6 +26,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -1215,6 +1217,7 @@ class ProviderSettingsViewModel(
     private val modelRouter: com.deadshot.ai.core.brain.ModelRouter
 ) : ViewModel() {
     private val appContext = context.applicationContext
+    private val geminiKeySaveMutex = Mutex()
 
     val catalog = UnifiedProviderConfiguration.GEMINI_SLOTS.map { slot ->
         ProviderEntry(slot.id, slot.label, "${slot.purpose} · ${slot.group.displayName}")
@@ -1280,16 +1283,22 @@ class ProviderSettingsViewModel(
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busyId = id, message = null)
             try {
-                if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
-                    val duplicateSlot = UnifiedProviderConfiguration.GEMINI_SLOTS
-                        .asSequence()
-                        .filter { it.id != id }
-                        .firstOrNull { other -> vault.getForAdapter(other.id) == key.trim() }
-                    require(duplicateSlot == null) {
-                        "Each Gemini slot must use a distinct API key/project. This key is already assigned to ${duplicateSlot?.id}."
+                runCatchingCancellable {
+                    if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
+                        geminiKeySaveMutex.withLock {
+                            val duplicateSlot = UnifiedProviderConfiguration.GEMINI_SLOTS
+                                .asSequence()
+                                .filter { it.id != id }
+                                .firstOrNull { other -> vault.getForAdapter(other.id) == key.trim() }
+                            require(duplicateSlot == null) {
+                                "Each Gemini slot must use a distinct API key/project. This key is already assigned to ${duplicateSlot?.id}."
+                            }
+                            vault.put(id, key)
+                        }
+                    } else {
+                        vault.put(id, key)
                     }
                 }
-                runCatchingCancellable { vault.put(id, key) }
                     .onSuccess {
                         modelRouter.resetProviderSlotHealth(id)
                         mutableState.value = mutableState.value.copy(
