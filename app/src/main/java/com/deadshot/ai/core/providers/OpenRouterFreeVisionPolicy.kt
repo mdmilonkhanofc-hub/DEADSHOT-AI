@@ -13,7 +13,7 @@ internal object OpenRouterModelPolicy {
     }
 
     fun buildResponsesImagePayload(model: String, prompt: String, image: ModelImage): JSONObject {
-        require(model.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{1,180}$"))) {
+        require(model.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._/:@+-]{1,180}$"))) {
             "A valid OpenRouter model ID is required."
         }
         require(prompt.isNotBlank()) { "Image prompt is empty." }
