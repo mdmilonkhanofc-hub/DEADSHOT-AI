@@ -121,6 +121,17 @@ class ModelRouter(
             if (request.group != null && request.group !in provider.supportedGroups) return false
             if (provider.purpose != purpose) return false
         }
+        if (!provider.isLocal && request.allowedProviderOrigins.isNotEmpty()) {
+            val providerOrigin = provider.endpointOrigin
+                ?.trim()
+                ?.lowercase()
+                ?.removeSuffix("/")
+                ?: return false
+            val allowedOrigins = request.allowedProviderOrigins
+                .map { it.trim().lowercase().removeSuffix("/") }
+                .toSet()
+            if (providerOrigin !in allowedOrigins) return false
+        }
         val modeAllowed = when (request.providerMode) {
             ProviderMode.LOCAL_ONLY -> provider.isLocal
             ProviderMode.CLOUD_ONLY -> !provider.isLocal
