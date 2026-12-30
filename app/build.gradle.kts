@@ -69,6 +69,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
+    // Google Identity Services OAuth authorization used by GoogleYouTubeOAuthSession.
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
     // Durable, OS-managed scheduled execution for owner-authored commands.
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("androidx.room:room-runtime:2.8.5")
