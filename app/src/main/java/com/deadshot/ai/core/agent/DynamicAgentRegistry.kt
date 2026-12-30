@@ -21,6 +21,8 @@ data class DynamicAgentAdapterHealth(
 
 /** Dynamic agents require an explicit host-owned adapter with a real health check. */
 interface DynamicAgentHostAdapter : SpecialistWorkerAdapter {
+    /** Adapter must bind all persistent/private memory reads and writes to this namespace. */
+    val memoryNamespace: String
     suspend fun healthCheck(): DynamicAgentAdapterHealth
 }
 
@@ -179,6 +181,11 @@ class DynamicAgentRegistry(
         require(ownerApproved) { "Explicit owner approval is required to activate a dynamic agent." }
         val spec = current.spec
         require(adapter.roleId == spec.roleId) { "Worker adapter role does not match this agent." }
+        val dynamicAdapter = adapter as? DynamicAgentHostAdapter
+            ?: error("Dynamic agents require a host adapter with a real health check and isolated memory contract.")
+        require(dynamicAdapter.memoryNamespace == spec.memoryNamespace) {
+            "Worker adapter memory namespace does not match the agent's isolated namespace."
+        }
         require(adapter.requiredEngineId in spec.requiredEngines) {
             "Worker adapter requires an engine outside the agent allowlist."
         }
@@ -195,19 +202,19 @@ class DynamicAgentRegistry(
         }
 
         // A candidate health check happens before persistent activation or worker registration.
-        val dynamicAdapter = adapter as? DynamicAgentHostAdapter
-            ?: error("Dynamic agents require a host adapter that implements a real health check.")
         val health = try {
             dynamicAdapter.healthCheck()
         } catch (cancelled: CancellationException) {
             throw cancelled
         }
         if (!health.ready) {
-            return updateLocked(
-                current,
-                DynamicAgentState.PENDING_OWNER_APPROVAL,
-                "Worker adapter health check failed: " + (health.reason ?: "not ready")
-            )
+            return synchronized(this) {
+                updateLocked(
+                    requireNotNull(records[agentId]),
+                    DynamicAgentState.SUSPENDED,
+                    "Worker adapter health check failed: " + (health.reason ?: "not ready")
+                )
+            }
         }
 
         var registeredAdapter = false
