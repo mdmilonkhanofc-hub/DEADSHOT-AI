@@ -47,8 +47,10 @@ class OwnerAutonomyGrantStore(context: Context) {
                 val plaintext = cipher.doFinal(ciphertext)
                 try {
                     val payload = JSONObject(String(plaintext, StandardCharsets.UTF_8))
-                    payload.keys().asSequence().toSet().all { it in EXPECTED_KEYS } &&
+                    payload.keys().asSequence().toSet() == EXPECTED_KEYS &&
                         payload.optInt("version", 0) == FORMAT_VERSION &&
+                        payload.optLong("changedAtEpochMs", 0L) > 0L &&
+                        payload.opt("enabled") is Boolean &&
                         payload.optBoolean("enabled", false)
                 } finally {
                     plaintext.fill(0)
