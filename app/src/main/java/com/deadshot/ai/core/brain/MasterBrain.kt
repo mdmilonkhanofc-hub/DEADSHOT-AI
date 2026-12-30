@@ -95,7 +95,7 @@ class MasterBrain(
             val startedAt = System.nanoTime()
             try {
                 val providerRequest = requestForProvider(groupedRequest, prompt, provider.isLocal, "SPECIALIST REQUEST")
-                val response = provider.generate(providerRequest).getOrThrow()
+                val response = modelRouter.withProviderPermit(provider.id) { provider.generate(providerRequest) }.getOrThrow()
                 require(response.providerId == provider.id) { "Provider identity mismatch." }
                 require(response.text.isNotBlank() && response.text.length <= MAX_SPECIALIST_RESPONSE_CHARS) {
                     "Provider response is empty or exceeds the safe output limit."
@@ -151,14 +151,16 @@ class MasterBrain(
                     groupedRequest, prompt, provider.isLocal, "SPECIALIST REQUEST"
                 )
                 val response = if (provider is StreamingModelProvider) {
-                    provider.generateStream(providerRequest) { chunk ->
-                        if (chunk.isNotEmpty()) {
-                            emittedText = true
-                            onText(chunk)
+                    modelRouter.withProviderPermit(provider.id) {
+                        provider.generateStream(providerRequest) { chunk ->
+                            if (chunk.isNotEmpty()) {
+                                emittedText = true
+                                onText(chunk)
+                            }
                         }
                     }.getOrThrow()
                 } else {
-                    provider.generate(providerRequest).getOrThrow().also {
+                    modelRouter.withProviderPermit(provider.id) { provider.generate(providerRequest) }.getOrThrow().also {
                         if (it.text.isNotBlank()) {
                             emittedText = true
                             onText(it.text)
@@ -252,7 +254,7 @@ class MasterBrain(
             val startedAt = System.nanoTime()
             try {
                 val providerRequest = requestForProvider(request, requestText, provider.isLocal, "USER REQUEST")
-                val response = provider.generate(providerRequest).getOrThrow()
+                val response = modelRouter.withProviderPermit(provider.id) { provider.generate(providerRequest) }.getOrThrow()
                 require(response.providerId == provider.id) { "Provider identity mismatch." }
                 require(response.text.isNotBlank()) { "Provider returned an empty response." }
                 modelRouter.recordSuccess(provider.id, elapsedMillis(startedAt))
@@ -309,14 +311,16 @@ class MasterBrain(
             try {
                 val providerRequest = requestForProvider(request, requestText, provider.isLocal, "USER REQUEST")
                 val response = if (provider is StreamingModelProvider) {
-                    provider.generateStream(providerRequest) { chunk ->
-                        if (chunk.isNotEmpty()) {
-                            emittedText = true
-                            onText(chunk)
+                    modelRouter.withProviderPermit(provider.id) {
+                        provider.generateStream(providerRequest) { chunk ->
+                            if (chunk.isNotEmpty()) {
+                                emittedText = true
+                                onText(chunk)
+                            }
                         }
                     }.getOrThrow()
                 } else {
-                    provider.generate(providerRequest).getOrThrow().also {
+                    modelRouter.withProviderPermit(provider.id) { provider.generate(providerRequest) }.getOrThrow().also {
                         if (it.text.isNotBlank()) {
                             emittedText = true
                             onText(it.text)
