@@ -4520,11 +4520,27 @@ private fun SettingsScreen(
             }
         }
         items(vm.catalog, key = { it.id }) { provider ->
-            ProviderCard(
-                provider.id, provider.title, provider.note,
-                state.saved.contains(provider.id), state.busyId == provider.id,
-                { vm.save(provider.id, it) }, { vm.remove(provider.id) }
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProviderCard(
+                    provider.id, provider.title, provider.note,
+                    state.saved.contains(provider.id), state.busyId == provider.id,
+                    { vm.save(provider.id, it) }, { vm.remove(provider.id) }
+                )
+                state.unifiedProviderSlots.firstOrNull { it.id == provider.id }?.let { slot ->
+                    UnifiedProviderControls(
+                        slot = slot,
+                        keySaved = state.saved.contains(provider.id),
+                        onModelSave = { model, account, project ->
+                            vm.setUnifiedProviderModel(provider.id, model)
+                            vm.setUnifiedProviderLabels(provider.id, account, project)
+                        },
+                        onEnabled = { vm.setUnifiedProviderEnabled(provider.id, it) },
+                        onPersonalData = { vm.setUnifiedProviderPersonalData(provider.id, it) },
+                        onImageData = { vm.setUnifiedProviderImageData(provider.id, it) },
+                        onSpendAcknowledgement = { vm.setUnifiedProviderSpendAcknowledgement(provider.id, it) }
+                    )
+                }
+            }
         }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         item {
@@ -4987,6 +5003,120 @@ private fun MotionProgressTrack(
                 topLeft = Offset(x, 0f),
                 size = androidx.compose.ui.geometry.Size(segmentWidth, size.height),
                 cornerRadius = radius
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnifiedProviderControls(
+    slot: ProviderSlotSnapshot,
+    keySaved: Boolean,
+    onModelSave: (String, String, String) -> Unit,
+    onEnabled: (Boolean) -> Unit,
+    onPersonalData: (Boolean) -> Unit,
+    onImageData: (Boolean) -> Unit,
+    onSpendAcknowledgement: (Boolean) -> Unit
+) {
+    var modelId by remember(slot.id) { mutableStateOf(slot.modelId) }
+    var accountLabel by remember(slot.id) { mutableStateOf(slot.accountLabel) }
+    var projectLabel by remember(slot.id) { mutableStateOf(slot.projectLabel) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Provider configuration", style = MaterialTheme.typography.titleSmall)
+            OutlinedTextField(
+                value = modelId,
+                onValueChange = { modelId = it.take(160) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Model ID") }
+            )
+            OutlinedTextField(
+                value = accountLabel,
+                onValueChange = { accountLabel = it.take(120) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Google/Groq account label (optional)") }
+            )
+            OutlinedTextField(
+                value = projectLabel,
+                onValueChange = { projectLabel = it.take(120) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Google Cloud project label (optional)") }
+            )
+            OutlinedButton(
+                onClick = { onModelSave(modelId, accountLabel, projectLabel) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Save model and labels") }
+            Divider()
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Enable provider slot", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (slot.enabled) "Configured for routing; first successful request still verifies connectivity."
+                        else "Disabled until key, model and spend-policy acknowledgement are ready.",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                Switch(
+                    checked = slot.enabled,
+                    enabled = keySaved || slot.enabled,
+                    onCheckedChange = onEnabled
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Allow personal-data transfer", style = MaterialTheme.typography.bodyMedium)
+                    Text("Off by default. Only enable when this provider/account is approved for personal conversation data.",
+                        style = MaterialTheme.typography.labelSmall)
+                }
+                Switch(checked = slot.allowPersonalData, onCheckedChange = onPersonalData)
+            }
+            if (slot.id == "gemini-slot-05") {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Allow image-data transfer", style = MaterialTheme.typography.bodyMedium)
+                        Text("Only use with a selected model that supports image input.",
+                            style = MaterialTheme.typography.labelSmall)
+                    }
+                    Switch(checked = slot.allowImageData, onCheckedChange = onImageData)
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("External billing/quota reviewed", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "The app cannot inspect external billing attachment or guarantee free-tier-only usage. Review the provider account before enabling.",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                Switch(
+                    checked = slot.spendPolicyAcknowledged,
+                    onCheckedChange = onSpendAcknowledgement
+                )
+            }
+            Text(
+                if (slot.enabled) "Enabled · ${slot.modelId}"
+                else "Disabled · ${slot.modelId}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (slot.enabled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
