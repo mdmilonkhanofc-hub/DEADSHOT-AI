@@ -1603,7 +1603,7 @@ fun DeadshotApp(container: AppContainer) {
     val context = LocalContext.current
     val sharedBrowserView = remember(container) { WebView(context) }
     val motionIntensity = rememberMotionIntensity()
-    val motionFrames = rememberMotionFrameClock()
+    val motionFrames = rememberMotionFrameClock(motionIntensity)
     DisposableEffect(container.browserSessionController, sharedBrowserView) {
         container.browserSessionController.attach(sharedBrowserView)
         onDispose {
