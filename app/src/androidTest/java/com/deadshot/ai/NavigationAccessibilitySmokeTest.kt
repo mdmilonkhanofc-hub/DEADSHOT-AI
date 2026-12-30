@@ -94,6 +94,7 @@ class NavigationAccessibilitySmokeTest {
         waitForText("Search chat history")
 
         compose.onNodeWithContentDescription("Open navigation").performClick()
+        settleMotionTransitions()
         compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
         settleMotionTransitions()
         compose.onNodeWithTag("settings-scroll")
@@ -138,10 +139,7 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun personalAgentWorkspaceOpensIsolatedPrivateConversation() {
-        compose.onNodeWithText("Personal Agent Center")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
+        openChatShortcut("Personal Agent Center")
         waitForTag("personal-agent-workspace-list")
         compose.onNodeWithTag("personal-agent-workspace-list")
             .performScrollToNode(hasText("OPEN PRIVATE CONVERSATION"))
