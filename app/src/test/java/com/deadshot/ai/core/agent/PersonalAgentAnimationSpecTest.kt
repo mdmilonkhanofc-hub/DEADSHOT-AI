@@ -32,8 +32,18 @@ class PersonalAgentAnimationSpecTest {
         assertNotEquals(nexa.orbitCycleMillis, phantom.orbitCycleMillis)
     }
 
-    @Test fun unknownAgentGetsSafeBoundedFallbackWithoutCreatingIdentity() {
-        assertEquals(PersonalAgentAnimationCatalog.all().first(), PersonalAgentAnimationCatalog.forAgent("unknown"))
+    @Test fun unknownAgentGetsSafeDeterministicBoundedFallbackWithoutCreatingIdentity() {
+        val first = PersonalAgentAnimationCatalog.forAgent("unknown")
+        val second = PersonalAgentAnimationCatalog.forAgent("unknown")
+
+        assertEquals("unknown", first.agentId)
+        assertEquals(first, second)
         assertEquals(null, PersonalAgentAnimationCatalog.find("unknown"))
+        assertTrue(first.idleCycleMillis in 1_200L..12_000L)
+        assertTrue(first.orbitCycleMillis in 1_000L..16_000L)
+        assertTrue(first.speechCycleMillis in 160L..900L)
+        assertTrue(first.particleCount in 2..8)
+        assertTrue(AgentVisualEffect.values().contains(first.effect))
+        assertNotEquals(PersonalAgentAnimationCatalog.find("nexa")?.agentId, first.agentId)
     }
 }
