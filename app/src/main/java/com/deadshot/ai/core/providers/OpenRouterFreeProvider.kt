@@ -209,7 +209,7 @@ class OpenRouterModelProvider(
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = INFERENCE_TIMEOUT_MS
+            readTimeout = INFERENCE_READ_TIMEOUT_MS
             doOutput = true
             useCaches = false
             setRequestProperty("Authorization", "Bearer " + token)
@@ -261,7 +261,7 @@ class OpenRouterModelProvider(
         private const val RESPONSES_ENDPOINT = "https://openrouter.ai/api/v1/responses"
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val CATALOG_TIMEOUT_MS = 20_000
-        private const val INFERENCE_TIMEOUT_MS = 90_000
+        private const val INFERENCE_READ_TIMEOUT_MS = 0
         private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/:@+-]{1,180}$")
     }
 }
