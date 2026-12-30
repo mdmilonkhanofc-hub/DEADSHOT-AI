@@ -44,11 +44,20 @@ class UnifiedProviderConfiguration(context: Context) {
     }
 
     fun modelId(providerId: String): String {
-        val default = when (providerId) {
-            GROQ_ID -> ""
-            else -> GEMINI_SLOTS.firstOrNull { it.id == providerId }?.defaultModel.orEmpty()
+        val geminiSlot = GEMINI_SLOTS.firstOrNull { it.id == providerId }
+        val default = when {
+            providerId == GROQ_ID -> ""
+            geminiSlot != null -> geminiSlot.defaultModel
+            else -> ""
         }
-        return preferences.getString(key(providerId, "model"), default).orEmpty()
+        val configured = preferences.getString(key(providerId, "model"), default).orEmpty()
+        // Migrate legacy/custom/paid Gemini IDs to a verified free-tier model at read time.
+        // This prevents an old saved selection from reaching a paid Gemini endpoint.
+        return if (geminiSlot != null && !GeminiFreeModelCatalog.isFreeModelId(configured)) {
+            geminiSlot.defaultModel
+        } else {
+            configured
+        }
     }
 
     fun setModelId(providerId: String, modelId: String) {
@@ -56,6 +65,11 @@ class UnifiedProviderConfiguration(context: Context) {
         val normalized = modelId.trim()
         require(normalized.length in 1..160 && MODEL_ID.matches(normalized)) {
             "Model ID contains unsupported characters or is too long."
+        }
+        if (GEMINI_SLOTS.any { it.id == providerId }) {
+            require(GeminiFreeModelCatalog.isFreeModelId(normalized)) {
+                "Only verified Gemini free-tier models can be selected. Choose one from the free-model list."
+            }
         }
         check(preferences.edit().putString(key(providerId, "model"), normalized).commit()) {
             "Could not save provider model."
@@ -214,7 +228,7 @@ class UnifiedProviderConfiguration(context: Context) {
             GeminiSlotDefinition("gemini-slot-01", "Gemini 1", BrainGroup.GENERAL,
                 "General conversation, intent and planning", "gemini-helium", "minimal"),
             GeminiSlotDefinition("gemini-slot-02", "Gemini 2", BrainGroup.REASONING_RESEARCH,
-                "Primary deep reasoning and research", "gemini-4-argon", "high"),
+                "Primary deep reasoning and research", "gemini-helium", "high"),
             GeminiSlotDefinition("gemini-slot-03", "Gemini 3", BrainGroup.REASONING_RESEARCH,
                 "Independent review and cross-check", "gemini-3.5-flash-lite", "medium"),
             GeminiSlotDefinition("gemini-slot-04", "Gemini 4", BrainGroup.ENGINEERING,
