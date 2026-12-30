@@ -74,6 +74,55 @@ class UnifiedProviderConfiguration(context: Context) {
         setBoundedLabel(providerId, "project", value)
     }
 
+    /**
+     * Gemini slot labels are owner-entered declarations, not proof of Google identity.
+     * Require five distinct non-empty labels so accidental same-account/project reuse is visible.
+     */
+    fun setGeminiIdentityLabels(providerId: String, account: String, project: String) {
+        require(GEMINI_SLOTS.any { it.id == providerId }) { "Identity labels apply only to Gemini slots." }
+        val normalizedAccount = normalizeIdentityLabel(account)
+        val normalizedProject = normalizeIdentityLabel(project)
+        require(normalizedAccount.isNotBlank() && normalizedProject.isNotBlank()) {
+            "Each Gemini slot needs an account label and a Cloud project label."
+        }
+        GEMINI_SLOTS.filterNot { it.id == providerId }.forEach { other ->
+            val otherAccount = normalizeIdentityLabel(accountLabel(other.id))
+            val otherProject = normalizeIdentityLabel(projectLabel(other.id))
+            require(otherAccount.isBlank() || otherAccount != normalizedAccount) {
+                "This Google account label is already assigned to ${other.label}."
+            }
+            require(otherProject.isBlank() || otherProject != normalizedProject) {
+                "This Google Cloud project label is already assigned to ${other.label}."
+            }
+        }
+        check(
+            preferences.edit()
+                .putString(key(providerId, "account"), account.trim())
+                .putString(key(providerId, "project"), project.trim())
+                .commit()
+        ) { "Could not save Gemini account/project labels." }
+    }
+
+    fun validateGeminiIdentity(providerId: String) {
+        require(GEMINI_SLOTS.any { it.id == providerId }) { "Unknown Gemini slot." }
+        val account = normalizeIdentityLabel(accountLabel(providerId))
+        val project = normalizeIdentityLabel(projectLabel(providerId))
+        require(account.isNotBlank() && project.isNotBlank()) {
+            "Set a distinct Google account label and Cloud project label before enabling this Gemini slot."
+        }
+        GEMINI_SLOTS.filterNot { it.id == providerId }.forEach { other ->
+            require(normalizeIdentityLabel(accountLabel(other.id)) != account) {
+                "Google account label is duplicated with ${other.label}."
+            }
+            require(normalizeIdentityLabel(projectLabel(other.id)) != project) {
+                "Google Cloud project label is duplicated with ${other.label}."
+            }
+        }
+    }
+
+    private fun normalizeIdentityLabel(value: String): String =
+        value.trim().lowercase().replace(Regex("\\s+"), " ")
+
     fun allowsPersonalData(providerId: String): Boolean =
         preferences.getBoolean(key(providerId, "personal"), false)
 
