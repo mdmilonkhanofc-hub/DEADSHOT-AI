@@ -19,7 +19,8 @@ enum class ProviderFailureType {
 class ProviderRequestException(
     val type: ProviderFailureType,
     val httpStatus: Int?,
-    message: String
+    message: String,
+    val retryAfterMillis: Long? = null
 ) : Exception(message) {
     val isCredentialOrPolicyFailure: Boolean
         get() = type == ProviderFailureType.MISSING_CREDENTIAL ||
