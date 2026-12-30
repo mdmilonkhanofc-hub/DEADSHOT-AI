@@ -302,18 +302,18 @@ class CommandDrivenWorkflowExecutor(
                             (retryFailure.message ?: failure.message ?: failure.javaClass.simpleName)
                     )
                 }
-            }
-            if (onStream == null) {
+            } else if (onStream == null) {
                 val fallback = brain.respond(fallbackPrompt, sensitivity, ProviderMode.AUTO)
                 return CommandDrivenResponse(
                     fallback.text + "\n\nExecution was not started: " +
                         (failure.message ?: failure.javaClass.simpleName)
                 )
+            } else {
+                return CommandDrivenResponse(
+                    "উত্তরের stream মাঝপথে ব্যর্থ হয়েছে। আগের আংশিক লেখা সম্পূর্ণ উত্তর নয়। " +
+                        (failure.message ?: failure.javaClass.simpleName)
+                )
             }
-            return CommandDrivenResponse(
-                "উত্তরের stream মাঝপথে ব্যর্থ হয়েছে। আগের আংশিক লেখা সম্পূর্ণ উত্তর নয়। " +
-                    (failure.message ?: failure.javaClass.simpleName)
-            )
         }
         if (onStream != null && !workflowMarkerSeen && pendingVisiblePrefix.isNotEmpty()) {
             onStream(pendingVisiblePrefix.toString())
