@@ -1209,8 +1209,8 @@ class ProviderSettingsViewModel(
             "Groq · Shared fast provider",
             "Shared across all four Groups. Select a current model ID before enabling the slot."
         ),
-        ProviderEntry("openrouter", "OpenRouter · Free models only",
-            "Only verified \$0 :free model IDs are permitted. Paid fallback, tools and plugins are disabled.")
+        ProviderEntry("openrouter", "OpenRouter · Legacy credential",
+            "Not routed by the Unified Brain. Existing key is retained for owner review or removal; it is not an active fallback.")
     )
     private val mutableState = MutableStateFlow(
         ProviderUiState(
