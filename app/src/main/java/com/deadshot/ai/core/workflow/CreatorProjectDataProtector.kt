@@ -21,12 +21,12 @@ interface CreatorProjectDataProtector {
 }
 
 class AesGcmCreatorProjectDataProtector(
-    private val secretKey: () -> SecretKey
+    private val secretKey: (createIfMissing: Boolean) -> SecretKey
 ) : CreatorProjectDataProtector {
     override fun encrypt(plaintext: ByteArray): ByteArray {
         require(plaintext.size <= MAX_PLAINTEXT_BYTES) { "Project data exceeds the encryption size limit." }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey(true))
         val iv = cipher.iv ?: throw IOException("AES-GCM did not provide a fresh initialization vector.")
         require(iv.size == GCM_IV_BYTES) { "Unexpected AES-GCM initialization vector length." }
         val encrypted = cipher.doFinal(plaintext)
@@ -55,7 +55,9 @@ class AesGcmCreatorProjectDataProtector(
         val encrypted = ByteArray(buffer.remaining())
         buffer.get(encrypted)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        // Decryption must never create a replacement key: a missing key means
+        // the existing ciphertext is unrecoverable and must remain untouched.
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(false), GCMParameterSpec(GCM_TAG_BITS, iv))
         return cipher.doFinal(encrypted)
     }
 
@@ -80,10 +82,16 @@ class AndroidKeystoreCreatorProjectDataProtector(
     override fun decrypt(ciphertext: ByteArray): ByteArray = delegate.decrypt(ciphertext)
 
     @Synchronized
-    private fun loadOrCreateKey(): SecretKey {
+    private fun loadOrCreateKey(createIfMissing: Boolean): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
         keyStore.load(null)
         (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
+        if (!createIfMissing) {
+            throw IOException(
+                "The Android Keystore key for existing Creator project data is missing. " +
+                    "Refusing to generate a replacement key."
+            )
+        }
 
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(
