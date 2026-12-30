@@ -115,6 +115,9 @@ jobs:
       - name: Run required Audio and model CI helper checks
         run: python3 -m unittest discover -s tools/ci -p 'test_*.py' -v
 
+      - name: Run Android unit tests, lint and Gradle verification
+        run: ./gradlew --no-daemon --stacktrace --console=plain :app:testDebugUnitTest :app:lintDebug :app:check
+
       - name: Assemble Development Debug APK
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
 
