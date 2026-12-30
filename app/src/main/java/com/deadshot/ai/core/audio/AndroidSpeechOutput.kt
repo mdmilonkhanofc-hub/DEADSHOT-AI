@@ -313,17 +313,31 @@ class AndroidSpeechOutput(
         locale: Locale,
         voiceProfileId: String
     ): Voice? {
-        val hasDedicatedSlot = CharacterVoicePolicy.hasDedicatedVoiceSlot(characterId)
+        // The two lead characters and six Board agents own the eight reserved
+        // voices. Debate-only experts reuse the appropriate lead voice; dynamic
+        // agents may claim only additional surplus voices.
+        val slotOwner = CharacterVoicePolicy.voiceSlotOwnerCharacterId(characterId)
         val isDynamicAgent = CharacterVoicePolicy.isDynamicAgentCharacter(characterId)
-        if (!hasDedicatedSlot && !isDynamicAgent) return null
+        if (slotOwner == null && !isDynamicAgent) return null
         val reservedSlots = CharacterVoicePolicy.reservedVoiceSlotCount()
         if (voices.size < reservedSlots) return null
         if (isDynamicAgent && voices.size <= reservedSlots) return null
 
+        val lockProfileId = CharacterVoicePolicy.voiceLockProfileId(characterId, voiceProfileId)
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val key = voiceProfileId + ".voice"
-        val engineKey = voiceProfileId + ".engine"
-        val localeKey = voiceProfileId + ".locale"
+        val key = lockProfileId + ".voice"
+        val engineKey = lockProfileId + ".engine"
+        val localeKey = lockProfileId + ".locale"
+        // Remove obsolete per-expert locks left by the former 18-voice policy.
+        // They are app-owned preferences and otherwise could reserve a surplus
+        // timbre or make the shared lead voice appear to be already claimed.
+        if (lockProfileId != voiceProfileId) {
+            prefs.edit()
+                .remove(voiceProfileId + ".voice")
+                .remove(voiceProfileId + ".engine")
+                .remove(voiceProfileId + ".locale")
+                .commit()
+        }
         val engine = tts.defaultEngine.orEmpty()
         val locked = prefs.getString(key, null)
         if (locked != null) {
@@ -333,7 +347,9 @@ class AndroidSpeechOutput(
             ) return null
             return voices.firstOrNull { it.name == locked }
         }
-        val preferredIndex = CharacterVoicePolicy.preferredVoiceIndex(characterId, voices.size)
+        val preferredIndex = slotOwner?.let {
+            CharacterVoicePolicy.preferredVoiceIndex(it, voices.size)
+        }
         val selected = if (preferredIndex != null) {
             voices[preferredIndex]
         } else {
