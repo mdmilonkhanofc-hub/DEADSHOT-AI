@@ -27,10 +27,16 @@ data class OpenRouterStatus(
     val models: List<OpenRouterModel>,
     val selectedModel: String?,
     val checkedAt: Long,
-    val reason: String?
+    val reason: String?,
+    @Deprecated("OpenRouter model availability is account-owned; this field is no longer used.")
+    val remainingDailyRequests: Int? = null,
+    @Deprecated("OpenRouter model availability is account-owned; this field is no longer used.")
+    val dailyLimit: Int? = null
 ) {
     val ready: Boolean get() = enabled && configured && selectedModel != null &&
         models.any { it.id == selectedModel } && reason == null
+    @Deprecated("Use models; OpenRouter now supports all account-available models.")
+    val freeModels: List<OpenRouterModel> get() = models
 }
 
 /**
@@ -258,3 +264,8 @@ class OpenRouterModelProvider(
         private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{1,180}$")
     }
 }
+
+/** Backwards-compatible type names for callers migrating from the old free-only adapter. */
+typealias OpenRouterFreeModel = OpenRouterModel
+typealias OpenRouterFreeStatus = OpenRouterStatus
+typealias OpenRouterFreeProvider = OpenRouterModelProvider
