@@ -69,7 +69,7 @@ References:
 - একই dispatch-এ সর্বোচ্চ 12 task।
 - Provider network concurrency default 6, hard maximum 6; প্রতি Provider slot-এর request lock থাকে।
 - Provider load reservation synchronized, যাতে simultaneous task একই idle slot-এ অকারণে জমা না হয়।
-- Dependent task সফল dependency result না পেলে চালু হয় না; dependency text untrusted data হিসেবে downstream যায়।
+- Dependent task সফল dependency result না পেলে চালু হয় না; dependency text untrusted data হিসেবে downstream যায়। প্রতিটি dependency-এর sensitivity downstream task-এ inherit হয়; child task PUBLIC চাইলেও PERSONAL/CONFIDENTIAL input-কে downgrade করতে পারে না।
 - একই prompt সব Provider-এ broadcast করা হয় না।
 - Existing Specialist Worker orchestration-এর device/Skill concurrency cap সর্বোচ্চ 3 এবং dispatch cap 12 অপরিবর্তিত। Cloud request concurrency ও device Skill concurrency আলাদা budget।
 - `MasterBrain.generateParallel` coordinator expose করে। Workflow-generated plan থেকে সব provider subtasks স্বয়ংক্রিয়ভাবে তৈরি/dispatch করার end-to-end planner এখনো acceptance পায়নি; তাই coordinator-এর অস্তিত্বকে automatic six-provider fan-out-এর প্রমাণ বলা যাবে না।
@@ -142,7 +142,7 @@ Normal/Dark lead, পৃথক persona/context, ছয় Board member (N1–N3,
 5. No hard USD spend cap is enforced by the app.
 6. Six-provider network fan-out has unit-test source, but not an executed test result or real provider quota benchmark.
 7. Automatic workflow-to-provider DAG decomposition and Group 2 independent-review invocation require further end-to-end wiring/acceptance.
-8. Dynamic Skill group affinity propagation and all future adapter integration require tests.
+8. Dynamic Skill group affinity propagation এবং manifest sensitivity সব model-backed host adapter-এ propagate করা require tests/integration.
 9. AtomicArtifactWriter is exposed but not every generated-artifact Skill uses it.
 10. Dual Character/Board Meeting existing source has not been re-accepted on this exact HEAD.
 11. Local Qwen3.5-2B RAM, Bengali/Banglish/English quality, tool planning, thermal and offline acceptance remain pending.
