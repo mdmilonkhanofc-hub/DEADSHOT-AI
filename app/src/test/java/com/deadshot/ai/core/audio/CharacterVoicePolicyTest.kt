@@ -68,9 +68,11 @@ class CharacterVoicePolicyTest {
             assertEquals(slot, CharacterVoicePolicy.preferredVoiceIndex(agentId, 8))
             assertTrue(CharacterVoicePolicy.hasDedicatedVoiceSlot(agentId))
         }
+        val allSlots = expectedAgentSlots.values.map { it.second } + listOf(0, 1)
+        assertEquals((0..7).toSet(), allSlots.toSet())
+        assertEquals(8, allSlots.distinct().size)
         assertEquals(0, CharacterVoicePolicy.preferredVoiceIndex("normal", 8))
         assertEquals(1, CharacterVoicePolicy.preferredVoiceIndex("dark", 8))
-        assertEquals(8, (expectedAgentSlots.values + listOf(0, 1)).distinct().size)
     }
 
     @Test fun debateOnlyProfilesReuseLeadVoicesWithoutClaimingAdditionalSlots() {
