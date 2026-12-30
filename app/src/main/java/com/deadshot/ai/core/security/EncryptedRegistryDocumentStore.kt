@@ -46,6 +46,9 @@ class EncryptedRegistryDocumentStore(
         if (!baseFile.exists()) return JSONArray()
         return try {
             val envelope = JSONObject(String(atomicFile.readFully(), StandardCharsets.UTF_8))
+            require(envelope.getInt("version") == FORMAT_VERSION) {
+                "Encrypted registry envelope has an unsupported version."
+            }
             val iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP)
             val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
             require(iv.size == GCM_IV_BYTES && ciphertext.size >= GCM_TAG_BYTES) {
