@@ -360,27 +360,26 @@ class WorkflowOrchestrator(
                     val receipt = requireNotNull(taskResult.verificationReceipt) {
                         "A verified workflow step must retain its independent verifier receipt."
                     }
-                    // Re-bind the receipt to the current immutable plan instruction and exact
-                    // adapter output. Merely matching task/skill IDs is not sufficient.
-                    val receiptTask = BrainTask(
-                        id = taskResult.taskId,
-                        instruction = spec.instruction,
-                        skillId = spec.skillId,
-                        actionKind = spec.actionKind,
-                        sensitivity = taskResult.sensitivity,
-                        executionNonce = receipt.executionNonce
-                    )
-                    // The receipt was freshness-checked when TaskOrchestrator first accepted it.
-                    // Keep that proof usable while a later step waits for owner approval; still
-                    // re-check the immutable input/output hashes and reject future-dated receipts.
+                    // The host stores the exact task input digest, sensitivity and nonce
+                    // alongside the receipt. Revalidate that immutable execution proof without
+                    // reconstructing (and accidentally weakening) dependency context.
+                    val executionNonce = requireNotNull(taskResult.executionNonce) {
+                        "Verified workflow step is missing its original execution nonce."
+                    }
+                    val inputSha256 = requireNotNull(taskResult.inputSha256) {
+                        "Verified workflow step is missing its original input digest."
+                    }
                     require(receipt.verifiedAtEpochMillis <= System.currentTimeMillis() + 30_000L &&
-                        receipt.matches(
-                            receiptTask,
-                            output,
+                        receipt.matchesStoredExecution(
+                            taskId = taskResult.taskId,
+                            skillId = spec.skillId,
+                            executionNonce = executionNonce,
+                            inputSha256 = inputSha256,
+                            output = output,
                             nowEpochMillis = receipt.verifiedAtEpochMillis
                         )
                     ) {
-                        "Verifier receipt does not match the exact workflow input or output."
+                        "Verifier receipt does not match the exact workflow input, sensitivity or output."
                     }
                 }
                 WorkflowStepStatus.EXECUTED_UNVERIFIED -> {
