@@ -161,7 +161,9 @@ data class ModelRequest(
     /** Explicit provider boundary for owner-approved local-only or cloud-only operations. */
     val providerMode: ProviderMode = ProviderMode.AUTO,
     /** Skill manifests may set this explicitly; free-form chat uses the bilingual classifier. */
-    val group: BrainGroup? = null
+    val group: BrainGroup? = null,
+    /** Explicit lane for primary generation or a dedicated independent-review provider. */
+    val purpose: ProviderPurpose = ProviderPurpose.PRIMARY
 )
 
 data class PendingSkillApproval(
@@ -181,6 +183,13 @@ data class ModelResponse(
     /** Provider-reported usage only. Null means that the API did not expose this field. */
     val inputTokens: Long? = null,
     val outputTokens: Long? = null
+)
+
+/** Independent review is advisory; it is not a Skill verifier or a production acceptance receipt. */
+data class IndependentReviewResult(
+    val primary: ModelResponse,
+    val review: ModelResponse?,
+    val reviewFailureReason: String? = null
 )
 
 sealed class ModelRouteResult {
