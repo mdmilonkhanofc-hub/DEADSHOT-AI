@@ -32,7 +32,7 @@ Groq declares support for all four groups. It is not a second Gemini key and doe
 
 বর্তমান default model identifiers Google-এর Interactions API documentation-এ প্রকাশিত identifier থেকে নেওয়া:
 
-- Gemini 1: `gemini-3.7-flash`
+- Gemini 1: `gemini-helium` (low-latency general/agentic work)
 - Gemini 2: `gemini-4-argon`
 - Gemini 3: `gemini-3.5-flash-lite`
 - Gemini 4: `gemini-helium`
@@ -42,7 +42,8 @@ Provider model catalogue ও availability পরিবর্তনশীল। S
 
 References:
 - https://ai.google.dev/gemini-api/docs/get-started
-- https://docs.cloud.google.com/gemini/platform/models/capabilities/interactions
+- https://docs.cloud.google.com/gemini/platform/models/google-models
+- https://docs.cloud.google.com/gemini/platform/models/gemini/choosing-a-model
 
 ## 2. Account, key, privacy and spend controls
 
