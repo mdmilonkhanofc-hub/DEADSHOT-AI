@@ -212,16 +212,19 @@ class ParallelProviderCoordinator(
             }
             require(response.providerId == provider.id) { "Provider identity mismatch." }
             require(response.text.isNotBlank()) { "Provider returned an empty response." }
+            val elapsed = elapsedMillis(started)
+            router.recordSuccess(provider.id, elapsed)
             ProviderWorkResult(
                 taskId = item.taskId,
                 providerId = provider.id,
                 status = ParallelTaskStatus.SUCCEEDED,
                 response = response,
-                elapsedMillis = elapsedMillis(started)
+                elapsedMillis = elapsed
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
+            router.recordFailure(provider.id, failure)
             val message = when (failure) {
                 is ProviderRequestException -> failure.message ?: failure.type.name
                 else -> failure.message ?: failure.javaClass.simpleName
