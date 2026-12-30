@@ -1,6 +1,6 @@
 # DEADSHOT AI — Three-Phase Execution Status
 
-**Active implementation branch:** `work/phase-3-hardening`  
+**Active consolidated implementation branch:** `integration/phase-1-3-unified`  
 **Base execution plan branch:** `execution/three-phase-plan`  
 **Canonical plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
@@ -244,8 +244,22 @@ No exact-head tests, Gradle build, APK, instrumentation, SBOM/licence review, pr
 
 Owner-authorized conversation, PERSONAL/CONFIDENTIAL task/project context may be sent to connected/enabled MCP servers only through their exact owner-approved tool allowlist. The former per-server personal-data consent UI and gateway block are removed. MCP response/request/tool-result buffering, tool descriptions, tool count, server count, tool-allowlist count and encrypted registry storage no longer have the former fixed byte/character/count ceilings; payload buffering and encrypted registry file size use current Android heap headroom. Tool schema validation, safe server setup, credential isolation, remote-result untrusted-data handling and exact owner approval for high-risk side effects remain.
 
-Command-driven workflow command, character/screen context, planner prompt and step-status output no longer use fixed character truncation. Local KnowledgeAugmentingProvider no longer shortens its context. The inactive legacy OpenRouter free-only adapter is not part of the current Unified Brain provider pool; current online model adapters are the configured Gemini slots and Groq.
+Command-driven workflow command, character/screen context, planner prompt and step-status output no longer use fixed character truncation. Local KnowledgeAugmentingProvider no longer shortens its context. The optional OpenRouter :free adapter is now included in the Unified Brain provider pool alongside the configured Gemini slots and Groq; it requires a configured key, owner enablement and a live provider-owned zero-price/quota check.
 
-Creator source import and ZIP packaging helpers have no fixed default media-byte cap, but their wiring into the live Creator Studio production import/export path has not yet been verified. Treat end-to-end unlimited Creator file handling as NOT VERIFIED until those callsites are proven and large-file device tests pass. Office XML import (12 MB compressed / 10 MB expanded) remains a separate bounded parser needing a streaming redesign.
+Creator trusted-media import has no application byte ceiling or configurable deployment cap; it streams to storage with integrity and free-space checks. Creator text-artifact prompt/output and project-content/AES-GCM fixed size caps have also been removed. A DI-exposed CreatorVerifiedDeliveryCoordinator now composes final rendering, owner-approved receipt validation, independent MP4/Shorts QA, immutable export persistence and ZIP packaging. Its required owner preview-approval save action is not yet wired into a live UI, so final delivery remains end-to-end NOT VERIFIED. Office XML import (12 MiB compressed / 10 MiB expanded) remains a separate in-memory parser needing a streaming redesign.
 
 MCP/command/workflow/Creator test source has been added or updated but **has not been executed**. No exact-head JVM test, Gradle build, APK assembly, instrumentation or Android 11+ physical-device acceptance has run. Accepted phases remain **0/3**.
+
+
+## Latest integration implementation increment — 30 Dec 2026
+
+**Source branch:** `integration/phase-1-3-unified` (PR #6 remains a draft; no merge or acceptance implied).
+
+- Creator trusted-asset import no longer exposes a configurable maximum-byte setting; it streams media, checks actual available storage/source consistency, computes SHA-256 and atomically finalizes.
+- Creator text-artifact prompt/task/output caps were removed; the skill now routes through AUTO in the creative provider group. Creator project content and AES-GCM payload caps were removed, and writes preflight actual free storage. These text/history paths remain heap-backed, so this is not a promise that any arbitrarily large in-memory text will fit.
+- OpenRouter :free is part of the active Unified Brain provider list when explicitly enabled and its key, selected :free model and live quota/zero-price status are valid. App-side personal/image opt-ins and local prompt/output/RPM caps have been removed. The adapter remains free-only and will not evade provider quotas or paid fallback rules.
+- Added `CreatorVerifiedDeliveryCoordinator` and AppContainer DI exposure to link owner-approved preview receipt, final MP4 export, independent QA, encrypted final-export manifest and storage-backed ZIP packaging. The coordinator does not create the owner approval; the owner-facing preview approval action is still missing and must be wired before this path is production-usable.
+- Added tests for >3 MiB streaming media import, >60k project text, >250KB AES-GCM, >50k Creator text prompts/outputs; existing delivery ZIP test remains. **No test has been executed on this updated head.**
+- Office DOCX/XLSX import remains a separate ByteArray parser with 12 MiB compressed and 10 MiB expanded bounds, plus structural spreadsheet/editor bounds. It needs a streaming/file-backed redesign; simply removing those checks would risk memory exhaustion.
+- Phase 1 and Phase 2 implementation is still not accepted. Phase 3 remains implementation-in-progress, not accepted. Current accepted phases remain **0/3**.
+- JVM tests, Gradle compile, APK assembly, instrumentation, SBOM/licence audit and Android 11+ physical-device acceptance remain **NOT RUN**. GitHub Actions was not dispatched.
