@@ -19,6 +19,60 @@ import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
 class WorkflowOrchestratorVerificationTest {
+    @Test fun workflowParallelismNeverExceedsThreeSkillAdapters() = runBlocking {
+        val registry = SkillRegistry()
+        val active = AtomicInteger(0)
+        val maximumActive = AtomicInteger(0)
+        val firstThreeEntered = CompletableDeferred<Unit>()
+        val skillIds = listOf("cap.skill.one", "cap.skill.two", "cap.skill.three", "cap.skill.four")
+        skillIds.forEach { skillId ->
+            registry.register(object : DeadshotSkill {
+                override val id = skillId
+                override val displayName = skillId
+                override suspend fun execute(task: BrainTask): Result<String> {
+                    val current = active.incrementAndGet()
+                    maximumActive.updateAndGet { previous -> maxOf(previous, current) }
+                    if (current >= 3) firstThreeEntered.complete(Unit)
+                    return try {
+                        withTimeout(1_000L) { firstThreeEntered.await() }
+                        Result.success("output from $skillId")
+                    } finally {
+                        active.decrementAndGet()
+                    }
+                }
+                override suspend fun verifyExecution(
+                    task: BrainTask,
+                    output: String
+                ): SkillVerificationReceipt = SkillVerificationReceipt.create(
+                    task = task,
+                    output = output,
+                    verifierId = "test.$skillId.readback",
+                    verifierVersion = "1.0.0",
+                    artifactId = "artifact-$skillId",
+                    artifactSha256 = "b".repeat(64),
+                    evidenceReference = "readback:$skillId"
+                )
+            })
+        }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+        val plan = WorkflowPlan(
+            id = "workflow-parallel-cap",
+            title = "Skill concurrency cap",
+            steps = skillIds.mapIndexed { index, skillId ->
+                WorkflowStepSpec("step-$index", skillId, "Run independent step $index.")
+            }
+        )
+
+        val result = workflow.execute(plan, sensitivity = DataSensitivity.PUBLIC)
+
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertEquals(3, maximumActive.get())
+    }
+
     @Test fun approvalRequiredStepPausesItsWholeWaveBeforeSiblingSideEffects() = runBlocking {
         val registry = SkillRegistry()
         val safeExecutions = AtomicInteger(0)
