@@ -112,7 +112,7 @@ Historical Actions run #25 on a different implementation branch is not evidence 
 
 Implementation work for Phases 1 and 2 is being carried on a separate working branch. Their validation and acceptance decisions remain independent. Phase 3 stays blocked until both phases are explicitly accepted. The single consolidated CI/clean run stays deferred until Phase 3 implementation and pre-CI review are also complete.
 
-## Latest source boundary — `095d8d23bfca1fd97fd60dfd4362af024d9d8fe3` (30 Dec 2026; build/test/device acceptance pending)
+## Latest source boundary — `4b34f5d3c2042793bd16c8291172e9cd1756d2a3` (30 Dec 2026; build/test/device acceptance pending)
 
 - Failed/blocked/timed-out member tasks keep agenda incomplete; unresolved evidence and conflicting claims are preserved.
 - Oversized owner/worker prompts are rejected rather than silently truncated (8,000-character owner instruction and 12,000-character rendered prompt bounds).
