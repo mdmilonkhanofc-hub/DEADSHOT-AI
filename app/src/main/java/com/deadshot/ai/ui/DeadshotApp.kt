@@ -209,7 +209,6 @@ private enum class Destination(val title: String) {
     CHAT("Chat"), HISTORY("History"), SETTINGS("Settings")
 }
 
-private const val MAX_STREAMING_PREVIEW_CHARS = 12_000
 
 private enum class ContextualSurface(val title: String) {
     NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio")
@@ -1194,9 +1193,11 @@ class ChatViewModel(
                         sensitivity = DataSensitivity.PERSONAL,
                         characterDirective = characterModeStore.personaDirective(),
                         onStream = { chunk ->
-                            if (streamedResponse.length < MAX_STREAMING_PREVIEW_CHARS) {
-                                val remaining = MAX_STREAMING_PREVIEW_CHARS - streamedResponse.length
-                                streamedResponse.append(chunk.take(remaining))
+                            if (chunk.isNotEmpty()) {
+                                streamedResponse.append(chunk)
+                                // Keep the full live response. Provider and model-native
+                                // context limits remain authoritative; this preview must not
+                                // silently stop at an app-imposed character count.
                                 mutableStreamingText.value = streamedResponse.toString()
                             }
                         }
