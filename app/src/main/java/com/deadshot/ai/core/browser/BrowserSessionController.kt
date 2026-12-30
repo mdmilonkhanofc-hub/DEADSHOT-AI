@@ -6,10 +6,12 @@ import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.content.Context
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.deadshot.ai.core.network.PublicInternetHostPolicy
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -104,6 +107,34 @@ class BrowserSessionController(context: Context? = null) {
             }
         }
         view.webViewClient = object : WebViewClient() {
+            /**
+             * Apply the destination policy to main-frame and subresource requests.
+             * DNS is checked on WebView's network thread immediately before WebView
+             * proceeds, but the browser still owns the eventual socket resolution.
+             */
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val uri = request?.url ?: return blockedNetworkResponse()
+                val allowed = BrowserUrlPolicy.isAllowedHttpsUrl(uri.toString()) &&
+                    runCatching {
+                        val host = uri.host ?: error("Request has no host.")
+                        PublicInternetHostPolicy.requirePublicDnsResolution(host)
+                    }.isSuccess
+                return if (allowed) null else blockedNetworkResponse()
+            }
+
+            private fun blockedNetworkResponse(): WebResourceResponse =
+                WebResourceResponse(
+                    "text/plain",
+                    "UTF-8",
+                    403,
+                    "Blocked by DEADSHOT network policy",
+                    mapOf("Cache-Control" to "no-store"),
+                    ByteArrayInputStream("Destination is not a public HTTPS host.".toByteArray(Charsets.UTF_8))
+                )
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return true
                 return !isAllowedHttpsUrl(url)
