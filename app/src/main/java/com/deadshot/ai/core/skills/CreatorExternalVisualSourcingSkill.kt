@@ -91,7 +91,7 @@ class CreatorExternalVisualSourcingSkill(
                 source.searchAndImport(query, projectId, root, limit.coerceIn(1, 10))
             }
             if (imported.isEmpty()) {
-                Result.success("[NO LICENCE-COMPATIBLE COMMONS VISUALS FOUND]\\nQuery: $query")
+                Result.success("[NO LICENCE-COMPATIBLE COMMONS VISUALS FOUND]\nQuery: $query")
             } else {
                 Result.success(buildString {
                     appendLine("[EXTERNAL VISUAL ASSETS STAGED — OWNER REVIEW REQUIRED]")
