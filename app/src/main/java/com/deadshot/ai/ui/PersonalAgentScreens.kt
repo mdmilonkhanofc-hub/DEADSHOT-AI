@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.deadshot.ai.core.agent.PersonalAgentAvailability
+import com.deadshot.ai.core.agent.PersonalAgentSkillBackendType
 import com.deadshot.ai.core.agent.PersonalAgentAnimationCatalog
 import com.deadshot.ai.core.agent.PersonalAgentCatalog
 import com.deadshot.ai.core.agent.PersonalAgentMode
@@ -106,6 +107,12 @@ fun PersonalAgentWorkspaceScreen(
         ) {
             items(visibleAgents, key = { it.id }) { agent ->
                 val active = directory.availableBackendSkillIds(agent)
+                val ownTypes = agent.skillGroups.flatMap { it.skills }.map(directory::backendType)
+                val engineCount = ownTypes.count {
+                    it == PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED ||
+                        it == PersonalAgentSkillBackendType.VERIFIED_ON_TARGET_DEVICE
+                }
+                val textOnlyCount = ownTypes.count { it == PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY }
                 val status = directory.availability(agent)
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable {
@@ -128,7 +135,7 @@ fun PersonalAgentWorkspaceScreen(
                             Text(agent.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(agent.domain, style = MaterialTheme.typography.bodySmall)
                             Text(
-                                "${active.size} connected skill IDs · ${agent.skillGroups.size} skill groups",
+                                "${active.size} registered backend IDs · ${engineCount} engine · ${textOnlyCount} text-only",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -164,7 +171,14 @@ fun PersonalAgentWorkspaceScreen(
                                 Text(group.title, style = MaterialTheme.typography.titleSmall)
                                 Text(group.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 group.skills.forEach { skill ->
-                                    val connected = directory.isSkillConnected(skill)
+                                    val backendType = directory.backendType(skill)
+                                    val labelColor = when (backendType) {
+                                        PersonalAgentSkillBackendType.NOT_CONNECTED -> Color(0xFFD69A3A)
+                                        PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY -> Color(0xFF3B82F6)
+                                        PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED -> Color(0xFFD69A3A)
+                                        PersonalAgentSkillBackendType.VERIFIED_ON_TARGET_DEVICE -> Color(0xFF22A06B)
+                                        PersonalAgentSkillBackendType.REGISTERED_UNCLASSIFIED -> Color(0xFFD69A3A)
+                                    }
                                     Row(
                                         Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.Top,
@@ -173,7 +187,7 @@ fun PersonalAgentWorkspaceScreen(
                                         Box(
                                             Modifier.padding(top = 5.dp).size(7.dp)
                                                 .background(
-                                                    if (connected) Color(0xFF22A06B) else Color(0xFFD69A3A),
+                                                    labelColor,
                                                     CircleShape
                                                 )
                                         )
@@ -182,9 +196,9 @@ fun PersonalAgentWorkspaceScreen(
                                             Text(skill.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text(
-                                            if (connected) "WIRED" else "SETUP",
+                                            directory.backendLabel(skill),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (connected) Color(0xFF22A06B) else Color(0xFFD69A3A)
+                                            color = labelColor
                                         )
                                     }
                                 }
@@ -199,7 +213,7 @@ fun PersonalAgentWorkspaceScreen(
                                     parent.skillGroups.forEach { group ->
                                         Text(
                                             group.title + ": " + group.skills.joinToString(", ") { skill ->
-                                                skill.name + if (directory.isSkillConnected(skill)) " ✓" else " · setup"
+                                                skill.name + " · " + directory.backendLabel(skill)
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -765,12 +779,18 @@ fun AgentPortraitAvatar(
 @Composable
 private fun AgentAvailabilityLabel(availability: PersonalAgentAvailability) {
     val text = when (availability) {
-        PersonalAgentAvailability.READY_WITH_LIMITS -> "CONNECTED"
+        PersonalAgentAvailability.READY_WITH_LIMITS -> "ENGINE · NOT DEVICE VERIFIED"
+        PersonalAgentAvailability.VERIFIED_ON_TARGET_DEVICE -> "DEVICE VERIFIED"
+        PersonalAgentAvailability.MIXED_CAPABILITIES -> "MIXED · ENGINE + TEXT ONLY"
+        PersonalAgentAvailability.TEXT_PLANNING_ONLY -> "TEXT ONLY"
         PersonalAgentAvailability.PARTIALLY_CONNECTED -> "PARTIAL"
         PersonalAgentAvailability.NEEDS_ENGINE_SETUP -> "SETUP"
     }
     val tint = when (availability) {
-        PersonalAgentAvailability.READY_WITH_LIMITS -> Color(0xFF22A06B)
+        PersonalAgentAvailability.READY_WITH_LIMITS -> Color(0xFFD69A3A)
+        PersonalAgentAvailability.VERIFIED_ON_TARGET_DEVICE -> Color(0xFF22A06B)
+        PersonalAgentAvailability.MIXED_CAPABILITIES -> Color(0xFFD69A3A)
+        PersonalAgentAvailability.TEXT_PLANNING_ONLY -> Color(0xFF3B82F6)
         PersonalAgentAvailability.PARTIALLY_CONNECTED -> Color(0xFFD69A3A)
         PersonalAgentAvailability.NEEDS_ENGINE_SETUP -> MaterialTheme.colorScheme.error
     }

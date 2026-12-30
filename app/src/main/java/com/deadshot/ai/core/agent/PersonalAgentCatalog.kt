@@ -1,6 +1,9 @@
 package com.deadshot.ai.core.agent
 
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
+import com.deadshot.ai.core.skills.ProfessionalSkillReadinessPolicy
+import com.deadshot.ai.core.skills.SkillReadiness
 
 enum class PersonalAgentMode { NORMAL, DARK }
 
@@ -54,7 +57,22 @@ data class PersonalAgentProfile(
     }
 }
 
-enum class PersonalAgentAvailability { READY_WITH_LIMITS, PARTIALLY_CONNECTED, NEEDS_ENGINE_SETUP }
+enum class PersonalAgentSkillBackendType {
+    NOT_CONNECTED,
+    TEXT_PLANNING_ONLY,
+    ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED,
+    VERIFIED_ON_TARGET_DEVICE,
+    REGISTERED_UNCLASSIFIED
+}
+
+enum class PersonalAgentAvailability {
+    READY_WITH_LIMITS,
+    VERIFIED_ON_TARGET_DEVICE,
+    MIXED_CAPABILITIES,
+    TEXT_PLANNING_ONLY,
+    PARTIALLY_CONNECTED,
+    NEEDS_ENGINE_SETUP
+}
 
 /**
  * Exactly six user-facing, single-owner agents.
@@ -328,20 +346,55 @@ object PersonalAgentCatalog {
             return resolve(profile, linkedSetOf()).filter { it in registered }.toSet()
         }
 
-        fun availability(profile: PersonalAgentProfile): PersonalAgentAvailability {
-            val declared = resolveSkills(profile, linkedSetOf())
-            val connectedCount = declared.count { skill ->
-                skill.backendSkillId?.let { skills.find(it) != null } == true
+        /**
+         * Registry membership alone is not a claim that a Skill has a native action engine.
+         * Preserve the Professional Skill readiness boundary in every Agent UI and execution list.
+         */
+        fun backendType(skill: PersonalAgentSkill): PersonalAgentSkillBackendType {
+            val id = skill.backendSkillId ?: return PersonalAgentSkillBackendType.NOT_CONNECTED
+            if (skills.find(id) == null) return PersonalAgentSkillBackendType.NOT_CONNECTED
+            val profile = ProfessionalSkillCatalog.find(id)
+                ?: return PersonalAgentSkillBackendType.REGISTERED_UNCLASSIFIED
+            return when (ProfessionalSkillReadinessPolicy.apply(profile).readiness) {
+                SkillReadiness.MODEL_ASSISTED_TEXT_ONLY ->
+                    PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY
+                SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ->
+                    PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED
+                SkillReadiness.VERIFIED_ON_TARGET_DEVICE ->
+                    PersonalAgentSkillBackendType.VERIFIED_ON_TARGET_DEVICE
+                SkillReadiness.SPECIFIED_ONLY,
+                SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS,
+                SkillReadiness.DISABLED ->
+                    PersonalAgentSkillBackendType.REGISTERED_UNCLASSIFIED
             }
+        }
+
+        fun backendLabel(skill: PersonalAgentSkill): String = when (backendType(skill)) {
+            PersonalAgentSkillBackendType.NOT_CONNECTED -> "SETUP REQUIRED"
+            PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY -> "TEXT ONLY · NO ACTION ENGINE"
+            PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED -> "ENGINE INTEGRATED · DEVICE UNVERIFIED"
+            PersonalAgentSkillBackendType.VERIFIED_ON_TARGET_DEVICE -> "DEVICE VERIFIED"
+            PersonalAgentSkillBackendType.REGISTERED_UNCLASSIFIED -> "REGISTERED · READINESS REVIEW"
+        }
+
+        fun availability(profile: PersonalAgentProfile): PersonalAgentAvailability {
+            val states = resolveSkills(profile, linkedSetOf()).map(::backendType)
+            val connected = states.filter { it != PersonalAgentSkillBackendType.NOT_CONNECTED }
             return when {
-                connectedCount == 0 -> PersonalAgentAvailability.NEEDS_ENGINE_SETUP
-                connectedCount < declared.size -> PersonalAgentAvailability.PARTIALLY_CONNECTED
-                else -> PersonalAgentAvailability.READY_WITH_LIMITS
+                connected.isEmpty() -> PersonalAgentAvailability.NEEDS_ENGINE_SETUP
+                connected.size < states.size -> PersonalAgentAvailability.PARTIALLY_CONNECTED
+                states.all { it == PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY } ->
+                    PersonalAgentAvailability.TEXT_PLANNING_ONLY
+                states.all { it == PersonalAgentSkillBackendType.VERIFIED_ON_TARGET_DEVICE } ->
+                    PersonalAgentAvailability.VERIFIED_ON_TARGET_DEVICE
+                states.all { it == PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED } ->
+                    PersonalAgentAvailability.READY_WITH_LIMITS
+                else -> PersonalAgentAvailability.MIXED_CAPABILITIES
             }
         }
 
         fun isSkillConnected(skill: PersonalAgentSkill): Boolean =
-            skill.backendSkillId?.let { skills.find(it) != null } == true
+            backendType(skill) != PersonalAgentSkillBackendType.NOT_CONNECTED
 
         private fun resolve(profile: PersonalAgentProfile, visited: MutableSet<String>): List<String> =
             resolveSkills(profile, visited).mapNotNull { it.backendSkillId }.distinct()

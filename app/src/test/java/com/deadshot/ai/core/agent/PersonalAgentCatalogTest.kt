@@ -86,6 +86,40 @@ class PersonalAgentCatalogTest {
         assertFalse(directory.availableBackendSkillIds(phantom).contains("documentary_scriptwriter"))
     }
 
+    @Test fun textOnlyBackendsAreNeverLabelledAsNativeEngineIntegrations() {
+        val nexa = PersonalAgentCatalog.find("nexa")!!
+        val allNexaSkills = nexa.skillGroups.flatMap { it.skills }
+        val registeredIds = allNexaSkills.mapNotNull { it.backendSkillId }.toSet()
+        val registry = SkillRegistry()
+        registeredIds.forEach { id ->
+            registry.register(object : com.deadshot.ai.core.skills.DeadshotSkill {
+                override val id = id
+                override val displayName = id
+                override suspend fun execute(task: BrainTask): Result<String> = Result.success("ok")
+            })
+        }
+        val directory = PersonalAgentCatalog.Directory(registry)
+        val communication = allNexaSkills.first { it.id == "calls-messages" }
+        val android = allNexaSkills.first { it.id == "android-control" }
+
+        assertEquals(
+            PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY,
+            directory.backendType(communication)
+        )
+        assertEquals(
+            "TEXT ONLY · NO ACTION ENGINE",
+            directory.backendLabel(communication)
+        )
+        assertEquals(
+            PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED,
+            directory.backendType(android)
+        )
+        assertEquals(
+            PersonalAgentAvailability.MIXED_CAPABILITIES,
+            directory.availability(nexa)
+        )
+    }
+
     @Test fun darkAndNormalModesHaveDifferentDomainsAndVisualIdentities() {
         val normal = PersonalAgentCatalog.find("nexa")!!
         val dark = PersonalAgentCatalog.find("forge")!!

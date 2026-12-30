@@ -207,3 +207,8 @@ This section supersedes the earlier §3.1 Personal Agent mapping counts after th
 - Added regression coverage for all 50 card mappings, all 46 readiness classifications and registration of every text-only adapter.
 - Android CI now creates an APK SHA-256 and uploads the installable debug APK immediately after Gradle assemble and before emulator instrumentation. Emulator test failures remain failures but no longer prevent preservation of the built APK.
 - These source changes do not certify the text-only profiles as external action engines, do not prove target-device acceptance and do not establish production signing.
+
+
+### Agent readiness UI correction
+
+A follow-up UI review found that the Agent directory previously treated any SkillRegistry membership as a green WIRED/CONNECTED native capability. It now classifies every card using the Professional Skill readiness policy and displays distinct states for text/planning-only, engine-integrated but not device-verified, device-verified, unclassified, and setup-required backends. Agent-level chips distinguish mixed and text-only agents from engine-integrated agents. This prevents the 20 new planning adapters from being presented as native Android, social, security or deployment engines.
