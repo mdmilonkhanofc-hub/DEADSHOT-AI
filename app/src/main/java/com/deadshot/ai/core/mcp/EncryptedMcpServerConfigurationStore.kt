@@ -40,7 +40,7 @@ class EncryptedMcpServerConfigurationStore(
             encrypted.fill(0)
         }
         try {
-            McpRuntimeMemoryBudget.requireCharacters(plaintext.size.toLong(), "Decrypted MCP configuration")
+            McpRuntimeMemoryBudget.requireBytes(plaintext.size.toLong(), "Decrypted MCP configuration")
             val root = JSONObject(String(plaintext, Charsets.UTF_8))
             require(root.optInt("schemaVersion", -1) == SCHEMA_VERSION) {
                 "MCP server configuration schema is unsupported."
@@ -108,7 +108,7 @@ class EncryptedMcpServerConfigurationStore(
             .put("servers", rows)
             .toString()
             .toByteArray(Charsets.UTF_8)
-        McpRuntimeMemoryBudget.requireCharacters(plaintext.size.toLong(), "MCP configuration")
+        McpRuntimeMemoryBudget.requireBytes(plaintext.size.toLong(), "MCP configuration")
         val encrypted = try {
             protector.encrypt(plaintext)
         } finally {
@@ -120,6 +120,9 @@ class EncryptedMcpServerConfigurationStore(
             output = stream
             stream.write(encrypted)
             stream.fd.sync()
+            require(stream.channel.size() <= McpRuntimeMemoryBudget.maximumBufferedBytes()) {
+                "Encrypted MCP configuration exceeds current Android memory headroom."
+            }
             file.finishWrite(stream)
             output = null
         } catch (failure: Exception) {
