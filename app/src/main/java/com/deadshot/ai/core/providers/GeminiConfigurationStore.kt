@@ -38,20 +38,26 @@ class GeminiConfigurationStore(context: Context) {
         requireValidSlot(index)
         val attestedAt = preferences.getLong(attestedAtKey(index), 0L).takeIf { it > 0L }
         val testedAt = preferences.getLong(lastTestAtKey(index), 0L).takeIf { it > 0L }
+        val hasKey = !readSlotApiKey(index).isNullOrBlank()
+        val freeTierAttested = preferences.getBoolean(freeTierAttestedKey(index), false) &&
+            attestedAt != null && isFresh(attestedAt, ATTESTATION_MAX_AGE_MS)
+        val lastTestModel = preferences.getString(lastTestModelKey(index), null)
+        val lastTestSucceeded = preferences.getBoolean(lastTestSucceededKey(index), false) &&
+            testedAt != null && isFresh(testedAt, TEST_MAX_AGE_MS)
+        val isActive = activeSlotIndex() == index && hasKey && freeTierAttested &&
+            lastTestSucceeded && lastTestModel == modelId()
         return SlotStatus(
             index = index,
             label = SLOT_LABELS[index],
-            hasKey = !readSlotApiKey(index).isNullOrBlank(),
+            hasKey = hasKey,
             projectLabel = preferences.getString(projectLabelKey(index), "").orEmpty(),
-            freeTierAttested = preferences.getBoolean(freeTierAttestedKey(index), false) &&
-                attestedAt != null && isFresh(attestedAt, ATTESTATION_MAX_AGE_MS),
+            freeTierAttested = freeTierAttested,
             attestedAtEpochMs = attestedAt,
             lastTestAtEpochMs = testedAt,
-            lastTestModel = preferences.getString(lastTestModelKey(index), null),
-            lastTestSucceeded = preferences.getBoolean(lastTestSucceededKey(index), false) &&
-                testedAt != null && isFresh(testedAt, TEST_MAX_AGE_MS),
+            lastTestModel = lastTestModel,
+            lastTestSucceeded = lastTestSucceeded,
             lastTestCode = preferences.getString(lastTestCodeKey(index), null),
-            isActive = activeSlotIndex() == index
+            isActive = isActive
         )
     }
 
