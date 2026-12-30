@@ -39,6 +39,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.deadshot.ai.core.agent.PersonalAgentBoardroomRuntime
+import com.deadshot.ai.core.agent.AgentBoardroomRosterPolicy
+import com.deadshot.ai.core.agent.AgentBoardroomStatus
+import com.deadshot.ai.core.agent.AgentBoardroomMode
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -771,3 +777,172 @@ private fun AgentAvailabilityLabel(availability: PersonalAgentAvailability) {
     AssistChip(onClick = {}, enabled = false, label = { Text(text, color = tint) })
 }
 
+
+
+@Composable
+fun PersonalAgentBoardroomScreen(
+    runtime: PersonalAgentBoardroomRuntime,
+    directory: PersonalAgentCatalog.Directory,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val runtimeState by runtime.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var topic by rememberSaveable { mutableStateOf("") }
+    var mode by rememberSaveable { mutableStateOf(AgentBoardroomMode.MIXED) }
+    var rounds by rememberSaveable { mutableStateOf(2) }
+    var starting by rememberSaveable { mutableStateOf(false) }
+    val session = runtimeState.session
+    val active = session?.activeAgentId?.let(directory::findAgent)
+
+    Column(
+        modifier = modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("PERSONAL AGENT BOARDROOM", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Owner-led advisory discussion · no action is authorized by consensus",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            }
+            TextButton(onClick = {
+                runtime.stop()
+                onBack()
+            }) { Text("BACK") }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+                AgentBoardroomMode.NORMAL_ONLY to "NORMAL",
+                AgentBoardroomMode.DARK_ONLY to "DARK",
+                AgentBoardroomMode.MIXED to "MIXED"
+            ).forEach { (value, label) ->
+                FilterChip(
+                    selected = mode == value,
+                    onClick = { mode = value },
+                    label = { Text(label) },
+                    enabled = !starting && session?.status !in setOf(AgentBoardroomStatus.DISCUSSING, AgentBoardroomStatus.SUMMARIZING)
+                )
+            }
+        }
+
+        OutlinedTextField(
+            value = topic,
+            onValueChange = { topic = it.take(4_000) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Boardroom topic or decision") },
+            placeholder = { Text("যে বিষয় নিয়ে NEXA, MUSE, PULSE বা DARK Agents-এর মতামত দরকার…") },
+            minLines = 2,
+            maxLines = 4,
+            enabled = !starting && session?.status !in setOf(AgentBoardroomStatus.DISCUSSING, AgentBoardroomStatus.SUMMARIZING)
+        )
+
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Rounds", style = MaterialTheme.typography.labelMedium)
+            listOf(1, 2, 3, 4, 6).forEach { value ->
+                FilterChip(
+                    selected = rounds == value,
+                    onClick = { rounds = value },
+                    label = { Text(value.toString()) },
+                    enabled = !starting && session?.status !in setOf(AgentBoardroomStatus.DISCUSSING, AgentBoardroomStatus.SUMMARIZING)
+                )
+            }
+        }
+
+        val running = starting || session?.status in setOf(AgentBoardroomStatus.DISCUSSING, AgentBoardroomStatus.SUMMARIZING)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    val cleanTopic = topic.trim()
+                    if (cleanTopic.isNotBlank() && !starting) {
+                        starting = true
+                        scope.launch {
+                            try {
+                                val roster = AgentBoardroomRosterPolicy.defaultParticipantIds(mode, directory.allAgents())
+                                runtime.convene(cleanTopic, roster, mode, rounds)
+                            } finally {
+                                starting = false
+                            }
+                        }
+                    }
+                },
+                enabled = !running && topic.isNotBlank(),
+                modifier = Modifier.weight(1f)
+            ) { Text(if (starting) "STARTING…" else "START BOARDROOM") }
+            if (running) {
+                OutlinedButton(onClick = { runtime.stop() }) { Text("STOP") }
+            }
+        }
+
+        runtimeState.message?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        session?.let { current ->
+            Text(
+                "${current.status.name} · ${current.mode.name} · ${current.participantIds.size} agents · ${current.roundsRequested} rounds",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            active?.let { agent ->
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AgentPortraitAvatar(
+                            agent = agent,
+                            dimension = 76,
+                            speaking = current.activeAgentState == AgentPresenceState.SPEAKING,
+                            presence = current.activeAgentState ?: AgentPresenceState.THINKING
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(agent.displayName, fontWeight = FontWeight.Bold)
+                            Text(current.activeAgentState?.name ?: "THINKING", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+            Text(current.topic, style = MaterialTheme.typography.titleMedium)
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(current.turns, key = { it.index }) { turn ->
+                    val agent = directory.findAgent(turn.agentId)
+                    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    )) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (agent != null) AgentPortraitAvatar(agent = agent, dimension = 36, presence = AgentPresenceState.IDLE)
+                                Text("ROUND ${turn.round} · ${turn.agentName}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                if (turn.voiceStarted) Text("VOICE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            Text(turn.statement, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+            current.chairpersonSummary?.let { summary ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("MAIN BRAIN · CHAIRPERSON SUMMARY", fontWeight = FontWeight.Bold)
+                        Text(summary, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            current.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        } ?: Text(
+            "Boardroom এখনো শুরু হয়নি। Topic লিখে NORMAL, DARK অথবা MIXED roster চালু করুন।",
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}
