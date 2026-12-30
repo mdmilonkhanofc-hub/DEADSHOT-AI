@@ -3155,7 +3155,7 @@ private fun ChatScreen(
                     IconButton(
                         enabled = listening || !busy,
                         onClick = {
-                            if (listening || voiceModeEnabled) {
+                            if (listening) {
                                 vm.setVoiceModeEnabled(false)
                                 audioVm.stopListening(context)
                             } else {
