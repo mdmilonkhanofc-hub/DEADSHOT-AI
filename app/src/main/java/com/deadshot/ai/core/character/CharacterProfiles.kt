@@ -42,6 +42,14 @@ class CharacterRegistry(initial: List<CharacterProfile> = builtIns()) {
         profiles[profile.characterId] = profile
     }
 
+    @Synchronized
+    fun unregisterDynamic(characterId: String) {
+        require(characterId.startsWith("dynamic.")) {
+            "Only dynamic Character profiles can be removed by the agent lifecycle."
+        }
+        profiles.remove(characterId)
+    }
+
     @Synchronized fun find(characterId: String): CharacterProfile? = profiles[characterId]
     @Synchronized fun all(): List<CharacterProfile> = profiles.values.toList()
 
