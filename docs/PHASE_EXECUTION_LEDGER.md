@@ -139,7 +139,7 @@ The Board Room minutes field previously clipped user input with `take(4,000)`, w
 - Device-backed Keystore recovery and encrypted-store process-death tests remain unverified.
 
 ### Current validation state
-- Source read-back: pending.
+- Source read-back: completed against the Phase 3 working branch after the code/test commits.
 - JVM tests: NOT RUN.
 - Gradle compile/debug APK: NOT RUN.
 - Android instrumentation/physical device: NOT RUN.
