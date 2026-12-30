@@ -69,7 +69,7 @@ class ModelRouter(
     /** Returns ready providers ordered by Group affinity and observed runtime latency. */
     fun candidates(
         request: ModelRequest,
-        purpose: ProviderPurpose = ProviderPurpose.PRIMARY
+        purpose: ProviderPurpose = request.purpose
     ): List<ModelProvider> {
         val snapshot = providers
         val group = request.group
@@ -165,11 +165,14 @@ class ModelRouter(
     fun resetProviderSlotHealth(providerId: String) = performanceMetrics.reset(providerId)
     fun resetProviderHealth(providerId: String) = performanceMetrics.reset(providerId)
 
-    fun route(request: ModelRequest): ModelRouteResult =
-        candidates(request).firstOrNull()?.let { ModelRouteResult.Available(it) }
-            ?: ModelRouteResult.Unavailable(unavailableReason(request))
+    fun route(
+        request: ModelRequest,
+        purpose: ProviderPurpose = request.purpose
+    ): ModelRouteResult =
+        candidates(request, purpose).firstOrNull()?.let { ModelRouteResult.Available(it) }
+            ?: ModelRouteResult.Unavailable(unavailableReason(request, purpose))
 
-    private fun unavailableReason(request: ModelRequest): String {
+    private fun unavailableReason(request: ModelRequest, purpose: ProviderPurpose): String {
         val snapshot = providers
         return when {
             request.sensitivity == DataSensitivity.CONFIDENTIAL &&
@@ -189,6 +192,8 @@ class ModelRouter(
                 !performanceMetrics.isEligible(it.id)
             } ->
                 "All otherwise-ready providers are in cooldown or blocked after a credential/policy failure."
+            purpose == ProviderPurpose.INDEPENDENT_REVIEW ->
+                "No independently assigned review provider is ready and permitted for this request."
             else ->
                 "No configured provider is permitted for this request's group, modality, or data sensitivity."
         }
