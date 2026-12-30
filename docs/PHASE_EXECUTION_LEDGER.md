@@ -149,3 +149,77 @@ The Board Room minutes field previously clipped user input with `take(4,000)`, w
 - Android instrumentation/physical device: NOT RUN.
 - GitHub Actions: NOT DISPATCHED — final consolidated CI lock remains active.
 - Phase 1 NOT ACCEPTED; Phase 2 NOT ACCEPTED; accepted phases 0/3. Phase 3 implementation is in progress only; no release readiness claim is made.
+
+
+## Phase 3 follow-on implementation — 30 Dec 2026
+
+**Working branch:** `work/phase-3-hardening`  
+**Source/workflow baseline before documentation-only ledger commits:** `832e02767bbde7765d3f5bcc7c8f7fd5c0b1bee8`
+
+### Security: encrypted persistence consistency
+
+Source review found that several persistence adapters protected their files with a lock scoped only to an individual Kotlin object instance. Constructing a second adapter for the same app-private file could therefore race a read-modify-write operation. It also found write paths that could request a new Keystore key even when replacing an existing encrypted file. The following corrections are now in source:
+
+| Adapter | Cross-instance protection | Existing-key / write safety |
+|---|---|---|
+| `EncryptedMemoryStore` | companion-object coroutine Mutex | existing file requires existing Keystore key; unique temp + atomic rename |
+| `EncryptedBoardMeetingStore` | companion-object monitor | existing file requires existing Keystore key; unique temp + atomic rename |
+| `EncryptedDebateSessionStore` | companion-object monitor | existing file requires existing Keystore key; unique temp + atomic rename |
+| `EncryptedWorkflowApprovalStore` | companion-object coroutine Mutex | existing file requires existing Keystore key; unique temp + atomic rename |
+| `EncryptedOwnerScheduleStore` | companion-object coroutine Mutex | existing file requires existing Keystore key; unique temp + atomic rename |
+| `EncryptedMcpServerConfigurationStore` | shared companion-object monitor for AtomicFile wrappers | authenticate/decrypt existing payload before replacement; plaintext and encrypted buffers are cleared |
+| `OwnerAutonomyGrantStore` | shared companion-object monitor | existing encrypted authority ciphertext cannot be replaced with a newly generated key |
+| `ApiKeyVault` | previously added companion-object coroutine Mutex | unique temporary file + atomic rename; all read/write/list/remove operations serialized |
+| `CreatorProjectDataProtector` | synchronized Android Keystore key loader | decrypt is existing-key-only; missing key fails closed |
+
+These locks coordinate instances inside the same app process only. Android components must not start multi-process writers for these files. The adapters do not establish hardware-backed Keystore security or cross-device data recovery.
+
+### Tests and build wiring
+
+- Added `EncryptedStoreConcurrencyInstrumentedTest.kt` for concurrent writes through independent memory and scheduled-task store instances, with isolated app-private test storage and record-count assertions. **Not executed.**
+- Added the direct `play-services-auth:22.0.0` dependency required by the existing Google Identity authorization client. Dependency resolution and compile **not executed**.
+- Existing redirect-disabled HTTPS implementations in MCP, GitHub and YouTube HTTP clients were re-read. No automatic redirect path was identified in those clients; runtime network behaviour remains untested.
+
+### Release and SBOM wiring
+
+- Added release signing configuration driven by the four external environment variables documented in `docs/THIRD_PARTY_COMPONENTS_AND_RELEASE_GATES.md`. Missing values/keystore fail release validation; no signing material is stored in source.
+- Release minification stays disabled until a separate R8/keep-rule review.
+- Added CycloneDX Gradle plugin 3.6.1 at the root. Final manual-only Android workflow now invokes `cyclonedxBom`, stores aggregate JSON/XML plus Android-module direct JSON SBOM, and creates a combined APK/SBOM SHA-256 manifest.
+- Added third-party component, notice, model provenance and release-gate documentation. Direct dependencies are pinned, but transitive licence metadata still requires review of the generated SBOM. The SBOM is configured, not generated yet.
+
+### Files changed in this increment
+
+- `app/src/main/java/com/deadshot/ai/core/memory/EncryptedMemoryStore.kt`
+- `app/src/main/java/com/deadshot/ai/core/board/EncryptedBoardMeetingStore.kt`
+- `app/src/main/java/com/deadshot/ai/core/character/EncryptedDebateSessionStore.kt`
+- `app/src/main/java/com/deadshot/ai/core/workflow/EncryptedWorkflowApprovalStore.kt`
+- `app/src/main/java/com/deadshot/ai/core/scheduling/EncryptedOwnerScheduleStore.kt`
+- `app/src/main/java/com/deadshot/ai/core/mcp/EncryptedMcpServerConfigurationStore.kt`
+- `app/src/main/java/com/deadshot/ai/core/security/OwnerAutonomyGrantStore.kt`
+- `app/src/androidTest/java/com/deadshot/ai/EncryptedStoreConcurrencyInstrumentedTest.kt`
+- `app/build.gradle.kts`, `build.gradle.kts`, `.github/workflows/android-ci.yml`
+- `docs/THIRD_PARTY_COMPONENTS_AND_RELEASE_GATES.md`, `README.md`, `docs/THREE_PHASE_EXECUTION_STATUS.md`
+
+### Review notes and remaining blockers
+
+- Class-wide locks are process-wide, not inter-process. If a future Android service/process is declared with a separate `android:process`, these file stores need OS-level locking or a single-process IPC owner before multi-process writes are enabled.
+- Instrumentation uses isolated files for test records; it has not been executed on Android API 30 or any other device.
+- Release signing environment variables are configuration only. There is no release keystore in Git and none was generated or requested.
+- SBOM/license review, APK signing, install/upgrade, schema rollback and owner recovery instructions still need evidence from a real build/review.
+- The physical-device checklist is owner-side and cannot be replaced by source inspection or emulator results.
+
+### Verification snapshot
+
+| Check | Result |
+|---|---|
+| Latest source read-back | COMPLETED |
+| Targeted JVM unit tests | NOT RUN |
+| Gradle compile / dependency resolution | NOT RUN |
+| Debug APK assembly | NOT RUN |
+| Instrumentation suites | NOT RUN |
+| SBOM generation and licence metadata review | NOT RUN |
+| Android 11/API 30 physical-device acceptance | NOT RUN |
+| Actions dispatch | NOT DISPATCHED — final consolidated gate locked |
+| Accepted phases | 0/3 |
+
+This increment closes source-level defects and wires deferred release evidence generation. It does not mark any phase accepted or release-ready.
