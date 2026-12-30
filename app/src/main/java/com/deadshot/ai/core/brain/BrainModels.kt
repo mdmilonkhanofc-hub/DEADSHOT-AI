@@ -151,7 +151,7 @@ data class ModelImage(val mimeType: String, val bytes: ByteArray) {
 
 enum class ProviderMode { AUTO, LOCAL_ONLY, CLOUD_ONLY }
 
-/** Provider families prevent quota failover from rotating across sibling API keys/projects. */
+/** Family labels stop the current request from retrying through sibling API keys/projects after quota failure. */
 enum class ProviderFamily { GEMINI, GROQ, LOCAL, OTHER }
 
 data class ModelRequest(
@@ -199,7 +199,7 @@ interface ModelProvider {
     /** True only when inference stays on this Android device. */
     val isLocal: Boolean get() = false
 
-    /** Dynamic readiness: a local provider is available only while a model is loaded. */
+    /** Dynamic readiness: cloud credentials or an installed local model are available; local loading may be lazy. */
     val isReady: Boolean get() = true
 
     suspend fun generate(request: ModelRequest): Result<ModelResponse>
