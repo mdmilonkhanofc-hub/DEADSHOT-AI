@@ -36,28 +36,35 @@ class OwnerAutonomyGrantStore(context: Context) {
         ) return@synchronized false
         runCatching {
             val iv = Base64.decode(encodedIv, Base64.NO_WRAP)
-            val ciphertext = Base64.decode(encodedCiphertext, Base64.NO_WRAP)
             try {
-                require(iv.size in 12..16 && ciphertext.size in 17..MAX_CIPHERTEXT_BYTES) {
-                    "Stored owner authority record is invalid."
-                }
-                val cipher = Cipher.getInstance(TRANSFORMATION)
-                cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
-                cipher.updateAAD(AUTHORITY_HEADER)
-                val plaintext = cipher.doFinal(ciphertext)
+                val ciphertext = Base64.decode(encodedCiphertext, Base64.NO_WRAP)
                 try {
-                    val payload = JSONObject(String(plaintext, StandardCharsets.UTF_8))
-                    payload.keys().asSequence().toSet() == EXPECTED_KEYS &&
-                        payload.optInt("version", 0) == FORMAT_VERSION &&
-                        payload.optLong("changedAtEpochMs", 0L) > 0L &&
-                        payload.opt("enabled") is Boolean &&
-                        payload.optBoolean("enabled", false)
+                    require(iv.size in 12..16 && ciphertext.size in 17..MAX_CIPHERTEXT_BYTES) {
+                        "Stored owner authority record is invalid."
+                    }
+                    val cipher = Cipher.getInstance(TRANSFORMATION)
+                    cipher.init(
+                        Cipher.DECRYPT_MODE,
+                        key(createIfMissing = false),
+                        GCMParameterSpec(128, iv)
+                    )
+                    cipher.updateAAD(AUTHORITY_HEADER)
+                    val plaintext = cipher.doFinal(ciphertext)
+                    try {
+                        val payload = JSONObject(String(plaintext, StandardCharsets.UTF_8))
+                        payload.keys().asSequence().toSet() == EXPECTED_KEYS &&
+                            payload.optInt("version", 0) == FORMAT_VERSION &&
+                            payload.optLong("changedAtEpochMs", 0L) > 0L &&
+                            payload.opt("enabled") is Boolean &&
+                            payload.optBoolean("enabled", false)
+                    } finally {
+                        plaintext.fill(0)
+                    }
                 } finally {
-                    plaintext.fill(0)
+                    ciphertext.fill(0)
                 }
             } finally {
                 iv.fill(0)
-                ciphertext.fill(0)
             }
         }.getOrDefault(false)
     }
