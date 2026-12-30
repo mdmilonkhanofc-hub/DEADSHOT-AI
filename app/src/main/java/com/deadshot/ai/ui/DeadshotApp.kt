@@ -1416,7 +1416,9 @@ class ProviderSettingsViewModel(
                         apiKey = { vault.getForAdapter(id) },
                         configuration = unifiedProviderConfiguration
                     )
-                    runCatchingCancellable { tester.testConnection() }.getOrThrow().getOrThrow()
+                    modelRouter.withProviderPermit(id) {
+                        runCatchingCancellable { tester.testConnection() }.getOrThrow().getOrThrow()
+                    }
                 } else {
                     modelRouter.withProviderPermit(id) {
                         runCatchingCancellable {
