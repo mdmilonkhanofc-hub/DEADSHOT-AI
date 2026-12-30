@@ -1280,6 +1280,15 @@ class ProviderSettingsViewModel(
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busyId = id, message = null)
             try {
+                if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
+                    val duplicateSlot = UnifiedProviderConfiguration.GEMINI_SLOTS
+                        .asSequence()
+                        .filter { it.id != id }
+                        .firstOrNull { other -> vault.getForAdapter(other.id) == key.trim() }
+                    require(duplicateSlot == null) {
+                        "Each Gemini slot must use a distinct API key/project. This key is already assigned to ${duplicateSlot?.id}."
+                    }
+                }
                 runCatchingCancellable { vault.put(id, key) }
                     .onSuccess {
                         modelRouter.resetProviderSlotHealth(id)
