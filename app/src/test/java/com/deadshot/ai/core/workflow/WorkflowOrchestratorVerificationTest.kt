@@ -9,13 +9,70 @@ import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.DynamicSkillExecutionGate
 import com.deadshot.ai.core.skills.SkillRegistry
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 class WorkflowOrchestratorVerificationTest {
+    @Test fun independentWorkflowStepsRunInBoundedParallelWave() = runBlocking {
+        val registry = SkillRegistry()
+        val active = AtomicInteger(0)
+        val maximumActive = AtomicInteger(0)
+        val bothEntered = CompletableDeferred<Unit>()
+        listOf("parallel.skill.one", "parallel.skill.two").forEach { skillId ->
+            registry.register(object : DeadshotSkill {
+                override val id = skillId
+                override val displayName = skillId
+                override suspend fun execute(task: BrainTask): Result<String> {
+                    val current = active.incrementAndGet()
+                    maximumActive.updateAndGet { previous -> maxOf(previous, current) }
+                    if (current >= 2) bothEntered.complete(Unit)
+                    return try {
+                        withTimeout(1_000L) { bothEntered.await() }
+                        Result.success("parallel output from $skillId")
+                    } finally {
+                        active.decrementAndGet()
+                    }
+                }
+                override suspend fun verifyExecution(
+                    task: BrainTask,
+                    output: String
+                ): SkillVerificationReceipt = SkillVerificationReceipt.create(
+                    task = task,
+                    output = output,
+                    verifierId = "test.$skillId.readback",
+                    verifierVersion = "1.0.0",
+                    artifactId = "artifact-$skillId",
+                    artifactSha256 = "f".repeat(64),
+                    evidenceReference = "readback:$skillId"
+                )
+            })
+        }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+        val plan = WorkflowPlan(
+            id = "workflow-parallel-wave",
+            title = "Independent Skill steps",
+            steps = listOf(
+                WorkflowStepSpec("one", "parallel.skill.one", "Run independent step one."),
+                WorkflowStepSpec("two", "parallel.skill.two", "Run independent step two.")
+            )
+        )
+
+        val result = workflow.execute(plan, sensitivity = DataSensitivity.PUBLIC)
+
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertEquals(2, maximumActive.get())
+    }
+
     @Test fun workflowDependenciesInheritTheMostRestrictiveSkillSensitivity() = runBlocking {
         val observed = mutableMapOf<String, DataSensitivity>()
         val registry = SkillRegistry()
