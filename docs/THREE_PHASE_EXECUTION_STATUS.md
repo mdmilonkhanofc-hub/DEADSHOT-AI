@@ -118,7 +118,7 @@ Implementation work for Phases 1 and 2 is being carried on a separate working br
 ## Follow-up source closeout — 30 Dec 2026
 
 **Current working branch:** `work/phase-1-2-closeout-fixes`  
-**Application/source commit:** `3736a52332ed33bda09e7f2936077b3afd0ddab1`
+**Application/source commit:** `2ebd1effb10b6e5eafb79b2706f6d4e9e7d953c5`
 
 ### Phase 1 corrections
 - Motion intensity is now recalculated when Android's animator-duration setting changes, Power Saver broadcasts arrive, thermal status changes, or the application resumes. The root UI and frame clock share one monitor subscription; observers/listeners are removed with the Compose lifecycle.
@@ -129,7 +129,7 @@ Implementation work for Phases 1 and 2 is being carried on a separate working br
 ### Phase 2 corrections
 - Added explicit bilingual task-fit signals for `timeline_materializer`; removed the ambiguous generic timeline signal from `timeline_editor`. Creation/materialization and editing/review now route to separate existing registered roles.
 - Added regression coverage for English materialization, Bangla scene-timeline creation and N2 timeline review.
-- Completed the Chat/Board palette pass for System Dashboard status/surfaces, network readiness, motion status, Debate status/surfaces, character monograms, Orb approval state and Board avatar foregrounds. These components now consume the active theme's Material color tokens or registered character accent instead of embedded view-level hex/white/black values.
+- Completed the Chat/Board palette pass for System Dashboard status/surfaces, network readiness, motion status, Debate status/surfaces, character monograms, Orb approval state and Board avatar foregrounds. These components now consume active theme surface/accent tokens, registered character accents and centralized semantic status-color tokens instead of component-local palette literals.
 
 ### Validation boundary
 - New/updated test source is committed, but JVM tests have **NOT RUN**.
