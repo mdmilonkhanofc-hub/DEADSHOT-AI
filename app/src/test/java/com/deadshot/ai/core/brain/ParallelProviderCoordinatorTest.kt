@@ -200,7 +200,7 @@ class ParallelProviderCoordinatorTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun rejectsDuplicateTaskIds() = runBlocking {
+    fun rejectsDuplicateTaskIds() = runBlocking<Unit> {
         val coordinator = ParallelProviderCoordinator(ModelRouter(emptyList()))
         coordinator.execute(listOf(item("same", "A"), item("same", "B")))
     }
