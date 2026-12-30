@@ -1,20 +1,20 @@
 package com.deadshot.ai.core.providers
 
-import android.util.Base64
-import com.deadshot.ai.core.brain.BrainGroup
+ import com.deadshot.ai.core.brain.BrainGroup
+import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.GroupAwareModelProvider
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.brain.ProviderFamily
 import com.deadshot.ai.core.brain.ProviderPurpose
+import com.deadshot.ai.core.brain.ProviderMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
+ import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -58,16 +58,39 @@ class GeminiModelProvider(
     override val supportsImages: Boolean
         get() = definition.supportsImagesByDefault &&
             configuration.allowsImageData(id) &&
-            configuration.modelId(id) in IMAGE_CAPABLE_MODEL_IDS
+            GeminiFreeModelCatalog.optionFor(configuration.modelId(id))?.supportsImages == true
 
     override val isLocal: Boolean = false
 
     override val isReady: Boolean
         get() = configuration.isEnabled(id) &&
-            MODEL_ID.matches(configuration.modelId(id))
+            MODEL_ID.matches(configuration.modelId(id)) &&
+            GeminiFreeModelCatalog.isFreeModelId(configuration.modelId(id))
 
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
         runProviderCall { performRequest(request, streaming = false, onText = {}) }
+
+    /**
+     * Performs a real minimal request against the saved key and selected free-tier model.
+     * This path deliberately ignores only the slot's enabled toggle; it does not register
+     * the slot with the router or make it eligible for ordinary inference.
+     */
+    suspend fun testConnection(): Result<ModelResponse> {
+        val request = ModelRequest(
+            prompt = "Reply with exactly this token and nothing else: DEADSHOT_PROVIDER_OK",
+            sensitivity = DataSensitivity.PUBLIC,
+            providerMode = ProviderMode.CLOUD_ONLY,
+            group = definition.group
+        )
+        return runProviderCall {
+            performRequest(
+                request = request,
+                streaming = false,
+                onText = {},
+                allowDisabledForTest = true
+            )
+        }
+    }
 
     override suspend fun generateStream(
         request: ModelRequest,
@@ -88,10 +111,16 @@ class GeminiModelProvider(
     private suspend fun performRequest(
         request: ModelRequest,
         streaming: Boolean,
-        onText: suspend (String) -> Unit
+        onText: suspend (String) -> Unit,
+        allowDisabledForTest: Boolean = false
     ): ModelResponse {
-        require(isReady) {
-            "Gemini slot is disabled, has no stored key, or has an invalid model ID."
+        val model = configuration.modelId(id)
+        require(
+            MODEL_ID.matches(model) &&
+                GeminiFreeModelCatalog.isFreeModelId(model) &&
+                (configuration.isEnabled(id) || allowDisabledForTest)
+        ) {
+            "Gemini slot is disabled or its model is not on the verified free-tier allowlist."
         }
         require(request.image == null || supportsImages) {
             "The selected Gemini model does not support image input."
@@ -103,7 +132,6 @@ class GeminiModelProvider(
                 "No API key is stored for $id."
             )
         }
-        val model = configuration.modelId(id)
         return withContext(Dispatchers.IO) {
             val connection = URL("$BASE_URL/interactions").openConnection() as HttpURLConnection
             try {
@@ -162,24 +190,11 @@ class GeminiModelProvider(
         model: String,
         streaming: Boolean
     ): JSONObject {
-        val content = JSONArray()
-            .put(JSONObject().put("type", "text").put("text", request.prompt))
-        request.image?.let { image ->
-            content.put(
-                JSONObject()
-                    .put("type", "image")
-                    .put("data", Base64.encodeToString(image.bytes, Base64.NO_WRAP))
-                    .put("mime_type", image.mimeType)
-            )
-        }
+        val input = GeminiInteractionsRequestPolicy.buildInput(request.prompt, request.image)
         val payload = JSONObject()
             .put("model", model)
             .put("store", false)
-            .put("input", JSONArray().put(
-                JSONObject()
-                    .put("type", "user_input")
-                    .put("content", content)
-            ))
+            .put("input", input)
             .put("stream", streaming)
         // Keep the slot's tuned thinking budget only while its documented default model
         // is selected. Custom model IDs use the provider's own default to avoid invalid levels.
@@ -304,23 +319,7 @@ class GeminiModelProvider(
 
     private companion object {
         const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-        // Curated from Google's current Interactions API supported-model documentation.
-        // Unknown/custom model IDs remain text-only until their modality is explicitly verified.
-        val IMAGE_CAPABLE_MODEL_IDS = setOf(
-            "gemini-4-argon",
-            "gemini-4-carbon",
-            "gemini-4-hydrogen",
-            "gemini-4-neon",
-            "gemini-helium",
-            "gemini-3.8-flash",
-            "gemini-3.5-flash",
-            "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite",
-            "gemini-omni-1.2-flash",
-            "gemini-omni-1.1-flash-preview",
-            "gemini-omni-flash-preview"
-        )
-        const val CONNECT_TIMEOUT_MS = 12_000
+         const val CONNECT_TIMEOUT_MS = 12_000
         const val READ_TIMEOUT_MS = 90_000
         const val MAX_ERROR_BYTES = 16_384
         val INPUT_TOKEN_FIELDS = listOf("total_input_tokens", "input_tokens", "prompt_tokens", "promptTokenCount")
