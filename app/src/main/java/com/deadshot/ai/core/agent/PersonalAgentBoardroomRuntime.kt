@@ -175,15 +175,15 @@ class PersonalAgentBoardroomRuntime(
                         activeAgentState = AgentPresenceState.THINKING
                     )
                     mutableState.value = AgentBoardroomSessionState(session = session)
+                    // AndroidSpeechOutput exposes a single device-wide playback contract.
+                    // Update the meeting state before submitting the utterance; no unsupported callback.
+                    session = session.copy(activeAgentState = AgentPresenceState.SPEAKING)
+                    mutableState.value = AgentBoardroomSessionState(session = session)
                     val voiceStarted = try {
                         speech.speak(
                             statement,
                             languageTag = "bn-BD",
-                            characterId = profile.voiceCharacterId,
-                            onPlaybackStarted = {
-                                session = session.copy(activeAgentState = AgentPresenceState.SPEAKING)
-                                mutableState.value = AgentBoardroomSessionState(session = session)
-                            }
+                            characterId = profile.voiceCharacterId
                         ).started
                     } catch (cancelled: CancellationException) {
                         throw cancelled
