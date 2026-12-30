@@ -211,7 +211,7 @@ private enum class Destination(val title: String) {
 
 
 private enum class ContextualSurface(val title: String) {
-    NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio"), CREATOR_STUDIO("Creator Studio")
+    NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio"), CREATOR_STUDIO("Creator Studio"), PERSONAL_AGENTS("Personal Agent Center")
 }
 
 class ChatViewModel(
@@ -2042,7 +2042,8 @@ fun DeadshotApp(container: AppContainer) {
                             mcpVm = mcpSettings,
                             onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
                             onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO },
-                            onOpenCreatorStudio = { contextualSurface = ContextualSurface.CREATOR_STUDIO }, 
+                            onOpenCreatorStudio = { contextualSurface = ContextualSurface.CREATOR_STUDIO },
+                            onOpenPersonalAgents = { contextualSurface = ContextualSurface.PERSONAL_AGENTS },
                             dashboard = dashboard,
                             onRefreshDashboard = {
                                 dashboardRefresh += 1
@@ -2059,6 +2060,7 @@ fun DeadshotApp(container: AppContainer) {
                         )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
                         ContextualSurface.CREATOR_STUDIO -> CreatorStudioScreen(container, Modifier.padding(padding))
+                        ContextualSurface.PERSONAL_AGENTS -> PersonalAgentCenterScreen(container, Modifier.padding(padding))
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
@@ -2852,6 +2854,7 @@ private fun ChatScreen(
     onOpenBrowser: () -> Unit,
     onOpenStudio: () -> Unit,
     onOpenCreatorStudio: () -> Unit,
+    onOpenPersonalAgents: () -> Unit,
     dashboard: DashboardReadiness,
     onRefreshDashboard: () -> Unit
 ) {
@@ -3059,6 +3062,9 @@ private fun ChatScreen(
                 }
                 TextButton(onClick = onOpenCreatorStudio, modifier = Modifier.testTag("open-creator-studio")) {
                     Text("Creator Studio")
+                }
+                TextButton(onClick = onOpenPersonalAgents, modifier = Modifier.testTag("open-personal-agent-center")) {
+                    Text("Personal Agent Center")
                 }
             }
             if (motion != MotionState.IDLE) {
