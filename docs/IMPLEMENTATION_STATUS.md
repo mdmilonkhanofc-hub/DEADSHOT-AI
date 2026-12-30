@@ -1,9 +1,17 @@
 # DEADSHOT AI — Implementation Status
 
-**Application source baseline:** `422d8f7af0002b56312ee3d3de46e873797318a8`  
-**Working branch:** `work/phase-1-2-gap-closure`  
+**Application source baseline:** `8f18f8c81f891615b350a8b948ba535470771242`  
+**Working branch:** `implementation/high-performance-unified-brain`  
 **Canonical integration target:** `execution/three-phase-plan`  
 **Accepted phases:** 0/3
+
+## Unified Brain v2 implementation delta — 30 Dec 2026
+
+The current branch adds source for five Gemini slots, shared Groq and Local Brain; four Group-aware routes; online-first provider selection; provider health/EWMA/cooldown; six-request bounded cloud concurrency; provider-family quota failover; Gemini/Groq streaming; command-planner stream gating; distinct owner-declared Gemini account/project labels; multimodal model allowlisting; Dynamic Skill lifecycle race protection; and an atomic app-owned artifact writer exposed through DI.
+
+The active pool is five Gemini + Groq + Local. Legacy OpenRouter credentials are retained but are not routed. Gemini/Groq slots remain disabled until keys, model IDs, explicit possible-paid-use authorization and required privacy settings are configured. The app does not enforce a hard USD spend cap.
+
+The source also adds tests for streaming, quota-safe provider-family fallback, six-slot distribution and provider metrics. These tests have **not been run**. `generateParallel` and the DAG coordinator are exposed through MasterBrain, but automatic workflow-to-provider DAG decomposition has not yet been proven end-to-end. See `docs/UNIFIED_HIGH_PERFORMANCE_BRAIN_IMPLEMENTATION_BN_v2.md`.
 
 ## Source state and outstanding evidence
 
