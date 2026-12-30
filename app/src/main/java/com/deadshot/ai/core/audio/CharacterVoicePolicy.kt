@@ -10,14 +10,14 @@ data class CharacterVoiceProsody(
     }
 }
 
+/**
+ * Every built-in character has a separate, fixed offline Bengali voice slot.
+ * A profile is silent when the phone lacks its assigned slot; it must never
+ * borrow another character's timbre or claim that pitch changes create a new voice.
+ * Dynamic characters need an explicit registered slot before they can speak.
+ */
 object CharacterVoicePolicy {
-    /**
-     * The eight core identities have fixed voice slots. A slot that is not present
-     * on the installed offline TTS inventory returns null; it must never alias a
-     * different team member. Remaining general-purpose Debate profiles may use
-     * deterministic fallback selection outside the eight-member Board contract.
-     */
-    private val requiredDistinctSlots = mapOf(
+    private val requiredDistinctSlots = linkedMapOf(
         "normal" to 0,
         "dark" to 1,
         "normal_n1" to 2,
@@ -25,7 +25,17 @@ object CharacterVoicePolicy {
         "normal_n3" to 4,
         "dark_d1" to 5,
         "dark_d2" to 6,
-        "dark_d3" to 7
+        "dark_d3" to 7,
+        "researcher" to 8,
+        "historian" to 9,
+        "technologist" to 10,
+        "strategist" to 11,
+        "skeptic" to 12,
+        "creator" to 13,
+        "economist" to 14,
+        "ethicist" to 15,
+        "futurist" to 16,
+        "verifier" to 17
     )
 
     fun preferredVoiceIndex(characterId: String, availableVoiceCount: Int): Int? {
@@ -34,9 +44,8 @@ object CharacterVoicePolicy {
             "Character ID is invalid."
         }
         if (availableVoiceCount == 0) return null
-        val requiredSlot = requiredDistinctSlots[characterId]
-        if (requiredSlot != null) return requiredSlot.takeIf { it < availableVoiceCount }
-        return Math.floorMod(characterId.hashCode(), availableVoiceCount)
+        val requiredSlot = requiredDistinctSlots[characterId] ?: return null
+        return requiredSlot.takeIf { it < availableVoiceCount }
     }
 
     fun prosody(characterId: String): CharacterVoiceProsody = when (characterId) {
