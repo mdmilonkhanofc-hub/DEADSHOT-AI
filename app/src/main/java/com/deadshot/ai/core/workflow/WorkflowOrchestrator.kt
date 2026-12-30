@@ -344,7 +344,11 @@ class WorkflowOrchestrator(
             val inheritedSensitivity = spec.dependsOn.map { dependencyId ->
                 byId[dependencyId]?.taskResult?.sensitivity ?: DataSensitivity.CONFIDENTIAL
             }
-            val minimumSensitivity = mostRestrictiveSensitivity(baseSensitivity, inheritedSensitivity)
+            val manifestSensitivity = taskOrchestrator.requiredSensitivity(spec.skillId)
+            val minimumSensitivity = mostRestrictiveSensitivity(
+                baseSensitivity,
+                inheritedSensitivity + listOfNotNull(manifestSensitivity)
+            )
             require(sensitivityRank(taskResult.sensitivity) >= sensitivityRank(minimumSensitivity)) {
                 "In-memory continuation downgraded the sensitivity inherited from its workflow dependencies."
             }
