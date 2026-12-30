@@ -29,7 +29,9 @@ data class ProviderWorkResult(
     val status: ParallelTaskStatus,
     val response: ModelResponse? = null,
     val failureReason: String? = null,
-    val elapsedMillis: Long = 0L
+    val elapsedMillis: Long = 0L,
+    /** Effective sensitivity includes the most restrictive dependency input. */
+    val sensitivity: DataSensitivity = DataSensitivity.PUBLIC
 )
 
 /**
@@ -84,20 +86,23 @@ class ParallelProviderCoordinator(
                                 providerId = item.providerId,
                                 status = ParallelTaskStatus.BLOCKED,
                                 failureReason = "One or more dependencies did not succeed: " +
-                                    failedDependencies.joinToString { it.taskId }
+                                    failedDependencies.joinToString { it.taskId },
+                                sensitivity = mostRestrictiveSensitivity(item, completed)
                             )
                         } else {
+                            val effectiveSensitivity = mostRestrictiveSensitivity(item, completed)
                             val dependencyContext = buildDependencyContext(item, completed)
                             if (dependencyContext == null) {
                                 ProviderWorkResult(
                                     taskId = item.taskId,
                                     providerId = item.providerId,
                                     status = ParallelTaskStatus.BLOCKED,
-                                    failureReason = "Dependency outputs exceed the safe context budget."
+                                    failureReason = "Dependency outputs exceed the safe context budget.",
+                                    sensitivity = effectiveSensitivity
                                 )
                             } else {
                                 globalPermits.withPermit {
-                                    executeOne(item, dependencyContext)
+                                    executeOne(item, dependencyContext, effectiveSensitivity)
                                 }
                             }
                         }
@@ -147,6 +152,21 @@ class ParallelProviderCoordinator(
         }
     }
 
+    private fun mostRestrictiveSensitivity(
+        item: ProviderWorkItem,
+        completed: Map<String, ProviderWorkResult>
+    ): DataSensitivity {
+        val dependencySensitivity = item.dependsOn.mapNotNull { completed[it]?.sensitivity }
+        return (dependencySensitivity + item.request.sensitivity).maxByOrNull(::sensitivityRank)
+            ?: item.request.sensitivity
+    }
+
+    private fun sensitivityRank(value: DataSensitivity): Int = when (value) {
+        DataSensitivity.PUBLIC -> 0
+        DataSensitivity.PERSONAL -> 1
+        DataSensitivity.CONFIDENTIAL -> 2
+    }
+
     private fun buildDependencyContext(
         item: ProviderWorkItem,
         completed: Map<String, ProviderWorkResult>
@@ -178,11 +198,13 @@ class ParallelProviderCoordinator(
 
     private suspend fun executeOne(
         item: ProviderWorkItem,
-        dependencyContext: String
+        dependencyContext: String,
+        effectiveSensitivity: DataSensitivity
     ): ProviderWorkResult {
         val request = item.request.copy(
             prompt = item.request.prompt + dependencyContext,
-            group = item.group
+            group = item.group,
+            sensitivity = effectiveSensitivity
         )
         val candidates = if (item.providerId == null) {
             router.candidates(request, item.purpose)
@@ -204,7 +226,8 @@ class ParallelProviderCoordinator(
             taskId = item.taskId,
             providerId = item.providerId,
             status = ParallelTaskStatus.BLOCKED,
-            failureReason = "No ready provider is permitted for group ${item.group.id}, purpose ${item.purpose}, and this data scope."
+            failureReason = "No ready provider is permitted for group ${item.group.id}, purpose ${item.purpose}, and this data scope.",
+            sensitivity = effectiveSensitivity
         )
 
         val started = System.nanoTime()
@@ -221,7 +244,8 @@ class ParallelProviderCoordinator(
                 providerId = provider.id,
                 status = ParallelTaskStatus.SUCCEEDED,
                 response = response,
-                elapsedMillis = elapsed
+                elapsedMillis = elapsed,
+                sensitivity = effectiveSensitivity
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -236,7 +260,8 @@ class ParallelProviderCoordinator(
                 providerId = provider.id,
                 status = ParallelTaskStatus.FAILED,
                 failureReason = message.take(500),
-                elapsedMillis = elapsedMillis(started)
+                elapsedMillis = elapsedMillis(started),
+                sensitivity = effectiveSensitivity
             )
         } finally {
             load.decrementAndGet()
