@@ -185,6 +185,40 @@ class WorkflowOrchestratorVerificationTest {
         assertFalse(dispatched)
     }
 
+    @Test fun oversizedRenderedDependencyContextBlocksStepWithoutTruncation() = runBlocking {
+        var dispatchCount = 0
+        val skill = object : DeadshotSkill {
+            override val id = "test.skill"
+            override val displayName = "Bounded dependency test skill"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                dispatchCount += 1
+                return Result.success("x".repeat(4_000))
+            }
+        }
+        val registry = SkillRegistry().apply { register(skill) }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+        val oversizedPlan = WorkflowPlan(
+            id = "workflow-context-limit",
+            title = "Bounded dependency context",
+            steps = listOf(
+                WorkflowStepSpec("first", "test.skill", "Produce first source."),
+                WorkflowStepSpec("second", "test.skill", "Produce second source."),
+                WorkflowStepSpec("third", "test.skill", "Produce third source."),
+                WorkflowStepSpec("review", "test.skill", "Review all source outputs.", listOf("first", "second", "third"))
+            )
+        )
+
+        val result = workflow.execute(oversizedPlan)
+
+        assertEquals(3, dispatchCount)
+        assertEquals(WorkflowStepStatus.BLOCKED, result.steps.last().status)
+        assertTrue(result.steps.last().message.contains("12000-character limit"))
+    }
+
     private fun plan() = WorkflowPlan(
         id = "workflow-verification",
         title = "Verifier contract",
