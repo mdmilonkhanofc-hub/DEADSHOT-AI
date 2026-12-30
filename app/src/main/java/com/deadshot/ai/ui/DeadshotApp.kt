@@ -109,6 +109,12 @@ import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.providers.UnifiedProviderConfiguration
 import com.deadshot.ai.core.providers.ProviderSlotSnapshot
 import com.deadshot.ai.core.providers.GroqAvailableModel
+import com.deadshot.ai.core.brain.ProviderHealthSnapshot
+import com.deadshot.ai.core.brain.BrainGroup
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.ProviderMode
+import com.deadshot.ai.core.providers.ProviderPurpose
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
@@ -1179,7 +1185,8 @@ data class ProviderUiState(
     val localAvailableRamBytes: Long = 0L,
     val unifiedProviderSlots: List<ProviderSlotSnapshot> = emptyList(),
     val groqModels: List<GroqAvailableModel> = emptyList(),
-    val groqModelsBusy: Boolean = false
+    val groqModelsBusy: Boolean = false,
+    val providerHealth: List<ProviderHealthSnapshot> = emptyList()
 )
 
 class ProviderSettingsViewModel(
@@ -1189,7 +1196,8 @@ class ProviderSettingsViewModel(
     private val openRouterConfig: com.deadshot.ai.core.providers.OpenRouterFreeConfiguration,
     private val localRuntime: com.deadshot.ai.core.providers.LocalLlamaRuntime,
     private val unifiedProviderConfiguration: UnifiedProviderConfiguration,
-    private val groqProvider: com.deadshot.ai.core.providers.GroqModelProvider
+    private val groqProvider: com.deadshot.ai.core.providers.GroqModelProvider,
+    private val modelRouter: com.deadshot.ai.core.brain.ModelRouter
 ) : ViewModel() {
     private val appContext = context.applicationContext
 
@@ -1209,7 +1217,8 @@ class ProviderSettingsViewModel(
             openRouterEnabled = openRouterConfig.isEnabled(),
             allowPersonalData = openRouterConfig.allowPersonalData(),
             allowImageDataTransfer = openRouterConfig.allowImageDataTransfer(),
-            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots()
+            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+            providerHealth = modelRouter.providerHealthSnapshots()
         )
     )
     val state = mutableState.asStateFlow()
@@ -1222,7 +1231,8 @@ class ProviderSettingsViewModel(
                     .onSuccess { ids ->
                         mutableState.value = mutableState.value.copy(
                             saved = ids,
-                            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots()
+                            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+                            providerHealth = modelRouter.providerHealthSnapshots()
                         )
                     }
                     .onFailure { failure ->
@@ -1257,6 +1267,7 @@ class ProviderSettingsViewModel(
             try {
                 runCatchingCancellable { vault.put(id, key) }
                     .onSuccess {
+                        modelRouter.resetProviderHealth(id)
                         mutableState.value = mutableState.value.copy(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
                             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
@@ -1288,6 +1299,7 @@ class ProviderSettingsViewModel(
             try {
                 runCatchingCancellable { vault.remove(id) }
                     .onSuccess {
+                        modelRouter.resetProviderHealth(id)
                         if (id == "openrouter") {
                             openRouterConfig.setEnabled(false)
                             openRouterConfig.setAllowPersonalData(false)
@@ -1302,6 +1314,7 @@ class ProviderSettingsViewModel(
                         mutableState.value = ProviderUiState(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
                             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+                            providerHealth = modelRouter.providerHealthSnapshots(),
                             openRouterEnabled = false,
                             allowPersonalData = false,
                             allowImageDataTransfer = false,
@@ -1314,6 +1327,73 @@ class ProviderSettingsViewModel(
             } catch (cancelled: CancellationException) {
                 mutableState.value = mutableState.value.copy(message = "Provider key removal cancelled.")
                 throw cancelled
+            } finally {
+                mutableState.value = mutableState.value.copy(busyId = null)
+            }
+        }
+    }
+
+    fun refreshProviderHealth() {
+        mutableState.value = mutableState.value.copy(providerHealth = modelRouter.providerHealthSnapshots())
+    }
+
+    fun resetProviderHealth(id: String) {
+        modelRouter.resetProviderHealth(id)
+        refreshProviderHealth()
+        mutableState.value = mutableState.value.copy(
+            message = "$id provider health/cooldown reset. The next request will validate the current credentials and permissions."
+        )
+    }
+
+    fun testProvider(id: String) {
+        val slot = UnifiedProviderConfiguration.GEMINI_SLOTS.firstOrNull { it.id == id }
+        val group = slot?.group ?: BrainGroup.GENERAL
+        val purpose = if (id == "gemini-slot-03") {
+            ProviderPurpose.INDEPENDENT_REVIEW
+        } else {
+            ProviderPurpose.PRIMARY
+        }
+        val request = ModelRequest(
+            prompt = "Reply with exactly this token and nothing else: DEADSHOT_PROVIDER_OK",
+            sensitivity = DataSensitivity.PUBLIC,
+            providerMode = ProviderMode.CLOUD_ONLY,
+            group = group
+        )
+        val provider = modelRouter.providerFor(request, id, purpose)
+        if (provider == null) {
+            mutableState.value = mutableState.value.copy(
+                providerHealth = modelRouter.providerHealthSnapshots(),
+                message = "$id is not currently eligible. Check its key, enabled state, model, privacy and spend-policy acknowledgement."
+            )
+            return
+        }
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                busyId = id,
+                message = "Testing $id with a minimal public prompt…"
+            )
+            val started = System.nanoTime()
+            try {
+                val response = runCatchingCancellable { provider.generate(request) }.getOrThrow().getOrThrow()
+                check(response.providerId == id && response.text.isNotBlank()) {
+                    "Provider identity or response validation failed."
+                }
+                modelRouter.recordSuccess(
+                    id,
+                    (System.nanoTime() - started).coerceAtLeast(0L) / 1_000_000L
+                )
+                mutableState.value = mutableState.value.copy(
+                    providerHealth = modelRouter.providerHealthSnapshots(),
+                    message = "$id returned a valid response. Latency and success were recorded; this test may use provider quota."
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                modelRouter.recordFailure(id, failure)
+                mutableState.value = mutableState.value.copy(
+                    providerHealth = modelRouter.providerHealthSnapshots(),
+                    message = "$id connection test failed: " + (failure.message ?: failure.javaClass.simpleName)
+                )
             } finally {
                 mutableState.value = mutableState.value.copy(busyId = null)
             }
@@ -1451,6 +1531,7 @@ class ProviderSettingsViewModel(
                 }
             }
             unifiedProviderConfiguration.setEnabled(id, enabled)
+            if (enabled) modelRouter.resetProviderHealth(id)
             refreshUnifiedProviderSnapshots(
                 if (enabled) "$id enabled. A successful live request is still needed to verify provider connectivity."
                 else "$id disabled."
