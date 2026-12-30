@@ -135,16 +135,10 @@ class TaskOrchestrator(
             skillLock.withLock {
                 skillExecutionPermits.withPermit {
                     val output = skill.execute(executionTask).getOrElse { failure ->
-                if (failure is CancellationException) throw failure
-                return BrainTaskResult(
-                    task.id,
-                    TaskStatus.FAILED,
-                    failure.message ?: "Skill execution failed.",
-                    sensitivity = executionTask.sensitivity,
-                    executionNonce = executionTask.executionNonce,
-                    inputSha256 = executionInputSha256
-                )
-            }
+                        if (failure is CancellationException) throw failure
+                        throw (failure as? Exception
+                            ?: IllegalStateException("Skill execution failed.", failure))
+                    }
 
             // Adapter execution and independent postcondition verification are separate gates.
             // Existing adapters without a real verifier remain usable but never become VERIFIED.
