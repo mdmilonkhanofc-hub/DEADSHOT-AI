@@ -89,6 +89,7 @@ class MasterBrain(
         var lastFailure: Exception? = null
         for (provider in candidates) {
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
+            val startedAt = System.nanoTime()
             try {
                 val providerRequest = requestForProvider(groupedRequest, prompt, provider.isLocal, "SPECIALIST REQUEST")
                 val response = provider.generate(providerRequest).getOrThrow()
@@ -96,10 +97,12 @@ class MasterBrain(
                 require(response.text.isNotBlank() && response.text.length <= MAX_SPECIALIST_RESPONSE_CHARS) {
                     "Provider response is empty or exceeds the safe output limit."
                 }
+                modelRouter.recordSuccess(provider.id, elapsedMillis(startedAt))
                 return Result.success(ModelResponse(response.text, provider.id))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                modelRouter.recordFailure(provider.id, failure)
                 lastFailure = failure
                 if (mustStopFailover(failure)) break
             }
@@ -167,11 +170,13 @@ class MasterBrain(
         var lastFailure: Exception? = null
         for (provider in candidates) {
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
+            val startedAt = System.nanoTime()
             try {
                 val providerRequest = requestForProvider(request, requestText, provider.isLocal, "USER REQUEST")
                 val response = provider.generate(providerRequest).getOrThrow()
                 require(response.providerId == provider.id) { "Provider identity mismatch." }
                 require(response.text.isNotBlank()) { "Provider returned an empty response." }
+                modelRouter.recordSuccess(provider.id, elapsedMillis(startedAt))
                 return MasterBrainResult(
                     text = response.text,
                     providerId = provider.id,
@@ -180,6 +185,7 @@ class MasterBrain(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                modelRouter.recordFailure(provider.id, failure)
                 lastFailure = failure
                 if (mustStopFailover(failure)) break
             }
@@ -217,6 +223,7 @@ class MasterBrain(
         var emittedText = false
         for (provider in candidates) {
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
+            val startedAt = System.nanoTime()
             try {
                 val providerRequest = requestForProvider(request, requestText, provider.isLocal, "USER REQUEST")
                 val response = if (provider is StreamingModelProvider) {
@@ -237,10 +244,12 @@ class MasterBrain(
                 require(response.providerId == provider.id && response.text.isNotBlank()) {
                     "Provider returned an invalid response."
                 }
+                modelRouter.recordSuccess(provider.id, elapsedMillis(startedAt))
                 return MasterBrainResult(response.text, provider.id, usedModel = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                modelRouter.recordFailure(provider.id, failure)
                 lastFailure = failure
                 // Once a stream has reached the UI, another provider must not append a
                 // second answer to the same partial response. Retry only before first text.
@@ -269,6 +278,9 @@ class MasterBrain(
             prompt = SYSTEM_INSTRUCTION + "\n\n" + context + "\n\n$label:\n" + originalPrompt
         )
     }
+
+    private fun elapsedMillis(startedNanos: Long): Long =
+        ((System.nanoTime() - startedNanos).coerceAtLeast(0L) / 1_000_000L)
 
     private fun mustStopFailover(failure: Exception): Boolean =
         failure is ProviderRequestException && failure.isCredentialOrPolicyFailure
