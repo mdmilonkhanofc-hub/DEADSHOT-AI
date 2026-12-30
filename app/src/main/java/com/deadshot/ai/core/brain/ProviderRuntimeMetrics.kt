@@ -190,7 +190,7 @@ class ProviderRuntimeMetrics {
     }
 
     fun snapshots(providerIds: Collection<String>): List<ProviderHealthSnapshot> =
-        providerIds.distinct().map(::snapshot)
+        providerIds.distinct().map { snapshot(it) }
 
     /** Owner action after fixing the slot's key, permission or billing configuration. */
     fun reset(providerId: String) {
