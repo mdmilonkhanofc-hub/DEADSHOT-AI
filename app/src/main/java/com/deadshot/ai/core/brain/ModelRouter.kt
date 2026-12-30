@@ -5,6 +5,9 @@ import com.deadshot.ai.core.providers.ProviderRequestException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * One provider admission and selection boundary. Online providers are preferred for AUTO
@@ -17,6 +20,23 @@ class ModelRouter(
 ) {
     @Volatile
     private var providers: List<ModelProvider> = providers.toList()
+
+    // One shared limiter for chat, specialist workers and explicit parallel DAG tasks.
+    // Per-provider mutexes prevent simultaneous writes to the same HTTP adapter session.
+    private val globalProviderPermits = Semaphore(MAX_CONCURRENT_PROVIDER_REQUESTS)
+    private val providerLocks = ConcurrentHashMap<String, Mutex>()
+
+    suspend fun <T> withProviderPermit(providerId: String, block: suspend () -> T): T {
+        globalProviderPermits.acquire()
+        val lock = providerLocks.getOrPut(providerId) { Mutex() }
+        lock.lock()
+        return try {
+            block()
+        } finally {
+            lock.unlock()
+            globalProviderPermits.release()
+        }
+    }
 
     @Synchronized
     fun replaceProviders(next: List<ModelProvider>) {
@@ -173,5 +193,9 @@ class ModelRouter(
     fun hasReadyOnlineProvider(): Boolean = providers.any {
         !it.isLocal && it.isReady &&
             performanceMetrics.isEligible(it.id) && performanceMetrics.isFamilyEligible(it.family)
+    }
+
+    companion object {
+        const val MAX_CONCURRENT_PROVIDER_REQUESTS = 6
     }
 }
