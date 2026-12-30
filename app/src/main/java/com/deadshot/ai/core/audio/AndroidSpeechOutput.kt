@@ -70,6 +70,7 @@ class AndroidSpeechOutput(
             tts.voices.orEmpty()
                 .filter { !it.isNetworkConnectionRequired && it.locale.language.equals(language.language, true) }
                 .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency }.thenBy { it.name })
+                .distinctBy { it.name }
                 .map { OfflineVoiceDescriptor(it.name, it.locale.toLanguageTag(), it.quality, it.latency) }
         }
 
@@ -167,6 +168,7 @@ class AndroidSpeechOutput(
             val voices = tts.voices.orEmpty()
                 .filter { !it.isNetworkConnectionRequired && it.locale.language.equals(locale.language, true) }
                 .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency }.thenBy { it.name })
+                .distinctBy { it.name }
             if (voices.isEmpty()) {
                 onState(SpeechOutputState.UNAVAILABLE)
                 return@withContext null
@@ -319,12 +321,17 @@ class AndroidSpeechOutput(
         val locked = prefs.getString(key, null)
         if (locked != null) {
             if (prefs.getString(engineKey, "") != engine ||
-                !prefs.getString(localeKey, "").equals(locale.toLanguageTag(), true)) return null
+                !prefs.getString(localeKey, "").equals(locale.toLanguageTag(), true) ||
+                isVoiceClaimedByAnotherProfile(prefs, key, locked, engine, locale.toLanguageTag())
+            ) return null
             return voices.firstOrNull { it.name == locked }
         }
         val preferredIndex = CharacterVoicePolicy.preferredVoiceIndex(characterId, voices.size)
             ?: return null
         val selected = voices[preferredIndex]
+        if (isVoiceClaimedByAnotherProfile(prefs, key, selected.name, engine, locale.toLanguageTag())) {
+            return null
+        }
         val saved = prefs.edit()
             .putString(key, selected.name)
             .putString(engineKey, engine)
@@ -332,6 +339,21 @@ class AndroidSpeechOutput(
             .commit()
         return selected.takeIf { saved }
     }
+
+    private fun isVoiceClaimedByAnotherProfile(
+        preferences: android.content.SharedPreferences,
+        currentVoiceKey: String,
+        voiceName: String,
+        engine: String,
+        localeTag: String
+    ): Boolean = preferences.all.keys.asSequence()
+        .filter { it.endsWith(".voice") && it != currentVoiceKey }
+        .any { otherVoiceKey ->
+            val profileId = otherVoiceKey.removeSuffix(".voice")
+            preferences.getString(otherVoiceKey, null) == voiceName &&
+                preferences.getString("$profileId.engine", "") == engine &&
+                preferences.getString("$profileId.locale", "").equals(localeTag, true)
+        }
 
     /** Stops the active utterance; the TTS listener emits INTERRUPTED for its exact speaker. */
     fun stopPlayback() {
