@@ -85,7 +85,7 @@ jobs:
           test -s "$APK"
           unzip -t "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "^package: name='com\\.deadshot\\.ai'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.deadshot.ai'"
           echo "Validated installable, debug-signed DEADSHOT AI APK."
 
       - name: Upload installable Development Debug APK
