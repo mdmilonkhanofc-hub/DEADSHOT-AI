@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -388,11 +389,7 @@ fun PersonalAgentConversationScreen(
                     }
                 }
             ) {
-                androidx.compose.material3.Icon(
-                    if (listening) androidx.compose.material.icons.Icons.Default.MicOff
-                    else androidx.compose.material.icons.Icons.Default.Mic,
-                    contentDescription = if (listening) "Stop voice conversation" else "Talk to ${agent.displayName}"
-                )
+                Text(if (listening) "STOP" else "MIC", style = MaterialTheme.typography.labelSmall)
             }
             OutlinedTextField(
                 value = draft,
@@ -410,10 +407,7 @@ fun PersonalAgentConversationScreen(
                     onSend(text)
                 }
             ) {
-                androidx.compose.material3.Icon(
-                    androidx.compose.material.icons.Icons.Default.Send,
-                    contentDescription = "Send to ${agent.displayName}"
-                )
+                Text("SEND", style = MaterialTheme.typography.labelSmall)
             }
         }
         audioVm.state.collectAsStateWithLifecycle().value.message?.let {
