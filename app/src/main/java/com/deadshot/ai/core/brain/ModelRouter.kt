@@ -89,8 +89,18 @@ class ModelRouter(
         }
     }
 
-    fun recordSuccess(providerId: String, elapsedMillis: Long) {
-        performanceMetrics.recordSuccess(providerId, elapsedMillis)
+    fun recordSuccess(
+        providerId: String,
+        elapsedMillis: Long,
+        inputTokens: Long? = null,
+        outputTokens: Long? = null
+    ) {
+        performanceMetrics.recordSuccess(
+            providerId = providerId,
+            elapsedMillis = elapsedMillis,
+            inputTokens = inputTokens,
+            outputTokens = outputTokens
+        )
     }
 
     fun recordFailure(providerId: String, failure: Throwable) {
