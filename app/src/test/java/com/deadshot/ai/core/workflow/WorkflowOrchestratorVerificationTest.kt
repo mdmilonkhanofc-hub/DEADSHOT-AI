@@ -10,6 +10,7 @@ import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.DynamicSkillExecutionGate
 import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -19,6 +20,56 @@ import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
 class WorkflowOrchestratorVerificationTest {
+    @Test fun concurrentStepsUsingTheSameSkillAreSerialized() = runBlocking {
+        val registry = SkillRegistry()
+        val active = AtomicInteger(0)
+        val maximumActive = AtomicInteger(0)
+        registry.register(object : DeadshotSkill {
+            override val id = "shared.skill"
+            override val displayName = "Shared skill adapter"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                val current = active.incrementAndGet()
+                maximumActive.updateAndGet { previous -> maxOf(previous, current) }
+                return try {
+                    delay(40L)
+                    Result.success("output for ${task.id}")
+                } finally {
+                    active.decrementAndGet()
+                }
+            }
+            override suspend fun verifyExecution(
+                task: BrainTask,
+                output: String
+            ): SkillVerificationReceipt = SkillVerificationReceipt.create(
+                task = task,
+                output = output,
+                verifierId = "test.shared.readback",
+                verifierVersion = "1.0.0",
+                artifactId = "artifact-${task.id}",
+                artifactSha256 = "a".repeat(64),
+                evidenceReference = "readback:${task.id}"
+            )
+        })
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+        val plan = WorkflowPlan(
+            id = "workflow-same-skill",
+            title = "Same Skill serialization",
+            steps = listOf(
+                WorkflowStepSpec("one", "shared.skill", "Run shared step one."),
+                WorkflowStepSpec("two", "shared.skill", "Run shared step two.")
+            )
+        )
+
+        val result = workflow.execute(plan, sensitivity = DataSensitivity.PUBLIC)
+
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertEquals(1, maximumActive.get())
+    }
+
     @Test fun workflowParallelismNeverExceedsThreeSkillAdapters() = runBlocking {
         val registry = SkillRegistry()
         val active = AtomicInteger(0)
