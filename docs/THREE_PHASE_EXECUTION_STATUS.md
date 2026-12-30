@@ -263,3 +263,11 @@ MCP/command/workflow/Creator test source has been added or updated but **has not
 - Office DOCX/XLSX import remains a separate ByteArray parser with 12 MiB compressed and 10 MiB expanded bounds, plus structural spreadsheet/editor bounds. It needs a streaming/file-backed redesign; simply removing those checks would risk memory exhaustion.
 - Phase 1 and Phase 2 implementation is still not accepted. Phase 3 remains implementation-in-progress, not accepted. Current accepted phases remain **0/3**.
 - JVM tests, Gradle compile, APK assembly, instrumentation, SBOM/licence audit and Android 11+ physical-device acceptance remain **NOT RUN**. GitHub Actions was not dispatched.
+
+
+## Provider-sharing alignment update — 30 Dec 2026
+
+- OpenRouter is no longer a free-only adapter. The enabled provider can select any valid model ID returned by the account catalogue; provider pricing, billing, fallback, quota and rate limits are account/API-owned.
+- The app's separate personal-data/image opt-ins, spend acknowledgement, local RPM limit, prompt/output cap, zero-price filter and forced no-fallback setting are removed from OpenRouter.
+- Relevant saved owner memory is retrieved locally and attached to provider requests by MasterBrain; the prior “local-only” UI notice was inaccurate and is corrected. API/Keystore credentials are still excluded from all model prompts.
+- Online providers in the current source pool are the five Gemini slots, Groq, OpenRouter (when configured/enabled), and the local inference runtime. DeepSeek/Cloudflare are not yet implemented as live adapters; no claim is made that all vendors are connected.
