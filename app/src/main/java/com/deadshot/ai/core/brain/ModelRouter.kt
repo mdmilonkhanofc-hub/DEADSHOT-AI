@@ -178,7 +178,7 @@ class ModelRouter(
             snapshot.none { it.isReady } ->
                 "No AI provider is configured and ready. Add a provider key and explicitly enable its slot in Settings."
             snapshot.filter { it.isReady }.all {
-                !performanceMetrics.isEligible(it.id) || !performanceMetrics.isFamilyEligible(it.family)
+                !performanceMetrics.isEligible(it.id)
             } ->
                 "All otherwise-ready providers are in cooldown or blocked after a credential/policy failure."
             else ->
