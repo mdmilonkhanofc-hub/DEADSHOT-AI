@@ -117,7 +117,7 @@ class PersonalAgentConversationRuntime(
                 )
                 val response = result.text.trim().take(MAX_RESPONSE_CHARS)
                 require(response.isNotBlank()) { "The Agent returned an empty response." }
-                // Keep the full answer in chat; the private memory partition has a 4,000-char turn cap.
+                // Persist the full answer only in this Agent's encrypted private memory partition.
                 memoryPartition.append(role = "agent", text = response.take(MAX_TURN_CHARS))
 
                 var voiceCompleted = false

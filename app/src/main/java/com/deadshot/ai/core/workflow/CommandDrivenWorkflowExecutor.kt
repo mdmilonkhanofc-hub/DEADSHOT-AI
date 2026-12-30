@@ -97,7 +97,12 @@ class CommandDrivenWorkflowExecutor(
         originatingScheduleId: String? = null,
         characterDirective: String = "",
         conversationHistory: String = "",
-        onStream: (suspend (String) -> Unit)? = null
+        onStream: (suspend (String) -> Unit)? = null,
+        /**
+         * Optional host-owned allowlist. When supplied (for example by a Personal Agent),
+         * the planner sees only these exact registered skills and cannot expand its scope.
+         */
+        allowedSkillIds: Set<String>? = null
     ): CommandDrivenResponse {
         val command = ownerCommand.trim()
         require(command.isNotBlank()) { "Command is empty." }
@@ -123,7 +128,18 @@ class CommandDrivenWorkflowExecutor(
             )
         }
 
-        val registered = skills.all()
+        val allRegistered = skills.all()
+        val ownerAllowlist = allowedSkillIds?.toSet()
+        val registeredIds = allRegistered.map { it.id }.toSet()
+        val unknownAllowedIds = ownerAllowlist.orEmpty() - registeredIds
+        require(unknownAllowedIds.isEmpty()) {
+            "Workflow allowlist contains unregistered skill IDs: " + unknownAllowedIds.sorted().joinToString(",")
+        }
+        val registered = if (ownerAllowlist == null) {
+            allRegistered
+        } else {
+            allRegistered.filter { it.id in ownerAllowlist }
+        }
         val availableIds = registered.map { it.id }.toSet()
         val catalog = registered.joinToString("\n") { skill ->
             val profile = profileById[skill.id]
