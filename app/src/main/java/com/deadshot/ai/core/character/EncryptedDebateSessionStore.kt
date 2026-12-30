@@ -31,59 +31,84 @@ class EncryptedDebateSessionStore(
             "Encrypted Debate session store size is invalid."
         }
         val encoded = file.readBytes()
-        require(encoded.size in (HEADER.size + 1 + 12 + 16)..MAX_STORE_BYTES) {
-            "Encrypted Debate session store size is invalid."
+        try {
+            require(encoded.size in (HEADER.size + 1 + 12 + 16)..MAX_STORE_BYTES) {
+                "Encrypted Debate session store size is invalid."
+            }
+            require(encoded.copyOfRange(0, HEADER.size).contentEquals(HEADER)) {
+                "Encrypted Debate session store header is invalid."
+            }
+            val buffer = ByteBuffer.wrap(encoded)
+            buffer.position(HEADER.size)
+            val ivLength = buffer.get().toInt() and 0xff
+            require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
+                "Encrypted Debate session store is truncated."
+            }
+            val iv = ByteArray(ivLength).also(buffer::get)
+            val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
+            try {
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
+                cipher.updateAAD(HEADER)
+                val plaintext = cipher.doFinal(ciphertext)
+                try {
+                    decode(String(plaintext, StandardCharsets.UTF_8))
+                } finally {
+                    plaintext.fill(0)
+                }
+            } finally {
+                iv.fill(0)
+                ciphertext.fill(0)
+            }
+        } finally {
+            encoded.fill(0)
         }
-        require(encoded.copyOfRange(0, HEADER.size).contentEquals(HEADER)) {
-            "Encrypted Debate session store header is invalid."
-        }
-        val buffer = ByteBuffer.wrap(encoded)
-        buffer.position(HEADER.size)
-        val ivLength = buffer.get().toInt() and 0xff
-        require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
-            "Encrypted Debate session store is truncated."
-        }
-        val iv = ByteArray(ivLength).also(buffer::get)
-        val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
-        cipher.updateAAD(HEADER)
-        val plaintext = cipher.doFinal(ciphertext)
-        decode(String(plaintext, StandardCharsets.UTF_8))
     }
 
     override fun saveAll(sessions: List<DebateSession>) = synchronized(lock) {
         require(sessions.map { it.id }.distinct().size == sessions.size) {
             "Debate session IDs must be unique before persistence."
         }
-        // Keep the most recent completed/open sessions; active sessions are newest
-        // because a new one cannot start until the previous one is closed.
         val retainedSessions = sessions.takeLast(MAX_SESSIONS)
         val plaintext = encode(retainedSessions).toByteArray(StandardCharsets.UTF_8)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
-        cipher.updateAAD(HEADER)
-        val ciphertext = cipher.doFinal(plaintext)
-        val encoded = ByteBuffer.allocate(HEADER.size + 1 + cipher.iv.size + ciphertext.size)
-            .put(HEADER)
-            .put(cipher.iv.size.toByte())
-            .put(cipher.iv)
-            .put(ciphertext)
-            .array()
-        require(encoded.size <= MAX_STORE_BYTES) { "Encrypted Debate session store exceeded its size limit." }
-        val parent = file.parentFile ?: error("Encrypted Debate session directory is unavailable.")
-        if (!parent.exists() && !parent.mkdirs()) {
-            error("Could not create encrypted Debate session directory.")
-        }
-        val temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
         try {
-            FileOutputStream(temporary).use { output ->
-                output.write(encoded)
-                output.fd.sync()
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
+            cipher.updateAAD(HEADER)
+            val ciphertext = cipher.doFinal(plaintext)
+            try {
+                val encoded = ByteBuffer.allocate(HEADER.size + 1 + cipher.iv.size + ciphertext.size)
+                    .put(HEADER)
+                    .put(cipher.iv.size.toByte())
+                    .put(cipher.iv)
+                    .put(ciphertext)
+                    .array()
+                try {
+                    require(encoded.size <= MAX_STORE_BYTES) {
+                        "Encrypted Debate session store exceeded its size limit."
+                    }
+                    val parent = file.parentFile ?: error("Encrypted Debate session directory is unavailable.")
+                    if (!parent.exists() && !parent.mkdirs()) {
+                        error("Could not create encrypted Debate session directory.")
+                    }
+                    val temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
+                    try {
+                        FileOutputStream(temporary).use { output ->
+                            output.write(encoded)
+                            output.fd.sync()
+                        }
+                        Os.rename(temporary.absolutePath, file.absolutePath)
+                    } finally {
+                        if (temporary.exists()) temporary.delete()
+                    }
+                } finally {
+                    encoded.fill(0)
+                }
+            } finally {
+                ciphertext.fill(0)
             }
-            Os.rename(temporary.absolutePath, file.absolutePath)
         } finally {
-            if (temporary.exists()) temporary.delete()
+            plaintext.fill(0)
         }
     }
 
