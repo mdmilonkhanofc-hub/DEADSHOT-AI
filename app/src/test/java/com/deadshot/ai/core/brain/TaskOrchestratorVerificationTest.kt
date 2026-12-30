@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TaskOrchestratorVerificationTest {
@@ -35,6 +36,29 @@ class TaskOrchestratorVerificationTest {
 
         assertEquals(TaskStatus.FAILED, result.status) // Dynamic Skills must also provide an independent verifier.
         assertEquals(DataSensitivity.CONFIDENTIAL, observedSensitivity)
+    }
+
+    @Test fun dynamicSkillParallelExecutionRequiresManifestAndAdapterOptIn() {
+        val registry = SkillRegistry()
+        registry.register(object : DeadshotSkill {
+            override val id = "parallel.dynamic.skill"
+            override val displayName = "Parallel dynamic skill"
+            override val supportsConcurrentExecution = true
+            override suspend fun execute(task: BrainTask): Result<String> = Result.success("output")
+        })
+        var manifestParallelSafe = false
+        val gate = object : DynamicSkillExecutionGate {
+            override fun isManaged(skillId: String) = true
+            override fun isActive(skillId: String) = true
+            override fun requiresOwnerApprovalPerExecution(skillId: String) = false
+            override fun requiredSensitivity(skillId: String) = DataSensitivity.PUBLIC
+            override fun supportsConcurrentExecution(skillId: String) = manifestParallelSafe
+        }
+        val orchestrator = TaskOrchestrator(registry, dynamicSkillGate = gate)
+
+        assertFalse(orchestrator.isParallelExecutionSafe("parallel.dynamic.skill"))
+        manifestParallelSafe = true
+        assertTrue(orchestrator.isParallelExecutionSafe("parallel.dynamic.skill"))
     }
 
     @Test fun successfulExecutionWithoutVerifierIsNotVerified() = runBlocking {
