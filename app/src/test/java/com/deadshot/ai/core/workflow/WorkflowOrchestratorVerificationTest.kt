@@ -158,6 +158,33 @@ class WorkflowOrchestratorVerificationTest {
         assertFalse(result.independentlyVerified)
     }
 
+    @Test fun oversizedOwnerContextBlocksBeforeAnySkillDispatch() = runBlocking {
+        var dispatched = false
+        val skill = object : DeadshotSkill {
+            override val id = "test.skill"
+            override val displayName = "No-dispatch test skill"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                dispatched = true
+                return Result.success("unexpected")
+            }
+        }
+        val registry = SkillRegistry().apply { register(skill) }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+
+        val result = workflow.execute(
+            plan(),
+            ownerCommandContext = "x".repeat(8_001)
+        )
+
+        assertEquals(WorkflowStatus.BLOCKED, result.status)
+        assertEquals("owner-context-validation", result.steps.single().stepId)
+        assertFalse(dispatched)
+    }
+
     private fun plan() = WorkflowPlan(
         id = "workflow-verification",
         title = "Verifier contract",
