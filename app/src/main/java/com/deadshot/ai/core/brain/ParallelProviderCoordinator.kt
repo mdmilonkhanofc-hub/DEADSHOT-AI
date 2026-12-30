@@ -5,9 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -49,7 +47,6 @@ class ParallelProviderCoordinator(
     private val maxConcurrentRequests: Int = DEFAULT_MAX_CONCURRENT_REQUESTS
 ) {
     private val globalPermits = Semaphore(maxConcurrentRequests)
-    private val providerLocks = ConcurrentHashMap<String, Mutex>()
     private val providerLoads = ConcurrentHashMap<String, AtomicInteger>()
     /** Selection and load reservation are atomic so simultaneous tasks do not all pick one slot. */
     private val providerSelectionLock = Any()
@@ -211,9 +208,8 @@ class ParallelProviderCoordinator(
         )
 
         val started = System.nanoTime()
-        val lock = providerLocks.getOrPut(provider.id) { Mutex() }
         return try {
-            val response = lock.withLock {
+            val response = router.withProviderPermit(provider.id) {
                 provider.generate(request).getOrElse { throw it }
             }
             require(response.providerId == provider.id) { "Provider identity mismatch." }
