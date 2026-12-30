@@ -277,6 +277,8 @@ class SpecialistWorkerRegistry {
 /** Host gate for active dynamic agent identity and isolated memory scope. */
 interface DynamicAgentExecutionGate {
     fun validateTask(task: AgentTask): String?
+    suspend fun acquireTaskPermit(task: AgentTask): Boolean
+    fun releaseTaskPermit(task: AgentTask)
 }
 
 class SpecialistWorkerOrchestrator(
