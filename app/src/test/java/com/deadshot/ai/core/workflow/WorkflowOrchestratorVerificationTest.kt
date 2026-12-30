@@ -159,6 +159,38 @@ class WorkflowOrchestratorVerificationTest {
         assertTrue(resumed.steps.single().message.contains("receipt", ignoreCase = true))
     }
 
+    @Test fun resumeRejectsACompletedStepWhoseSensitivityWasDowngraded() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(fakeSkill { task, output ->
+                SkillVerificationReceipt.create(
+                    task = task,
+                    output = output,
+                    verifierId = "test.artifact-readback",
+                    verifierVersion = "1.0.0",
+                    artifactId = "artifact-verified-1",
+                    artifactSha256 = "d".repeat(64),
+                    evidenceReference = "readback:artifact-verified-1"
+                )
+            })
+        }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+        val original = workflow.execute(plan())
+        val completed = original.steps.single()
+        val originalTaskResult = requireNotNull(completed.taskResult)
+        val downgraded = completed.copy(
+            taskResult = originalTaskResult.copy(sensitivity = DataSensitivity.PUBLIC)
+        )
+
+        val resumed = workflow.execute(plan(), resumeResults = listOf(downgraded))
+
+        assertEquals(WorkflowStatus.BLOCKED, resumed.status)
+        assertTrue(resumed.steps.single().message.contains("sensitivity", ignoreCase = true))
+    }
+
     @Test fun resumeKeepsAnEarlierVerifiedReceiptAfterItsOriginalFreshnessWindow() = runBlocking {
         val registry = SkillRegistry().apply {
             register(fakeSkill { task, output ->
