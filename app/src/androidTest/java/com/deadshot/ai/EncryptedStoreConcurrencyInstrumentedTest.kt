@@ -1,0 +1,91 @@
+package com.deadshot.ai
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.deadshot.ai.core.memory.EncryptedMemoryStore
+import com.deadshot.ai.core.scheduling.EncryptedOwnerScheduleStore
+import com.deadshot.ai.core.scheduling.OwnerScheduleStatus
+import com.deadshot.ai.core.scheduling.OwnerScheduledTask
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class EncryptedStoreConcurrencyInstrumentedTest {
+    @Test
+    fun independentStoreInstancesDoNotLoseConcurrentMemoryOrScheduleWrites() = runBlocking {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val isolatedDirectory = File(
+            target.cacheDir,
+            "phase3-encrypted-store-\${UUID.randomUUID()}"
+        ).apply {
+            check(mkdirs()) { "Could not create isolated test storage." }
+        }
+        val isolatedContext = IsolatedFilesContext(target, isolatedDirectory)
+
+        try {
+            val memory = EncryptedMemoryStore(isolatedContext)
+            coroutineScope {
+                (0 until WRITE_COUNT).map { index ->
+                    async(Dispatchers.IO) {
+                        EncryptedMemoryStore(isolatedContext).save(
+                            text = "isolated concurrent memory entry $index",
+                            category = "phase3-test"
+                        )
+                    }
+                }.awaitAll()
+            }
+            assertEquals(WRITE_COUNT, memory.list().size)
+
+            val schedules = EncryptedOwnerScheduleStore(isolatedContext)
+            val now = System.currentTimeMillis()
+            val taskIds = (0 until WRITE_COUNT).map {
+                "phase3-\${UUID.randomUUID().toString().take(12)}"
+            }
+            coroutineScope {
+                taskIds.mapIndexed { index, id ->
+                    async(Dispatchers.IO) {
+                        EncryptedOwnerScheduleStore(isolatedContext).put(
+                            OwnerScheduledTask(
+                                id = id,
+                                command = "isolated concurrent scheduled task $index",
+                                runAtEpochMillis = now + 60_000L + index,
+                                intervalMillis = null,
+                                requiresNetwork = false,
+                                enabled = true,
+                                status = OwnerScheduleStatus.SCHEDULED,
+                                createdAtEpochMillis = now
+                            )
+                        )
+                    }
+                }.awaitAll()
+            }
+            assertEquals(taskIds.toSet(), schedules.list().map { it.id }.toSet())
+        } finally {
+            check(isolatedDirectory.deleteRecursively()) {
+                "Isolated encrypted-store test data could not be removed."
+            }
+        }
+    }
+
+    private class IsolatedFilesContext(
+        base: Context,
+        private val isolatedDirectory: File
+    ) : ContextWrapper(base) {
+        override fun getApplicationContext(): Context = this
+        override fun getFilesDir(): File = isolatedDirectory
+    }
+
+    private companion object {
+        const val WRITE_COUNT = 8
+    }
+}
