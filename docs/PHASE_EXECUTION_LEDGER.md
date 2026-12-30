@@ -124,7 +124,7 @@ The Board Room minutes field previously clipped user input with `take(4,000)`, w
 - Added `MotionIntensityPolicyTest` (6 cases); expanded `BoardTaskFitSelectorTest` (3 cases); corrected `MotionFrameClockTest`.
 - Source read-back and change-scope review completed. Automated test execution, Gradle build, emulator/instrumentation, physical-device evidence and independent reviewer acceptance remain outstanding.
 
-**Acceptance remains unchanged:** Phase 1 NOT ACCEPTED; Phase 2 NOT ACCEPTED; accepted phases 0/3; Phase 3 BLOCKED. No Actions workflow was dispatched.
+**Acceptance remains unchanged:** Phase 1 NOT ACCEPTED; Phase 2 NOT ACCEPTED; accepted phases 0/3. Phase 3 implementation is now IN PROGRESS under the owner-approved sequencing amendment. No Actions workflow was dispatched.
 
 
 ## Phase 3 implementation ledger — 30 Dec 2026
