@@ -7,6 +7,7 @@ import com.deadshot.ai.di.AppContainer
 
 import android.content.Context
 import android.media.MediaPlayer
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.MediaController
@@ -88,6 +89,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -98,6 +101,74 @@ private val PreviewText = Color(0xFFE8EDF5)
 private val PreviewMuted = Color(0xFF98A5B7)
 private val PreviewAccent = Color(0xFF438EFF)
 private val PreviewWarning = Color(0xFFFFC66D)
+
+/**
+ * Streams owner-selected Creator delivery inputs into a project-private directory.
+ * No arbitrary byte ceiling is imposed; the copy stops only when device storage is
+ * insufficient or the Android/provider stream fails.
+ */
+private suspend fun stageCreatorDeliveryMedia(
+    context: Context,
+    projectRoot: File,
+    uri: Uri,
+    slot: String,
+    index: Int,
+    allowedMimeTypes: Set<String>
+): File = withContext(Dispatchers.IO) {
+    require(slot in setOf("shorts", "thumbnails") && index in 1..5) {
+        "Creator delivery input slot is invalid."
+    }
+    val mime = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT)
+    require(mime != null && mime in allowedMimeTypes) {
+        "Unsupported delivery input type: ${mime ?: "unknown"}."
+    }
+    val extension = when (mime) {
+        "video/mp4" -> "mp4"
+        "image/jpeg" -> "jpg"
+        "image/png" -> "png"
+        "image/webp" -> "webp"
+        else -> throw IllegalArgumentException("Unsupported delivery media type.")
+    }
+    val root = projectRoot.canonicalFile
+    if (!root.exists() && !root.mkdirs()) throw IOException("Could not create private Creator project storage.")
+    require(root.isDirectory && root.canWrite()) { "Creator project storage is not writable." }
+    val directory = File(root, "delivery-input/$slot").canonicalFile
+    require(directory.toPath().startsWith(root.toPath())) { "Delivery input directory escaped its project." }
+    if (!directory.exists() && !directory.mkdirs()) throw IOException("Could not create delivery input storage.")
+    val suffix = UUID.randomUUID().toString().replace("-", "").take(12)
+    val destination = File(directory, "$slot-$index-$suffix.$extension")
+    val partial = File(directory, ".${destination.name}.part")
+    try {
+        val source = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("Android could not open the selected delivery input.")
+        source.use { input ->
+            FileOutputStream(partial).use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    require(android.os.StatFs(directory.absolutePath).availableBytes >= count.toLong()) {
+                        "Device storage is exhausted; the incomplete delivery input was discarded."
+                    }
+                    output.write(buffer, 0, count)
+                }
+                output.flush()
+                output.fd.sync()
+            }
+        }
+        require(partial.isFile && partial.length() > 0L) { "The selected delivery input is empty." }
+        Files.move(
+            partial.toPath(),
+            destination.toPath(),
+            StandardCopyOption.ATOMIC_MOVE
+        )
+        destination
+    } catch (failure: Exception) {
+        partial.delete()
+        destination.delete()
+        throw failure
+    }
+}
 
 private data class LoadedCreatorPreviewState(
     val project: CreatorTimelineProject?,
@@ -283,6 +354,93 @@ fun CreatorTimelinePreviewScreen(
     var progress by remember(projectId) { mutableStateOf(0f) }
     var errorMessage by remember(projectId) { mutableStateOf("") }
     var renderJob by remember(projectId) { mutableStateOf<Job?>(null) }
+    var stagedShorts by remember(projectId) { mutableStateOf<List<File>>(emptyList()) }
+    var stagedThumbnails by remember(projectId) { mutableStateOf<List<File>>(emptyList()) }
+    var packageMetadataText by remember(projectId) { mutableStateOf("") }
+    var deliveryArchive by remember(projectId) { mutableStateOf<File?>(null) }
+    var deliveryArchiveSha256 by remember(projectId) { mutableStateOf("") }
+    val deliveryShortsPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.size != 3) {
+            errorMessage = "Select exactly three completed MP4 Shorts."
+        } else if (!busy) {
+            renderJob = scope.launch {
+                busy = true
+                errorMessage = ""
+                try {
+                    val staged = uris.mapIndexed { index, uri ->
+                        stageCreatorDeliveryMedia(
+                            context, File(projectsRoot, projectId), uri, "shorts", index + 1,
+                            setOf("video/mp4")
+                        )
+                    }
+                    stagedShorts = staged
+                    deliveryArchive = null
+                    stage = "Three Shorts imported to private project storage. Independent media QA runs during package creation."
+                } catch (failure: Exception) {
+                    errorMessage = failure.message ?: "Shorts import failed."
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+    val deliveryThumbnailsPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.size != 3 && uris.size != 5) {
+            errorMessage = "Select exactly three or five thumbnail images."
+        } else if (!busy) {
+            renderJob = scope.launch {
+                busy = true
+                errorMessage = ""
+                try {
+                    val staged = uris.mapIndexed { index, uri ->
+                        stageCreatorDeliveryMedia(
+                            context, File(projectsRoot, projectId), uri, "thumbnails", index + 1,
+                            setOf("image/jpeg", "image/png", "image/webp")
+                        )
+                    }
+                    stagedThumbnails = staged
+                    deliveryArchive = null
+                    stage = "${staged.size} thumbnail option(s) imported to private project storage."
+                } catch (failure: Exception) {
+                    errorMessage = failure.message ?: "Thumbnail import failed."
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+    val deliveryExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        val selectedArchive = deliveryArchive
+        if (uri != null && selectedArchive?.isFile == true) {
+            renderJob = scope.launch {
+                busy = true
+                errorMessage = ""
+                try {
+                    withContext(Dispatchers.IO) {
+                        val target = context.contentResolver.openOutputStream(uri, "wt")
+                            ?: throw IllegalStateException("The selected ZIP destination could not be opened.")
+                        target.use { output ->
+                            selectedArchive.inputStream().buffered(64 * 1024).use { input ->
+                                input.copyTo(output, 64 * 1024)
+                                output.flush()
+                            }
+                        }
+                    }
+                    stage = "Verified delivery ZIP copied to the selected device location."
+                } catch (failure: Exception) {
+                    errorMessage = failure.message ?: "Could not export the delivery ZIP."
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
     val finalExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("video/mp4")
     ) { uri ->
@@ -899,6 +1057,65 @@ fun CreatorTimelinePreviewScreen(
         }
     }
 
+    fun buildVerifiedDeliveryPackage() {
+        val selectedProject = project ?: return
+        val selectedShorts = stagedShorts
+        val selectedThumbnails = stagedThumbnails
+        val metadata = packageMetadataText
+        val requiredSections = listOf("MAIN DOCUMENTARY", "SHORT 1", "SHORT 2", "SHORT 3", "REFERENCES")
+        if (!approval?.ownerConfirmed.orFalse() || !validator?.mayRenderFinal.orFalse()) {
+            errorMessage = "Watch and explicitly approve the current preview, and clear every timeline blocker before building delivery."
+            return
+        }
+        if (selectedShorts.size != 3 || selectedThumbnails.size !in setOf(3, 5) ||
+            requiredSections.any { !metadata.contains(it, ignoreCase = true) }
+        ) {
+            errorMessage = "Provide exactly three Shorts, three or five thumbnails, and all required metadata sections."
+            return
+        }
+        busy = true
+        errorMessage = ""
+        deliveryArchive = null
+        stage = "Rendering final documentary, independently checking four videos and packaging the delivery ZIP…"
+        progress = 0f
+        renderJob?.cancel()
+        renderJob = scope.launch {
+            try {
+                val audio = activePreviewAudioTracks()
+                val result = container.creatorVerifiedDeliveryCoordinator.createDeliveryPackage(
+                    projectId = selectedProject.id,
+                    audioTracks = audio,
+                    shorts = selectedShorts,
+                    metadataText = metadata,
+                    thumbnailOptions = selectedThumbnails,
+                    onProgress = { label, completed, total ->
+                        scope.launch(Dispatchers.Main.immediate) {
+                            stage = label
+                            progress = if (total > 0L) {
+                                (completed.toFloat() / total).coerceIn(0f, 1f)
+                            } else 0f
+                        }
+                    }
+                )
+                finalFile = result.finalExport.file
+                deliveryArchive = result.packageReceipt.archive
+                deliveryArchiveSha256 = result.packageReceipt.sha256
+                stage = "Verified delivery ZIP ready · ${result.packageReceipt.byteCount / (1024L * 1024L)} MiB · SHA-256 ${result.packageReceipt.sha256.take(16)}…"
+                progress = 1f
+            } catch (cancelled: CancellationException) {
+                stage = "Delivery package creation cancelled."
+                throw cancelled
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Verified delivery package creation failed."
+                stage = "Delivery package blocked or failed."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun Boolean?.orFalse(): Boolean = this == true
+
     androidx.compose.runtime.DisposableEffect(videoView) {
         onDispose {
             renderJob?.cancel()
@@ -1242,6 +1459,59 @@ fun CreatorTimelinePreviewScreen(
         Text(stage, color = PreviewMuted, fontSize = 11.sp)
         if (errorMessage.isNotBlank()) {
             StatusPanel(title = "BLOCKER / ERROR", body = errorMessage, warning = true)
+        }
+        StatusPanel(
+            title = "VERIFIED DELIVERY PACKAGE",
+            body = "Select three completed MP4 Shorts and three or five thumbnail images. Add the required metadata sections: MAIN DOCUMENTARY, SHORT 1, SHORT 2, SHORT 3 and REFERENCES. All four videos are independently checked before a ZIP is finalized.",
+            warning = stagedShorts.size != 3 || stagedThumbnails.size !in setOf(3, 5)
+        )
+        OutlinedButton(
+            onClick = { deliveryShortsPicker.launch(arrayOf("video/mp4")) },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("SELECT EXACTLY THREE SHORTS (MP4)") }
+        Text(
+            "Staged Shorts: ${stagedShorts.size}/3",
+            color = PreviewMuted,
+            fontSize = 11.sp
+        )
+        OutlinedButton(
+            onClick = { deliveryThumbnailsPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("SELECT THREE OR FIVE THUMBNAILS") }
+        Text(
+            "Staged thumbnails: ${stagedThumbnails.size}",
+            color = PreviewMuted,
+            fontSize = 11.sp
+        )
+        OutlinedTextField(
+            value = packageMetadataText,
+            onValueChange = { packageMetadataText = it },
+            label = { Text("Metadata and references (include all five required headings)") },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 6,
+            maxLines = 12
+        )
+        Button(
+            onClick = ::buildVerifiedDeliveryPackage,
+            enabled = !busy && approval?.ownerConfirmed == true && validator?.mayRenderFinal == true &&
+                stagedShorts.size == 3 && stagedThumbnails.size in setOf(3, 5) &&
+                listOf("MAIN DOCUMENTARY", "SHORT 1", "SHORT 2", "SHORT 3", "REFERENCES")
+                    .all { packageMetadataText.contains(it, ignoreCase = true) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("BUILD AND VERIFY DELIVERY ZIP") }
+        deliveryArchive?.let { archive ->
+            StatusPanel(
+                title = "DELIVERY ZIP PASSED PACKAGE VALIDATION",
+                body = "${archive.name} · ${archive.length() / (1024L * 1024L)} MiB · SHA-256 ${deliveryArchiveSha256.take(16)}…",
+                warning = false
+            )
+            OutlinedButton(
+                onClick = { deliveryExportLauncher.launch("DEADSHOT-$projectId-delivery.zip") },
+                enabled = !busy && archive.isFile,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("SAVE VERIFIED DELIVERY ZIP TO DEVICE") }
         }
         finalFile?.let { file ->
             StatusPanel(
