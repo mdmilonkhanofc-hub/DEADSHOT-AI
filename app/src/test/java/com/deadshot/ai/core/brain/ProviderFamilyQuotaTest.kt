@@ -2,7 +2,6 @@ package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.providers.ProviderFailureType
 import com.deadshot.ai.core.providers.ProviderRequestException
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
