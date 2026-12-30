@@ -34,8 +34,8 @@ class TaskOrchestrator(
     fun isParallelExecutionSafe(skillId: String): Boolean {
         val skill = skills.find(skillId) ?: return false
         if (!skill.supportsConcurrentExecution) return false
-        return dynamicSkillGate?.isManaged(skillId) != true ||
-            dynamicSkillGate.supportsConcurrentExecution(skillId)
+        val gate = dynamicSkillGate ?: return true
+        return !gate.isManaged(skillId) || gate.supportsConcurrentExecution(skillId)
     }
 
     /**
