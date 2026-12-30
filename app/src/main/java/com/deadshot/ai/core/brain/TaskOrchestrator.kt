@@ -149,14 +149,18 @@ class TaskOrchestrator(
                     TaskStatus.SUCCEEDED_UNVERIFIED,
                     "Skill execution returned output, but no independent artifact/postcondition verifier is registered.",
                     output = output,
-                    sensitivity = executionTask.sensitivity
+                    sensitivity = executionTask.sensitivity,
+                    executionNonce = executionTask.executionNonce,
+                    inputSha256 = executionInputSha256
                 )
                 !receipt.matches(executionTask, output) -> BrainTaskResult(
                     task.id,
                     TaskStatus.FAILED,
                     "Independent verifier returned a missing, stale or task/output-mismatched evidence receipt.",
                     output = output,
-                    sensitivity = executionTask.sensitivity
+                    sensitivity = executionTask.sensitivity,
+                    executionNonce = executionTask.executionNonce,
+                    inputSha256 = executionInputSha256
                 )
                 else -> BrainTaskResult(
                     task.id,
