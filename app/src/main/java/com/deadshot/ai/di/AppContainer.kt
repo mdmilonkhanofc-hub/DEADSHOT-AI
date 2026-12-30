@@ -432,7 +432,8 @@ class AppContainer(context: Context) {
                 profile("creator_timeline_editor"),
                 creatorProjectsRoot,
                 creatorTimelineProjectStore,
-                creatorPreviewApprovalStore
+                creatorPreviewApprovalStore,
+                creatorPreviewArtifactStore
             )
         )
         professionalSkillRegistry.register(
