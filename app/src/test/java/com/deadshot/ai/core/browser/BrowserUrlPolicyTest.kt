@@ -37,6 +37,7 @@ class BrowserUrlPolicyTest {
             "https://[fc00::1]",
             "https://[fe80::1]",
             "https://[2001:db8::1]",
+            "https://[2001:db8:1::1]",
             "https://localhost",
             "https://printer.local",
             "https://metadata.google.internal",
