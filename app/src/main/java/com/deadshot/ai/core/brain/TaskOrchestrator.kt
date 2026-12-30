@@ -100,11 +100,21 @@ class TaskOrchestrator(
         )
         val approvalRequired = requiresOwnerApproval(effectiveTask, standingAuthority)
         if (approvalRequired && !ownerApproved) {
-            return BrainTaskResult(task.id, TaskStatus.NEEDS_APPROVAL, "Owner approval is required before execution.")
+            return BrainTaskResult(
+                task.id,
+                TaskStatus.NEEDS_APPROVAL,
+                "Owner approval is required before execution.",
+                sensitivity = effectiveTask.sensitivity
+            )
         }
 
         val skill = skills.find(task.skillId)
-            ?: return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Requested skill is not registered.")
+            ?: return BrainTaskResult(
+                task.id,
+                TaskStatus.BLOCKED,
+                "Requested skill is not registered.",
+                sensitivity = effectiveTask.sensitivity
+            )
 
         return try {
             val executionTask = effectiveTask.copy(ownerApproved = ownerApproved || delegated)
@@ -113,7 +123,8 @@ class TaskOrchestrator(
                 return BrainTaskResult(
                     task.id,
                     TaskStatus.FAILED,
-                    failure.message ?: "Skill execution failed."
+                    failure.message ?: "Skill execution failed.",
+                    sensitivity = executionTask.sensitivity
                 )
             }
 
@@ -125,33 +136,42 @@ class TaskOrchestrator(
                     task.id,
                     TaskStatus.FAILED,
                     "Dynamic Skill did not produce the mandatory independent verification receipt.",
-                    output = output
+                    output = output,
+                    sensitivity = executionTask.sensitivity
                 )
                 receipt == null -> BrainTaskResult(
                     task.id,
                     TaskStatus.SUCCEEDED_UNVERIFIED,
                     "Skill execution returned output, but no independent artifact/postcondition verifier is registered.",
-                    output = output
+                    output = output,
+                    sensitivity = executionTask.sensitivity
                 )
                 !receipt.matches(executionTask, output) -> BrainTaskResult(
                     task.id,
                     TaskStatus.FAILED,
                     "Independent verifier returned a missing, stale or task/output-mismatched evidence receipt.",
-                    output = output
+                    output = output,
+                    sensitivity = executionTask.sensitivity
                 )
                 else -> BrainTaskResult(
                     task.id,
                     TaskStatus.SUCCEEDED,
                     "Skill execution and independent verification both passed.",
                     output = output,
-                    verificationReceipt = receipt
+                    verificationReceipt = receipt,
+                    sensitivity = executionTask.sensitivity
                 )
             }
         } catch (cancelled: CancellationException) {
             // Cancellation must stop the task rather than become an ordinary task failure.
             throw cancelled
         } catch (error: Exception) {
-            BrainTaskResult(task.id, TaskStatus.FAILED, error.message ?: "Unexpected skill error.")
+            BrainTaskResult(
+                task.id,
+                TaskStatus.FAILED,
+                error.message ?: "Unexpected skill error.",
+                sensitivity = effectiveTask.sensitivity
+            )
         }
     }
 
