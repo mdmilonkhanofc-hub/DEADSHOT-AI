@@ -29,7 +29,7 @@ data class CreatorProjectVersion(
 )
 
 /**
- * App-private, bounded project history. It stores text workflow artefacts only;
+ * App-private, encrypted project history. It stores text workflow artefacts only;
  * it does not claim to contain rendered media or a completed delivery ZIP.
  */
 class CreatorProjectHistoryStore(
@@ -62,7 +62,7 @@ class CreatorProjectHistoryStore(
             title = project.title.trim(),
             format = project.format.trim(),
             topic = project.topic.trim(),
-            content = project.content.take(MAX_CONTENT_CHARS),
+            content = project.content,
             createdAtEpochMs = existing?.createdAtEpochMs ?: project.createdAtEpochMs,
             updatedAtEpochMs = now,
             archived = project.archived,
@@ -165,7 +165,6 @@ class CreatorProjectHistoryStore(
         require(project.format.isNotBlank() && project.format.length <= 80) { "Project format is invalid." }
         require(project.topic.isNotBlank() && project.topic.length <= 300) { "Project topic is invalid." }
         require(project.status.length <= 40) { "Project status is too long." }
-        require(project.content.length <= MAX_CONTENT_CHARS) { "Project content exceeds the storage limit." }
         require(project.workflowStateJson == null || project.workflowStateJson.length <= MAX_WORKFLOW_STATE_CHARS) {
             "Project workflow checkpoint exceeds the storage limit."
         }
@@ -205,7 +204,7 @@ class CreatorProjectHistoryStore(
 
     private fun readProject(file: File): CreatorProjectRecord? {
         if (!file.exists()) return null
-        if (!file.isFile || file.length() !in MIN_ENCRYPTED_FILE_BYTES.toLong()..MAX_ENCRYPTED_FILE_BYTES.toLong()) {
+        if (!file.isFile || file.length() < MIN_ENCRYPTED_FILE_BYTES) {
             throw IOException("Existing Creator project record has an invalid file type or size. Its data was preserved.")
         }
         val encrypted = file.readBytes()
@@ -232,7 +231,7 @@ class CreatorProjectHistoryStore(
 
     private fun readVersion(file: File): CreatorProjectVersion? {
         if (!file.exists()) return null
-        if (!file.isFile || file.length() !in MIN_ENCRYPTED_FILE_BYTES.toLong()..MAX_ENCRYPTED_FILE_BYTES.toLong()) {
+        if (!file.isFile || file.length() < MIN_ENCRYPTED_FILE_BYTES) {
             throw IOException("Existing Creator project version has an invalid file type or size. Its data was preserved.")
         }
         val encrypted = file.readBytes()
@@ -301,15 +300,9 @@ class CreatorProjectHistoryStore(
 
     private fun encryptAndWrite(destination: File, value: String) {
         val plaintext = value.toByteArray(Charsets.UTF_8)
-        require(plaintext.size <= MAX_PROJECT_PLAINTEXT_BYTES) {
-            "Creator project record exceeds the encrypted storage limit."
-        }
         try {
             val encrypted = dataProtector.encrypt(plaintext)
             try {
-                require(encrypted.size <= MAX_ENCRYPTED_FILE_BYTES) {
-                    "Encrypted Creator project record exceeds the storage limit."
-                }
                 atomicWrite(destination, encrypted)
             } finally {
                 encrypted.fill(0)
@@ -323,6 +316,9 @@ class CreatorProjectHistoryStore(
         val parent = destination.parentFile
             ?: throw IOException("Invalid project storage path.")
         ensureDirectory(parent)
+        if (parent.usableSpace < bytes.size.toLong()) {
+            throw IOException("Not enough free storage to save the Creator project record.")
+        }
         // Each write owns a unique temporary file. Never truncate a predictable
         // sibling such as <record>.tmp that another writer or owner may hold.
         val temporary = File.createTempFile(".${destination.name}.", ".tmp", parent)
@@ -364,9 +360,6 @@ class CreatorProjectHistoryStore(
         const val MAX_PROJECTS = 60
         const val MIN_ENCRYPTED_FILE_BYTES = 34
         const val MAX_VERSIONS = 8
-        const val MAX_CONTENT_CHARS = 60_000
         const val MAX_WORKFLOW_STATE_CHARS = 48_000
-        const val MAX_PROJECT_PLAINTEXT_BYTES = (MAX_CONTENT_CHARS + MAX_WORKFLOW_STATE_CHARS) * 4 + 8_192
-        const val MAX_ENCRYPTED_FILE_BYTES = MAX_PROJECT_PLAINTEXT_BYTES + 64
     }
 }
