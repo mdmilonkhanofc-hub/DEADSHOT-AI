@@ -1529,7 +1529,7 @@ class ProviderSettingsViewModel(
             if (!acknowledged) unifiedProviderConfiguration.setEnabled(id, false)
             refreshUnifiedProviderSnapshots(
                 if (acknowledged) {
-                    "External provider billing/quota review acknowledged. This is not a guaranteed spend cap."
+                    "Possible paid usage explicitly authorized. The app does not enforce a hard USD spend cap."
                 } else {
                     "Spend-policy acknowledgement removed; provider inference disabled."
                 }
@@ -1548,7 +1548,7 @@ class ProviderSettingsViewModel(
                     "Save this provider's API key in the encrypted vault first."
                 }
                 check(unifiedProviderConfiguration.hasSpendPolicyAcknowledgement(id)) {
-                    "Review the external account/project billing and quota settings before enabling this slot."
+                    "Explicitly authorize possible paid usage for this provider before enabling it."
                 }
                 if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
                     unifiedProviderConfiguration.validateGeminiIdentity(id)
@@ -5270,7 +5270,7 @@ private fun UnifiedProviderControls(
                     Text("Enable provider slot", style = MaterialTheme.typography.bodyMedium)
                     Text(
                         if (slot.enabled) "Configured for routing; first successful request still verifies connectivity."
-                        else "Disabled until key, model and spend-policy acknowledgement are ready.",
+                        else "Disabled until key, model and explicit paid-use authorization are ready.",
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
@@ -5312,9 +5312,9 @@ private fun UnifiedProviderControls(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("External billing/quota reviewed", style = MaterialTheme.typography.bodyMedium)
+                    Text("Authorize possible paid usage", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "The app cannot inspect external billing attachment or guarantee free-tier-only usage. Review the provider account before enabling.",
+                        "Requests may incur charges after any free quota. The app cannot enforce a hard USD cap; leave disabled if you require free-only use.",
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
