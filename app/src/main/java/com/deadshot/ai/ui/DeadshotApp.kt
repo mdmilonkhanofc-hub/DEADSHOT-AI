@@ -96,6 +96,7 @@ import com.deadshot.ai.core.character.DebateRuntimeState
 import com.deadshot.ai.core.character.DebateState
 import com.deadshot.ai.core.character.CharacterPresentationCatalog
 import com.deadshot.ai.core.character.CharacterThemeCatalog
+import com.deadshot.ai.core.character.CharacterStatusColorTokens
 import com.deadshot.ai.core.character.AssistantCharacterMode
 import com.deadshot.ai.core.character.ConversationCharacterModeStore
 import com.deadshot.ai.core.brain.DataSensitivity
@@ -1603,7 +1604,7 @@ fun DeadshotApp(container: AppContainer) {
     val context = LocalContext.current
     val sharedBrowserView = remember(container) { WebView(context) }
     val motionIntensity = rememberMotionIntensity()
-    val motionFrames = rememberMotionFrameClock()
+    val motionFrames = rememberMotionFrameClock(motionIntensity)
     DisposableEffect(container.browserSessionController, sharedBrowserView) {
         container.browserSessionController.attach(sharedBrowserView)
         onDispose {
@@ -2318,11 +2319,11 @@ private fun SystemDashboardCard(
     var expanded by rememberSaveable { mutableStateOf(false) }
     // Adapter registration and runtime activity are not phase acceptance evidence.
     val acceptedPhaseCount = PhaseAcceptanceLedger.acceptedCount(PhaseAcceptanceLedger.initialEvidence())
-    val aiColor = if (readiness.aiReady) Color(0xFF68E0BD) else Color(0xFFFFC66D)
+    val aiColor = if (readiness.aiReady) Color(CharacterStatusColorTokens.successArgb) else Color(CharacterStatusColorTokens.warningArgb)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(
             Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
@@ -2369,7 +2370,7 @@ private fun SystemDashboardCard(
                             "Provider adapters registered",
                             readiness.configuredProviderCount.toString()
                         )
-                        Divider(color = Color(0xFF29384C))
+                        Divider(color = MaterialTheme.colorScheme.outlineVariant)
                         DashboardStatusRow(
                             "Professional skill adapters",
                             "${readiness.registeredSkillAdapters} / ${readiness.totalSkillProfiles}",
@@ -2404,7 +2405,7 @@ private fun SystemDashboardCard(
                             readiness.unregisteredProfiles.toString(),
                             readiness.unregisteredProfiles == 0
                         )
-                        Divider(color = Color(0xFF29384C))
+                        Divider(color = MaterialTheme.colorScheme.outlineVariant)
                         DashboardStatusRow(
                             "Specialist worker adapters",
                             "${readiness.registeredSpecialistAdapters} / ${readiness.totalSpecialistRoles}",
@@ -2447,7 +2448,7 @@ private fun SystemDashboardCard(
                             },
                             workflowRecoveryReady && workflowRecoveryReview == null
                         )
-                        Divider(color = Color(0xFF29384C))
+                        Divider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
                             "TEN-PHASE OPERATIONAL EVIDENCE · $acceptedPhaseCount / 10 ACCEPTED",
                             style = MaterialTheme.typography.labelMedium,
@@ -2556,8 +2557,8 @@ private fun DashboardPhaseRow(
     state: DashboardPhaseState
 ) {
     val tint = when (state) {
-        DashboardPhaseState.PARTIAL -> Color(0xFFFFC66D)
-        DashboardPhaseState.NOT_VERIFIED -> Color(0xFFFF8B8B)
+        DashboardPhaseState.PARTIAL -> Color(CharacterStatusColorTokens.warningArgb)
+        DashboardPhaseState.NOT_VERIFIED -> Color(CharacterStatusColorTokens.dangerArgb)
     }
     Column(
         Modifier.fillMaxWidth().padding(vertical = 3.dp),
@@ -2596,8 +2597,8 @@ private fun DashboardStatusRow(
             value,
             style = MaterialTheme.typography.labelMedium,
             color = when (positive) {
-                true -> Color(0xFF68E0BD)
-                false -> Color(0xFFFFC66D)
+                true -> Color(CharacterStatusColorTokens.successArgb)
+                false -> Color(CharacterStatusColorTokens.warningArgb)
                 null -> MaterialTheme.colorScheme.onSurface
             }
         )
@@ -2716,7 +2717,7 @@ private fun ChatScreen(
                     Surface(
                         Modifier.size(7.dp),
                         shape = RoundedCornerShape(50),
-                        color = if (ready) Color(0xFF68E0BD) else Color(0xFFFFC66D)
+                        color = if (ready) Color(CharacterStatusColorTokens.successArgb) else Color(CharacterStatusColorTokens.warningArgb)
                     ) {}
                     Text(
                         when (network) {
@@ -2950,11 +2951,11 @@ private fun MotionStatusCard(state: MotionState, source: String) {
         MotionState.VERIFYING
     )
     val color = when (state) {
-        MotionState.VERIFIED -> Color(0xFF68E0BD)
-        MotionState.FAILED, MotionState.CANCELLED -> Color(0xFFFF7B83)
-        MotionState.AWAITING_APPROVAL -> Color(0xFFFFC66D)
-        MotionState.PAUSED -> Color(0xFFB0A0FF)
-        else -> Color(0xFF6AD7F4)
+        MotionState.VERIFIED -> Color(CharacterStatusColorTokens.successArgb)
+        MotionState.FAILED, MotionState.CANCELLED -> Color(CharacterStatusColorTokens.dangerArgb)
+        MotionState.AWAITING_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
+        MotionState.PAUSED -> Color(CharacterStatusColorTokens.pausedArgb)
+        else -> Color(CharacterStatusColorTokens.infoArgb)
     }
     val label = when (state) {
         MotionState.IDLE -> "প্রস্তুত"
@@ -2974,7 +2975,7 @@ private fun MotionStatusCard(state: MotionState, source: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Row(
             Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
@@ -3149,7 +3150,7 @@ private fun DebateSessionCard(
     val glow = 0.68f + motionFrame.oscillation(1_200L) * 0.32f
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF172235))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(
             Modifier.padding(14.dp),
@@ -3160,7 +3161,7 @@ private fun DebateSessionCard(
                 Spacer(Modifier.weight(1f))
                 Text(
                     session.state.name.replace('_', ' '),
-                    color = if (session.state == DebateState.OPEN) Color(0xFF68E0BD) else Color(0xFFFFC66D),
+                    color = if (session.state == DebateState.OPEN) Color(CharacterStatusColorTokens.successArgb) else Color(CharacterStatusColorTokens.warningArgb),
                     style = MaterialTheme.typography.labelSmall
                 )
             }
@@ -3188,7 +3189,7 @@ private fun DebateSessionCard(
                     Surface(
                         modifier = Modifier.size(9.dp),
                         shape = RoundedCornerShape(50),
-                        color = Color(0xFF68E0BD).copy(alpha = glow)
+                        color = Color(CharacterStatusColorTokens.successArgb).copy(alpha = glow)
                     ) {}
                     val active = CharacterPresentationCatalog.forId(state.speakingCharacterId)
                     Text("এখন বলছে: " + active.displayNameBn, style = MaterialTheme.typography.labelMedium)
@@ -3239,7 +3240,7 @@ private fun DebateSessionCard(
                 Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             state.lastError?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF7B83))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Color(CharacterStatusColorTokens.dangerArgb))
             }
             Text(
                 "সম্মতি ঘোষণা করতে স্বাধীন verifier এবং source-backed evidence আবশ্যক। Debate session-এর মোট round-এর কোনো নির্দিষ্ট সীমা নেই।",
@@ -3294,7 +3295,7 @@ private fun CharacterIdentityChip(
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         presentation.monogram,
-                        color = Color(0xFF09111C),
+                        color = MaterialTheme.colorScheme.onPrimary,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
@@ -3342,7 +3343,7 @@ private fun DebateTurnCard(turn: com.deadshot.ai.core.character.DebateTurn) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             presentation.monogram,
-                            color = Color(0xFF09111C),
+                            color = MaterialTheme.colorScheme.onPrimary,
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
@@ -4951,7 +4952,7 @@ private fun OrbCanvas(
             MotionState.COMPLETED -> personaAccent
             MotionState.VERIFIED -> activeGlow
             MotionState.FAILED, MotionState.CANCELLED -> MaterialTheme.colorScheme.error
-            MotionState.AWAITING_APPROVAL -> Color(0xFFFFC66D)
+            MotionState.AWAITING_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
             MotionState.PAUSED -> accentSecondary
             else -> personaAccent
         }
