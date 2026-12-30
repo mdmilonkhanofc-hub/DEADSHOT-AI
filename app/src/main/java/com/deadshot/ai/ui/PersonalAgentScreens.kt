@@ -841,7 +841,7 @@ fun PersonalAgentBoardroomScreen(
             placeholder = { Text("যে বিষয় নিয়ে NEXA, MUSE, PULSE বা DARK Agents-এর মতামত দরকার…") },
             minLines = 2,
             maxLines = 4,
-            enabled = !starting && session?.status !in setOf(AgentBoardroomStatus.DISCUSSING, AgentBoardroomStatus.SUMMARIZING)
+            enabled = setupEnabled
         )
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -851,7 +851,7 @@ fun PersonalAgentBoardroomScreen(
                     selected = rounds == value,
                     onClick = { rounds = value },
                     label = { Text(value.toString()) },
-                    enabled = !starting && session?.status !in setOf(AgentBoardroomStatus.DISCUSSING, AgentBoardroomStatus.SUMMARIZING)
+                    enabled = setupEnabled
                 )
             }
         }
