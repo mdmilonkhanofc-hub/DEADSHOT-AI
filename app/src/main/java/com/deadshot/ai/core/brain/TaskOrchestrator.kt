@@ -5,6 +5,11 @@ import com.deadshot.ai.core.security.OwnerAutonomyPolicy
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.DynamicSkillExecutionGate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Fail-closed executor for explicitly proposed tasks.
@@ -15,6 +20,9 @@ class TaskOrchestrator(
     private val ownerAutonomyGrantStore: OwnerAutonomyGrantStore? = null,
     private val dynamicSkillGate: DynamicSkillExecutionGate? = null
 ) {
+    private val skillExecutionPermits = Semaphore(MAX_CONCURRENT_SKILL_EXECUTIONS)
+    private val skillExecutionLocks = ConcurrentHashMap<String, Mutex>()
+
     /** Current minimum data scope required by a Dynamic Skill manifest. */
     fun requiredSensitivity(skillId: String): DataSensitivity? =
         dynamicSkillGate?.requiredSensitivity(skillId)
@@ -123,7 +131,10 @@ class TaskOrchestrator(
         val executionTask = effectiveTask.copy(ownerApproved = ownerApproved || delegated)
         val executionInputSha256 = SkillVerificationReceipt.inputSha256(executionTask)
         return try {
-            val output = skill.execute(executionTask).getOrElse { failure ->
+            val skillLock = skillExecutionLocks.getOrPut(skill.id) { Mutex() }
+            skillLock.withLock {
+                skillExecutionPermits.withPermit {
+                    val output = skill.execute(executionTask).getOrElse { failure ->
                 if (failure is CancellationException) throw failure
                 return BrainTaskResult(
                     task.id,
@@ -177,6 +188,8 @@ class TaskOrchestrator(
                     inputSha256 = executionInputSha256
                 )
             }
+                }
+            }
         } catch (cancelled: CancellationException) {
             // Cancellation must stop the task rather than become an ordinary task failure.
             throw cancelled
@@ -205,6 +218,7 @@ class TaskOrchestrator(
     }
 
     private companion object {
+        const val MAX_CONCURRENT_SKILL_EXECUTIONS = 3
         const val MAX_INSTRUCTION_CHARS = 16_000
     }
 }
