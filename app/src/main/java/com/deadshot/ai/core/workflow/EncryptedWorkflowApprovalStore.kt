@@ -43,7 +43,6 @@ class EncryptedWorkflowApprovalStore(context: Context) {
         context.applicationContext.filesDir,
         "secure/workflow-approval.v1"
     )
-    private val mutex = Mutex()
 
     suspend fun save(
         plan: WorkflowPlan,
@@ -226,7 +225,7 @@ class EncryptedWorkflowApprovalStore(context: Context) {
 
     private fun writeEncrypted(value: String) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
+        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
         cipher.updateAAD(AAD)
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
@@ -240,17 +239,16 @@ class EncryptedWorkflowApprovalStore(context: Context) {
         if (!parent.exists() && !parent.mkdirs()) {
             error("Workflow approval storage directory could not be created.")
         }
-        val temporary = File(parent, file.name + ".tmp")
-        FileOutputStream(temporary).use { output ->
-            output.write(bytes)
-            output.flush()
-            output.fd.sync()
-        }
+        val temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
         try {
+            FileOutputStream(temporary).use { output ->
+                output.write(bytes)
+                output.flush()
+                output.fd.sync()
+            }
             Os.rename(temporary.absolutePath, file.absolutePath)
-        } catch (failure: Exception) {
-            temporary.delete()
-            throw failure
+        } finally {
+            if (temporary.exists()) temporary.delete()
         }
     }
 
@@ -283,6 +281,8 @@ class EncryptedWorkflowApprovalStore(context: Context) {
     }
 
     private companion object {
+        // One lock protects the singleton approval file across store instances.
+        val mutex = Mutex()
         const val SCHEMA_VERSION = 2
         const val FORMAT_VERSION = 1
         const val KEYSTORE = "AndroidKeyStore"
