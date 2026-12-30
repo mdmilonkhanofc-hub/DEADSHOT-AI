@@ -1,0 +1,84 @@
+package com.deadshot.ai.core.agent
+
+import com.deadshot.ai.core.skills.SkillRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import com.deadshot.ai.core.brain.BrainTask
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PersonalAgentCatalogTest {
+    @Test fun exposesExactlyThreeNormalAndThreeDarkAgents() {
+        assertEquals(6, PersonalAgentCatalog.all.size)
+        assertEquals(3, PersonalAgentCatalog.forMode(PersonalAgentMode.NORMAL).size)
+        assertEquals(3, PersonalAgentCatalog.forMode(PersonalAgentMode.DARK).size)
+        assertEquals(6, PersonalAgentCatalog.all.map { it.id }.distinct().size)
+        assertEquals(setOf("nexa", "muse", "pulse", "forge", "phantom", "atlas"), PersonalAgentCatalog.all.map { it.id }.toSet())
+    }
+
+    @Test fun everyAgentHasMultipleRelatedSkillGroupsAndDistinctIdentity() {
+        assertTrue(PersonalAgentCatalog.all.all { it.skillGroups.size >= 2 })
+        assertEquals(6, PersonalAgentCatalog.all.map { it.displayName }.distinct().size)
+        assertEquals(6, PersonalAgentCatalog.all.map { it.avatarMonogram }.distinct().size)
+        assertEquals(6, PersonalAgentCatalog.all.map { it.voiceCharacterId }.distinct().size)
+        assertTrue(PersonalAgentCatalog.all.all { it.personality.isNotBlank() && it.boardroomStyle.isNotBlank() })
+    }
+
+    @Test fun darkAgentsRetainNormalAgentCapabilityFamilies() {
+        val normal = PersonalAgentCatalog.forMode(PersonalAgentMode.NORMAL).map { it.id }.toSet()
+        assertTrue(PersonalAgentCatalog.forMode(PersonalAgentMode.DARK).all { it.inheritedAgentIds.containsAll(normal) })
+    }
+
+    @Test fun noUnregisteredSkillIsAdvertisedAsConnected() {
+        val directory = PersonalAgentCatalog.Directory(SkillRegistry())
+        assertEquals(PersonalAgentAvailability.NEEDS_ENGINE_SETUP, directory.availability(PersonalAgentCatalog.find("phantom")!!))
+        assertTrue(directory.availableBackendSkillIds(PersonalAgentCatalog.find("phantom")!!).isEmpty())
+        assertFalse(directory.isSkillConnected(
+            PersonalAgentCatalog.find("pulse")!!.skillGroups.first().skills.first()
+        ))
+    }
+
+    @Test fun darkAgentsReceiveOnlyTheirExplicitNormalSkillAllowlist() {
+        val registeredIds = setOf(
+            "android_device_operator", "workflow_orchestrator", "project_memory_archivist",
+            "mcp_tool_gateway", "github_repository", "browser_automation", "research_verification",
+            "youtube_channel_analyst", "documentary_scriptwriter", "thumbnail_metadata_strategist"
+        )
+        val registry = SkillRegistry()
+        registeredIds.forEach { id ->
+            registry.register(object : com.deadshot.ai.core.skills.DeadshotSkill {
+                override val id = id
+                override val displayName = id
+                override suspend fun execute(task: BrainTask): Result<String> = Result.success("ok")
+            })
+        }
+        val directory = PersonalAgentCatalog.Directory(registry)
+        val forge = PersonalAgentCatalog.find("forge")!!
+        val phantom = PersonalAgentCatalog.find("phantom")!!
+        val atlas = PersonalAgentCatalog.find("atlas")!!
+        val forgeOwnIds = forge.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }.toSet()
+        val atlasOwnIds = atlas.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }.toSet()
+        assertEquals(
+            forgeOwnIds + forge.inheritedBackendSkillIds,
+            directory.availableBackendSkillIds(forge)
+        )
+        assertEquals(phantom.inheritedBackendSkillIds, directory.availableBackendSkillIds(phantom))
+        assertEquals(
+            atlasOwnIds + atlas.inheritedBackendSkillIds,
+            directory.availableBackendSkillIds(atlas)
+        )
+        assertTrue(PersonalAgentCatalog.forMode(PersonalAgentMode.NORMAL).all {
+            it.inheritedAgentIds.isEmpty() && it.inheritedBackendSkillIds.isEmpty()
+        })
+        assertFalse(directory.availableBackendSkillIds(phantom).contains("youtube_channel_analyst"))
+        assertFalse(directory.availableBackendSkillIds(phantom).contains("documentary_scriptwriter"))
+    }
+
+    @Test fun darkAndNormalModesHaveDifferentDomainsAndVisualIdentities() {
+        val normal = PersonalAgentCatalog.find("nexa")!!
+        val dark = PersonalAgentCatalog.find("forge")!!
+        assertNotEquals(normal.domain, dark.domain)
+        assertNotEquals(normal.avatarAccentArgb, dark.avatarAccentArgb)
+    }
+}
