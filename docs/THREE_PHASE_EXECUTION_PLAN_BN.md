@@ -25,7 +25,7 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 
 | ক্ষেত্র | current source | এখনো অসম্পূর্ণ |
 |---|---|---|
-| Master Brain | পাঁচ Gemini slot + shared Groq + Local; চারটি Group; online-first Group-aware routing, streaming, shared six-request provider limiter ও family-safe quota policy | real key/model/quota validation, workflow DAG auto-decomposition, exact-head tests ও target-device acceptance |
+| Master Brain | পাঁচ Gemini slot + shared Groq + Local; চারটি Group; online-first Group-aware routing, streaming, shared six-request provider limiter ও same-request sibling-key quota protection; independent Group slots remain active | real key/model/quota validation, workflow DAG auto-decomposition, exact-head tests ও target-device acceptance |
 | Specialist roles | ২২টি AgentRoleCatalog role, ২২টি canonical role→skill→engine binding এবং DI worker registration | exact-head tests, real per-role execution receipts ও readiness verification |
 | Professional skills | ২৬টি profile: ২৩টি INTEGRATED_NOT_DEVICE_VERIFIED, ৩টি MODEL_ASSISTED_TEXT_ONLY | target-device verified profile এখনো ০; text-only profile-কে production engine বলা যাবে না |
 | Worker runtime | প্রতি dispatch-এ সর্বোচ্চ ১২ task, সর্বোচ্চ ৩ concurrent worker; nonce/timeout/engine/origin/data-class/receipt gate | end-to-end test ও cancellation/failure recovery validation |
