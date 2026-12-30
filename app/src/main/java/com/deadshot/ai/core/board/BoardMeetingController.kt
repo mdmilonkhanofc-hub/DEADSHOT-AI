@@ -491,6 +491,20 @@ class BoardMeetingController(
     fun get(id: String): BoardMeetingSession? = sessions[id]
 
     @Synchronized
+    fun matchesPlaybackIdentity(
+        meetingId: String,
+        characterId: String,
+        speakerId: String,
+        voiceProfileId: String
+    ): Boolean {
+        val session = sessions[meetingId] ?: return false
+        if (session.activeSpeakerId != speakerId) return false
+        val turn = session.turns.lastOrNull() ?: return false
+        if (turn.characterId != characterId || turn.speakerId != speakerId) return false
+        return roster.matchesPlaybackIdentity(session.teamId, characterId, speakerId, voiceProfileId)
+    }
+
+    @Synchronized
     fun latestResumable(): BoardMeetingSession? =
         sessions.values.filter { it.status in ACTIVE_STATUSES }.maxByOrNull { it.updatedAtEpochMillis }
 

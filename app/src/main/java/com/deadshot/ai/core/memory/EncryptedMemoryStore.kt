@@ -137,7 +137,7 @@ class EncryptedMemoryStore(context: Context) {
             "Encrypted memory file size is invalid."
         }
         val bytes = file.readBytes()
-        try {
+        return try {
             require(bytes.size > HEADER.size + 1 + 12 + 16 && bytes.size <= MAX_STORE_BYTES) {
                 "Encrypted memory file size is invalid."
             }

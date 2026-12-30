@@ -161,6 +161,8 @@ data class ModelImage(val mimeType: String, val bytes: ByteArray) {
     }
 }
 
+enum class ProviderPurpose { PRIMARY, INDEPENDENT_REVIEW }
+
 enum class ProviderMode { AUTO, LOCAL_ONLY, CLOUD_ONLY }
 
 /** Family labels stop the current request from retrying through sibling API keys/projects after quota failure. */

@@ -40,7 +40,7 @@ class ModelRouter(
         inFlight.incrementAndGet()
         var lockAcquired = false
         var permitAcquired = false
-        try {
+        return try {
             // Lock the individual slot before taking a global permit so queued requests
             // for one slow provider cannot occupy all global permits and starve other slots.
             lock.lock()
