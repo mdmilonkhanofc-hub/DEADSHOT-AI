@@ -2947,308 +2947,306 @@ private fun ChatScreen(
         }
     }
 
-    Box(
+    Column(
         modifier.fillMaxSize().background(
             Brush.verticalGradient(
                 listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.background)
             )
         )
     ) {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth().testTag("chat-scroll"),
+            contentPadding = PaddingValues(top = 10.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "DEADSHOT AI",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                "YOUR ULTIMATE AI ASSISTANT",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(50),
-                tonalElevation = 1.dp
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            item(key = "chat-header") {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        Modifier.size(7.dp),
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.tertiary
-                    ) {}
+                    Spacer(Modifier.height(2.dp))
                     Text(
-                        if (characterMode == AssistantCharacterMode.DARK) "DARK CHARACTER" else "NORMAL CHARACTER",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        "DEADSHOT AI",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        "· ${characterMode.labelBn}",
+                        "YOUR ULTIMATE AI ASSISTANT",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-            }
-            Spacer(Modifier.height(2.dp))
-            Orb(motion, audioState.mode, characterMode)
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(50),
-                tonalElevation = 2.dp
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    val ready = network == ConnectivityState.ONLINE_READY
                     Surface(
-                        Modifier.size(7.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(50),
-                        color = if (ready) Color(CharacterStatusColorTokens.successArgb) else Color(CharacterStatusColorTokens.warningArgb)
-                    ) {}
-                    Text(
-                        when (network) {
-                            ConnectivityState.ONLINE_READY -> "ONLINE · validated"
-                            ConnectivityState.ONLINE_DEGRADED -> "NETWORK · unvalidated"
-                            ConnectivityState.OFFLINE_LOCAL -> "OFFLINE · local capabilities"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        tonalElevation = 1.dp
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                Modifier.size(7.dp),
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.tertiary
+                            ) {}
+                            Text(
+                                if (characterMode == AssistantCharacterMode.DARK) "DARK CHARACTER" else "NORMAL CHARACTER",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "· ${characterMode.labelBn}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Orb(motion, audioState.mode, characterMode)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(50),
+                        tonalElevation = 2.dp
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            val ready = network == ConnectivityState.ONLINE_READY
+                            Surface(
+                                Modifier.size(7.dp),
+                                shape = RoundedCornerShape(50),
+                                color = if (ready) Color(CharacterStatusColorTokens.successArgb) else Color(CharacterStatusColorTokens.warningArgb)
+                            ) {}
+                            Text(
+                                when (network) {
+                                    ConnectivityState.ONLINE_READY -> "ONLINE · validated"
+                                    ConnectivityState.ONLINE_DEGRADED -> "NETWORK · unvalidated"
+                                    ConnectivityState.OFFLINE_LOCAL -> "OFFLINE · local capabilities"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    SystemDashboardCard(
+                        readiness = dashboard,
+                        audio = audioRuntime,
+                        providers = providerRuntime,
+                        memoryEntryCount = memoryRuntime.entries.size,
+                        memoryError = memoryRuntime.message,
+                        mcpServerCount = mcpRuntime.servers.size,
+                        mcpConnectedToolCount = mcpRuntime.connectedTools.size,
+                        mcpBusy = mcpRuntime.busy,
+                        listening = listening,
+                        network = network,
+                        screenShareActive = screenState.active,
+                        debateActive = debateState.session != null,
+                        pendingWorkflowApproval = pendingApproval,
+                        workflowRecoveryReview = recoveryReview,
+                        workflowRecoveryReady = vm.recoveryReady.collectAsStateWithLifecycle().value,
+                        workflowRecoveryError = vm.recoveryError.collectAsStateWithLifecycle().value,
+                        onRefresh = onRefreshDashboard
                     )
-                }
-            }
-            SystemDashboardCard(
-                readiness = dashboard,
-                audio = audioRuntime,
-                providers = providerRuntime,
-                memoryEntryCount = memoryRuntime.entries.size,
-                memoryError = memoryRuntime.message,
-                mcpServerCount = mcpRuntime.servers.size,
-                mcpConnectedToolCount = mcpRuntime.connectedTools.size,
-                mcpBusy = mcpRuntime.busy,
-                listening = listening,
-                network = network,
-                screenShareActive = screenState.active,
-                debateActive = debateState.session != null,
-                pendingWorkflowApproval = pendingApproval,
-                workflowRecoveryReview = recoveryReview,
-                workflowRecoveryReady = vm.recoveryReady.collectAsStateWithLifecycle().value,
-                workflowRecoveryError = vm.recoveryError.collectAsStateWithLifecycle().value,
-                onRefresh = onRefreshDashboard
-            )
-            BoardRoomPanel(vm = vm, sessions = boardSessions, characterMode = characterMode)
+                    BoardRoomPanel(vm = vm, sessions = boardSessions, characterMode = characterMode)
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                TextButton(onClick = onOpenBrowser) {
-                    Icon(Icons.Default.Language, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Open browser")
-                }
-                TextButton(onClick = onOpenStudio) {
-                    Icon(Icons.Default.Description, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Open Document Studio")
-                }
-                TextButton(onClick = onOpenCreatorStudio, modifier = Modifier.testTag("open-creator-studio")) {
-                    Text("Creator Studio")
-                }
-                TextButton(onClick = onOpenPersonalAgents, modifier = Modifier.testTag("open-personal-agent-center")) {
-                    Text("Personal Agent Center")
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        TextButton(onClick = onOpenBrowser) {
+                            Icon(Icons.Default.Language, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Open browser")
+                        }
+                        TextButton(onClick = onOpenStudio) {
+                            Icon(Icons.Default.Description, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Open Document Studio")
+                        }
+                        TextButton(onClick = onOpenCreatorStudio, modifier = Modifier.testTag("open-creator-studio")) {
+                            Text("Creator Studio")
+                        }
+                        TextButton(onClick = onOpenPersonalAgents, modifier = Modifier.testTag("open-personal-agent-center")) {
+                            Text("Personal Agent Center")
+                        }
+                    }
+                    if (motion != MotionState.IDLE) {
+                        MotionEntrance(key = "execution-state-" + motion.name, durationMillis = 320L) {
+                            MotionStatusCard(motion, motionSource)
+                        }
+                    }
+                    MotionEntrance(key = "screen-intelligence-" + screenState.active) {
+                        ScreenIntelligenceCard(screenState)
+                    }
+                    debateState.session?.let { session ->
+                        MotionEntrance(key = "debate-session-" + session.id) {
+                            DebateSessionCard(
+                                state = debateState,
+                                onPause = { vm.pauseDebate() },
+                                onResume = { vm.resumeDebate() },
+                                onStop = { vm.stopDebate() },
+                                onVerify = { vm.verifyDebate() }
+                            )
+                        }
+                    }
+                    if (debateState.session == null && debateState.lastError != null) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                "Debate session recovery unavailable: ${debateState.lastError}. Existing encrypted data was not overwritten.",
+                                modifier = Modifier.padding(12.dp),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                 }
             }
-            if (motion != MotionState.IDLE) {
-                MotionEntrance(key = "execution-state-" + motion.name, durationMillis = 320L) {
-                    MotionStatusCard(motion, motionSource)
-                }
-                Spacer(Modifier.height(7.dp))
-            }
-            Spacer(Modifier.height(10.dp))
-            MotionEntrance(key = "screen-intelligence-" + screenState.active) {
-                ScreenIntelligenceCard(screenState)
-            }
-            debateState.session?.let { session ->
-                Spacer(Modifier.height(8.dp))
-                MotionEntrance(key = "debate-session-" + session.id) {
-                    DebateSessionCard(
-                        state = debateState,
-                        onPause = { vm.pauseDebate() },
-                        onResume = { vm.resumeDebate() },
-                        onStop = { vm.stopDebate() },
-                        onVerify = { vm.verifyDebate() }
-                    )
+            if (messages.isEmpty()) {
+                item(key = "empty-chat-state") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("কীভাবে সাহায্য করতে পারি?", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "বাংলায় বা English-এ লিখুন। বর্তমানে যাচাইকৃত local skill: “নোট তৈরি করো: ...”。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
-            if (debateState.session == null && debateState.lastError != null) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(
-                        "Debate session recovery unavailable: ${debateState.lastError}. Existing encrypted data was not overwritten.",
-                        modifier = Modifier.padding(12.dp),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+            items(messages, key = { it.id }) { message ->
+                MotionEntrance(key = "chat-message-" + message.id) {
+                    MessageBubble(message)
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(top = 10.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (messages.isEmpty()) {
-                    item {
+            if (streamingText.isNotBlank()) {
+                item(key = "streaming-assistant-response") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.Start
+                    ) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(0.88f)
                         ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("কীভাবে সাহায্য করতে পারি?", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "বাংলায় বা English-এ লিখুন। বর্তমানে যাচাইকৃত local skill: “নোট তৈরি করো: ...”।",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-                items(messages, key = { it.id }) { message ->
-                    MotionEntrance(key = "chat-message-" + message.id) {
-                        MessageBubble(message)
-                    }
-                }
-                if (streamingText.isNotBlank()) {
-                    item(key = "streaming-assistant-response") {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Start
-                        ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.fillMaxWidth(0.88f)
-                            ) {
-                                Text(
-                                    streamingText,
-                                    Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-                pendingApproval?.let { approval ->
-                    item(key = "pending-workflow-approval-" + approval.requestId) {
-                        MotionEntrance(key = "approval-" + approval.requestId, durationMillis = 520L) {
-                            WorkflowApprovalCard(
-                                approval = approval,
-                                busy = busy,
-                                onApprove = { vm.approvePendingWorkflowAction() },
-                                onReject = { vm.rejectPendingWorkflowAction() }
-                            )
-                        }
-                    }
-                }
-                recoveryReview?.let { recovery ->
-                    item(key = "workflow-recovery-review-" + recovery.requestId) {
-                        MotionEntrance(key = "workflow-recovery-" + recovery.requestId, durationMillis = 420L) {
-                            WorkflowRecoveryReviewCard(
-                                recovery = recovery,
-                                busy = busy,
-                                onAcknowledge = { vm.acknowledgeInterruptedWorkflowReview() }
+                            Text(
+                                streamingText,
+                                Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
                 }
             }
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                tonalElevation = 3.dp
-            ) {
-                Row(
-                    Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        enabled = listening || !busy,
-                        onClick = {
-                            // One state transition drives the permission/service lifecycle
-                            // in LaunchedEffect, preventing duplicate foreground-service starts.
-                            vm.setVoiceModeEnabled(!voiceModeEnabled)
-                        }
-                    ) {
-                        Icon(
-                            if (voiceModeEnabled) Icons.Default.MicOff else Icons.Default.Mic,
-                            contentDescription = if (voiceModeEnabled) "Turn voice mode off" else "Turn voice mode on"
+            pendingApproval?.let { approval ->
+                item(key = "pending-workflow-approval-" + approval.requestId) {
+                    MotionEntrance(key = "approval-" + approval.requestId, durationMillis = 520L) {
+                        WorkflowApprovalCard(
+                            approval = approval,
+                            busy = busy,
+                            onApprove = { vm.approvePendingWorkflowAction() },
+                            onReject = { vm.rejectPendingWorkflowAction() }
                         )
-                    }
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("বাংলায় লিখুন বা ask DEADSHOT…") },
-                        maxLines = 4,
-                        shape = RoundedCornerShape(18.dp),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = {
-                            vm.send(draft)
-                            draft = ""
-                        }),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedContainerColor = Color.Transparent
-                        )
-                    )
-                    IconButton(
-                        enabled = busy || draft.isNotBlank(),
-                        onClick = {
-                            if (busy) {
-                                vm.stopCurrentTask()
-                            } else {
-                                vm.send(draft)
-                                draft = ""
-                            }
-                        }
-                    ) {
-                        if (busy) {
-                            Icon(Icons.Default.Stop, contentDescription = "Stop current task")
-                        } else {
-                            Icon(Icons.Default.Send, contentDescription = "Send message")
-                        }
                     }
                 }
             }
-            audioRuntime.message?.let { message ->
-                Text(
-                    message,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            recoveryReview?.let { recovery ->
+                item(key = "workflow-recovery-review-" + recovery.requestId) {
+                    MotionEntrance(key = "workflow-recovery-" + recovery.requestId, durationMillis = 420L) {
+                        WorkflowRecoveryReviewCard(
+                            recovery = recovery,
+                            busy = busy,
+                            onAcknowledge = { vm.acknowledgeInterruptedWorkflowReview() }
+                        )
+                    }
+                }
             }
         }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 4.dp).testTag("chat-composer"),
+            tonalElevation = 3.dp
+        ) {
+            Row(
+                Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    enabled = listening || !busy,
+                    onClick = {
+                        // One state transition drives the permission/service lifecycle
+                        // in LaunchedEffect, preventing duplicate foreground-service starts.
+                        vm.setVoiceModeEnabled(!voiceModeEnabled)
+                    }
+                ) {
+                    Icon(
+                        if (voiceModeEnabled) Icons.Default.MicOff else Icons.Default.Mic,
+                        contentDescription = if (voiceModeEnabled) "Turn voice mode off" else "Turn voice mode on"
+                    )
+                }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("বাংলায় লিখুন বা ask DEADSHOT…") },
+                    maxLines = 4,
+                    shape = RoundedCornerShape(18.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = {
+                        vm.send(draft)
+                        draft = ""
+                    }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent
+                    )
+                )
+                IconButton(
+                    enabled = busy || draft.isNotBlank(),
+                    onClick = {
+                        if (busy) {
+                            vm.stopCurrentTask()
+                        } else {
+                            vm.send(draft)
+                            draft = ""
+                        }
+                    }
+                ) {
+                    if (busy) {
+                        Icon(Icons.Default.Stop, contentDescription = "Stop current task")
+                    } else {
+                        Icon(Icons.Default.Send, contentDescription = "Send message")
+                    }
+                }
+            }
+        }
+        audioRuntime.message?.let { message ->
+            Text(
+                message,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 26.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
-}
 
 @Composable
 private fun MotionStatusCard(state: MotionState, source: String) {
