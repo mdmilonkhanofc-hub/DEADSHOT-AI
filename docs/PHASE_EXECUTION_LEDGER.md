@@ -140,6 +140,8 @@ The Board Room minutes field previously clipped user input with `take(4,000)`, w
 
 ### Current validation state
 - Source read-back: completed against the Phase 3 working branch after the code/test commits.
+- `WorkflowOrchestrator.kt`: removed silent truncation of owner command context and rendered workflow prompts. Owner context over 8,000 characters now blocks before any dispatch; rendered prompts over 12,000 characters block the affected step rather than being truncated.
+- Expanded `WorkflowOrchestratorVerificationTest.kt` with no-dispatch coverage for oversized owner context and oversized dependency context.
 - JVM tests: NOT RUN.
 - Gradle compile/debug APK: NOT RUN.
 - Android instrumentation/physical device: NOT RUN.
