@@ -1,6 +1,6 @@
 # DEADSHOT AI — Three-Phase Execution Status
 
-**Active implementation branch:** `work/phase-1-2-closeout-fixes`  
+**Active implementation branch:** `work/phase-3-hardening`  
 **Base execution plan branch:** `execution/three-phase-plan`  
 **Canonical plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
@@ -11,7 +11,7 @@
 
 - **Phase 1 — SOURCE FOUNDATION PRESENT; CLOSURE VALIDATION PENDING / NOT ACCEPTED.** Six member persona profiles, unique speaker/voice-profile assignments, the 26-skill readiness inventory and character theme foundations already exist. This increment adds an explicit six-persona distinctness assertion and reduced-motion/power/thermal-aware animation behaviour. Exact-head JVM tests, Gradle compile/APK, independent review and Android 11+ physical-device evidence have not been run.
 - **Phase 2 — IMPLEMENTATION GAP CLOSURE COMMITTED TO WORK BRANCH / NOT ACCEPTED.** Intent-based role selection, owner-chaired turns, agenda checkpoints, host-resolved evidence, independent local-only Board verification, verifier-bound minutes, schema-v4 persistence, owner notes, source attachments, role emblems, playback captions/status pulse and accessibility semantics have been wired into the Android app. Exact-head build/test/device validation remains pending.
-- **Phase 3 — BLOCKED.** It requires explicit acceptance of both Phase 1 and Phase 2.
+- **Phase 3 — IMPLEMENTATION IN PROGRESS UNDER OWNER-APPROVED SEQUENCING AMENDMENT.** Phase 1 and Phase 2 remain NOT ACCEPTED; their acceptance evidence is not waived.
 - **GitHub Actions — NOT DISPATCHED / LOCKED.** Per the execution plan, no Actions run is started during implementation; the consolidated run remains deferred until all three phases and pre-CI reviews are complete.
 
 Owner authorization allows Phase 1 closure work and Phase 2 implementation to proceed in parallel. It does not waive their separate acceptance gates.
@@ -103,7 +103,7 @@ Historical Actions run #25 on a different implementation branch is not evidence 
 
 ## Phase gate
 
-Implementation work for Phases 1 and 2 is being carried on a separate working branch. Their validation and acceptance decisions remain independent. Phase 3 stays blocked until both phases are explicitly accepted. The single consolidated CI/clean run stays deferred until Phase 3 implementation and pre-CI review are also complete.
+Implementation work for Phases 1 and 2 is being carried on a separate working branch. Their validation and acceptance decisions remain independent. Owner explicitly authorized Phase 3 implementation to begin before Phase 1/2 acceptance. This does not waive either acceptance gate or the final CI lock. The single consolidated CI/clean run stays deferred until Phase 3 implementation and pre-CI review are also complete.
 
 ## Previous source boundary — `422d8f7af0002b56312ee3d3de46e873797318a8`
 
@@ -137,3 +137,20 @@ Implementation work for Phases 1 and 2 is being carried on a separate working br
 - Android instrumentation and Android 11+ physical-device validation have **NOT RUN**.
 - GitHub Actions remains manual-only and was **NOT DISPATCHED** under the three-phase CI lock.
 - Phase 1 and Phase 2 remain **NOT ACCEPTED**; Phase 3 remains **BLOCKED**. The source corrections do not waive exact-HEAD testing, independent review, device evidence or explicit owner acceptance.
+
+
+## Phase 3 implementation increment — 30 Dec 2026
+
+**Working branch:** `work/phase-3-hardening`
+
+### Security/privacy correction
+- `CreatorProjectDataProtector.kt`: encryption may create the Android Keystore key, but decryption now requires the pre-existing key and fails closed if it is missing. It never generates a replacement key while attempting to read existing ciphertext.
+- Added `CreatorProjectDataProtectorTest.kt`: AES-GCM round trip, missing-key fail-closed behaviour and ciphertext-tamper authentication failure.
+- This closes a key-lifecycle defect found during Phase 3 source review. It does not establish Android Keystore hardware-backed status or physical-device recovery behaviour.
+
+### Validation boundary
+- Source change and test source have been committed and are pending exact-head execution.
+- JVM tests, Gradle compile, debug APK assembly and instrumentation have **NOT RUN**.
+- Android 11+ physical-device acceptance has **NOT RUN**.
+- GitHub Actions remains locked and has **NOT DISPATCHED**.
+- Phase 1 and Phase 2 remain NOT ACCEPTED; accepted phases remain 0/3.
