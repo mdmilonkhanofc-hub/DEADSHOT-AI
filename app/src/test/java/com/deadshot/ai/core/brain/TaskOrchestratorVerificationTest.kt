@@ -2,6 +2,7 @@ package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
+import com.deadshot.ai.core.skills.DynamicSkillExecutionGate
 import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
