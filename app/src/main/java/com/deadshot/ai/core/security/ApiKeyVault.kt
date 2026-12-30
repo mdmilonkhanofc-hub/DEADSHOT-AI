@@ -72,48 +72,45 @@ class ApiKeyVault(context: Context) {
             "Encrypted provider vault size is invalid."
         }
         val bytes = file.readBytes()
-        require(bytes.size in MIN_VAULT_BYTES..MAX_VAULT_BYTES && bytes[0].toInt() == FORMAT_VERSION) {
-            "Encrypted provider vault has an unsupported format."
-        }
-        val buffer = ByteBuffer.wrap(bytes)
-        buffer.get()
-        val ivLength = buffer.get().toInt() and 0xff
-        require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
-            "Encrypted provider vault is invalid."
-        }
-        val iv = ByteArray(ivLength).also(buffer::get)
-        val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
         try {
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
-            val plaintext = try {
-                cipher.doFinal(ciphertext)
+            require(bytes.size in MIN_VAULT_BYTES..MAX_VAULT_BYTES && bytes[0].toInt() == FORMAT_VERSION) {
+                "Encrypted provider vault has an unsupported format."
+            }
+            val buffer = ByteBuffer.wrap(bytes)
+            buffer.get()
+            val ivLength = buffer.get().toInt() and 0xff
+            require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
+                "Encrypted provider vault is invalid."
+            }
+            val iv = ByteArray(ivLength).also(buffer::get)
+            val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
+            try {
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
+                val plaintext = cipher.doFinal(ciphertext)
+                try {
+                    val values = JSONObject(String(plaintext, Charsets.UTF_8))
+                    require(values.length() <= MAX_PROVIDER_KEYS) {
+                        "Provider vault contains too many credentials."
+                    }
+                    val ids = values.keys()
+                    while (ids.hasNext()) {
+                        val id = ids.next()
+                        validateId(id)
+                        val secret = values.optString(id)
+                        require(secret.length in 8..MAX_API_KEY_CHARS) {
+                            "Provider vault contains an invalid credential value."
+                        }
+                    }
+                    values
+                } finally {
+                    plaintext.fill(0)
+                }
             } finally {
                 ciphertext.fill(0)
-                bytes.fill(0)
             }
-            try {
-                val values = JSONObject(String(plaintext, Charsets.UTF_8))
-                require(values.length() <= MAX_PROVIDER_KEYS) {
-                    "Provider vault contains too many credentials."
-                }
-                val ids = values.keys()
-                while (ids.hasNext()) {
-                    val id = ids.next()
-                    validateId(id)
-                    val secret = values.optString(id)
-                    require(secret.length in 8..MAX_API_KEY_CHARS) {
-                        "Provider vault contains an invalid credential value."
-                    }
-                }
-                values
-            } finally {
-                plaintext.fill(0)
-            }
-        } catch (failure: Exception) {
+        } finally {
             bytes.fill(0)
-            ciphertext.fill(0)
-            throw failure
         }
     }
 
