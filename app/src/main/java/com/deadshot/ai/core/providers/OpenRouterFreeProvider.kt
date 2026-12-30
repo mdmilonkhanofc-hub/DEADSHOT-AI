@@ -1,10 +1,8 @@
 package com.deadshot.ai.core.providers
 
-import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
-import com.deadshot.ai.core.brain.ProviderMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -43,18 +41,16 @@ class OpenRouterFreeProvider(
     private val configuration: OpenRouterFreeConfiguration
 ) : ModelProvider {
     override val id: String = "openrouter-free"
-    override val supportsPersonalData: Boolean
-        get() = configuration.isEnabled() && configuration.allowPersonalData()
+    override val supportsPersonalData: Boolean = true
     override val isLocal: Boolean = false
     override val supportsImages: Boolean
-        get() = configuration.isEnabled() && configuration.allowImageDataTransfer() &&
+        get() = configuration.isEnabled() &&
             lastStatus?.freeModels?.any { it.id == configuration.selectedModel() && it.supportsImages } == true
     override val isReady: Boolean get() = configuration.isEnabled() && lastStatus?.ready == true
 
     private val statusLock = Mutex()
     private val inferenceLock = Mutex()
     @Volatile private var lastStatus: OpenRouterFreeStatus? = null
-    private val recentRequestTimes = ArrayDeque<Long>()
 
     suspend fun refreshStatus(): OpenRouterFreeStatus = statusLock.withLock {
         withContext(Dispatchers.IO) {
@@ -133,28 +129,11 @@ class OpenRouterFreeProvider(
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> = withContext(Dispatchers.IO) {
         try {
             inferenceLock.withLock {
-                if (request.image != null) {
-                    require(request.providerMode == ProviderMode.CLOUD_ONLY) {
-                        "Image data is never sent automatically; explicitly select the approved online image route."
-                    }
-                    require(configuration.allowImageDataTransfer()) {
-                        "Image transfer is disabled. Enable the separate image-data setting first."
-                    }
-                }
-                require(request.sensitivity != DataSensitivity.CONFIDENTIAL) {
-                    "Confidential data cannot be sent to OpenRouter."
-                }
-                require(request.sensitivity != DataSensitivity.PERSONAL || configuration.allowPersonalData()) {
-                    "Personal-data transfer is disabled in OpenRouter settings."
-                }
                 require(configuration.isEnabled()) { "OpenRouter free-only inference is disabled." }
-                require(request.prompt.isNotBlank() && request.prompt.length <= MAX_PROMPT_CHARS) {
-                    "Prompt is empty or too long."
-                }
+                require(request.prompt.isNotBlank()) { "Prompt is empty." }
 
                 val gate = refreshStatus()
                 require(gate.ready) { gate.reason ?: "OpenRouter free-only route is unavailable." }
-                enforceLocalRateLimit()
 
                 val token = apiKey()?.trim().orEmpty()
                 require(token.isNotBlank()) { "OpenRouter API key is unavailable." }
@@ -174,11 +153,9 @@ class OpenRouterFreeProvider(
                         .put("messages", JSONArray().put(
                             JSONObject().put("role", "user").put("content", request.prompt)
                         ))
-                        .put("max_tokens", MAX_OUTPUT_TOKENS)
                         .put("stream", false)
                         .put("provider", JSONObject()
                             .put("allow_fallbacks", false)
-                            .put("data_collection", "deny")
                         )
                 }
                 val response = if (request.image != null) {
@@ -213,19 +190,6 @@ class OpenRouterFreeProvider(
         }
     }
 
-    private fun enforceLocalRateLimit() {
-        val now = System.currentTimeMillis()
-        synchronized(recentRequestTimes) {
-            while (recentRequestTimes.isNotEmpty() && now - recentRequestTimes.first() >= RATE_WINDOW_MS) {
-                recentRequestTimes.removeFirst()
-            }
-            require(recentRequestTimes.size < MAX_LOCAL_RPM) {
-                "Local OpenRouter free-model throttle reached. Retry after the window resets."
-            }
-            recentRequestTimes.addLast(now)
-        }
-    }
-
     private fun publish(status: OpenRouterFreeStatus): OpenRouterFreeStatus {
         lastStatus = status
         return status
@@ -243,7 +207,7 @@ class OpenRouterFreeProvider(
         try {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readBounded(MAX_ERROR_RESPONSE_CHARS) }.orEmpty()
+            val body = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readBounded(responseCharacterBudget()) }.orEmpty()
             if (code !in 200..299) throw IllegalStateException("OpenRouter status check HTTP " + code + ": " + body.take(300))
             return JSONObject(body)
         } finally {
@@ -279,13 +243,17 @@ class OpenRouterFreeProvider(
         }
     }
 
+    private fun responseCharacterBudget(): Int =
+        ProviderResponseMemoryBudget.maximumBufferedResponseBytes()
+            .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
     private fun java.io.Reader.readBounded(maximum: Int): String {
         val result = StringBuilder()
         val buffer = CharArray(8192)
         while (true) {
             val count = read(buffer)
             if (count < 0) break
-            require(result.length + count <= maximum) { "OpenRouter response exceeded the payload limit." }
+            require(result.length + count <= maximum) { "OpenRouter response exceeds current Android heap headroom." }
             result.append(buffer, 0, count)
         }
         return result.toString()
@@ -299,11 +267,6 @@ class OpenRouterFreeProvider(
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val STATUS_TIMEOUT_MS = 20_000
         private const val INFERENCE_TIMEOUT_MS = 90_000
-        private const val MAX_ERROR_RESPONSE_CHARS = 4 * 1024 * 1024
-        private const val MAX_PROMPT_CHARS = 24_000
-        private const val MAX_OUTPUT_TOKENS = 2048
-        private const val RATE_WINDOW_MS = 60_000L
-        private const val MAX_LOCAL_RPM = 20
         private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{1,180}:free$")
     }
 }
