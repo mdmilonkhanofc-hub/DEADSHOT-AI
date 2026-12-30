@@ -24,7 +24,7 @@ data class AgentRoleDefinition(
 
 /** Backend role catalogue; roles are not independent user-facing agents or navigation destinations. */
 object AgentRoleCatalog {
-    val all: List<AgentRoleDefinition> = listOf(
+    private val coreRoles: List<AgentRoleDefinition> = listOf(
         role("research_evidence", "Research & Evidence Verification", AgentDomain.RESEARCH,
             "Retrieve source material and preserve claim-level provenance.", "source-retrieval", "source-record", "claim-evidence"),
         role("documentary_architect", "Documentary Story Architect", AgentDomain.CREATOR,
@@ -70,6 +70,35 @@ object AgentRoleCatalog {
         role("forensics_defense", "Dark Board · Forensics & Defense", AgentDomain.SECURITY,
             "Triage owner-supplied incident logs and evidence manifests while preserving provenance and uncertainty.", "offline-incident-evidence-triage", "incident-indicators", "timeline-notes")
     )
+    private val dynamicRoles = LinkedHashMap<String, AgentRoleDefinition>()
+
+    val all: List<AgentRoleDefinition>
+        @Synchronized get() = coreRoles + dynamicRoles.values
+
+    val core: List<AgentRoleDefinition>
+        get() = coreRoles.toList()
+
+    @Synchronized
+    fun registerDynamic(role: AgentRoleDefinition) {
+        require(role.id.matches(Regex("dynamic\\.[a-z][a-z0-9._-]{1,63}"))) {
+            "Dynamic specialist role IDs must use the dynamic.* namespace."
+        }
+        require(coreRoles.none { it.id == role.id } && !dynamicRoles.containsKey(role.id)) {
+            "Specialist role ID is already reserved."
+        }
+        require(role.displayName.isNotBlank() && role.purpose.isNotBlank())
+        require(role.requiredEngines.isNotEmpty() && role.requiredEngines.all(String::isNotBlank))
+        require(role.evidenceRequirements.all(String::isNotBlank))
+        dynamicRoles[role.id] = role
+    }
+
+    @Synchronized
+    fun unregisterDynamic(roleId: String) {
+        require(dynamicRoles.remove(roleId) != null) { "Dynamic role is not registered." }
+    }
+
+    @Synchronized
+    fun isDynamicRole(roleId: String): Boolean = dynamicRoles.containsKey(roleId)
 
     private fun role(
         id: String, name: String, domain: AgentDomain, purpose: String, vararg engines: String
@@ -82,7 +111,7 @@ object AgentRoleCatalog {
         evidenceRequirements = engines.drop(1)
     )
 
-    fun find(id: String): AgentRoleDefinition? = all.firstOrNull { it.id == id }
+    @Synchronized fun find(id: String): AgentRoleDefinition? = dynamicRoles[id] ?: coreRoles.firstOrNull { it.id == id }
 }
 
 data class AgentTaskScope(
