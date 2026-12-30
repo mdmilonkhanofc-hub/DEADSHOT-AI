@@ -184,7 +184,7 @@ There were zero open non-PR GitHub issues at the last open-issues query. That do
 
 1. Allow the next exact-head CI run to finish. Review actual JVM test results, API 30 instrumentation XML, SBOMs, checksum files and uploaded APK; do not equate a cancelled run with a pass.
 2. Wire/test Brain parallel DAG execution and independent-review invocation. Dynamic Skill group-affinity routing has been implemented on the 31 December repair branch; the exact-head CI run must validate it before acceptance.
-3. Implement real backend adapters for the 20 missing Personal Agent cards with correct permissions, owner approvals, provider contracts and independently verified postconditions.
+3. Complete external setup/runtime validation for the 14 connector-required profiles using exact owner-approved MCP tools, account scopes and independently checked postconditions. The 51 Personal Agent cards already map to 43 Professional Skill profiles; the three text-only profiles must remain clearly distinguished from action engines.
 4. Add an in-studio YouTube publishing entry point only if Creator Studio is intended to own that workflow, and automate reconciliation for ambiguous upload/visibility outcomes. The Settings connector already implements OAuth, final MP4 import, hash-bound PRIVATE upload approval and separate visibility approval.
 5. Complete Shorts/thumbnail generation and delivery automation if required by the product scope.
 6. Decide whether general image generation/editing is required and implement a real supported provider path; local Qwen is text-only.
@@ -198,7 +198,7 @@ There were zero open non-PR GitHub issues at the last open-issues query. That do
 
 
 ## Follow-up remediation — 31 December 2026
-Current repair-branch source inventory (tree at `b5f66a8b5956c275588fa540f7c9ca7e34c55a62`): 395 blobs — 221 production Kotlin files, 109 JVM test Kotlin files, 11 Android instrumentation Kotlin files, 21 Markdown documents under `docs/`, four Python helper scripts, one native C++ file and one native header.
+Current repair-branch source inventory (tree at `982a0fae589e033d15eaf4cb6a84ac6197c26c90`): 395 blobs — 221 production Kotlin files, 109 JVM test Kotlin files, 11 Android instrumentation Kotlin files, 21 Markdown documents under `docs/`, four Python helper scripts, one native C++ file and one native header.
 CI history on the repair branch: run #260 (commit `3530904c218ead2e2395dbd03b9424f6848e05d1`) assembled the Debug APK successfully and ran 516 JVM tests, with one failure: `BrowserUrlPolicyTest` did not yet reject `2001:db8::/32`. The IPv6 documentation range was then added to the shared network policy and regression tests. Run #265 targets source commit `ea0f01b88e2cdccdc147cf3bd0e22d65f0aa6fff`; at this documentation update it has passed setup, native/model/audio helper stages and is still in Debug APK assembly. Its JVM, emulator and SBOM outcomes are not yet known.
 Corrected catalogue counts: 51 Personal Agent skill cards resolve to 43 unique Professional Skill profiles. The 43 profiles are explicitly partitioned into 26 source-integrated, 14 connector-required and three model-assisted text-only profiles.
 
