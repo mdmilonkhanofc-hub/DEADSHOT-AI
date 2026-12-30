@@ -1193,8 +1193,6 @@ data class ProviderUiState(
     val banglaOfflineVoices: List<String> = emptyList(),
     val openRouterStatus: com.deadshot.ai.core.providers.OpenRouterFreeStatus? = null,
     val openRouterEnabled: Boolean = false,
-    val allowPersonalData: Boolean = true,
-    val allowImageDataTransfer: Boolean = true,
     val openRouterChecking: Boolean = false,
     val localModelInstalled: Boolean = false,
     val localModelLoaded: Boolean = false,
@@ -1234,8 +1232,6 @@ class ProviderSettingsViewModel(
     private val mutableState = MutableStateFlow(
         ProviderUiState(
             openRouterEnabled = openRouterConfig.isEnabled(),
-            allowPersonalData = openRouterConfig.allowPersonalData(),
-            allowImageDataTransfer = openRouterConfig.allowImageDataTransfer(),
             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
             providerHealth = modelRouter.providerHealthSnapshots()
         )
@@ -1338,8 +1334,6 @@ class ProviderSettingsViewModel(
                         modelRouter.resetProviderSlotHealth(id)
                         if (id == "openrouter") {
                             openRouterConfig.setEnabled(false)
-                            openRouterConfig.setAllowPersonalData(false)
-                            openRouterConfig.setAllowImageDataTransfer(false)
                         } else if (id == UnifiedProviderConfiguration.GROQ_ID ||
                             UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
                             unifiedProviderConfiguration.setEnabled(id, false)
@@ -1644,8 +1638,6 @@ class ProviderSettingsViewModel(
                 openRouterStatus = status,
                 openRouterChecking = false,
                 openRouterEnabled = openRouterConfig.isEnabled(),
-                allowPersonalData = openRouterConfig.allowPersonalData(),
-                allowImageDataTransfer = openRouterConfig.allowImageDataTransfer(),
                 message = status.reason
             )
         } catch (cancelled: CancellationException) {
