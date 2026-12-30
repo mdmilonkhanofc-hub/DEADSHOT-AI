@@ -29,7 +29,8 @@ class CreatorTimelineEditorSkill(
     private val profile: ProfessionalSkillProfile,
     private val projectsRootDirectory: File,
     private val timelineStore: CreatorTimelineProjectStore,
-    private val previewApprovalStore: CreatorPreviewApprovalStore
+    private val previewApprovalStore: CreatorPreviewApprovalStore,
+    private val previewArtifactStore: com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 ) : DeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
@@ -49,6 +50,7 @@ class CreatorTimelineEditorSkill(
         val output = when (operation) {
             "inspect" -> inspect(project, currentHash)
             "apply" -> apply(task.instruction, project, currentHash)
+            "approve_preview" -> approvePreview(task, projectId, currentHash, task.instruction)
             else -> error("Unsupported timeline operation.")
         }
         Result.success(output)
@@ -66,6 +68,13 @@ class CreatorTimelineEditorSkill(
         val reportedHash = HASH_LINE.find(output)?.groupValues?.get(1) ?: return null
         if (!timelineHash.equals(reportedHash, ignoreCase = true)) return null
         val approval = previewApprovalStore.load(projectId)
+        if (operation == "approve_preview") {
+            val approvedPreviewHash = PREVIEW_HASH_LINE.find(output)?.groupValues?.get(1) ?: return null
+            if (approval?.ownerConfirmed != true ||
+                !approval.timelineSha256.equals(timelineHash, ignoreCase = true) ||
+                !approval.previewSha256.equals(approvedPreviewHash, ignoreCase = true)
+            ) return null
+        }
         if (operation == "apply" && approval?.timelineSha256?.equals(timelineHash, ignoreCase = true) == true) {
             return null
         }
@@ -94,6 +103,43 @@ class CreatorTimelineEditorSkill(
             )
         }
         appendLine("Use TIMELINE_OPERATION: apply with the exact Timeline SHA-256 above and TIMELINE_EDITS_JSON.")
+    }
+
+    /**
+     * Persists owner approval only after the host has approved this exact task payload.
+     * The supplied timeline and preview hashes bind approval to the reviewed artefact.
+     */
+    private fun approvePreview(
+        task: BrainTask,
+        projectId: String,
+        currentHash: String,
+        instruction: String
+    ): String {
+        require(task.requiresApproval && task.ownerApproved) {
+            "Preview approval is locked: the host must obtain explicit owner confirmation for this exact task."
+        }
+        val expectedTimeline = EXPECTED_HASH.find(instruction)?.groupValues?.get(1)
+            ?: throw IllegalArgumentException("approve_preview requires EXPECTED_TIMELINE_SHA256.")
+        require(expectedTimeline.equals(currentHash, ignoreCase = true)) {
+            "Timeline changed after preview review. Inspect and render a new preview before approval."
+        }
+        val expectedPreview = EXPECTED_PREVIEW_HASH.find(instruction)?.groupValues?.get(1)
+            ?: throw IllegalArgumentException("approve_preview requires EXPECTED_PREVIEW_SHA256.")
+        val preview = requireNotNull(previewArtifactStore.load(projectId, currentHash)) {
+            "No verified preview manifest exists for the current timeline."
+        }
+        require(preview.sha256.equals(expectedPreview, ignoreCase = true)) {
+            "The preview hash differs from the exact artefact the owner reviewed."
+        }
+        val saved = previewApprovalStore.save(preview.approveByOwner())
+        return buildString {
+            appendLine("Timeline operation: approve_preview")
+            appendLine("Project: $projectId")
+            appendLine("Timeline SHA-256: $currentHash")
+            appendLine("Preview SHA-256: ${saved.previewSha256}")
+            appendLine("Owner confirmation: VERIFIED by host-approved task payload.")
+            appendLine("Approval receipt: encrypted and saved.")
+        }
     }
 
     private suspend fun apply(instruction: String, project: CreatorTimelineProject, currentHash: String): String {
@@ -188,9 +234,11 @@ class CreatorTimelineEditorSkill(
         const val MAX_EDITS = 128
         const val MAX_EDITS_JSON_CHARS = 64 * 1024
         val PROJECT_ID = Regex("(?m)^WORKFLOW:\\s*([A-Za-z0-9._-]{4,64})\\s*$")
-        val OPERATION = Regex("(?m)^TIMELINE_OPERATION:\\s*(inspect|apply)\\s*$")
+        val OPERATION = Regex("(?m)^TIMELINE_OPERATION:\\s*(inspect|apply|approve_preview)\\s*$")
         val EXPECTED_HASH = Regex("(?m)^EXPECTED_TIMELINE_SHA256:\\s*([a-fA-F0-9]{64})\\s*$")
+        val EXPECTED_PREVIEW_HASH = Regex("(?m)^EXPECTED_PREVIEW_SHA256:\\s*([a-fA-F0-9]{64})\\s*$")
         val HASH_LINE = Regex("(?m)^Timeline SHA-256:\\s*([a-fA-F0-9]{64})\\s*$")
+        val PREVIEW_HASH_LINE = Regex("(?m)^Preview SHA-256:\\s*([a-fA-F0-9]{64})\\s*$")
         val EDITS_JSON = Regex("(?s)^.*?^TIMELINE_EDITS_JSON:\\s*(\\{.*\\})\\s*$")
     }
 }
