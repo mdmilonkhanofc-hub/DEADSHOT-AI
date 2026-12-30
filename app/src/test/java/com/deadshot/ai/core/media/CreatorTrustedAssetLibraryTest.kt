@@ -37,5 +37,4 @@ class CreatorTrustedAssetLibraryTest {
             root.deleteRecursively()
         }
     }
-
-}}
+}
