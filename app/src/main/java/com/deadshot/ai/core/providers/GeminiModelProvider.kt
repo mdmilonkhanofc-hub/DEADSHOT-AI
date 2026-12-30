@@ -6,6 +6,7 @@ import com.deadshot.ai.core.brain.GroupAwareModelProvider
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
+import com.deadshot.ai.core.brain.ProviderFamily
 import com.deadshot.ai.core.brain.ProviderPurpose
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,7 @@ class GeminiModelProvider(
     private val apiKey: suspend () -> String?,
     private val configuration: UnifiedProviderConfiguration
 ) : ModelProvider, GroupAwareModelProvider, StreamingModelProvider {
+    override val family: ProviderFamily = ProviderFamily.GEMINI
     private val definition = UnifiedProviderConfiguration.GEMINI_SLOTS.firstOrNull { it.id == id }
         ?: error("Unknown Gemini slot ID.")
 
