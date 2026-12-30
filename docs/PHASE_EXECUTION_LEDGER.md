@@ -1,6 +1,6 @@
 # Phase Execution Ledger — DEADSHOT AI
 
-**Active implementation branch:** `work/phase-1-2-gap-closure`  
+**Active implementation branch:** `work/phase-1-2-closeout-fixes`  
 **Base plan branch:** `execution/three-phase-plan`  
 **Plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
@@ -111,3 +111,17 @@ No Actions run is dispatched during this implementation increment. A consolidate
 ### Board minutes input validation correction — `422d8f7af0002b56312ee3d3de46e873797318a8`
 
 The Board Room minutes field previously clipped user input with `take(4,000)`, which hid an oversized draft from the owner even though controller/verifier enforced the limit. It now preserves the full typed text, shows a live character count and explicit overflow error, and disables finalization while over `MAX_VERIFIER_MINUTES_CHARS`. The same shared controller constant is used by the UI. Source change only; Compose/device test remains pending.
+
+
+## Follow-up source closeout — 30 Dec 2026
+
+**Working branch:** `work/phase-1-2-closeout-fixes`  
+**Latest source commit:** `8d2429e028331233ca66283287316fdd05c1e4ca`
+
+- Phase 1: Motion intensity now responds to live animator-scale changes, Power Saver broadcasts, thermal-status listener events and app resume. The intensity calculation is a pure tested policy with 12% identity-motion floor. Corrected a pre-existing reduced-motion test whose phase offset yielded 0.50 while asserting a value above 0.50.
+- Phase 2: Task-fit routes timeline materialization/create requests to the existing `timeline_materializer` role and editing/review requests to `timeline_editor`. Added English and Bangla routing regression tests.
+- Phase 2 UI: System Dashboard, Chat/network state, MotionStatusCard, Debate surfaces/status, speaker monograms, Orb approval state and Board avatar foregrounds now use active theme tokens/character accents instead of component-level fixed palette colors.
+- Added `MotionIntensityPolicyTest` (6 cases); expanded `BoardTaskFitSelectorTest` (3 cases); corrected `MotionFrameClockTest`.
+- Source read-back and change-scope review completed. Automated test execution, Gradle build, emulator/instrumentation, physical-device evidence and independent reviewer acceptance remain outstanding.
+
+**Acceptance remains unchanged:** Phase 1 NOT ACCEPTED; Phase 2 NOT ACCEPTED; accepted phases 0/3; Phase 3 BLOCKED. No Actions workflow was dispatched.
