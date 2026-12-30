@@ -14,53 +14,56 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
 
-data class OpenRouterFreeModel(val id: String, val name: String, val contextLength: Long, val supportsImages: Boolean = false)
+data class OpenRouterModel(
+    val id: String,
+    val name: String,
+    val contextLength: Long,
+    val supportsImages: Boolean = false
+)
 
-data class OpenRouterFreeStatus(
+data class OpenRouterStatus(
     val enabled: Boolean,
     val configured: Boolean,
-    val remainingDailyRequests: Int?,
-    val dailyLimit: Int?,
-    val freeModels: List<OpenRouterFreeModel>,
+    val models: List<OpenRouterModel>,
     val selectedModel: String?,
     val checkedAt: Long,
     val reason: String?
 ) {
-    val ready: Boolean get() = enabled && configured &&
-        remainingDailyRequests != null && remainingDailyRequests > 0 &&
-        selectedModel != null && freeModels.any { it.id == selectedModel } && reason == null
+    val ready: Boolean get() = enabled && configured && selectedModel != null &&
+        models.any { it.id == selectedModel } && reason == null
 }
 
 /**
- * Strict \$0-only OpenRouter provider. It accepts only exact :free catalogue IDs
- * with zero prompt/completion prices, checks /key before every inference, disables
- * provider fallback, and sends no tools or paid plugins.
+ * General OpenRouter adapter. It accepts every valid model returned by the account's
+ * model catalogue; pricing, quota, rate limits, policy and billing stay provider-owned.
+ * The application adds no free-only filter, spend acknowledgement, local RPM throttle,
+ * prompt/output token cap or provider fallback restriction.
  */
-class OpenRouterFreeProvider(
+class OpenRouterModelProvider(
     private val apiKey: suspend () -> String?,
-    private val configuration: OpenRouterFreeConfiguration
+    private val configuration: OpenRouterConfiguration
 ) : ModelProvider {
-    override val id: String = "openrouter-free"
+    override val id: String = "openrouter"
     override val supportsPersonalData: Boolean = true
     override val isLocal: Boolean = false
     override val supportsImages: Boolean
         get() = configuration.isEnabled() &&
-            lastStatus?.freeModels?.any { it.id == configuration.selectedModel() && it.supportsImages } == true
+            lastStatus?.models?.any { it.id == configuration.selectedModel() && it.supportsImages } == true
     override val isReady: Boolean get() = configuration.isEnabled() && lastStatus?.ready == true
 
     private val statusLock = Mutex()
     private val inferenceLock = Mutex()
-    @Volatile private var lastStatus: OpenRouterFreeStatus? = null
+    @Volatile private var lastStatus: OpenRouterStatus? = null
 
-    suspend fun refreshStatus(): OpenRouterFreeStatus = statusLock.withLock {
+    suspend fun refreshStatus(): OpenRouterStatus = statusLock.withLock {
         withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             if (!configuration.isEnabled()) {
-                return@withContext publish(OpenRouterFreeStatus(
-                    false, false, null, null, emptyList(),
-                    configuration.selectedModel().ifBlank { null }, now,
-                    "OpenRouter free-only inference is disabled."
-                ))
+                return@withContext publish(
+                    OpenRouterStatus(false, false, emptyList(),
+                        configuration.selectedModel().ifBlank { null }, now,
+                        "OpenRouter is disabled.")
+                )
             }
             val secret = try {
                 apiKey()?.trim().orEmpty()
@@ -70,58 +73,50 @@ class OpenRouterFreeProvider(
                 ""
             }
             if (secret.isBlank()) {
-                return@withContext publish(OpenRouterFreeStatus(
-                    true, false, null, null, emptyList(),
-                    configuration.selectedModel().ifBlank { null }, now,
-                    "No OpenRouter API key is stored in the encrypted vault."
-                ))
+                return@withContext publish(
+                    OpenRouterStatus(true, false, emptyList(),
+                        configuration.selectedModel().ifBlank { null }, now,
+                        "No OpenRouter API key is stored in the encrypted vault.")
+                )
             }
 
             try {
-                val quota = getJson(KEY_ENDPOINT, secret)
-                val data = quota.optJSONObject("data") ?: error("Quota endpoint returned no data.")
-                val usage = data.optJSONObject("free_model_daily_requests")
-                    ?: error("OpenRouter did not return free-model daily quota data.")
-                val remaining = usage.optInt("remaining", -1)
-                val dailyLimit = usage.optInt("limit", -1)
-                require(remaining >= 0 && dailyLimit > 0) { "OpenRouter quota values are invalid." }
-
                 val catalog = getJson(MODELS_ENDPOINT, secret)
-                val raw = catalog.optJSONArray("data") ?: error("Model catalogue data is missing.")
+                val raw = catalog.optJSONArray("data") ?: error("OpenRouter model catalogue data is missing.")
                 val models = (0 until raw.length()).mapNotNull { index ->
                     val item = raw.optJSONObject(index) ?: return@mapNotNull null
                     val modelId = item.optString("id").trim()
-                    val pricing = item.optJSONObject("pricing") ?: return@mapNotNull null
-                    if (!OpenRouterFreeVisionPolicy.isZeroPriceFreeModel(modelId, pricing, requiresImageInput = false)) {
-                        return@mapNotNull null
-                    }
-                    val supportsImages = OpenRouterFreeVisionPolicy.supportsImageInput(item.optJSONObject("architecture")) &&
-                        OpenRouterFreeVisionPolicy.isZeroPriceFreeModel(modelId, pricing, requiresImageInput = true)
-                    OpenRouterFreeModel(
-                        modelId,
-                        item.optString("name").takeIf { it.isNotBlank() } ?: modelId,
-                        item.optLong("context_length", 0L).coerceAtLeast(0L),
-                        supportsImages
+                    if (!MODEL_ID.matches(modelId)) return@mapNotNull null
+                    val modalities = item.optJSONObject("architecture")
+                        ?.optJSONArray("input_modalities")
+                    val supportsImages = modalities != null &&
+                        (0 until modalities.length()).any { modalities.optString(it).equals("image", true) }
+                    OpenRouterModel(
+                        id = modelId,
+                        name = item.optString("name").takeIf { it.isNotBlank() } ?: modelId,
+                        contextLength = item.optLong("context_length", 0L).coerceAtLeast(0L),
+                        supportsImages = supportsImages
                     )
                 }.distinctBy { it.id }.sortedBy { it.id }
 
                 val requested = configuration.selectedModel().takeIf { it.isNotBlank() }
                 val selected = requested?.takeIf { id -> models.any { it.id == id } }
                 val reason = when {
-                    remaining <= 0 -> "আজকের free-model quota শেষ; paid model বা fallback ব্যবহার করা হবে না।"
-                    models.isEmpty() -> "Live catalogue-এ verified \$0 :free text model পাওয়া যায়নি।"
-                    requested == null -> "একটি যাচাইকৃত :free model নির্বাচন করুন।"
-                    selected == null -> "Saved model আর live free catalogue-এ নেই; paid substitute করা হবে না।"
+                    models.isEmpty() -> "The account model catalogue returned no supported model IDs."
+                    requested == null -> "Select an available OpenRouter model."
+                    selected == null -> "The saved model is no longer present in the current account catalogue."
                     else -> null
                 }
-                publish(OpenRouterFreeStatus(true, true, remaining, dailyLimit, models, selected, now, reason))
+                publish(OpenRouterStatus(true, true, models, selected, now, reason))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                publish(OpenRouterFreeStatus(
-                    true, true, null, null, emptyList(), configuration.selectedModel().ifBlank { null },
-                    now, "Live free-tier check failed closed: " + (failure.message ?: failure.javaClass.simpleName)
-                ))
+                publish(
+                    OpenRouterStatus(true, true, emptyList(),
+                        configuration.selectedModel().ifBlank { null }, now,
+                        "OpenRouter model catalogue check failed: " +
+                            (failure.message ?: failure.javaClass.simpleName))
+                )
             }
         }
     }
@@ -129,24 +124,24 @@ class OpenRouterFreeProvider(
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> = withContext(Dispatchers.IO) {
         try {
             inferenceLock.withLock {
-                require(configuration.isEnabled()) { "OpenRouter free-only inference is disabled." }
+                require(configuration.isEnabled()) { "OpenRouter is disabled." }
                 require(request.prompt.isNotBlank()) { "Prompt is empty." }
 
-                val gate = refreshStatus()
-                require(gate.ready) { gate.reason ?: "OpenRouter free-only route is unavailable." }
+                val status = refreshStatus()
+                require(status.ready) { status.reason ?: "OpenRouter model route is unavailable." }
 
                 val token = apiKey()?.trim().orEmpty()
                 require(token.isNotBlank()) { "OpenRouter API key is unavailable." }
-                val selected = gate.selectedModel ?: error("No verified :free model is selected.")
-                val selectedMetadata = gate.freeModels.firstOrNull { it.id == selected }
-                    ?: error("Selected model is not present in the current verified catalogue.")
+                val selected = status.selectedModel ?: error("No OpenRouter model is selected.")
+                val selectedMetadata = status.models.firstOrNull { it.id == selected }
+                    ?: error("Selected model is not present in the current account catalogue.")
                 if (request.image != null) {
-                    require(selectedMetadata.supportsImages && supportsImages) {
-                        "The selected :free model does not advertise explicitly zero-cost image input."
+                    require(selectedMetadata.supportsImages) {
+                        "The selected OpenRouter model does not advertise image input."
                     }
                 }
                 val body = if (request.image != null) {
-                    OpenRouterFreeVisionPolicy.buildResponsesImagePayload(selected, request.prompt, request.image)
+                    OpenRouterModelPolicy.buildResponsesImagePayload(selected, request.prompt, request.image)
                 } else {
                     JSONObject()
                         .put("model", selected)
@@ -154,28 +149,14 @@ class OpenRouterFreeProvider(
                             JSONObject().put("role", "user").put("content", request.prompt)
                         ))
                         .put("stream", false)
-                        .put("provider", JSONObject()
-                            .put("allow_fallbacks", false)
-                        )
                 }
                 val response = if (request.image != null) {
                     postJson(RESPONSES_ENDPOINT, token, body)
                 } else {
                     postJson(CHAT_ENDPOINT, token, body)
                 }
-                val actualModel = response.optString("model")
-                require(actualModel == selected && actualModel.endsWith(":free")) {
-                    "Returned model identity does not match the selected :free endpoint."
-                }
-                val usage = response.optJSONObject("usage")
-                val reportedCost = usage?.opt("cost") ?: usage?.opt("total_cost")
-                if (reportedCost != null && reportedCost != JSONObject.NULL) {
-                    require(reportedCost.toString().toDoubleOrNull() == 0.0) {
-                        "OpenRouter reported a non-zero cost for the selected :free request; result rejected."
-                    }
-                }
                 val answer = if (request.image != null) {
-                    OpenRouterFreeVisionPolicy.extractResponsesOutputText(response)
+                    OpenRouterModelPolicy.extractResponsesOutputText(response)
                 } else {
                     val choices = response.optJSONArray("choices") ?: error("OpenRouter response has no choices.")
                     choices.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.trim().orEmpty()
@@ -190,7 +171,7 @@ class OpenRouterFreeProvider(
         }
     }
 
-    private fun publish(status: OpenRouterFreeStatus): OpenRouterFreeStatus {
+    private fun publish(status: OpenRouterStatus): OpenRouterStatus {
         lastStatus = status
         return status
     }
@@ -199,7 +180,7 @@ class OpenRouterFreeProvider(
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = STATUS_TIMEOUT_MS
+            readTimeout = CATALOG_TIMEOUT_MS
             useCaches = false
             setRequestProperty("Authorization", "Bearer " + token)
             setRequestProperty("Accept", "application/json")
@@ -207,8 +188,11 @@ class OpenRouterFreeProvider(
         try {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readBounded(responseCharacterBudget()) }.orEmpty()
-            if (code !in 200..299) throw IllegalStateException("OpenRouter status check HTTP " + code + ": " + body.take(300))
+            val body = stream?.bufferedReader(StandardCharsets.UTF_8)
+                ?.use { it.readBounded(responseCharacterBudget()) }.orEmpty()
+            if (code !in 200..299) {
+                throw IllegalStateException("OpenRouter model catalogue HTTP " + code + ": " + body.take(300))
+            }
             return JSONObject(body)
         } finally {
             connection.disconnect()
@@ -235,8 +219,11 @@ class OpenRouterFreeProvider(
             }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readBounded(responseCharacterBudget()) }.orEmpty()
-            if (code !in 200..299) throw IllegalStateException("OpenRouter inference HTTP " + code + ": " + body.take(300))
+            val body = stream?.bufferedReader(StandardCharsets.UTF_8)
+                ?.use { it.readBounded(responseCharacterBudget()) }.orEmpty()
+            if (code !in 200..299) {
+                throw IllegalStateException("OpenRouter inference HTTP " + code + ": " + body.take(300))
+            }
             return JSONObject(body)
         } finally {
             connection.disconnect()
@@ -249,24 +236,25 @@ class OpenRouterFreeProvider(
 
     private fun java.io.Reader.readBounded(maximum: Int): String {
         val result = StringBuilder()
-        val buffer = CharArray(8192)
+        val buffer = CharArray(8 * 1024)
         while (true) {
             val count = read(buffer)
             if (count < 0) break
-            require(result.length + count <= maximum) { "OpenRouter response exceeds current Android heap headroom." }
+            require(result.length + count <= maximum) {
+                "OpenRouter response exceeds current Android heap headroom."
+            }
             result.append(buffer, 0, count)
         }
         return result.toString()
     }
 
     companion object {
-        private const val KEY_ENDPOINT = "https://openrouter.ai/api/v1/key"
         private const val MODELS_ENDPOINT = "https://openrouter.ai/api/v1/models"
         private const val CHAT_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
         private const val RESPONSES_ENDPOINT = "https://openrouter.ai/api/v1/responses"
         private const val CONNECT_TIMEOUT_MS = 10_000
-        private const val STATUS_TIMEOUT_MS = 20_000
+        private const val CATALOG_TIMEOUT_MS = 20_000
         private const val INFERENCE_TIMEOUT_MS = 90_000
-        private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{1,180}:free$")
+        private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{1,180}$")
     }
 }
