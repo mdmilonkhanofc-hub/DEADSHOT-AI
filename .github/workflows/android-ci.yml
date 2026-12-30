@@ -30,10 +30,10 @@ permissions:
   contents: read
 
 concurrency:
-  # Do not terminate native compilation mid-build. Keep the newest pending PR run queued.
-  # Manual/non-PR runs are grouped by ref.
+  # Fix branches validate only their newest source snapshot; do not leave an obsolete
+  # emulator run blocking verification of later remediation commits. PR runs remain queued.
   group: deadshot-android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/fix/') }}
 
 jobs:
   verify:
