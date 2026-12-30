@@ -533,7 +533,7 @@ private fun BoardMemberAvatar(
         Canvas(Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = size.minDimension * 0.43f
-            val white = Color.White.copy(alpha = 0.94f)
+            val white = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.94f)
             val stroke = (if (speaking) 2.6f else 1.7f).dp.toPx()
             drawCircle(aura, radius, center)
             drawCircle(accent, radius * 0.80f, center, style = Stroke(stroke))
@@ -605,7 +605,7 @@ private fun BoardMemberAvatar(
         Surface(
             modifier = Modifier.align(Alignment.BottomEnd),
             color = accent,
-            contentColor = Color.Black,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
             shape = androidx.compose.foundation.shape.CircleShape
         ) {
             Text(
