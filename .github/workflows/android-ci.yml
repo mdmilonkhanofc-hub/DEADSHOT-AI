@@ -74,8 +74,16 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
-      - name: Generate APK checksum
-        run: sha256sum app/build/outputs/apk/debug/app-debug.apk > app/build/outputs/apk/debug/SHA256SUMS.txt
+      - name: Generate CycloneDX dependency SBOM
+        run: ./gradlew --no-daemon cyclonedxBom
+      - name: Generate APK and SBOM checksums
+        run: |
+          sha256sum \
+            app/build/outputs/apk/debug/app-debug.apk \
+            build/reports/cyclonedx/bom.json \
+            build/reports/cyclonedx/bom.xml \
+            app/build/reports/cyclonedx-direct/bom.json \
+            > app/build/outputs/apk/debug/SHA256SUMS.txt
       - name: Upload debug APK and checksum
         uses: actions/upload-artifact@v4
         with:
@@ -83,5 +91,8 @@ jobs:
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
+            build/reports/cyclonedx/bom.json
+            build/reports/cyclonedx/bom.xml
+            app/build/reports/cyclonedx-direct/bom.json
           if-no-files-found: error
           retention-days: 14
