@@ -103,7 +103,8 @@ class SkillBackedSpecialistWorkerAdapter(
             id = task.id,
             instruction = task.instruction,
             skillId = skillId,
-            sensitivity = sensitivity
+            sensitivity = sensitivity,
+            ownerApproved = task.scope.ownerApprovedAction
         )
         if (skill.requiresOwnerApproval(brainTask) && !task.scope.ownerApprovedAction) {
             return blocked(task, "This specialist action requires a fresh, explicit owner approval.")

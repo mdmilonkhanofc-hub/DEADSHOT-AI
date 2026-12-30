@@ -7,6 +7,7 @@ import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.SkillReadiness
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -142,13 +143,18 @@ class SkillBackedSpecialistWorkerAdapterTest {
 
     @Test
     fun ownerApprovalRequiredSkillIsBlockedUntilExplicitScopedApproval() = runBlocking {
+        var skillInvoked = false
+        var ownerApprovalForwarded = false
         val registry = SkillRegistry().apply {
             register(object : DeadshotSkill {
                 override val id = "approval_skill"
                 override val displayName = "Approval-gated operation"
                 override fun requiresOwnerApproval(task: BrainTask): Boolean = true
-                override suspend fun execute(task: BrainTask): Result<String> =
-                    Result.success("Completed through the test adapter.")
+                override suspend fun execute(task: BrainTask): Result<String> {
+                    skillInvoked = true
+                    ownerApprovalForwarded = task.ownerApproved
+                    return Result.success("Completed through the test adapter.")
+                }
             })
         }
         val adapter = SkillBackedSpecialistWorkerAdapter(
@@ -162,6 +168,7 @@ class SkillBackedSpecialistWorkerAdapterTest {
             AgentTask("approval-test-blocked", "voice_director", "perform protected operation", scope)
         )
         assertEquals(AgentExecutionStatus.BLOCKED, blocked.status)
+        assertFalse(skillInvoked)
 
         val approved = adapter.execute(
             AgentTask(
@@ -170,6 +177,8 @@ class SkillBackedSpecialistWorkerAdapterTest {
             )
         )
         assertEquals(AgentExecutionStatus.SUCCEEDED_UNVERIFIED, approved.status)
+        assertTrue(skillInvoked)
+        assertTrue(ownerApprovalForwarded)
     }
 
     @Test
