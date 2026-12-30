@@ -104,9 +104,7 @@ class TaskOrchestrator(
                 task.id,
                 TaskStatus.NEEDS_APPROVAL,
                 "Owner approval is required before execution.",
-                sensitivity = executionTask.sensitivity,
-                executionNonce = executionTask.executionNonce,
-                inputSha256 = executionInputSha256
+                sensitivity = effectiveTask.sensitivity
             )
         }
 
@@ -142,7 +140,9 @@ class TaskOrchestrator(
                     TaskStatus.FAILED,
                     "Dynamic Skill did not produce the mandatory independent verification receipt.",
                     output = output,
-                    sensitivity = executionTask.sensitivity
+                    sensitivity = executionTask.sensitivity,
+                    executionNonce = executionTask.executionNonce,
+                    inputSha256 = executionInputSha256
                 )
                 receipt == null -> BrainTaskResult(
                     task.id,
@@ -177,7 +177,9 @@ class TaskOrchestrator(
                 task.id,
                 TaskStatus.FAILED,
                 error.message ?: "Unexpected skill error.",
-                sensitivity = effectiveTask.sensitivity
+                sensitivity = executionTask.sensitivity,
+                executionNonce = executionTask.executionNonce,
+                inputSha256 = executionInputSha256
             )
         }
     }
