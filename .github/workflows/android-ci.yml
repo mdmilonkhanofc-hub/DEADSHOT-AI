@@ -1,7 +1,7 @@
 name: Android foundation CI
 
-# Manual-only gate: dispatch once all three phases are fully implemented,
-# reviewed and accepted. Never dispatch at individual phase boundaries.
+# Manual-only gate: dispatch only after all three phases' implementation, wiring,
+# source review and targeted/local checks are complete and frozen. Never run per phase.
 on:
   workflow_dispatch:
 
