@@ -37,9 +37,10 @@ data class ProviderWorkResult(
 /**
  * Dependency-aware bounded provider execution.
  *
- * Independent DAG nodes run concurrently. Each provider slot is serialized locally, while
- * a least-in-flight selector spreads tasks across the eligible Gemini/Groq slots. Local
- * inference shares the same global semaphore so it cannot consume all Android resources.
+ * Independent DAG nodes run concurrently. The shared ModelRouter limiter caps all
+ * Brain callers at six in-flight provider requests and serializes each provider slot. A
+ * least-in-flight selector spreads tasks across eligible Gemini/Groq slots. Local inference
+ * still requires its own RAM preflight and single-flight runtime lock.
  *
  * This coordinator returns individual results only: it does not merge claims, execute Skill
  * handlers, write files or commit application state.
