@@ -659,6 +659,7 @@ class AppContainer(context: Context) {
         installer = audioModelPackInstaller,
         asr = offlineAsrRuntime,
         onTranscript = { transcription ->
+            val conversationHistory = chats.fullConversationHistory()
             chats.add("user", transcription.text, "voice")
             val requestedVoiceMode = VoiceModeCommand.parse(transcription.text)
             if (requestedVoiceMode != null) {
@@ -708,7 +709,8 @@ class AppContainer(context: Context) {
                             ownerCommand = transcription.text,
                             screenContext = screenContext,
                             sensitivity = DataSensitivity.PERSONAL,
-                            characterDirective = characterModeStore.personaDirective()
+                            characterDirective = characterModeStore.personaDirective(),
+                            conversationHistory = conversationHistory
                         ).text
                     } else reply.text
                     chats.add("assistant", answer, "voice-response")
