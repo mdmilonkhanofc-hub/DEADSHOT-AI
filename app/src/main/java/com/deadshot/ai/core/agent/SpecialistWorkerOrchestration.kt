@@ -121,7 +121,9 @@ data class AgentTaskScope(
     val allowNetwork: Boolean,
     val allowedOrigins: Set<String> = emptySet(),
     val ownerApprovedDataTransfer: Boolean = false,
-    val ownerApprovedAction: Boolean = false
+    val ownerApprovedAction: Boolean = false,
+    /** Required exact namespace for dynamic agents; host adapters must not fall back to shared memory. */
+    val memoryNamespace: String? = null
 )
 
 data class AgentTask(
@@ -130,7 +132,8 @@ data class AgentTask(
     val instruction: String,
     val scope: AgentTaskScope,
     val timeoutMillis: Long = 30_000L,
-    val executionNonce: String = UUID.randomUUID().toString()
+    val executionNonce: String = UUID.randomUUID().toString(),
+    val agentId: String? = null
 )
 
 data class AgentClaim(val key: String, val value: String, val evidenceReference: String)
@@ -207,6 +210,8 @@ data class AgentVerificationReceipt(
                 add(task.scope.allowNetwork.toString())
                 add(task.scope.ownerApprovedDataTransfer.toString())
                 add(task.scope.ownerApprovedAction.toString())
+                add(task.scope.memoryNamespace.orEmpty())
+                add(task.agentId.orEmpty())
                 task.scope.allowedEngineIds.sorted().forEach { add("engine:$it") }
                 task.scope.allowedOrigins.map { it.lowercase() }.sorted().forEach { add("origin:$it") }
             }
@@ -232,7 +237,8 @@ data class AgentWorkerResult(
     val adapterVersion: String?,
     val claims: List<AgentClaim> = emptyList(),
     val provenance: List<String> = emptyList(),
-    val verificationReceipt: AgentVerificationReceipt? = null
+    val verificationReceipt: AgentVerificationReceipt? = null,
+    val agentId: String? = null
 )
 
 interface SpecialistWorkerAdapter {
