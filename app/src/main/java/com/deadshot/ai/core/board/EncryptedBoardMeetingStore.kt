@@ -67,8 +67,10 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
         require(sessions.map { it.id }.distinct().size == sessions.size) {
             "Board Meeting IDs must be unique before persistence."
         }
-        val retained = sessions.takeLast(MAX_SESSIONS)
-        val plaintext = encode(retained).toByteArray(StandardCharsets.UTF_8)
+        require(sessions.size <= MAX_SESSIONS) {
+            "Board Meeting history reached its configured retention limit. Existing sessions were preserved."
+        }
+        val plaintext = encode(sessions).toByteArray(StandardCharsets.UTF_8)
         try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
