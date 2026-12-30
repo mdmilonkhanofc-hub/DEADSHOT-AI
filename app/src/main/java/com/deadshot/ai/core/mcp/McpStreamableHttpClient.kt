@@ -1,5 +1,6 @@
 package com.deadshot.ai.core.mcp
 
+import com.deadshot.ai.core.network.PublicInternetHostPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -35,6 +36,9 @@ data class McpServerConfiguration(
         }
         require(parsed.userInfo == null && parsed.query == null && parsed.ref == null) {
             "MCP endpoint must not embed credentials, query secrets or fragments."
+        }
+        require(PublicInternetHostPolicy.isPublicInternetHost(parsed.host)) {
+            "MCP servers must use a public-internet hostname or address."
         }
         require(approvedToolIds.all { it.matches(Regex("[A-Za-z0-9_.:-]+")) })
         require(readOnlyToolIds.all { it in approvedToolIds }) {
@@ -313,6 +317,10 @@ class McpStreamableHttpClient(
     private fun connection(token: String?): HttpURLConnection {
         val endpoint = URL(configuration.endpoint)
         require(endpoint.protocol.equals("https", true)) { "MCP remote transport must use HTTPS." }
+        // Called from the transport's I/O dispatcher. Reject private DNS answers
+        // before connecting; HttpURLConnection still performs its own resolution,
+        // so this check does not constitute connection-level DNS pinning.
+        PublicInternetHostPolicy.requirePublicDnsResolution(endpoint.host)
         return (endpoint.openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
             connectTimeout = CONNECT_TIMEOUT_MS
