@@ -32,6 +32,7 @@ object WorkflowCheckpointCodec {
     private val receiptKeys = setOf(
         "task_id",
         "skill_id",
+        "sensitivity",
         "execution_nonce",
         "verifier_id",
         "verifier_version",
