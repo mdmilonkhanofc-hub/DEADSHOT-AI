@@ -363,10 +363,10 @@ class CreatorProjectHistoryStore(
     private companion object {
         const val MAX_PROJECTS = 60
         const val MIN_ENCRYPTED_FILE_BYTES = 34
-        const val MAX_ENCRYPTED_FILE_BYTES = 250_128L
         const val MAX_VERSIONS = 8
         const val MAX_CONTENT_CHARS = 60_000
         const val MAX_WORKFLOW_STATE_CHARS = 48_000
-        const val MAX_PROJECT_PLAINTEXT_BYTES = 250_000
+        const val MAX_PROJECT_PLAINTEXT_BYTES = (MAX_CONTENT_CHARS + MAX_WORKFLOW_STATE_CHARS) * 4 + 8_192
+        const val MAX_ENCRYPTED_FILE_BYTES = MAX_PROJECT_PLAINTEXT_BYTES + 64
     }
 }
