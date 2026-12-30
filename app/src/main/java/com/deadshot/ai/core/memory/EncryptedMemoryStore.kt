@@ -133,6 +133,9 @@ class EncryptedMemoryStore(context: Context) {
 
     private fun readAll(): List<MemoryEntry> {
         if (!file.exists()) return emptyList()
+        require(file.length() in (HEADER.size + 1 + 12 + 16 + 1).toLong()..MAX_STORE_BYTES.toLong()) {
+            "Encrypted memory file size is invalid."
+        }
         val bytes = file.readBytes()
         require(bytes.size > HEADER.size + 1 + 12 + 16 && bytes.size <= MAX_STORE_BYTES) {
             "Encrypted memory file size is invalid."
