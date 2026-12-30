@@ -314,8 +314,7 @@ class SpecialistWorkerOrchestrator(
             return blocked(task, "Required engine is outside this task's allowlist.")
         }
         val requiresDynamicAgentGate = AgentRoleCatalog.isDynamicRole(task.roleId) ||
-            task.agentId != null || task.scope.memoryNamespace != null ||
-            task.scope.permissionIds.isNotEmpty()
+            task.agentId != null || task.scope.memoryNamespace != null
         val agentGate = if (requiresDynamicAgentGate) {
             dynamicAgentGate
                 ?: return blocked(task, "Dynamic agent execution is not configured.")
