@@ -26,10 +26,9 @@ import javax.crypto.spec.GCMParameterSpec
 class ApiKeyVault(context: Context) {
     private val file = File(context.applicationContext.filesDir, "secure/provider-keys.v1")
     private val alias = "deadshot.provider-vault.v1"
-    private val mutex = Mutex()
 
     suspend fun put(providerId: String, apiKey: String) = withContext(Dispatchers.IO) {
-        mutex.withLock {
+        fileMutex.withLock {
             validateId(providerId)
             val value = apiKey.trim()
             require(value.length in 8..8192) { "API key length is invalid." }
@@ -127,6 +126,7 @@ class ApiKeyVault(context: Context) {
     }
 
     companion object {
+        private val fileMutex = Mutex()
         private const val FORMAT_VERSION = 1
         private const val KEYSTORE = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
