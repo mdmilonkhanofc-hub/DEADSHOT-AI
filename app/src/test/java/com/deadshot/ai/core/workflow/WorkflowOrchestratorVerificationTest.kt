@@ -19,6 +19,58 @@ import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
 class WorkflowOrchestratorVerificationTest {
+    @Test fun approvalRequiredStepPausesItsWholeWaveBeforeSiblingSideEffects() = runBlocking {
+        val registry = SkillRegistry()
+        val safeExecutions = AtomicInteger(0)
+        registry.register(object : DeadshotSkill {
+            override val id = "approval.skill"
+            override val displayName = "Approval-required skill"
+            override fun requiresOwnerApproval(task: BrainTask) = true
+            override suspend fun execute(task: BrainTask): Result<String> =
+                Result.success("should not execute before approval")
+        })
+        registry.register(object : DeadshotSkill {
+            override val id = "safe.skill"
+            override val displayName = "Independent safe skill"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                safeExecutions.incrementAndGet()
+                return Result.success("safe output")
+            }
+            override suspend fun verifyExecution(
+                task: BrainTask,
+                output: String
+            ): SkillVerificationReceipt = SkillVerificationReceipt.create(
+                task = task,
+                output = output,
+                verifierId = "test.safe.readback",
+                verifierVersion = "1.0.0",
+                artifactId = "safe-artifact",
+                artifactSha256 = "c".repeat(64),
+                evidenceReference = "readback:safe-artifact"
+            )
+        })
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+        val plan = WorkflowPlan(
+            id = "workflow-approval-wave",
+            title = "Approval preflight",
+            steps = listOf(
+                WorkflowStepSpec("approval", "approval.skill", "Sensitive operation."),
+                WorkflowStepSpec("safe", "safe.skill", "Independent safe operation.")
+            )
+        )
+
+        val result = workflow.execute(plan, sensitivity = DataSensitivity.PUBLIC)
+
+        assertEquals(WorkflowStatus.PAUSED_FOR_APPROVAL, result.status)
+        assertEquals(WorkflowStepStatus.NEEDS_APPROVAL, result.steps[0].status)
+        assertEquals(WorkflowStepStatus.PENDING, result.steps[1].status)
+        assertEquals(0, safeExecutions.get())
+    }
+
     @Test fun independentWorkflowStepsRunInBoundedParallelWave() = runBlocking {
         val registry = SkillRegistry()
         val active = AtomicInteger(0)
