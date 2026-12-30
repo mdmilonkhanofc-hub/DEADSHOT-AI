@@ -24,7 +24,6 @@ class EncryptedDebateSessionStore(
     context: Context
 ) : DebateSessionPersistence {
     private val file = File(context.applicationContext.filesDir, "secure/debate-sessions.v1")
-    private val lock = Any()
 
     override fun loadAll(): List<DebateSession> = synchronized(lock) {
         if (!file.exists()) return@synchronized emptyList()
@@ -62,7 +61,7 @@ class EncryptedDebateSessionStore(
         val retainedSessions = sessions.takeLast(MAX_SESSIONS)
         val plaintext = encode(retainedSessions).toByteArray(StandardCharsets.UTF_8)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
+        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
         cipher.updateAAD(HEADER)
         val ciphertext = cipher.doFinal(plaintext)
         val encoded = ByteBuffer.allocate(HEADER.size + 1 + cipher.iv.size + ciphertext.size)
@@ -76,16 +75,15 @@ class EncryptedDebateSessionStore(
         if (!parent.exists() && !parent.mkdirs()) {
             error("Could not create encrypted Debate session directory.")
         }
-        val temporary = File(parent, file.name + ".tmp")
-        FileOutputStream(temporary).use { output ->
-            output.write(encoded)
-            output.fd.sync()
-        }
+        val temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
         try {
+            FileOutputStream(temporary).use { output ->
+                output.write(encoded)
+                output.fd.sync()
+            }
             Os.rename(temporary.absolutePath, file.absolutePath)
-        } catch (failure: Exception) {
-            temporary.delete()
-            throw failure
+        } finally {
+            if (temporary.exists()) temporary.delete()
         }
     }
 
@@ -188,6 +186,8 @@ class EncryptedDebateSessionStore(
     }
 
     companion object {
+        // Synchronize read/modify/write across every store instance in this process.
+        private val lock = Any()
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "deadshot.debate.sessions.v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
