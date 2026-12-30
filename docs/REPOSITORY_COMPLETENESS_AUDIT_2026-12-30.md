@@ -129,7 +129,7 @@ These are catalogue-only entries, not backend bugs hidden by the UI. The current
 
 1. \`MasterBrain.generateParallel()\` exists as a batch API, but no production call site was found in the reviewed product source. Automatic planner-to-provider DAG execution is not yet wired through this function.
 2. \`MasterBrain.generateWithIndependentReview()\` exists and has tests, but no automatic invocation was found in Task Planner, Board Meeting or Workflow product paths.
-3. Dynamic Skill \`groupAffinity\` is persisted and exposed through \`groupFor()\`, but the live TaskOrchestrator does not consume it for provider routing.
+3. Dynamic Skill \\`groupAffinity\\` was persisted and exposed through \\`groupFor()\\`, but the original audit candidate did not consume it for provider routing. The 31 December repair branch now propagates the owner-approved manifest group through \\`BrainTask\\`, \\`ModelRequest\\`, provider routing and verification receipt identity; exact-head CI is still required to confirm the change.
 4. \`AtomicArtifactWriter\` is implemented and DI-exposed, but ordinary generated-artifact Skills do not yet share it as a common commit boundary. Purpose-specific Room, Keystore, timeline and Board/Debate stores retain their own transactional persistence.
 5. The Knowledge Engine has a catalogue/configuration, but there is no verified bundled knowledge-document corpus. A catalogue is not a populated RAG knowledge base.
 6. OpenRouter is registered in AppContainer and can participate when enabled/configured. The active source pool contains five Gemini slots, Groq, OpenRouter and local inference. DeepSeek and Cloudflare do not have live provider adapters in this tree.
@@ -142,7 +142,7 @@ These are catalogue-only entries, not backend bugs hidden by the UI. The current
 - Final MP4 rendering, independent media QA, immutable receipt and delivery-ZIP packaging are wired in source.
 - The final delivery ZIP still expects the owner to supply exactly three separately rendered Shorts, three or five thumbnail files and a metadata/references TXT. This is not an automatic Shorts/thumbnail production pipeline.
 - Thumbnail composition is a structured local Canvas path, not a generative image model.
-- \`CreatorYouTubePublishCoordinator\` is constructed in \`AppContainer\`, but \`CreatorStudioScreen\` does not invoke it. The screen explicitly describes YouTube upload as a separate owner-approved action. The UI path that creates/reviews/approves/uploads the private draft and separately approves a visibility change remains incomplete.
+- \\`CreatorYouTubePublishCoordinator\\` is constructed in \\`AppContainer\\`. The timeline/preview \\`CreatorStudioScreen\\` does not embed the YouTube publishing panel; the separate YouTube connector panel in \\`DeadshotApp\\` Settings is wired to OAuth scope consent, final MP4 import, metadata draft editing, hash-bound PRIVATE upload approval, private upload, and a separately hash-bound public-visibility approval. This is a separate Settings workflow, not an in-studio publish control. Uncertain upload/visibility responses remain fail-closed and require manual channel reconciliation; the current UI does not fully automate that reconciliation.
 - The arbitrary 1.5 GiB ceiling was removed from YouTube MP4 import; import is streamed and admitted by actual available staging storage plus the reserve and format checks. Creator trusted-media imports likewise do not have an arbitrary fixed app byte ceiling.
 
 ### 3.5 Documents and native inference
@@ -182,7 +182,7 @@ There were zero open non-PR GitHub issues at the last open-issues query. That do
 ## 6. Work still required before production acceptance
 
 1. Allow the next exact-head CI run to finish. Review actual JVM test results, API 30 instrumentation XML, SBOMs, checksum files and uploaded APK; do not equate a cancelled run with a pass.
-2. Wire/test Brain parallel DAG execution, independent-review invocation and Dynamic Skill group-affinity routing—or continue to mark them explicitly as optional/unwired.
+2. Wire/test Brain parallel DAG execution and independent-review invocation. Dynamic Skill group-affinity routing has been implemented on the 31 December repair branch; the exact-head CI run must validate it before acceptance.
 3. Implement real backend adapters for the 20 missing Personal Agent cards with correct permissions, owner approvals, provider contracts and independently verified postconditions.
 4. Wire the Creator YouTube screen to the approval-bound coordinator, including private upload, reconciliation of uncertain results, and a distinct second approval for visibility changes.
 5. Complete Shorts/thumbnail generation and delivery automation if required by the product scope.
@@ -195,6 +195,21 @@ There were zero open non-PR GitHub issues at the last open-issues query. That do
 
 **Bottom line:** Historical build/test failures have largely been corrected. Run #202 proved JVM unit tests and debug APK assembly on its exact candidate, but emulator instrumentation and supply-chain gates did not finish. #203/#204 were cancelled before full JVM evidence; #205 was still running during this audit. The repository still has 20 Personal Agent cards without executable backends, unwired Brain integrations, an unconnected YouTube UI path and unaccepted device/security/release gates. These are real remaining issues, not cosmetic TODOs.
 
+
+## Follow-up remediation — 31 December 2026
+
+This section records changes on \`fix/comprehensive-remediation-2026-12-31\`; it does not supersede the open integration PR or constitute release acceptance.
+
+- Corrected the stale Professional Skill readiness test so it derives profile counts from the catalog and checks that readiness groups are disjoint/exhaustive; it also checks that new unclassified profiles remain \`SPECIFIED_ONLY\`.
+- Added a shared public-internet host/address policy. Browser URL validation and MCP configuration now reject private, loopback, link-local, metadata, multicast, reserved, documentation and local-only destinations. Browser subresource requests and MCP requests perform DNS preflight. This is not connection-level DNS pinning: WebView and \`HttpURLConnection\` still perform their own later resolution, so DNS rebinding/TOCTOU remains a known open security item.
+- Propagated Dynamic Skill manifest group affinity from \`DynamicSkillExecutionGate\` through \`TaskOrchestrator\`, \`BrainTask\`, \`ModelAssistedSpecialistSkill\` and \`ModelRequest\`; task group is now included in the verification input hash.
+- Enforced \`AgentTaskScope.allowedOrigins\` at the cloud provider router. Gemini, Groq and OpenRouter declare their actual API hostnames; a specialist model request can only use a cloud provider whose host is explicitly allowed. Local inference remains a fallback.
+- Updated the YouTube custom-thumbnail upload size policy from the obsolete 2,000,000-byte app cap to the current provider upload bound (50 MiB, with the YouTube Movies-category exception still applied by the API), and changed image transfer to fixed-length buffered streaming.
+- Added push-triggered Android CI for \`fix/**\` branches so isolated repair commits can run the full verification workflow without opening or merging a PR.
+- CI workflow run #260 started on commit \`3530904c218ead2e2395dbd03b9424f6848e05d1\`; later fix commits have newer queued/cancelled runs under the branch concurrency group. Do not mark the branch verified until the final HEAD run completes JVM tests, API 30 emulator tests, SBOM generation, APK/SBOM checksums and artifact upload.
+- The Daybreak Security Scan workflow was unavailable to this account (bootstrap returned access denied); no automated SAST result is claimed.
+
+Still open: connection-level DNS pinning for every browser/MCP socket; production call-sites for parallel Brain DAG and independent review; target-device Android 11 acceptance; automated security scan; legal LICENSE selection; production keystore/signing; and end-to-end resolution of ambiguous YouTube uploads/visibility updates. No merge, deployment or release was performed.
 
 ## Follow-up remediation — 30 December 2026
 
