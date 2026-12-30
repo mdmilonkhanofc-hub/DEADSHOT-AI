@@ -24,7 +24,6 @@ internal object OpenRouterModelPolicy {
                 JSONObject()
                     .put("type", "input_image")
                     .put("image_url", dataUrl)
-                    .put("detail", "low")
             )
         return JSONObject()
             .put("model", model)
