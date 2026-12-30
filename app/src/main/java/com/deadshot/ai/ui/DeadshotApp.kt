@@ -1032,6 +1032,7 @@ class ChatViewModel(
             val taskId = UUID.randomUUID().toString()
             activeTaskId = taskId
             try {
+                val conversationHistory = chats.fullConversationHistory()
                 chats.add("user", input, "chat")
                 motionRuntime.dispatch(MotionEvent(taskId, 1, MotionEventType.REQUEST_RECEIVED))
 
@@ -1192,6 +1193,7 @@ class ChatViewModel(
                         screenContext = screenContext,
                         sensitivity = DataSensitivity.PERSONAL,
                         characterDirective = characterModeStore.personaDirective(),
+                        conversationHistory = conversationHistory,
                         onStream = { chunk ->
                             if (chunk.isNotEmpty()) {
                                 streamedResponse.append(chunk)
