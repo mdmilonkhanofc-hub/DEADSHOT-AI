@@ -1,6 +1,6 @@
 # DEADSHOT AI — Phase 1 ও Phase 2 Gap-Closure Report
 
-**তারিখ:** 29 December 2026  
+**তারিখ:** 30 December 2026  
 **Implementation branch:** `work/phase-1-2-closeout-fixes`  
 **Base branch:** `execution/three-phase-plan`  
 **বর্তমান acceptance:** Phase 1 — NOT ACCEPTED; Phase 2 — NOT ACCEPTED; Phase 3 — BLOCKED
@@ -116,10 +116,10 @@ Board minutes field-এ আগে `take(4,000)` থাকায় text field �
 ## ৩০ ডিসেম্বর ২০২৬ — অতিরিক্ত Phase 1/2 source gap closure
 
 **বর্তমান working branch:** `work/phase-1-2-closeout-fixes`  
-**সর্বশেষ source commit:** `8d2429e028331233ca66283287316fdd05c1e4ca`
+**সর্বশেষ source commit:** `3736a52332ed33bda09e7f2936077b3afd0ddab1`
 
 ### Phase 1
-- Android animator-duration setting পরিবর্তন, Power Saver broadcast, thermal-status listener এবং app resume-এ motion intensity পুনরায় গণনা হয়; Compose lifecycle শেষ হলে observer/listener সরিয়ে ফেলা হয়।
+- Android animator-duration setting পরিবর্তন, Power Saver broadcast, thermal-status listener এবং app resume-এ motion intensity পুনরায় গণনা হয়; Compose lifecycle শেষ হলে observer/listener সরিয়ে ফেলা হয়। Root UI ও frame clock একই monitor subscription ভাগ করে, duplicate receiver/observer তৈরি করে না।
 - Motion intensity-এর জন্য pure policy যোগ করা হয়েছে; thermal level অনুযায়ী scale কমে এবং ১২% identity-motion floor অক্ষুণ্ণ থাকে।
 - ২৫০ ms / ১,০০০ ms cycle-এর reduced-motion test-এ ভুল phase offset ঠিক করা হয়েছে। আগের offset-এ ফল ০.৫০ হতো, অথচ assertion ০.৫০-এর বেশি চাইছিল।
 - Normal, Power Saver, thermal pressure, zero animator scale, combined pressure ও non-finite setting-এর জন্য ৬টি policy test যোগ হয়েছে।
