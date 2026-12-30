@@ -3248,6 +3248,8 @@ private fun ChatScreen(
         }
     }
 
+}
+
 @Composable
 private fun MotionStatusCard(state: MotionState, source: String) {
     val motionFrame by LocalMotionFrame.current
