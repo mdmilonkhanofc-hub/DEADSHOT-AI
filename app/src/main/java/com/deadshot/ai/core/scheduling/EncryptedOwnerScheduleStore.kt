@@ -51,7 +51,6 @@ data class OwnerScheduledTask(
 class EncryptedOwnerScheduleStore(context: Context) {
     private val file = File(context.applicationContext.filesDir, "secure/owner-schedules.v1")
     private val alias = "deadshot.owner-schedules.v1"
-    private val mutex = Mutex()
 
     suspend fun put(task: OwnerScheduledTask) = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -123,7 +122,7 @@ class EncryptedOwnerScheduleStore(context: Context) {
 
     private fun writeAll(records: JSONObject) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
+        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
         cipher.updateAAD(AAD)
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(records.toString().toByteArray(Charsets.UTF_8))
@@ -131,16 +130,15 @@ class EncryptedOwnerScheduleStore(context: Context) {
             .put(FORMAT_VERSION.toByte()).put(iv.size.toByte()).put(iv).put(ciphertext).array()
         val parent = file.parentFile ?: error("Owner schedule storage directory is unavailable.")
         if (!parent.exists() && !parent.mkdirs()) error("Owner schedule storage directory could not be created.")
-        val temporary = File(parent, file.name + ".tmp")
-        FileOutputStream(temporary).use { output ->
-            output.write(bytes)
-            output.fd.sync()
-        }
+        val temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
         try {
+            FileOutputStream(temporary).use { output ->
+                output.write(bytes)
+                output.fd.sync()
+            }
             Os.rename(temporary.absolutePath, file.absolutePath)
-        } catch (failure: Exception) {
-            temporary.delete()
-            throw failure
+        } finally {
+            if (temporary.exists()) temporary.delete()
         }
     }
 
@@ -192,6 +190,8 @@ class EncryptedOwnerScheduleStore(context: Context) {
     )
 
     private companion object {
+        // All scheduler-store instances share the same encrypted-file lock.
+        val mutex = Mutex()
         const val FORMAT_VERSION = 1
         const val KEYSTORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
