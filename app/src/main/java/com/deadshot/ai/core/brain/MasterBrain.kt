@@ -2,6 +2,7 @@ package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.memory.LocalMemoryContextCompiler
 import com.deadshot.ai.core.network.ConnectivityState
+import com.deadshot.ai.core.providers.ProviderFailureType
 import com.deadshot.ai.core.providers.ProviderRequestException
 import com.deadshot.ai.core.providers.StreamingModelProvider
 import kotlinx.coroutines.CancellationException
@@ -352,8 +353,17 @@ class MasterBrain(
     private fun elapsedMillis(startedNanos: Long): Long =
         ((System.nanoTime() - startedNanos).coerceAtLeast(0L) / 1_000_000L)
 
-    private fun mustStopFailover(failure: Exception): Boolean =
-        failure is ProviderRequestException && failure.isCredentialOrPolicyFailure
+    private fun mustStopFailover(failure: Exception): Boolean {
+        val type = (failure as? ProviderRequestException)?.type ?: return false
+        // A 429 or billing/quota rejection must not trigger key/project rotation.
+        // Invalid credentials and provider-specific permission failures are isolated to
+        // that slot; another explicitly enabled provider may still be eligible.
+        return type in setOf(
+            ProviderFailureType.RATE_LIMITED,
+            ProviderFailureType.BILLING_OR_QUOTA,
+            ProviderFailureType.INVALID_REQUEST
+        )
+    }
 
     companion object {
         private const val MAX_PROMPT_CHARS = 24_000
