@@ -1,10 +1,22 @@
 # Online provider sharing, quota and credential policy
 
-**Owner direction:** 30 December 2026. This policy supersedes the earlier free-tier-only, per-provider privacy opt-in and paid-use acknowledgement requirements.
+**Owner direction:** 31 December 2026. Gemini API model selection is restricted to explicitly verified free-tier models. This supersedes the previous permission to select paid Gemini models; owner-authorized provider sharing and secure credential rules remain unchanged.
 
 ## Enabled provider pool
 
 The Unified Brain source includes five separately configurable Gemini API slots, one shared Groq slot and one on-device Local Brain. A slot becomes usable when its credential, model ID and provider-specific configuration are present and the owner has enabled that slot. Gemini's five project/account labels remain separate owner-entered routing metadata; labels do not independently prove account identity.
+
+## Gemini API free-tier model policy — 31 December 2026
+
+All five Gemini slots may select only these model IDs:
+
+- `gemini-helium`
+- `gemini-3.8-flash`
+- `gemini-3.5-flash-lite`
+
+These models are allowlisted because Google's current pricing tables identify their standard input/output token pricing as free-tier eligible. The application does not expose a free-form Gemini model ID field, rejects unlisted IDs in configuration, and maps legacy saved paid/custom IDs back to that slot's free default. No automatic paid-model upgrade or paid Gemini fallback is permitted. If a free model is unavailable, quota-limited, or rejected by the provider, DEADSHOT AI must surface that failure rather than silently switching to a paid Gemini model.
+
+"Free tier" does not mean unlimited requests: Google's account-specific rate limits, quotas, eligibility and service availability still apply. This Gemini-only allowlist does not change the separate model/pricing policy of Groq or OpenRouter slots. Free-tier eligibility applies to standard model token usage; separately priced tools or services must not be assumed free.
 
 ## Owner-authorized data sharing
 
@@ -16,7 +28,7 @@ The app must not silently redact, shorten or block user content using arbitrary 
 
 This owner authorization does not bypass a provider's own safety systems, acceptable-use policies, terms, account permissions, rate limits, quotas, billing, model availability or applicable law. A provider may reject a request or impose its own content/modality/context limits. DEADSHOT AI must surface those provider failures honestly rather than attempting to evade them.
 
-A 429, billing denial or quota rejection must not be bypassed by retrying the same request through sibling Gemini keys/projects. A different provider family may be considered only through its own valid account, policy and quota path. This is not a free-tier-only guarantee; the app does not offer a universal USD spend cap or provider-independent pricing guarantee.
+A 429, billing denial or quota rejection must not be bypassed by retrying the same request through sibling Gemini keys/projects. Gemini routing must never switch to a paid Gemini model to work around free-tier unavailability. A different provider family may be considered only through its own separately configured account, policy and quota path; Groq and OpenRouter retain their own provider-side pricing and quota rules.
 
 ## Credential boundary
 
