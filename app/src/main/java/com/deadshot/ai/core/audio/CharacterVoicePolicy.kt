@@ -11,10 +11,9 @@ data class CharacterVoiceProsody(
 }
 
 /**
- * Every built-in character has a separate, fixed offline Bengali voice slot.
- * A profile is silent when the phone lacks its assigned slot; it must never
- * borrow another character's timbre or claim that pitch changes create a new voice.
- * Dynamic characters need an explicit registered slot before they can speak.
+ * Eight dedicated offline Bangla voices are reserved for the two lead characters
+ * and the six speaking Board agents. Other specialist/debate profiles do not claim
+ * additional voices. Dynamic agents may use only surplus, unclaimed offline voices.
  */
 object CharacterVoicePolicy {
     private val requiredDistinctSlots = linkedMapOf(
@@ -25,17 +24,7 @@ object CharacterVoicePolicy {
         "normal_n3" to 4,
         "dark_d1" to 5,
         "dark_d2" to 6,
-        "dark_d3" to 7,
-        "researcher" to 8,
-        "historian" to 9,
-        "technologist" to 10,
-        "strategist" to 11,
-        "skeptic" to 12,
-        "creator" to 13,
-        "economist" to 14,
-        "ethicist" to 15,
-        "futurist" to 16,
-        "verifier" to 17
+        "dark_d3" to 7
     )
 
     fun preferredVoiceIndex(characterId: String, availableVoiceCount: Int): Int? {
@@ -43,9 +32,10 @@ object CharacterVoicePolicy {
         require(characterId.matches(Regex("[a-z][a-z0-9._-]{1,63}"))) {
             "Character ID is invalid."
         }
-        if (availableVoiceCount == 0) return null
-        val requiredSlot = requiredDistinctSlots[characterId] ?: return null
-        return requiredSlot.takeIf { it < availableVoiceCount }
+        // Require the complete reserved inventory so no lead/agent silently
+        // falls back to another identity's voice on devices with fewer than 8 voices.
+        if (availableVoiceCount < requiredDistinctSlots.size) return null
+        return requiredDistinctSlots[characterId]
     }
 
     fun prosody(characterId: String): CharacterVoiceProsody = when (characterId) {
@@ -69,6 +59,14 @@ object CharacterVoicePolicy {
         "verifier" -> CharacterVoiceProsody(0.90f, 0.88f)
         else -> CharacterVoiceProsody(1.00f, 1.00f)
     }
+
+    fun hasDedicatedVoiceSlot(characterId: String): Boolean =
+        characterId in requiredDistinctSlots
+
+    fun isDynamicAgentCharacter(characterId: String): Boolean =
+        characterId.startsWith("dynamic.")
+
+    fun reservedVoiceSlotCount(): Int = requiredDistinctSlots.size
 
     fun requiredVoiceSlots(): Map<String, Int> = requiredDistinctSlots.toMap()
 }
