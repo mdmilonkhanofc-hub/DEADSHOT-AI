@@ -1,6 +1,5 @@
 package com.deadshot.ai.core.brain
 
-import com.deadshot.ai.core.providers.ProviderPurpose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
