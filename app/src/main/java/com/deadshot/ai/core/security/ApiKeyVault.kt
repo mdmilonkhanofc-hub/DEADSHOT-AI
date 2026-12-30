@@ -5,6 +5,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.system.Os
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -24,31 +26,41 @@ import javax.crypto.spec.GCMParameterSpec
 class ApiKeyVault(context: Context) {
     private val file = File(context.applicationContext.filesDir, "secure/provider-keys.v1")
     private val alias = "deadshot.provider-vault.v1"
+    /** One lock protects the complete read-modify-encrypt-atomic-replace transaction. */
+    private val vaultMutex = Mutex()
 
     suspend fun put(providerId: String, apiKey: String) = withContext(Dispatchers.IO) {
-        validateId(providerId)
-        val value = apiKey.trim()
-        require(value.length in 8..8192) { "API key length is invalid." }
-        val values = readValues()
-        values.put(providerId, value)
-        writeValues(values)
+        vaultMutex.withLock {
+            validateId(providerId)
+            val value = apiKey.trim()
+            require(value.length in 8..8192) { "API key length is invalid." }
+            val values = readValues()
+            values.put(providerId, value)
+            writeValues(values)
+        }
     }
 
     suspend fun remove(providerId: String) = withContext(Dispatchers.IO) {
-        validateId(providerId)
-        val values = readValues()
-        values.remove(providerId)
-        writeValues(values)
+        vaultMutex.withLock {
+            validateId(providerId)
+            val values = readValues()
+            values.remove(providerId)
+            writeValues(values)
+        }
     }
 
     suspend fun listProviderIds(): Set<String> = withContext(Dispatchers.IO) {
-        readValues().keys().asSequence().toSet()
+        vaultMutex.withLock {
+            readValues().keys().asSequence().toSet()
+        }
     }
 
     /** Only provider adapters should call this method; never log the returned secret. */
     suspend fun getForAdapter(providerId: String): String? = withContext(Dispatchers.IO) {
-        validateId(providerId)
-        readValues().optString(providerId).takeIf { it.isNotBlank() }
+        vaultMutex.withLock {
+            validateId(providerId)
+            readValues().optString(providerId).takeIf { it.isNotBlank() }
+        }
     }
 
     private fun validateId(id: String) {
