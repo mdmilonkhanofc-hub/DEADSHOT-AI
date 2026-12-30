@@ -16,7 +16,9 @@ data class ProviderHealthSnapshot(
     val lastFailureType: ProviderFailureType?,
     val lastFailureReason: String?,
     val totalInputTokens: Long?,
-    val totalOutputTokens: Long?
+    val totalOutputTokens: Long?,
+    val familyCooldownUntilEpochMillis: Long = 0L,
+    val familyHardBlocked: Boolean = false
 ) {
     val inCooldown: Boolean get() = System.currentTimeMillis() < cooldownUntilEpochMillis
     val healthy: Boolean get() = !hardBlocked && !inCooldown
@@ -44,7 +46,13 @@ class ProviderRuntimeMetrics {
         var outputUsageObserved = false
     )
 
+    private data class MutableFamilyStats(
+        var cooldownUntil: Long = 0L,
+        var hardBlocked: Boolean = false
+    )
+
     private val stats = ConcurrentHashMap<String, MutableStats>()
+    private val familyStats = ConcurrentHashMap<ProviderFamily, MutableFamilyStats>()
 
     fun recordSuccess(
         providerId: String,
@@ -105,6 +113,35 @@ class ProviderRuntimeMetrics {
         }
     }
 
+    /** A quota/billing rejection blocks sibling keys/projects in the same provider family. */
+    fun recordFamilyFailure(
+        family: ProviderFamily,
+        type: ProviderFailureType,
+        retryAfterMillis: Long? = null,
+        now: Long = System.currentTimeMillis()
+    ) {
+        if (type != ProviderFailureType.RATE_LIMITED && type != ProviderFailureType.BILLING_OR_QUOTA) return
+        val entry = familyStats.getOrPut(family) { MutableFamilyStats() }
+        synchronized(entry) {
+            when (type) {
+                ProviderFailureType.RATE_LIMITED ->
+                    entry.cooldownUntil = max(
+                        entry.cooldownUntil,
+                        now + (retryAfterMillis ?: RATE_LIMIT_COOLDOWN_MS)
+                    )
+                ProviderFailureType.BILLING_OR_QUOTA -> entry.hardBlocked = true
+                else -> Unit
+            }
+        }
+    }
+
+    fun isFamilyEligible(family: ProviderFamily, now: Long = System.currentTimeMillis()): Boolean {
+        val entry = familyStats[family] ?: return true
+        synchronized(entry) {
+            return !entry.hardBlocked && now >= entry.cooldownUntil
+        }
+    }
+
     fun isEligible(providerId: String, now: Long = System.currentTimeMillis()): Boolean {
         val entry = stats[providerId] ?: return true
         synchronized(entry) {
@@ -120,10 +157,17 @@ class ProviderRuntimeMetrics {
         }
     }
 
-    fun snapshot(providerId: String): ProviderHealthSnapshot {
+    fun snapshot(
+        providerId: String,
+        family: ProviderFamily? = null
+    ): ProviderHealthSnapshot {
         val entry = stats[providerId]
+        val familyEntry = family?.let { familyStats[it] }
+        val familyCooldown = familyEntry?.let { synchronized(it) { it.cooldownUntil } } ?: 0L
+        val familyBlocked = familyEntry?.let { synchronized(it) { it.hardBlocked } } ?: false
         if (entry == null) return ProviderHealthSnapshot(
-            providerId, 0, 0, null, null, null, 0, false, null, null, null, null
+            providerId, 0, 0, null, null, null, 0, false, null, null, null, null,
+            familyCooldown, familyBlocked
         )
         synchronized(entry) {
             return ProviderHealthSnapshot(
@@ -138,7 +182,9 @@ class ProviderRuntimeMetrics {
                 lastFailureType = entry.lastFailureType,
                 lastFailureReason = entry.lastFailureReason,
                 totalInputTokens = entry.inputTokens.takeIf { entry.inputUsageObserved },
-                totalOutputTokens = entry.outputTokens.takeIf { entry.outputUsageObserved }
+                totalOutputTokens = entry.outputTokens.takeIf { entry.outputUsageObserved },
+                familyCooldownUntilEpochMillis = familyCooldown,
+                familyHardBlocked = familyBlocked
             )
         }
     }
@@ -149,6 +195,12 @@ class ProviderRuntimeMetrics {
     /** Owner action after fixing the slot's key, permission or billing configuration. */
     fun reset(providerId: String) {
         stats.remove(providerId)
+    }
+
+    /** Explicit owner reset after checking the quota/billing state for the whole family. */
+    fun reset(providerId: String, family: ProviderFamily) {
+        stats.remove(providerId)
+        familyStats.remove(family)
     }
 
     companion object {
