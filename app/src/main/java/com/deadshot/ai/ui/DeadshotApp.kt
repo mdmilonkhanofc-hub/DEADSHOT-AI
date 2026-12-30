@@ -117,7 +117,8 @@ import com.deadshot.ai.core.providers.ProviderSlotSnapshot
 import com.deadshot.ai.core.providers.GroqAvailableModel
 import com.deadshot.ai.core.brain.ProviderHealthSnapshot
 import com.deadshot.ai.core.brain.BrainGroup
-import com.deadshot.ai.core.brain.ModelRequestimport com.deadshot.ai.core.brain.ProviderPurpose
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ProviderPurpose
 
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ProviderMode
@@ -2865,24 +2866,34 @@ private fun ChatScreen(
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     val voiceModeEnabled by vm.voiceModeEnabled.collectAsStateWithLifecycle()
     val network by vm.connectivity.collectAsStateWithLifecycle()
+    var autoStartPermissionRequested by rememberSaveable { mutableStateOf(false) }
+    var autoModelsInstallAttempted by rememberSaveable { mutableStateOf(false) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
         if (result[Manifest.permission.RECORD_AUDIO] == true) {
             // Permission may return after the owner has already turned Voice Mode off.
-            if (vm.voiceModeEnabled.value && audioRuntime.asrInstalled && audioRuntime.wakeWordInstalled) {
-                audioVm.startListening(context)
-            } else if (vm.voiceModeEnabled.value) {
-                audioVm.setMessage("Microphone permission granted. Voice Mode চালু আছে; listening শুরু করতে Settings থেকে verified Whisper ও Wake Word model install করুন।")
+            if (vm.voiceModeEnabled.value) {
+                if (audioRuntime.asrInstalled && audioRuntime.wakeWordInstalled) {
+                    audioVm.startListening(context)
+                } else if (!audioRuntime.installing && !autoModelsInstallAttempted) {
+                    autoModelsInstallAttempted = true
+                    audioVm.installRequiredModels()
+                }
             }
         } else {
             audioVm.setMessage("মাইক্রোফোন অনুমতি না থাকায় voice listening শুরু হয়নি। Voice Mode OFF/ON করে আবার permission দিন।")
         }
     }
-    var autoStartPermissionRequested by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(voiceModeEnabled, audioRuntime.asrInstalled, audioRuntime.wakeWordInstalled) {
+    LaunchedEffect(
+        voiceModeEnabled,
+        audioRuntime.asrInstalled,
+        audioRuntime.wakeWordInstalled,
+        audioRuntime.installing
+    ) {
         if (!voiceModeEnabled) {
             autoStartPermissionRequested = false
+            autoModelsInstallAttempted = false
             if (listening) audioVm.stopListening(context)
             vm.stopVoiceOutput()
             return@LaunchedEffect
@@ -2903,7 +2914,11 @@ private fun ChatScreen(
         }
         autoStartPermissionRequested = true
         if (!audioRuntime.asrInstalled || !audioRuntime.wakeWordInstalled) {
-            audioVm.setMessage("Voice Mode চালু আছে, কিন্তু verified Whisper/Wake Word model install না হওয়া পর্যন্ত microphone auto-start হবে না। Settings থেকে voice models install করুন।")
+            if (!audioRuntime.installing && !autoModelsInstallAttempted) {
+                autoModelsInstallAttempted = true
+                audioVm.setMessage("Voice Mode-এর জন্য hash-verified Whisper ও Wake Word model স্বয়ংক্রিয়ভাবে install হচ্ছে…")
+                audioVm.installRequiredModels()
+            }
             return@LaunchedEffect
         }
         audioVm.startListening(context)
