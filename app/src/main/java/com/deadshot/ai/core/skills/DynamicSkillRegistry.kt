@@ -268,6 +268,10 @@ class DynamicSkillRegistry(
             manifest.riskClass.equals("CRITICAL", ignoreCase = true)
     }
 
+    @Synchronized
+    override fun requiredSensitivity(skillId: String): DataSensitivity? =
+        records[skillId]?.manifest?.dataSensitivity
+
     /**
      * A health check may suspend while an owner suspends or retires the Skill.
      * Never let a stale activation result overwrite that newer lifecycle decision.
@@ -427,4 +431,6 @@ interface DynamicSkillExecutionGate {
     fun isManaged(skillId: String): Boolean
     fun isActive(skillId: String): Boolean
     fun requiresOwnerApprovalPerExecution(skillId: String): Boolean
+    /** Minimum sensitivity declared by the Skill manifest; null for unmanaged/native Skills. */
+    fun requiredSensitivity(skillId: String): DataSensitivity? = null
 }
