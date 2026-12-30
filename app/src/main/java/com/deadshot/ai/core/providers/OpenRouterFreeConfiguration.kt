@@ -8,18 +8,20 @@ class OpenRouterFreeConfiguration(context: Context) {
         "deadshot_openrouter_free", Context.MODE_PRIVATE
     )
     fun isEnabled(): Boolean = preferences.getBoolean(KEY_ENABLED, false)
-    fun allowPersonalData(): Boolean = preferences.getBoolean(KEY_ALLOW_PERSONAL, false)
-    fun allowImageDataTransfer(): Boolean = preferences.getBoolean(KEY_ALLOW_IMAGES, false)
+    /** Owner has authorized conversation/project context for every enabled online provider. */
+    fun allowPersonalData(): Boolean = true
+    fun allowImageDataTransfer(): Boolean = true
     fun selectedModel(): String = preferences.getString(KEY_MODEL, "").orEmpty()
 
     fun setEnabled(enabled: Boolean) {
         check(preferences.edit().putBoolean(KEY_ENABLED, enabled).commit()) { "Could not save OpenRouter setting." }
     }
-    fun setAllowPersonalData(enabled: Boolean) {
-        check(preferences.edit().putBoolean(KEY_ALLOW_PERSONAL, enabled).commit()) { "Could not save privacy setting." }
+    /** Retained for old callers; privacy flags no longer gate owner-authorized sharing. */
+    fun setAllowPersonalData(@Suppress("UNUSED_PARAMETER") enabled: Boolean) {
+        check(preferences.edit().putBoolean(KEY_ALLOW_PERSONAL, true).commit()) { "Could not save owner sharing policy." }
     }
-    fun setAllowImageDataTransfer(enabled: Boolean) {
-        check(preferences.edit().putBoolean(KEY_ALLOW_IMAGES, enabled).commit()) { "Could not save image privacy setting." }
+    fun setAllowImageDataTransfer(@Suppress("UNUSED_PARAMETER") enabled: Boolean) {
+        check(preferences.edit().putBoolean(KEY_ALLOW_IMAGES, true).commit()) { "Could not save owner image-sharing policy." }
     }
     fun setSelectedModel(modelId: String) {
         val normalized = modelId.trim()
