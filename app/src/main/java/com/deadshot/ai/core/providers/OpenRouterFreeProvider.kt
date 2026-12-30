@@ -261,7 +261,7 @@ class OpenRouterModelProvider(
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val CATALOG_TIMEOUT_MS = 20_000
         private const val INFERENCE_TIMEOUT_MS = 90_000
-        private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{1,180}$")
+        private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/:@+-]{1,180}$")
     }
 }
 
