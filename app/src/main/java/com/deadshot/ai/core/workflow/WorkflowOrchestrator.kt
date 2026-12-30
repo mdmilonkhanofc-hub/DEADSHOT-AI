@@ -151,6 +151,18 @@ class WorkflowOrchestrator(
                 continue
             }
 
+            val missingDependencies = step.dependsOn.filter { results[it] == null }
+            if (missingDependencies.isNotEmpty()) {
+                val blocked = WorkflowStepResult(
+                    step.id,
+                    step.skillId,
+                    WorkflowStepStatus.BLOCKED,
+                    "Required dependency results are missing: ${missingDependencies.joinToString()}."
+                )
+                results[step.id] = blocked
+                onStep(blocked)
+                continue
+            }
             val dependencyResults = step.dependsOn.mapNotNull { results[it] }
             val failedDependency = dependencyResults.firstOrNull {
                 it.status !in setOf(
