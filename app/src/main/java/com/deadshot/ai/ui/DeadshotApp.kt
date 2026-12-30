@@ -4726,7 +4726,7 @@ private fun SettingsScreen(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "আপনার অনুমোদিত তথ্য AES-256-GCM/Android Keystore দিয়ে ফোনে encrypted থাকবে। নিজে Save না করলে কোনো memory তৈরি হয় না। Retrieved memory local model-এর জন্য; cloud/OpenRouter request-এ ব্যক্তিগত memory স্বয়ংক্রিয়ভাবে পাঠানো হয় না।",
+                        "আপনার অনুমোদিত memory ফোনে AES-256-GCM/Android Keystore দিয়ে encrypted থাকবে। Save করা memory প্রাসঙ্গিক হলে নির্বাচিত enabled AI provider-এর request context-এ যুক্ত হবে। API key, Keystore key বা authentication secret কখনো prompt-এ যোগ হবে না।",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(
@@ -5637,7 +5637,7 @@ class MemoryRuntimeViewModel(
                     mutableState.value = mutableState.value.copy(
                         draft = "",
                         busy = false,
-                        message = "Memory encrypted and stored locally. Retrieval is limited to local model requests."
+                        message = "Memory encrypted locally; relevant saved memory is included in requests sent to the selected enabled AI provider."
                     )
                     refresh()
                 }
