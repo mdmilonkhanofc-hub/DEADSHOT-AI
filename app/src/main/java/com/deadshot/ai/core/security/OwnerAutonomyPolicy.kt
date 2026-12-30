@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.security
 
 import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.domain.ActionRisk
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 
 /**
