@@ -181,6 +181,7 @@ fun rememberMotionIntensity(): Float {
             @Suppress("NewApi")
             runCatching {
                 powerManager.addThermalStatusListener(context.mainExecutor, thermalListener)
+                true
             }.getOrDefault(false)
         } else false
 

@@ -70,6 +70,7 @@ class AndroidSpeechOutput(
             tts.voices.orEmpty()
                 .filter { !it.isNetworkConnectionRequired && it.locale.language.equals(language.language, true) }
                 .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency }.thenBy { it.name })
+                .distinctBy { it.name }
                 .map { OfflineVoiceDescriptor(it.name, it.locale.toLanguageTag(), it.quality, it.latency) }
         }
 
@@ -85,9 +86,6 @@ class AndroidSpeechOutput(
         val normalized = text.trim()
         if (normalized.isBlank()) {
             return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Speech text is empty.")
-        }
-        if (normalized.length > MAX_SPEECH_CHARS) {
-            return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Speech text exceeds the safe limit.")
         }
         if (!characterId.matches(Regex("[a-z][a-z0-9._-]{1,63}")) ||
             !voiceProfileId.matches(Regex("[A-Za-z0-9._-]{1,80}")) ||
@@ -117,12 +115,22 @@ class AndroidSpeechOutput(
             onState(SpeechOutputState.ERROR)
             return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Invalid speech language.")
         }
+        // Android TTS engines impose a per-utterance input limit. Split long
+        // replies at natural boundaries rather than dropping the owner's answer.
+        val speechChunks = splitSpeechText(normalized, TextToSpeech.getMaxSpeechInputLength())
+        if (speechChunks.isEmpty()) {
+            return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Speech text is empty.")
+        }
 
         var rejectedByPlaybackGuard = false
         var startEventEmitted = false
         var terminalEventEmitted = false
         val eventLock = Any()
         val utteranceId = "deadshot-" + UUID.randomUUID().toString()
+        val chunkIds = speechChunks.indices.map { "$utteranceId-$it" }
+        val firstChunkId = chunkIds.first()
+        val finalChunkId = chunkIds.last()
+        val chunkIdSet = chunkIds.toSet()
         fun emitPlayback(phase: SpeechPlaybackPhase, voiceName: String? = null) {
             val shouldEmit = synchronized(eventLock) {
                 if (phase == SpeechPlaybackPhase.STARTED) {
@@ -160,6 +168,7 @@ class AndroidSpeechOutput(
             val voices = tts.voices.orEmpty()
                 .filter { !it.isNetworkConnectionRequired && it.locale.language.equals(locale.language, true) }
                 .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency }.thenBy { it.name })
+                .distinctBy { it.name }
             if (voices.isEmpty()) {
                 onState(SpeechOutputState.UNAVAILABLE)
                 return@withContext null
@@ -178,46 +187,54 @@ class AndroidSpeechOutput(
             val complete = CompletableDeferred<Boolean>()
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String) {
-                    if (id == utteranceId) {
+                    if (id == firstChunkId) {
                         onState(SpeechOutputState.SPEAKING)
                         emitPlayback(SpeechPlaybackPhase.STARTED, selected.name)
                     }
                 }
                 override fun onDone(id: String) {
-                    if (id == utteranceId && !complete.isCompleted) {
+                    if (id == finalChunkId && !complete.isCompleted) {
                         complete.complete(true)
                         emitPlayback(SpeechPlaybackPhase.COMPLETED, selected.name)
                     }
                 }
                 @Deprecated("Deprecated by Android; required for API compatibility.")
                 override fun onError(id: String) {
-                    if (id == utteranceId && !complete.isCompleted) {
+                    if (id in chunkIdSet && !complete.isCompleted) {
                         complete.complete(false)
                         emitPlayback(SpeechPlaybackPhase.FAILED, selected.name)
                     }
                 }
                 override fun onError(id: String, errorCode: Int) {
-                    if (id == utteranceId && !complete.isCompleted) {
+                    if (id in chunkIdSet && !complete.isCompleted) {
                         complete.complete(false)
                         emitPlayback(SpeechPlaybackPhase.FAILED, selected.name)
                     }
                 }
                 override fun onStop(id: String, interrupted: Boolean) {
-                    if (id == utteranceId && !complete.isCompleted) {
+                    if (id in chunkIdSet && !complete.isCompleted) {
                         complete.complete(false)
                         emitPlayback(SpeechPlaybackPhase.INTERRUPTED, selected.name)
                     }
                 }
             })
-            if (!playbackGuard()) {
-                rejectedByPlaybackGuard = true
-                onState(SpeechOutputState.IDLE)
-                return@withContext null
-            }
-            if (tts.speak(normalized, TextToSpeech.QUEUE_FLUSH, Bundle(), utteranceId) != TextToSpeech.SUCCESS) {
-                onState(SpeechOutputState.ERROR)
-                emitPlayback(SpeechPlaybackPhase.FAILED, selected.name)
-                return@withContext null
+            speechChunks.forEachIndexed { index, chunk ->
+                if (!playbackGuard()) {
+                    rejectedByPlaybackGuard = true
+                    complete.complete(false)
+                    runCatching { tts.stop() }
+                    onState(SpeechOutputState.IDLE)
+                    return@withContext null
+                }
+                val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                val status = tts.speak(chunk, queueMode, Bundle(), chunkIds[index])
+                if (status != TextToSpeech.SUCCESS) {
+                    complete.complete(false)
+                    runCatching { tts.stop() }
+                    onState(SpeechOutputState.ERROR)
+                    emitPlayback(SpeechPlaybackPhase.FAILED, selected.name)
+                    return@withContext null
+                }
             }
             selected to complete
         }
@@ -236,8 +253,11 @@ class AndroidSpeechOutput(
             )
         }
         val (voice, deferred) = started
+        val playbackTimeoutMillis = SPEECH_TIMEOUT_MS * speechChunks.size.toLong()
         val completed = try {
-            withTimeout(SPEECH_TIMEOUT_MS) { deferred.await() }
+            // Each bounded platform utterance receives its own timeout allowance;
+            // total reply length is not constrained by one global speech timeout.
+            withTimeout(playbackTimeoutMillis) { deferred.await() }
         } catch (cancelled: CancellationException) {
             withContext(Dispatchers.Main.immediate) { runCatching { tts.stop() } }
             if (!terminalEventEmitted) emitPlayback(SpeechPlaybackPhase.INTERRUPTED, voice.name)
@@ -266,26 +286,86 @@ class AndroidSpeechOutput(
         onState(SpeechOutputState.IDLE)
     }
 
+    private fun splitSpeechText(text: String, platformMaximum: Int): List<String> {
+        val maximum = platformMaximum.takeIf { it > 0 } ?: FALLBACK_UTTERANCE_CHARS
+        val chunks = ArrayList<String>()
+        var start = 0
+        while (start < text.length) {
+            var end = minOf(start + maximum, text.length)
+            if (end < text.length) {
+                val preferredBoundary = maxOf(
+                    text.lastIndexOfAny(charArrayOf('.', '!', '?', '।', '\n'), end - 1),
+                    text.lastIndexOf(' ', end - 1)
+                )
+                if (preferredBoundary >= start + maximum / 2) end = preferredBoundary + 1
+            }
+            val chunk = text.substring(start, end).trim()
+            if (chunk.isNotEmpty()) chunks += chunk
+            start = end
+            while (start < text.length && text[start].isWhitespace()) start++
+        }
+        return chunks
+    }
+
     private fun selectLockedVoice(
         voices: List<Voice>,
         characterId: String,
         locale: Locale,
         voiceProfileId: String
     ): Voice? {
+        // The two lead characters and six Board agents own the eight reserved
+        // voices. Debate-only experts reuse the appropriate lead voice; dynamic
+        // agents may claim only additional surplus voices.
+        val slotOwner = CharacterVoicePolicy.voiceSlotOwnerCharacterId(characterId)
+        val isDynamicAgent = CharacterVoicePolicy.isDynamicAgentCharacter(characterId)
+        if (slotOwner == null && !isDynamicAgent) return null
+        val reservedSlots = CharacterVoicePolicy.reservedVoiceSlotCount()
+        if (voices.size < reservedSlots) return null
+        if (isDynamicAgent && voices.size <= reservedSlots) return null
+
+        val lockProfileId = CharacterVoicePolicy.voiceLockProfileId(characterId, voiceProfileId)
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val key = voiceProfileId + ".voice"
-        val engineKey = voiceProfileId + ".engine"
-        val localeKey = voiceProfileId + ".locale"
+        releaseLegacyDebateVoiceLocks(prefs)
+        val key = lockProfileId + ".voice"
+        val engineKey = lockProfileId + ".engine"
+        val localeKey = lockProfileId + ".locale"
+        // Remove obsolete per-expert locks left by the former 18-voice policy.
+        // They are app-owned preferences and otherwise could reserve a surplus
+        // timbre or make the shared lead voice appear to be already claimed.
+        if (lockProfileId != voiceProfileId) {
+            prefs.edit()
+                .remove(voiceProfileId + ".voice")
+                .remove(voiceProfileId + ".engine")
+                .remove(voiceProfileId + ".locale")
+                .commit()
+        }
         val engine = tts.defaultEngine.orEmpty()
         val locked = prefs.getString(key, null)
         if (locked != null) {
             if (prefs.getString(engineKey, "") != engine ||
-                !prefs.getString(localeKey, "").equals(locale.toLanguageTag(), true)) return null
+                !prefs.getString(localeKey, "").equals(locale.toLanguageTag(), true) ||
+                isVoiceClaimedByAnotherProfile(prefs, key, locked, engine, locale.toLanguageTag())
+            ) return null
             return voices.firstOrNull { it.name == locked }
         }
-        val preferredIndex = CharacterVoicePolicy.preferredVoiceIndex(characterId, voices.size)
-            ?: return null
-        val selected = voices[preferredIndex]
+        val preferredIndex = slotOwner?.let {
+            CharacterVoicePolicy.preferredVoiceIndex(it, voices.size)
+        }
+        val selected = if (preferredIndex != null) {
+            voices[preferredIndex]
+        } else {
+            // Only explicitly registered dynamic agents may claim surplus voices.
+            // Unassigned built-in specialist/debate profiles remain silent instead
+            // of consuming an agent's dedicated voice.
+            voices.drop(reservedSlots).firstOrNull { candidate ->
+                !isVoiceClaimedByAnotherProfile(
+                    prefs, key, candidate.name, engine, locale.toLanguageTag()
+                )
+            } ?: return null
+        }
+        if (isVoiceClaimedByAnotherProfile(prefs, key, selected.name, engine, locale.toLanguageTag())) {
+            return null
+        }
         val saved = prefs.edit()
             .putString(key, selected.name)
             .putString(engineKey, engine)
@@ -293,6 +373,44 @@ class AndroidSpeechOutput(
             .commit()
         return selected.takeIf { saved }
     }
+
+    /**
+     * Older builds assigned separate locks to debate-only character profiles.
+     * Those identities now reuse Normal/Dark, so release their obsolete locks
+     * once before voice selection to keep genuinely surplus timbres available
+     * for newly registered dynamic agents.
+     */
+    private fun releaseLegacyDebateVoiceLocks(
+        preferences: android.content.SharedPreferences
+    ) {
+        val legacyProfiles = listOf(
+            "researcher", "historian", "technologist", "strategist", "skeptic",
+            "creator", "economist", "ethicist", "futurist", "verifier"
+        )
+        val editor = preferences.edit()
+        legacyProfiles.forEach { profile ->
+            val key = "voice.bn-BD.$profile"
+            editor.remove("$key.voice")
+                .remove("$key.engine")
+                .remove("$key.locale")
+        }
+        editor.apply()
+    }
+
+    private fun isVoiceClaimedByAnotherProfile(
+        preferences: android.content.SharedPreferences,
+        currentVoiceKey: String,
+        voiceName: String,
+        engine: String,
+        localeTag: String
+    ): Boolean = preferences.all.keys.asSequence()
+        .filter { it.endsWith(".voice") && it != currentVoiceKey }
+        .any { otherVoiceKey ->
+            val profileId = otherVoiceKey.removeSuffix(".voice")
+            preferences.getString(otherVoiceKey, null) == voiceName &&
+                preferences.getString("$profileId.engine", "") == engine &&
+                preferences.getString("$profileId.locale", "").equals(localeTag, true)
+        }
 
     /** Stops the active utterance; the TTS listener emits INTERRUPTED for its exact speaker. */
     fun stopPlayback() {
@@ -313,6 +431,6 @@ class AndroidSpeechOutput(
         private const val PREFS = "deadshot_offline_character_voice_locks"
         private const val INIT_TIMEOUT_MS = 20_000L
         private const val SPEECH_TIMEOUT_MS = 180_000L
-        private const val MAX_SPEECH_CHARS = 12_000
+        private const val FALLBACK_UTTERANCE_CHARS = 3_500
     }
 }

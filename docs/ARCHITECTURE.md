@@ -1,8 +1,8 @@
 # DEADSHOT AI Architecture
 
-**Current implementation:** `implementation/high-performance-unified-brain`  
-**Integration base:** `execution/three-phase-plan`  
-**Architecture status:** Source implementation in progress; phases accepted 0/3.
+**Canonical repository:** `mdmilonkhanofc-hub/DEADSHOT-AI`  
+**Current implementation branch:** `release/deadshot-finalization` (candidate for `main` after CI review)  
+**Architecture status:** Source implementation present; phases accepted 0/3.
 
 ## Operating model
 
@@ -58,7 +58,7 @@ Source presence is not device acceptance. Readiness labels such as integrated-no
 
 See [Unified High-Performance Brain implementation v2.0](UNIFIED_HIGH_PERFORMANCE_BRAIN_IMPLEMENTATION_BN_v2.md) for provider mapping, routing policy, streaming, parallelism, local model budget, Dynamic Skill lifecycle and known gaps.
 
-Current exact-head JVM tests, Gradle compile, APK assembly, Android instrumentation, provider credential validation, real quota/billing checks and Android 11+ physical-device acceptance have not been completed. Phase 1–3 source is consolidated in draft PR #6; all phases remain NOT ACCEPTED pending exact-head validation.
+CI run #72 on commit `7abb1ce60d95deb8a40df7b7350aabc1a6fae286` completed SDK/toolchain setup, pinned native source fetch, Python/model preparation and production Kotlin compilation. Debug APK packaging also completed. JVM test-source compilation then stopped on one missing `DataSensitivity` import in `OwnerScheduleOutcomePolicyTest.kt`; that import is corrected in the current follow-up commit and exact-head CI is being rerun. Android emulator instrumentation, SBOM generation, provider live-account/quota checks and Android 11+ physical-device acceptance remain outstanding. Phase 1–3 remain NOT ACCEPTED until their evidence gates are met.
 
 
 ## Owner-authorized data flow and file sizing

@@ -1,0 +1,364 @@
+package com.deadshot.ai.core.agent
+
+import com.deadshot.ai.core.skills.SkillRegistry
+
+enum class PersonalAgentMode { NORMAL, DARK }
+
+enum class AgentGenderPresentation { MALE }
+
+data class PersonalAgentSkill(
+    val id: String,
+    val name: String,
+    val description: String,
+    /** Exact production SkillRegistry ID. Null means the engine is not implemented yet. */
+    val backendSkillId: String? = null
+)
+
+data class PersonalAgentSkillGroup(
+    val id: String,
+    val title: String,
+    val description: String,
+    val skills: List<PersonalAgentSkill>
+)
+
+data class PersonalAgentProfile(
+    val id: String,
+    val displayName: String,
+    val mode: PersonalAgentMode,
+    val domain: String,
+    val summary: String,
+    val personality: String,
+    val boardroomStyle: String,
+    val avatarMonogram: String,
+    val avatarAccentArgb: Long,
+    val avatarArchetype: String,
+    /** Stable AndroidSpeechOutput profile key for this Agent's offline Bengali voice lock. */
+    val voiceCharacterId: String,
+    val inheritedAgentIds: List<String> = emptyList(),
+    val skillGroups: List<PersonalAgentSkillGroup>,
+    /** Exact parent backend SkillRegistry IDs permitted to cross the NORMAL → DARK boundary. */
+    val inheritedBackendSkillIds: Set<String> = emptySet(),
+    val genderPresentation: AgentGenderPresentation = AgentGenderPresentation.MALE,
+    val characterIdentityId: String = "personal-agent.$id",
+    val animationProfileId: String = "agent-motion.$id"
+) {
+    init {
+        require(id.matches(Regex("[a-z][a-z0-9_-]{1,31}")))
+        require(displayName.isNotBlank() && domain.isNotBlank())
+        require(avatarMonogram.isNotBlank() && voiceCharacterId.isNotBlank())
+        require(genderPresentation == AgentGenderPresentation.MALE) { "Personal Agents must use male character presentation." }
+        require(characterIdentityId.isNotBlank() && animationProfileId.isNotBlank())
+        require(skillGroups.isNotEmpty())
+        require(skillGroups.map { it.id }.distinct().size == skillGroups.size)
+        require(skillGroups.all { it.skills.isNotEmpty() })
+    }
+}
+
+enum class PersonalAgentAvailability { READY_WITH_LIMITS, PARTIALLY_CONNECTED, NEEDS_ENGINE_SETUP }
+
+/**
+ * Exactly six user-facing, single-owner agents.
+ *
+ * Debate characters and the sixteen backend specialist worker roles remain separate
+ * registries. A Personal Agent groups related skills; it is never one agent per skill.
+ * A null backendSkillId is intentionally visible as not implemented, never executable.
+ */
+object PersonalAgentCatalog {
+    private fun skill(id: String, name: String, description: String, backend: String? = null) =
+        PersonalAgentSkill(id, name, description, backend)
+
+    private fun group(id: String, title: String, description: String, vararg skills: PersonalAgentSkill) =
+        PersonalAgentSkillGroup(id, title, description, skills.toList())
+
+    private val normalAgentIds = listOf("nexa", "muse", "pulse")
+
+    val all: List<PersonalAgentProfile> = listOf(
+        PersonalAgentProfile(
+            id = "nexa",
+            displayName = "NEXA",
+            mode = PersonalAgentMode.NORMAL,
+            domain = "Personal Life & Device Operations",
+            summary = "ব্যক্তিগত দৈনন্দিন কাজ, ডিভাইস, সময়সূচি ও ব্যক্তিগত তথ্য ব্যবস্থাপনা।",
+            personality = "শান্ত, নির্ভরযোগ্য, সহায়ক, বাস্তবমুখী এবং কাজ শেষ হওয়ার প্রমাণে সতর্ক।",
+            boardroomStyle = "ব্যবহারযোগ্যতা, ব্যক্তিগত জীবনে প্রভাব, সময় বাঁচানো ও নিরাপদ বাস্তবায়নকে অগ্রাধিকার দেবে।",
+            avatarMonogram = "N",
+            avatarAccentArgb = 0xFF3B82F6,
+            avatarArchetype = "নীল-রূপালি, পরিষ্কার ও মানবিক Personal Operations avatar",
+            voiceCharacterId = "normal_n1",
+            skillGroups = listOf(
+                group("device", "Device & Phone Operations", "Owner-approved Android and device operations.",
+                    skill("android-control", "Android Device Control", "Supported no-root device actions.", "android_device_operator"),
+                    skill("app-control", "App & Screen Operations", "App navigation and screen-aware assistance; OS permissions required.", "android_device_operator"),
+                    skill("calls-messages", "Calls, SMS & Notifications", "Call, message and notification workflows. Dedicated integrations must be enabled.", null)
+                ),
+                group("personal", "Personal Productivity", "Tasks, reminders, schedules and daily routines.",
+                    skill("schedule", "Calendar & Reminders", "Personal scheduling and reminder workflows.", null),
+                    skill("routine", "Daily Routine Automation", "Owner-controlled repeatable personal routines.", "workflow_orchestrator"),
+                    skill("task", "Personal Task Management", "Break personal goals into bounded tasks.", "workflow_orchestrator")
+                ),
+                group("memory", "Personal Files & Memory", "Organize private information and recoverable project records.",
+                    skill("files", "File & Document Handling", "Local file/document workflows; supported formats only.", null),
+                    skill("memory", "Personal Knowledge & Project Memory", "Encrypted local project history and archive.", "project_memory_archivist")
+                )
+            )
+        ),
+        PersonalAgentProfile(
+            id = "muse",
+            displayName = "MUSE",
+            mode = PersonalAgentMode.NORMAL,
+            domain = "Creative & Content Intelligence",
+            summary = "তোমার নিজস্ব কনটেন্ট, গবেষণা, লেখা, ভিডিও ও সৃজনশীল কাজ।",
+            personality = "সৃজনশীল, কৌতূহলী, নান্দনিক, audience-aware এবং brand voice-এ ধারাবাহিক।",
+            boardroomStyle = "নতুন ধারণা, গল্প বলার শক্তি, দর্শকের অভিজ্ঞতা ও কনটেন্টের মৌলিকত্ব নিয়ে প্রস্তাব দেবে।",
+            avatarMonogram = "M",
+            avatarAccentArgb = 0xFFA855F7,
+            avatarArchetype = "বেগুনি-সোনালি Creative Intelligence holographic avatar",
+            voiceCharacterId = "normal_n2",
+            skillGroups = listOf(
+                group("research-writing", "Research & Writing", "Research-led planning and written content.",
+                    skill("research", "Content & Source Research", "Research and evidence-backed source collection.", "research_verification"),
+                    skill("strategy", "Content Strategy & Calendar", "Topic planning, audience angle and content calendar.", "documentary_story_architect"),
+                    skill("writing", "Scripts, Captions & Articles", "Narration, scripts and structured text artifacts.", "documentary_scriptwriter")
+                ),
+                group("visual", "Visual & Video Production", "Storyboard, motion, thumbnails and video projects.",
+                    skill("storyboard", "Storyboard & Visual Direction", "Narrative-to-scene planning.", "cinematic_storyboard_director"),
+                    skill("motion", "Motion Graphics", "Timeline-based visual composition.", "motion_graphics_typography"),
+                    skill("video", "Video Editing & Timeline", "Editable timeline and real preview/export.", "professional_video_editor"),
+                    skill("thumbnail", "Thumbnail & Metadata", "Truthful thumbnail and metadata variants.", "thumbnail_metadata_strategist")
+                ),
+                group("audio-quality", "Audio, Rights & Quality", "Voice, sound, licensing and final checks.",
+                    skill("voice", "Voiceover & Narration", "Offline narration rendering where a voice engine is ready.", "voice_director"),
+                    skill("sound", "Sound Design", "Audio mixing and sound-design receipts.", "sound_designer"),
+                    skill("rights", "Copyright & Asset Rights", "Asset provenance and licence audit.", "copyright_licensing_auditor"),
+                    skill("qa", "Content Quality Assurance", "Independent media and fact QA.", "documentary_quality_controller")
+                )
+            )
+        ),
+        PersonalAgentProfile(
+            id = "pulse",
+            displayName = "PULSE",
+            mode = PersonalAgentMode.NORMAL,
+            domain = "Social Media & Digital Presence",
+            summary = "তোমার নিজস্ব অনলাইন উপস্থিতি, সোশ্যাল প্ল্যাটফর্ম ও audience insights।",
+            personality = "যোগাযোগে দক্ষ, audience-aware, সংযত, বিশ্লেষণধর্মী এবং brand-safe।",
+            boardroomStyle = "Audience response, reach, engagement, platform fit ও online reputation-এর প্রভাব তুলে ধরবে।",
+            avatarMonogram = "P",
+            avatarAccentArgb = 0xFF06B6D4,
+            avatarArchetype = "সায়ান-নীল, সংযুক্ত নেটওয়ার্ক ও pulse-ring digital avatar",
+            voiceCharacterId = "normal_n3",
+            skillGroups = listOf(
+                group("social-accounts", "Social Account Operations", "Account-level operations for the owner's authorized accounts.",
+                    skill("accounts", "Account Management", "Authorized account setup and status; platform OAuth required.", null),
+                    skill("publishing", "Publishing & Scheduling", "Create, schedule and publish posts; no general social publishing adapter is currently registered.", null),
+                    skill("community", "Comments, Replies & DMs", "Read and reply to owner-approved comments/messages; connector not yet registered.", null)
+                ),
+                group("analytics-growth", "Audience Analytics & Growth", "Analyze channel metrics and plan measurable improvements.",
+                    skill("analytics", "Social & Channel Analytics", "Live authorized YouTube channel analytics.", "youtube_channel_analyst"),
+                    skill("audience", "Audience & Sentiment Analysis", "Analyze accessible audience feedback; direct social connector required.", null),
+                    skill("growth", "Growth & Competitor Strategy", "Evidence-led experiments and growth planning.", "youtube_channel_analyst")
+                ),
+                group("brand-presence", "Brand & Online Presence", "Consistent personal brand communication.",
+                    skill("brand", "Brand Voice & Reputation", "Keep personal communication consistent and owner-controlled.", "documentary_story_architect"),
+                    skill("monitor", "Trend & Competitor Monitoring", "Monitoring requires an approved live source.", null)
+                )
+            )
+        ),
+        PersonalAgentProfile(
+            id = "forge",
+            displayName = "FORGE",
+            mode = PersonalAgentMode.DARK,
+            domain = "Advanced Software & App Engineering",
+            summary = "Software architecture, coding, app development, integration, testing ও deployment-এর Advanced Engineering workspace.",
+            personality = "নির্ভুল, যুক্তিবাদী, পরীক্ষানির্ভর, implementation-focused এবং regression-aware।",
+            boardroomStyle = "Architecture, implementation feasibility, dependencies, test evidence ও maintainability নিয়ে কঠোর বিশ্লেষণ দেবে।",
+            avatarMonogram = "F",
+            avatarAccentArgb = 0xFF8B5CF6,
+            avatarArchetype = "অবসিডিয়ান-বেগুনি industrial engineering hologram",
+            voiceCharacterId = "dark_d1",
+            inheritedAgentIds = normalAgentIds,
+            inheritedBackendSkillIds = setOf(
+                "android_device_operator",
+                "workflow_orchestrator",
+                "project_memory_archivist",
+                "research_verification"
+            ),
+            skillGroups = listOf(
+                group("engineering", "Software Engineering", "Advanced engineering work; engine availability is checked independently.",
+                    skill("coding", "Full-Stack Coding", "Create, refactor and review application code; local code-edit/build engine is not yet registered.", null),
+                    skill("android-apps", "Android & Mobile App Development", "Android app implementation and device acceptance; dedicated build pipeline required.", null),
+                    skill("web-apps", "Web & Backend Application Development", "Frontend, backend and API implementation; dedicated runtime required.", null)
+                ),
+                group("architecture", "Architecture & Integration", "Design robust systems and service boundaries.",
+                    skill("architecture", "System & Database Architecture", "Architecture planning and data modeling.", "workflow_orchestrator"),
+                    skill("apis", "API & Repository Operations", "Owner-authorized GitHub repository, branch and file operations.", "github_repository"),
+                    skill("integration", "AI & Third-Party Integration", "Integrate approved connected capabilities.", "mcp_tool_gateway")
+                ),
+                group("quality", "Testing & Delivery", "Verification, regression control and release evidence.",
+                    skill("testing", "Debugging & Automated Testing", "Debug and run tests; local build/test engine required.", null),
+                    skill("delivery", "DevOps & Deployment", "Deployment pipeline operations; dedicated engine and credentials required.", null)
+                )
+            )
+        ),
+        PersonalAgentProfile(
+            id = "phantom",
+            displayName = "PHANTOM",
+            mode = PersonalAgentMode.DARK,
+            domain = "Cybersecurity & Digital Defense",
+            summary = "তোমার নিজের বা স্পষ্টভাবে অনুমোদিত সিস্টেমের নিরাপত্তা পরীক্ষা, threat analysis ও defense.",
+            personality = "সতর্ক, সন্দেহপ্রবণ, গোপনীয়তা-সচেতন, প্রমাণনির্ভর এবং risk-first।",
+            boardroomStyle = "Threat model, attack surface, exploitability, impact, mitigation এবং অনুমতির সীমানা যাচাই করবে।",
+            avatarMonogram = "PH",
+            avatarAccentArgb = 0xFFDC2626,
+            avatarArchetype = "কালো-ক্রিমসন defensive cyber guardian avatar",
+            voiceCharacterId = "dark_d2",
+            inheritedAgentIds = normalAgentIds,
+            inheritedBackendSkillIds = setOf(
+                "research_verification",
+                "project_memory_archivist"
+            ),
+            skillGroups = listOf(
+                group("assessment", "Authorized Security Assessment", "Security testing is restricted to owned or explicitly authorized targets.",
+                    skill("ethical-testing", "Ethical Hacking & Penetration Testing", "Permission-bound testing; dedicated pentest engine is not yet registered.", null),
+                    skill("vulnerability", "Vulnerability Assessment", "Validated vulnerability discovery and impact analysis; scanner adapter required.", null),
+                    skill("web-mobile-security", "Web & Mobile App Security", "Application security review; scanner/analysis engine required.", null)
+                ),
+                group("defense", "Threat Intelligence & Defense", "Detection, incident handling and hardening.",
+                    skill("network", "Network Security", "Network assessment and defense; authorized scanner required.", null),
+                    skill("forensics", "Digital Forensics & Malware Analysis", "Controlled forensic analysis; sandbox engine required.", null),
+                    skill("incident", "Incident Response & Hardening", "Evidence-led defensive response and remediation.", null)
+                )
+            )
+        ),
+        PersonalAgentProfile(
+            id = "atlas",
+            displayName = "ATLAS",
+            mode = PersonalAgentMode.DARK,
+            domain = "Advanced Systems & Automation",
+            summary = "Complex automation, multi-agent coordination, technical research ও system-level optimization.",
+            personality = "দূরদর্শী, পদ্ধতিগত, system-oriented, ধৈর্যশীল এবং dependency-aware।",
+            boardroomStyle = "সমগ্র architecture, system-wide trade-off, automation boundaries, resilience ও long-term impact একত্র করবে।",
+            avatarMonogram = "A",
+            avatarAccentArgb = 0xFF0F9D8A,
+            avatarArchetype = "টিল-সিলভার orbital systems architect hologram",
+            voiceCharacterId = "dark_d3",
+            inheritedAgentIds = normalAgentIds,
+            inheritedBackendSkillIds = setOf(
+                "android_device_operator",
+                "workflow_orchestrator",
+                "project_memory_archivist",
+                "research_verification",
+                "youtube_channel_analyst"
+            ),
+            skillGroups = listOf(
+                group("orchestration", "Complex Workflow & Multi-Agent Orchestration", "Coordinate dependencies and bounded execution.",
+                    skill("workflow", "Complex Workflow Automation", "Dependency-aware workflows, approvals and checkpoints.", "workflow_orchestrator"),
+                    skill("agents", "Multi-Agent Orchestration", "Coordinate the registered personal agents and specialist worker adapters.", "workflow_orchestrator"),
+                    skill("device", "Advanced Device Automation", "Owner-approved Android operations with OS permission boundaries.", "android_device_operator")
+                ),
+                group("systems", "Systems & Infrastructure", "System architecture, integrations and resource optimization.",
+                    skill("architecture", "System Architecture", "Plan resilient system boundaries.", "workflow_orchestrator"),
+                    skill("integrations", "API, MCP & Service Integration", "Owner-allowlisted connector tool execution.", "mcp_tool_gateway"),
+                    skill("memory", "System Knowledge & Project Memory", "Encrypted local project history and records.", "project_memory_archivist")
+                ),
+                group("intelligence", "Advanced Research & Analysis", "Technical research and evidence-aware decision support.",
+                    skill("research", "Technical Research", "Source-grounded scholarly retrieval.", "research_verification"),
+                    skill("browser", "Browser & Web Inspection", "Read-only HTTPS page inspection.", "browser_automation"),
+                    skill("data", "Advanced Data Analysis", "Structured analysis; specialized data connectors may be required.", null)
+                )
+            )
+        )
+    )
+
+    private val byId = all.associateBy { it.id }
+
+    init {
+        require(all.size == 6) { "DEADSHOT must expose exactly six Personal Agents." }
+        require(all.map { it.id }.distinct().size == 6) { "Personal Agent IDs must be unique." }
+        require(all.count { it.mode == PersonalAgentMode.NORMAL } == 3)
+        require(all.count { it.mode == PersonalAgentMode.DARK } == 3)
+        require(byId.keys == setOf("nexa", "muse", "pulse", "forge", "phantom", "atlas"))
+        require(all.all { it.genderPresentation == AgentGenderPresentation.MALE })
+        require(all.map { it.characterIdentityId }.distinct().size == all.size)
+        require(all.map { it.animationProfileId }.distinct().size == all.size)
+        require(all.map { it.voiceCharacterId }.distinct().size == all.size)
+        val normalProfiles = all.filter { it.mode == PersonalAgentMode.NORMAL }
+        val darkProfiles = all.filter { it.mode == PersonalAgentMode.DARK }
+        require(normalProfiles.all { it.inheritedAgentIds.isEmpty() && it.inheritedBackendSkillIds.isEmpty() }) {
+            "NORMAL Agents must never inherit capabilities."
+        }
+        val normalBackendIds = normalProfiles.flatMap { profile ->
+            profile.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }
+        }.toSet()
+        darkProfiles.forEach { profile ->
+            require(profile.inheritedAgentIds.all { parentId ->
+                byId[parentId]?.mode == PersonalAgentMode.NORMAL
+            }) { "DARK Agents may inherit only NORMAL Agent identities." }
+            require(profile.inheritedBackendSkillIds.all { it in normalBackendIds }) {
+                "A DARK Agent inherited a skill not declared by a NORMAL Agent."
+            }
+        }
+    }
+
+    fun find(id: String): PersonalAgentProfile? = byId[id]
+    fun forMode(mode: PersonalAgentMode): List<PersonalAgentProfile> = all.filter { it.mode == mode }
+
+    /** Runtime availability is derived only from real SkillRegistry entries. */
+    class Directory(
+        private val skills: SkillRegistry,
+        private val dynamicProfiles: () -> List<PersonalAgentProfile> = { emptyList() },
+        private val assignedSkillIds: (String) -> Set<String> = { emptySet() }
+    ) {
+        fun allAgents(): List<PersonalAgentProfile> = (PersonalAgentCatalog.all + dynamicProfiles()).distinctBy { it.id }.map(::decorate)
+        fun forMode(mode: PersonalAgentMode): List<PersonalAgentProfile> = allAgents().filter { it.mode == mode }
+        fun findAgent(id: String): PersonalAgentProfile? =
+            (PersonalAgentCatalog.find(id) ?: dynamicProfiles().firstOrNull { it.id == id })?.let(::decorate)
+        private fun decorate(profile: PersonalAgentProfile): PersonalAgentProfile {
+            val declared = profile.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }.toSet()
+            val additions = assignedSkillIds(profile.id).filter { it !in declared }.mapNotNull { id ->
+                skills.find(id)?.let { skill -> PersonalAgentSkill("auto-" + id.take(80), skill.displayName,
+                    "Auto-matched registered skill; execution remains gated by Sentinel and verification.", id) }
+            }
+            if (additions.isEmpty()) return profile
+            return profile.copy(skillGroups = profile.skillGroups + PersonalAgentSkillGroup(
+                "auto-assigned-${profile.id}", "Automatically Assigned Skills",
+                "Capability-matched registered skills.", additions))
+        }
+        fun availableBackendSkillIds(profile: PersonalAgentProfile): Set<String> {
+            val registered = skills.all().map { it.id }.toSet()
+            return resolve(profile, linkedSetOf()).filter { it in registered }.toSet()
+        }
+
+        fun availability(profile: PersonalAgentProfile): PersonalAgentAvailability {
+            val declared = resolveSkills(profile, linkedSetOf())
+            val connectedCount = declared.count { skill ->
+                skill.backendSkillId?.let { skills.find(it) != null } == true
+            }
+            return when {
+                connectedCount == 0 -> PersonalAgentAvailability.NEEDS_ENGINE_SETUP
+                connectedCount < declared.size -> PersonalAgentAvailability.PARTIALLY_CONNECTED
+                else -> PersonalAgentAvailability.READY_WITH_LIMITS
+            }
+        }
+
+        fun isSkillConnected(skill: PersonalAgentSkill): Boolean =
+            skill.backendSkillId?.let { skills.find(it) != null } == true
+
+        private fun resolve(profile: PersonalAgentProfile, visited: MutableSet<String>): List<String> =
+            resolveSkills(profile, visited).mapNotNull { it.backendSkillId }.distinct()
+
+        private fun resolveSkills(
+            profile: PersonalAgentProfile,
+            visited: MutableSet<String>
+        ): List<PersonalAgentSkill> {
+            if (!visited.add(profile.id)) return emptyList()
+            val own = profile.skillGroups.flatMap { it.skills }
+            val inherited = profile.inheritedAgentIds.flatMap { parentId ->
+                PersonalAgentCatalog.find(parentId)
+                    ?.let { resolveSkills(it, visited) }
+                    .orEmpty()
+                    .filter { skill -> skill.backendSkillId in profile.inheritedBackendSkillIds }
+            }
+            return own + inherited
+        }
+    }
+}

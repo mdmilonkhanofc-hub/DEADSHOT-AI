@@ -42,6 +42,10 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishCoordinator
 import com.deadshot.ai.core.agent.SkillBackedSpecialistWorkerAdapter
+import com.deadshot.ai.core.agent.PersonalAgentCatalog
+import com.deadshot.ai.core.agent.PersonalAgentCommandRouter
+import com.deadshot.ai.core.agent.PersonalAgentConversationRuntime
+import com.deadshot.ai.core.agent.EncryptedPersonalAgentMemoryStore
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.DataSensitivity
@@ -59,6 +63,8 @@ import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.SpeechOutputState
 import com.deadshot.ai.core.audio.AudioModelPackInstaller
+import com.deadshot.ai.core.audio.VoiceModeCommand
+import com.deadshot.ai.core.audio.VoiceModeStore
 import com.deadshot.ai.core.audio.DeadshotAudioSessionFactory
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.capability.CapabilityRegistry
@@ -149,6 +155,7 @@ class AppContainer(context: Context) {
         context.applicationContext, DeadshotDatabase::class.java, "deadshot-local.db"
     ).build()
     val connectivityMonitor = ConnectivityMonitor(context.applicationContext)
+    val voiceModeStore = VoiceModeStore(context.applicationContext)
     val offlineAsrRuntime = OfflineAsrRuntime(context.applicationContext)
     val audioModelPackInstaller = AudioModelPackInstaller(context.applicationContext)
     val narrationEngine = AndroidPlatformNarrationEngine(context.applicationContext)
@@ -244,7 +251,7 @@ class AppContainer(context: Context) {
         motionProfiles,
         professionalSkillMotionBindings
     )
-    private val creatorProjectsRoot = File(context.applicationContext.filesDir, "creator-projects")
+    val creatorProjectsRoot = File(context.applicationContext.filesDir, "creator-projects")
     val characterRegistry = CharacterRegistry()
     val characterModeStore = ConversationCharacterModeStore(
         context.applicationContext,
@@ -290,22 +297,23 @@ class AppContainer(context: Context) {
         BoardMeetingPlaybackSynchronizer(boardMeetingController)
     }
     private val chats = ChatRepository(database.messages())
+    val personalAgentMemoryStore = EncryptedPersonalAgentMemoryStore(context.applicationContext)
     private val notes = LocalNoteRepository(database.notes())
     val professionalSkillProfiles =
         ProfessionalSkillReadinessPolicy.applyAll(ProfessionalSkillCatalog.runtimeProfiles())
     private val creatorProjectProtector = AndroidKeystoreCreatorProjectDataProtector(
         alias = "deadshot.creator.v4.project-store.aes.v1"
     )
-    private val creatorTimelineProjectStore = CreatorTimelineProjectStore(
+    val creatorTimelineProjectStore = CreatorTimelineProjectStore(
         creatorProjectsRoot, creatorProjectProtector
     )
     private val creatorProjectHistoryStore = CreatorProjectHistoryStore(
         creatorProjectsRoot, creatorProjectProtector
     )
-    private val creatorPreviewArtifactStore = CreatorPreviewArtifactStore(
+    val creatorPreviewArtifactStore = CreatorPreviewArtifactStore(
         creatorProjectsRoot, creatorProjectProtector
     )
-    private val creatorPreviewApprovalStore = CreatorPreviewApprovalStore(
+    val creatorPreviewApprovalStore = CreatorPreviewApprovalStore(
         creatorProjectsRoot, creatorProjectProtector
     )
     /** Owner-approved final MP4 QA, immutable export persistence and ZIP packaging service. */
@@ -322,6 +330,7 @@ class AppContainer(context: Context) {
         creatorProjectsRoot, youtubePublishJobStore, youtubeApiClient
     )
     val professionalSkillRegistry = SkillRegistry()
+    val personalAgentDirectory = PersonalAgentCatalog.Directory(professionalSkillRegistry)
     val dynamicSkillRegistry = DynamicSkillRegistry(context.applicationContext, professionalSkillRegistry)
     val dynamicAgentRegistry = DynamicAgentRegistry(
         context.applicationContext,
@@ -613,6 +622,16 @@ class AppContainer(context: Context) {
         motionRuntime = motionRuntime,
         skillMotionBindings = professionalSkillMotionBindings
     )
+    val personalAgentCommandRouter = PersonalAgentCommandRouter(
+        directory = personalAgentDirectory,
+        workflowExecutor = commandDrivenWorkflowExecutor,
+        brain = masterBrain
+    )
+    val personalAgentConversationRuntime = PersonalAgentConversationRuntime(
+        router = personalAgentCommandRouter,
+        speech = speechOutput,
+        memory = personalAgentMemoryStore
+    )
 
     private val execution = ExecutionController(
         LocalCommandParser(), capabilityRegistry, SentinelPolicyGateway(), notes, database.receipts(), missionRuntime,
@@ -628,7 +647,9 @@ class AppContainer(context: Context) {
                 boardMeetingWorkerCoordinator = boardMeetingWorkerCoordinator,
                 boardRosterResolver = boardRosterResolver,
                 boardMeetingVerifier = boardMeetingVerifier,
-                speechOutput = speechOutput
+                speechOutput = speechOutput,
+                voiceModeStore = voiceModeStore,
+                characterRegistry = characterRegistry
 )
     }
     val settingsFactory = factory {
@@ -654,39 +675,71 @@ class AppContainer(context: Context) {
         installer = audioModelPackInstaller,
         asr = offlineAsrRuntime,
         onTranscript = { transcription ->
+            val conversationHistory = chats.fullConversationHistory()
             chats.add("user", transcription.text, "voice")
-            val requestedMode = characterModeStore.applyOwnerCommand(transcription.text)
-            if (requestedMode != null) {
-                val confirmation = requestedMode.confirmationBn +
-                    " এটি শুধু communication style বদলায়; tool permission বা execution authority বদলায় না।"
-                chats.add("assistant", confirmation, "character-mode")
-                speechOutput.speak(
-                    confirmation,
-                    languageTag = "bn-BD",
-                    characterId = requestedMode.characterId,
-                    voiceProfileId = requireNotNull(characterRegistry.find(requestedMode.characterId)).voiceProfileId
-                )
+            val requestedVoiceMode = VoiceModeCommand.parse(transcription.text)
+            if (requestedVoiceMode != null) {
+                check(voiceModeStore.setEnabled(requestedVoiceMode)) {
+                    "Voice mode preference could not be saved."
+                }
+                val confirmation = if (requestedVoiceMode) {
+                    "ভয়েস মোড চালু হয়েছে। মাইক্রোফোন চালু রাখতে Android permission ও verified voice model প্রয়োজন।"
+                } else {
+                    "ভয়েস মোড বন্ধ হয়েছে। এখন থেকে টেক্সটে কথোপকথন চলবে।"
+                }
+                chats.add("assistant", confirmation, "voice-mode")
+                if (requestedVoiceMode) {
+                    val profile = requireNotNull(characterRegistry.find(characterModeStore.mode.value.characterId))
+                    speechOutput.speak(
+                        confirmation,
+                        languageTag = "bn-BD",
+                        characterId = profile.characterId,
+                        voiceProfileId = profile.voiceProfileId,
+                        speakerId = profile.speakerId
+                    )
+                } else {
+                    speechOutput.stopPlayback()
+                }
                 confirmation
             } else {
-                val activeMode = characterModeStore.mode.value
-                val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
-                val answer = if (reply.requiresModel) {
-                    val screenContext = LiveScreenShareSession.assistantContext()
-                    commandDrivenWorkflowExecutor.handle(
-                        ownerCommand = transcription.text,
-                        screenContext = screenContext,
-                        sensitivity = DataSensitivity.PERSONAL,
-                        characterDirective = characterModeStore.personaDirective()
-                    ).text
-                } else reply.text
-                chats.add("assistant", answer, "voice-response")
-                speechOutput.speak(
-                    answer,
-                    languageTag = "bn-BD",
-                    characterId = activeMode.characterId,
-                    voiceProfileId = requireNotNull(characterRegistry.find(activeMode.characterId)).voiceProfileId
-                )
-                answer
+                val requestedMode = characterModeStore.applyOwnerCommand(transcription.text)
+                if (requestedMode != null) {
+                    val confirmation = requestedMode.confirmationBn +
+                        " এটি শুধু communication style বদলায়; tool permission বা execution authority বদলায় না।"
+                    chats.add("assistant", confirmation, "character-mode")
+                    val profile = requireNotNull(characterRegistry.find(requestedMode.characterId))
+                    speechOutput.speak(
+                        confirmation,
+                        languageTag = "bn-BD",
+                        characterId = requestedMode.characterId,
+                        voiceProfileId = profile.voiceProfileId,
+                        speakerId = profile.speakerId
+                    )
+                    confirmation
+                } else {
+                    val activeMode = characterModeStore.mode.value
+                    val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
+                    val answer = if (reply.requiresModel) {
+                        val screenContext = LiveScreenShareSession.assistantContext()
+                        commandDrivenWorkflowExecutor.handle(
+                            ownerCommand = transcription.text,
+                            screenContext = screenContext,
+                            sensitivity = DataSensitivity.PERSONAL,
+                            characterDirective = characterModeStore.personaDirective(),
+                            conversationHistory = conversationHistory
+                        ).text
+                    } else reply.text
+                    chats.add("assistant", answer, "voice-response")
+                    val profile = requireNotNull(characterRegistry.find(activeMode.characterId))
+                    speechOutput.speak(
+                        answer,
+                        languageTag = "bn-BD",
+                        characterId = activeMode.characterId,
+                        voiceProfileId = profile.voiceProfileId,
+                        speakerId = profile.speakerId
+                    )
+                    answer
+                }
             }
         }
     )

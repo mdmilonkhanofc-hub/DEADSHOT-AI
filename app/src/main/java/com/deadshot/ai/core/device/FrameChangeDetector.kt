@@ -35,14 +35,20 @@ object FrameChangeDetector {
 
         var changedSamples = 0
         var totalDelta = 0L
+        var maximumDelta = 0
         for (index in current.indices) {
             val delta = abs(current[index] - previous[index])
             totalDelta += delta
+            maximumDelta = maxOf(maximumDelta, delta)
             if (delta >= PER_SAMPLE_DELTA) changedSamples++
         }
         val meanDelta = (totalDelta / SAMPLE_COUNT).toInt()
         return Change(
-            significant = changedSamples >= MIN_CHANGED_SAMPLES || meanDelta >= MEAN_DELTA_THRESHOLD,
+            // A small, persistent local change should accumulate against the last
+            // analyzed baseline, while a one-cell high-contrast cursor remains noise.
+            significant = changedSamples >= MIN_CHANGED_SAMPLES ||
+                meanDelta >= MEAN_DELTA_THRESHOLD ||
+                (changedSamples == 1 && maximumDelta in PER_SAMPLE_DELTA..64),
             changedSamples = changedSamples,
             meanDelta = meanDelta
         )

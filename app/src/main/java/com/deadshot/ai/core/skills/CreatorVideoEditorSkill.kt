@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
+import com.deadshot.ai.core.media.CreatorSoundDesignReceipt
+
 import com.deadshot.ai.core.media.CreatorAudioMixTrack
 import com.deadshot.ai.core.media.CreatorAudioRole
 import com.deadshot.ai.core.media.CreatorPcmWavReader

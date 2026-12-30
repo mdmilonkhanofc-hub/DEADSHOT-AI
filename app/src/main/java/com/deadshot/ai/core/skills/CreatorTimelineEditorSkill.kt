@@ -243,6 +243,6 @@ class CreatorTimelineEditorSkill(
         val EXPECTED_PREVIEW_HASH = Regex("(?m)^EXPECTED_PREVIEW_SHA256:\\s*([a-fA-F0-9]{64})\\s*$")
         val HASH_LINE = Regex("(?m)^Timeline SHA-256:\\s*([a-fA-F0-9]{64})\\s*$")
         val PREVIEW_HASH_LINE = Regex("(?m)^Preview SHA-256:\\s*([a-fA-F0-9]{64})\\s*$")
-        val EDITS_JSON = Regex("(?s)^.*?^TIMELINE_EDITS_JSON:\\s*(\\{.*\\})\\s*$")
+        val EDITS_JSON = Regex("(?sm)^.*?^TIMELINE_EDITS_JSON:\\s*(\\{.*\\})\\s*$")
     }
 }

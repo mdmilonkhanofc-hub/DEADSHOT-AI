@@ -109,7 +109,7 @@ class GeminiModelProvider(
             try {
                 connection.requestMethod = "POST"
                 connection.connectTimeout = CONNECT_TIMEOUT_MS
-                connection.readTimeout = READ_TIMEOUT_MS
+                connection.readTimeout = INFERENCE_READ_TIMEOUT_MS
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setRequestProperty("x-goog-api-key", secret)
@@ -321,7 +321,8 @@ class GeminiModelProvider(
             "gemini-omni-flash-preview"
         )
         const val CONNECT_TIMEOUT_MS = 12_000
-        const val READ_TIMEOUT_MS = 90_000
+        // Per-read idle timeout, not a total generation or output-length cap.
+        const val INFERENCE_READ_TIMEOUT_MS = 5 * 60 * 1000
         const val MAX_ERROR_BYTES = 16_384
         val INPUT_TOKEN_FIELDS = listOf("total_input_tokens", "input_tokens", "prompt_tokens", "promptTokenCount")
         val OUTPUT_TOKEN_FIELDS = listOf("total_output_tokens", "output_tokens", "completion_tokens", "candidatesTokenCount")

@@ -49,7 +49,7 @@ class BrowserAutomationSkill(
     private companion object {
         const val MAX_TASK_CHARS = 8_000
         const val MAX_RESULT_CHARS = 12_500
-        val ACTION = Regex("(?im)^BROWSER_ACTION:\\s*(OPEN_AND_INSPECT|INSPECT_CURRENT)\\s*$")
+        val ACTION = Regex("(?im)^BROWSER_ACTION:\\s*([A-Z_]{1,32})\\s*$")
         val URL = Regex("(?im)^BROWSER_URL:\\s*(https://[^\\s]{1,2048})\\s*$")
     }
 }

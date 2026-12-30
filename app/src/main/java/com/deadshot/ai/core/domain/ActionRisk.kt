@@ -104,7 +104,7 @@ object ActionRiskPolicy {
     }
 
     private val SENSITIVE_INTENT = Regex(
-        """\b(publish(?:ed|ing)?|post(?:ed|ing)?|upload(?:ed|ing)?|schedule(?:d|ing)?|pay(?:ment)?|purchase(?:d)?|buy|transfer|send|share|grant|revoke|refund|reply to comment|change account|change password|create[_ ]branch|write[_ ]file|create[_ ]issue|create[_ ]pull[_ ]request|commit(?:ted|ting)?|push(?:ed|ing)?)\b"""
+        """\b(publish(?:ed|ing)?|post(?:ed|ing)?|upload(?:ed|ing)?|pay(?:ment)?|purchase(?:d)?|buy|transfer|send|share|grant|revoke|refund|reply to comment|change account|change password|create[_ ]branch|write[_ ]file|create[_ ]issue|create[_ ]pull[_ ]request|commit(?:ted|ting)?|push(?:ed|ing)?)\b"""
     )
     private val DESTRUCTIVE_INTENT = Regex(
         """\b(delete|deleted|deleting|remove|removed|erase|erased|overwrite|overwritten|uninstall|permanently delete)\b"""
@@ -113,7 +113,7 @@ object ActionRiskPolicy {
         """\b(do not|don't|dont|never|without|not to|avoid)\s+(?:[a-z]+\s+){0,3}(?:publish|post|upload|schedule|pay|purchase|buy|transfer|send|share|grant|revoke|delete|remove|erase|overwrite)\b"""
     )
     private val BENGALI_SENSITIVE_INTENT = Regex(
-        """(?:পাবলিশ|প্রকাশ কর|আপলোড|পোস্ট কর|শিডিউল কর|পেমেন্ট|পে কর|কিনে ফেল|ট্রান্সফার|টাকা পাঠা|পাঠিয়ে দাও|পাঠিয়ে দাও|শেয়ার|শেয়ার|কমেন্টের উত্তর|পাসওয়ার্ড বদল|পাসওয়ার্ড বদল|অ্যাকাউন্ট সেটিংস বদল|অনুমতি দাও)"""
+        """(?:পাবলিশ|প্রকাশ কর|আপলোড|পোস্ট কর|পেমেন্ট|পে কর|কিনে ফেল|ট্রান্সফার|টাকা পাঠা|পাঠিয়ে দাও|পাঠিয়ে দাও|শেয়ার|শেয়ার|কমেন্টের উত্তর|পাসওয়ার্ড বদল|পাসওয়ার্ড বদল|অ্যাকাউন্ট সেটিংস বদল|অনুমতি দাও)"""
     )
     private val BENGALI_DESTRUCTIVE_INTENT = Regex(
         """(?:ডিলিট|মুছে ফেল|মুছে দাও|স্থায়ীভাবে মুছে|স্থায়ীভাবে মুছে|ওভাররাইট|আনইনস্টল)"""
@@ -125,7 +125,7 @@ object ActionRiskPolicy {
         """(?i)\b(pay|purchase|buy|checkout|withdraw|deposit|donate|refund|subscribe|autopay)\b.{0,60}\b(now|bill|invoice|order|item|subscription|money|funds|bank|account)\b|\b(make|complete|process|execute|submit)\s+(?:a\s+)?payment\b|\b(send|transfer)\s+\\$?[0-9]+"""
     )
     private val UI_PAYMENT_SURFACE = Regex(
-        """(?i)\\b(payment|checkout|billing|invoice|order total|card details|bank transfer|wallet|pay now|refund)\\b|(?:পেমেন্ট|চেকআউট|বিল পরিশোধ|কার্ড নম্বর|অর্ডার টোটাল|বিকাশ|নগদ|রকেট)"""
+        """(?i)\b(payment|checkout|billing|invoice|order total|card details|bank transfer|wallet|pay now|refund)\b|(?:পেমেন্ট|চেকআউট|বিল পরিশোধ|কার্ড নম্বর|অর্ডার টোটাল|বিকাশ|নগদ|রকেট)"""
     )
     private val INFORMATIONAL_FINANCIAL_CONTEXT = Regex(
         """(?i)\b(search|research|read|explain|summarize|summary|describe|review|compare|analyze|analyse|find|look up|what is|how to|policy|guide|article|documentation|manual)\b"""
@@ -149,7 +149,7 @@ object ActionRiskPolicy {
         """\b(do not|don't|dont|never|without|not to|avoid)\s+(?:[a-z]+\s+){0,3}(?:pay(?:ment)?|purchase|buy|transfer|withdraw|deposit|donate|checkout|refund|send money)\b"""
     )
     private val MCP_PAYMENT_TOOL_NAME = Regex(
-        """(?i)\\b(pay|payment|purchase|checkout|charge|payout|refund|withdraw|deposit|banktransfer|wallettransfer|createpaymentintent)\\b"""
+        """(?i)\b(pay|payment|purchase|checkout|charge|payout|refund|withdraw|deposit|banktransfer|wallettransfer|createpaymentintent|adjustbalance|setbalance|updatebalance|creditbalance|debitbalance)\b"""
     )
     private val MCP_FINANCIAL_FIELD_TRANSFER = Regex(
         """(?i)\b(transfer|send|move|withdraw|deposit|charge|purchase|pay)\b.{0,120}\b(amount|currency|wallet|bank|balance|account balance|payment|invoice|price)\b|\b(amount|currency|wallet|bank|balance|account balance|payment|invoice|price)\b.{0,120}\b(transfer|send|move|withdraw|deposit|charge|purchase|pay)\b|(?:৳|\b(?:bdt|usd|taka)\b|টাকা|বিকাশ|নগদ|রকেট)"""

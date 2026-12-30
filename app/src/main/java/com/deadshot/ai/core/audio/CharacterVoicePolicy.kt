@@ -10,14 +10,13 @@ data class CharacterVoiceProsody(
     }
 }
 
+/**
+ * Eight dedicated offline Bangla voices are reserved for the two lead characters
+ * and the six speaking Board agents. Other specialist/debate profiles do not claim
+ * additional voices. Dynamic agents may use only surplus, unclaimed offline voices.
+ */
 object CharacterVoicePolicy {
-    /**
-     * The eight core identities have fixed voice slots. A slot that is not present
-     * on the installed offline TTS inventory returns null; it must never alias a
-     * different team member. Remaining general-purpose Debate profiles may use
-     * deterministic fallback selection outside the eight-member Board contract.
-     */
-    private val requiredDistinctSlots = mapOf(
+    private val requiredDistinctSlots = linkedMapOf(
         "normal" to 0,
         "dark" to 1,
         "normal_n1" to 2,
@@ -28,15 +27,30 @@ object CharacterVoicePolicy {
         "dark_d3" to 7
     )
 
+    // Debate-only expert profiles share one of the two lead timbres. They do
+    // not reserve extra voices and never take a voice assigned to one of the six agents.
+    private val sharedLeadVoiceOwners = mapOf(
+        "researcher" to "normal",
+        "historian" to "normal",
+        "technologist" to "normal",
+        "strategist" to "normal",
+        "skeptic" to "dark",
+        "creator" to "normal",
+        "economist" to "normal",
+        "ethicist" to "normal",
+        "futurist" to "normal",
+        "verifier" to "dark"
+    )
+
     fun preferredVoiceIndex(characterId: String, availableVoiceCount: Int): Int? {
         require(availableVoiceCount >= 0) { "Available offline voice count cannot be negative." }
         require(characterId.matches(Regex("[a-z][a-z0-9._-]{1,63}"))) {
             "Character ID is invalid."
         }
-        if (availableVoiceCount == 0) return null
-        val requiredSlot = requiredDistinctSlots[characterId]
-        if (requiredSlot != null) return requiredSlot.takeIf { it < availableVoiceCount }
-        return Math.floorMod(characterId.hashCode(), availableVoiceCount)
+        // Require the complete reserved inventory so no lead/agent silently
+        // falls back to another identity's voice on devices with fewer than 8 voices.
+        if (availableVoiceCount < requiredDistinctSlots.size) return null
+        return requiredDistinctSlots[characterId]
     }
 
     fun prosody(characterId: String): CharacterVoiceProsody = when (characterId) {
@@ -60,6 +74,24 @@ object CharacterVoicePolicy {
         "verifier" -> CharacterVoiceProsody(0.90f, 0.88f)
         else -> CharacterVoiceProsody(1.00f, 1.00f)
     }
+
+    fun hasDedicatedVoiceSlot(characterId: String): Boolean =
+        characterId in requiredDistinctSlots
+
+    fun voiceSlotOwnerCharacterId(characterId: String): String? =
+        characterId.takeIf { it in requiredDistinctSlots } ?: sharedLeadVoiceOwners[characterId]
+
+    fun voiceLockProfileId(characterId: String, requestedProfileId: String): String =
+        when (sharedLeadVoiceOwners[characterId]) {
+            "normal" -> "voice.bn-BD.normal"
+            "dark" -> "voice.bn-BD.dark"
+            else -> requestedProfileId
+        }
+
+    fun isDynamicAgentCharacter(characterId: String): Boolean =
+        characterId.startsWith("dynamic.")
+
+    fun reservedVoiceSlotCount(): Int = requiredDistinctSlots.size
 
     fun requiredVoiceSlots(): Map<String, Int> = requiredDistinctSlots.toMap()
 }

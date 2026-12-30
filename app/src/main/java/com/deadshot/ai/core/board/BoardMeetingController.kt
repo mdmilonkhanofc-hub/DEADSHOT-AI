@@ -491,6 +491,20 @@ class BoardMeetingController(
     fun get(id: String): BoardMeetingSession? = sessions[id]
 
     @Synchronized
+    fun matchesPlaybackIdentity(
+        meetingId: String,
+        characterId: String,
+        speakerId: String,
+        voiceProfileId: String
+    ): Boolean {
+        val session = sessions[meetingId] ?: return false
+        // A STARTED playback event precedes the active-speaker state and transcript turn.
+        // Check the canonical roster here; the synchronizer and beginMemberPlayback
+        // enforce the single-speaker transition and the member's assigned role.
+        return roster.matchesPlaybackIdentity(session.teamId, characterId, speakerId, voiceProfileId)
+    }
+
+    @Synchronized
     fun latestResumable(): BoardMeetingSession? =
         sessions.values.filter { it.status in ACTIVE_STATUSES }.maxByOrNull { it.updatedAtEpochMillis }
 

@@ -142,7 +142,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
             "Google needs renewed consent. Open DEADSHOT Security and reconnect YouTube."
         }
         accept(result.accessToken, result.grantedScopes)
-        token?.takeIf(String::isNotBlank)
+        return token?.takeIf(String::isNotBlank)
     }
 
     override suspend fun grantedScopes(): Set<String> = scopes

@@ -56,6 +56,21 @@ class CreatorTimelineProjectStore(
     }
 
     @Synchronized
+    fun listProjectIds(): List<String> {
+        return projectsDirectory.listFiles()
+            ?.asSequence()
+            ?.filter { directory ->
+                directory.isDirectory &&
+                    directory.name.matches(Regex("[A-Za-z0-9._-]{4,64}")) &&
+                    File(directory, CURRENT_FILE).let { it.isFile && it.length() > 0L }
+            }
+            ?.sortedByDescending { File(it, CURRENT_FILE).lastModified() }
+            ?.map { it.name }
+            ?.toList()
+            ?: emptyList()
+    }
+
+    @Synchronized
     fun listVersions(projectId: String): List<String> {
         val directory = versionDirectory(projectId)
         return directory.listFiles()

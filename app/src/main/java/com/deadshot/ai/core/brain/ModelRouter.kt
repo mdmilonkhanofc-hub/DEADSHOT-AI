@@ -40,7 +40,7 @@ class ModelRouter(
         inFlight.incrementAndGet()
         var lockAcquired = false
         var permitAcquired = false
-        try {
+        return try {
             // Lock the individual slot before taking a global permit so queued requests
             // for one slow provider cannot occupy all global permits and starve other slots.
             lock.lock()
@@ -101,7 +101,7 @@ class ModelRouter(
     fun providerFor(
         request: ModelRequest,
         providerId: String,
-        purpose: ProviderPurpose = ProviderPurpose.PRIMARY
+        purpose: ProviderPurpose = request.purpose
     ): ModelProvider? = providers.firstOrNull {
         it.id == providerId && isEligible(request, it, purpose)
     }

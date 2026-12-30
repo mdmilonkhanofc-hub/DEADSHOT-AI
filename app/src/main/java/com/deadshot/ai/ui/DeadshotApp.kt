@@ -82,6 +82,10 @@ import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.AudioModelPackInstaller
 import com.deadshot.ai.core.audio.AudioMonitoringPreferences
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
+import com.deadshot.ai.core.audio.VoiceModeCommand
+import com.deadshot.ai.core.audio.VoiceModeStore
+import com.deadshot.ai.core.audio.CharacterVoicePolicy
+import com.deadshot.ai.core.character.CharacterRegistry
 import com.deadshot.ai.core.data.ChatMessage
 import com.deadshot.ai.core.data.ChatRepository
 import com.deadshot.ai.core.execution.ExecutionController
@@ -101,7 +105,6 @@ import com.deadshot.ai.core.character.CharacterThemeCatalog
 import com.deadshot.ai.core.character.CharacterStatusColorTokens
 import com.deadshot.ai.core.character.AssistantCharacterMode
 import com.deadshot.ai.core.character.ConversationCharacterModeStore
-import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.motion.MotionEvent
 import com.deadshot.ai.core.motion.MotionEventType
 import com.deadshot.ai.core.motion.MotionRuntime
@@ -115,9 +118,10 @@ import com.deadshot.ai.core.providers.GroqAvailableModel
 import com.deadshot.ai.core.brain.ProviderHealthSnapshot
 import com.deadshot.ai.core.brain.BrainGroup
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ProviderPurpose
+
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ProviderMode
-import com.deadshot.ai.core.providers.ProviderPurpose
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
@@ -205,10 +209,9 @@ private enum class Destination(val title: String) {
     CHAT("Chat"), HISTORY("History"), SETTINGS("Settings")
 }
 
-private const val MAX_STREAMING_PREVIEW_CHARS = 12_000
 
 private enum class ContextualSurface(val title: String) {
-    NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio")
+    NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio"), CREATOR_STUDIO("Creator Studio"), PERSONAL_AGENTS("Personal Agent Center")
 }
 
 class ChatViewModel(
@@ -225,7 +228,9 @@ class ChatViewModel(
     private val boardMeetingWorkerCoordinator: BoardMeetingWorkerCoordinator,
     private val boardRosterResolver: BoardRosterResolver,
     private val boardMeetingVerifier: BoardMeetingVerifier,
-    private val speechOutput: AndroidSpeechOutput
+    private val speechOutput: AndroidSpeechOutput,
+    private val voiceModeStore: VoiceModeStore? = null,
+    private val characterRegistry: CharacterRegistry? = null
 ) : ViewModel() {
     val messages: StateFlow<List<ChatMessage>> = chats.observeRecent().stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
@@ -239,6 +244,7 @@ class ChatViewModel(
     val debateState = debateRuntime.state
     val characterMode = characterModeStore.mode
     val boardMeetings = boardMeetingController.sessionSnapshots
+    val voiceModeEnabled: StateFlow<Boolean> = voiceModeStore?.enabled ?: MutableStateFlow(false)
     private val mutableBusy = MutableStateFlow(false)
     private val mutableStreamingText = MutableStateFlow("")
     val streamingText = mutableStreamingText.asStateFlow()
@@ -353,6 +359,36 @@ class ChatViewModel(
                     }
                 }
             }
+        }
+    }
+
+    fun setVoiceModeEnabled(enabled: Boolean) {
+        val store = voiceModeStore ?: return
+        if (!store.setEnabled(enabled)) {
+            viewModelScope.launch {
+                chats.add("assistant", "Voice mode setting সংরক্ষণ করা যায়নি।", "voice-mode-error")
+            }
+            return
+        }
+        if (!enabled) speechOutput.stopPlayback()
+    }
+
+    fun stopVoiceOutput() {
+        speechOutput.stopPlayback()
+    }
+
+    private fun speakIfVoiceEnabled(text: String) {
+        if (voiceModeStore?.enabled?.value != true || text.isBlank()) return
+        val characterId = characterModeStore.mode.value.characterId
+        val profile = characterRegistry?.find(characterId)
+        viewModelScope.launch {
+            speechOutput.speak(
+                text = text,
+                languageTag = "bn-BD",
+                characterId = characterId,
+                voiceProfileId = profile?.voiceProfileId ?: characterId,
+                speakerId = profile?.speakerId ?: "speaker.$characterId"
+            )
         }
     }
 
@@ -996,8 +1032,27 @@ class ChatViewModel(
             val taskId = UUID.randomUUID().toString()
             activeTaskId = taskId
             try {
+                val conversationHistory = chats.fullConversationHistory()
                 chats.add("user", input, "chat")
                 motionRuntime.dispatch(MotionEvent(taskId, 1, MotionEventType.REQUEST_RECEIVED))
+
+                val requestedVoiceMode = VoiceModeCommand.parse(input)
+                if (requestedVoiceMode != null) {
+                    val store = voiceModeStore
+                        ?: error("Voice mode storage is not configured.")
+                    check(store.setEnabled(requestedVoiceMode)) {
+                        "Voice mode preference could not be saved."
+                    }
+                    val confirmation = if (requestedVoiceMode) {
+                        "ভয়েস মোড চালু হয়েছে। মাইক্রোফোনের জন্য Android permission ও verified voice model প্রয়োজন।"
+                    } else {
+                        "ভয়েস মোড বন্ধ হয়েছে। এখন থেকে টেক্সটে কথোপকথন চলবে।"
+                    }
+                    chats.add("assistant", confirmation, "voice-mode")
+                    if (requestedVoiceMode) speakIfVoiceEnabled(confirmation) else speechOutput.stopPlayback()
+                    motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
+                    return@launch
+                }
 
                 val requestedCharacterMode = characterModeStore.applyOwnerCommand(input)
                 if (requestedCharacterMode != null) {
@@ -1138,10 +1193,13 @@ class ChatViewModel(
                         screenContext = screenContext,
                         sensitivity = DataSensitivity.PERSONAL,
                         characterDirective = characterModeStore.personaDirective(),
+                        conversationHistory = conversationHistory,
                         onStream = { chunk ->
-                            if (streamedResponse.length < MAX_STREAMING_PREVIEW_CHARS) {
-                                val remaining = MAX_STREAMING_PREVIEW_CHARS - streamedResponse.length
-                                streamedResponse.append(chunk.take(remaining))
+                            if (chunk.isNotEmpty()) {
+                                streamedResponse.append(chunk)
+                                // Keep the full live response. Provider and model-native
+                                // context limits remain authoritative; this preview must not
+                                // silently stop at an app-imposed character count.
                                 mutableStreamingText.value = streamedResponse.toString()
                             }
                         }
@@ -1151,6 +1209,7 @@ class ChatViewModel(
                     "assistant", answer,
                     if (reply.verified) "verified-local-execution" else "assistant-response"
                 )
+                speakIfVoiceEnabled(answer)
                 mutableStreamingText.value = ""
                 if (reply.verified) {
                     motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.VERIFICATION_STARTED))
@@ -1657,8 +1716,8 @@ class ProviderSettingsViewModel(
         val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         val memory = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
         mutableState.value = mutableState.value.copy(
-            localModelInstalled = localRuntime.isQwen35Installed,
-            localModelLoaded = localRuntime.isQwen35Loaded,
+            localModelInstalled = localRuntime.isQwen25Installed,
+            localModelLoaded = localRuntime.isModelLoaded,
             localModelName = localRuntime.selectedModelDisplayName,
             localAvailableRamBytes = memory.availMem
         )
@@ -1669,12 +1728,12 @@ class ProviderSettingsViewModel(
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(
                 localModelBusy = true,
-                message = "Qwen3.5-2B text model downloading; no model is bundled in the APK."
+                message = "Qwen2.5-1.5B text model downloading; no model is bundled in the APK."
             )
             try {
-                runCatchingCancellable { localRuntime.downloadQwen35MasterBrainBundle() }
+                runCatchingCancellable { localRuntime.downloadQwen25MasterBrainBundle() }
                     .onSuccess {
-                        mutableState.value = mutableState.value.copy(message = "Qwen3.5-2B GGUF downloaded and SHA-256 verified in app-private storage.")
+                        mutableState.value = mutableState.value.copy(message = "Qwen2.5-1.5B GGUF downloaded and SHA-256 verified in app-private storage.")
                         refreshLocalModel()
                     }
                     .onFailure {
@@ -1983,6 +2042,8 @@ fun DeadshotApp(container: AppContainer) {
                             mcpVm = mcpSettings,
                             onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
                             onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO },
+                            onOpenCreatorStudio = { contextualSurface = ContextualSurface.CREATOR_STUDIO },
+                            onOpenPersonalAgents = { contextualSurface = ContextualSurface.PERSONAL_AGENTS },
                             dashboard = dashboard,
                             onRefreshDashboard = {
                                 dashboardRefresh += 1
@@ -1998,6 +2059,8 @@ fun DeadshotApp(container: AppContainer) {
                             Modifier.padding(padding)
                         )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
+                        ContextualSurface.CREATOR_STUDIO -> CreatorStudioScreen(container, Modifier.padding(padding))
+                        ContextualSurface.PERSONAL_AGENTS -> PersonalAgentCenterScreen(container, Modifier.padding(padding))
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
@@ -2648,8 +2711,8 @@ private fun SystemDashboardCard(
                         )
                         DashboardPhaseRow(
                             "03 · Bengali voice and perception",
-                            "Whisper ASR: ${if (audio.asrInstalled) "installed" else "missing"} · Wake-word: ${if (audio.wakeWordInstalled) "installed" else "missing"} · Silero VAD: ${if (audio.sileroInstalled) "installed" else "not installed"} · bn-BD offline voices: ${audio.banglaOfflineVoices.size} · microphone: ${if (listening) "active" else "stopped"}",
-                            if (audio.asrInstalled && audio.wakeWordInstalled && audio.sileroInstalled && audio.banglaOfflineVoices.isNotEmpty()) "Voice prerequisites ready" else "Voice setup incomplete",
+                            "Whisper ASR: ${if (audio.asrInstalled) "installed" else "missing"} · Wake-word: ${if (audio.wakeWordInstalled) "installed" else "missing"} · Silero VAD: ${if (audio.sileroInstalled) "installed" else "not installed"} · bn-BD offline voices: ${audio.banglaOfflineVoices.size}/${CharacterVoicePolicy.requiredVoiceSlots().size} unique character slots · microphone: ${if (listening) "active" else "stopped"}",
+                            if (audio.asrInstalled && audio.wakeWordInstalled && audio.sileroInstalled && audio.banglaOfflineVoices.size >= CharacterVoicePolicy.requiredVoiceSlots().size) "Voice prerequisites ready" else "Voice setup incomplete",
                             DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
@@ -2790,6 +2853,8 @@ private fun ChatScreen(
     mcpVm: McpServerSettingsViewModel,
     onOpenBrowser: () -> Unit,
     onOpenStudio: () -> Unit,
+    onOpenCreatorStudio: () -> Unit,
+    onOpenPersonalAgents: () -> Unit,
     dashboard: DashboardReadiness,
     onRefreshDashboard: () -> Unit
 ) {
@@ -2805,15 +2870,64 @@ private fun ChatScreen(
     val memoryRuntime by memoryVm.state.collectAsStateWithLifecycle()
     val mcpRuntime by mcpVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
+    val voiceModeEnabled by vm.voiceModeEnabled.collectAsStateWithLifecycle()
     val network by vm.connectivity.collectAsStateWithLifecycle()
+    var autoStartPermissionRequested by rememberSaveable { mutableStateOf(false) }
+    var autoModelsInstallAttempted by rememberSaveable { mutableStateOf(false) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
         if (result[Manifest.permission.RECORD_AUDIO] == true) {
-            audioVm.startListening(context)
+            // Permission may return after the owner has already turned Voice Mode off.
+            if (vm.voiceModeEnabled.value) {
+                if (audioRuntime.asrInstalled && audioRuntime.wakeWordInstalled) {
+                    audioVm.startListening(context)
+                } else if (!audioRuntime.installing && !autoModelsInstallAttempted) {
+                    autoModelsInstallAttempted = true
+                    audioVm.installRequiredModels()
+                }
+            }
         } else {
-            audioVm.setMessage("মাইক্রোফোন অনুমতি না থাকায় voice listening শুরু হয়নি।")
+            audioVm.setMessage("মাইক্রোফোন অনুমতি না থাকায় voice listening শুরু হয়নি। Voice Mode OFF/ON করে আবার permission দিন।")
         }
+    }
+    LaunchedEffect(
+        voiceModeEnabled,
+        audioRuntime.asrInstalled,
+        audioRuntime.wakeWordInstalled,
+        audioRuntime.installing
+    ) {
+        if (!voiceModeEnabled) {
+            autoStartPermissionRequested = false
+            autoModelsInstallAttempted = false
+            if (listening) audioVm.stopListening(context)
+            vm.stopVoiceOutput()
+            return@LaunchedEffect
+        }
+        if (listening) return@LaunchedEffect
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            if (!autoStartPermissionRequested) {
+                autoStartPermissionRequested = true
+                val requested = buildList {
+                    add(Manifest.permission.RECORD_AUDIO)
+                    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                }.toTypedArray()
+                microphonePermissionLauncher.launch(requested)
+            }
+            return@LaunchedEffect
+        }
+        autoStartPermissionRequested = true
+        if (!audioRuntime.asrInstalled || !audioRuntime.wakeWordInstalled) {
+            if (!audioRuntime.installing && !autoModelsInstallAttempted) {
+                autoModelsInstallAttempted = true
+                audioVm.setMessage("Voice Mode-এর জন্য hash-verified Whisper ও Wake Word model স্বয়ংক্রিয়ভাবে install হচ্ছে…")
+                audioVm.installRequiredModels()
+            }
+            return@LaunchedEffect
+        }
+        audioVm.startListening(context)
     }
     val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
     val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
@@ -2932,10 +3046,9 @@ private fun ChatScreen(
             )
             BoardRoomPanel(vm = vm, sessions = boardSessions, characterMode = characterMode)
 
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 TextButton(onClick = onOpenBrowser) {
                     Icon(Icons.Default.Language, contentDescription = null)
@@ -2946,6 +3059,12 @@ private fun ChatScreen(
                     Icon(Icons.Default.Description, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text("Open Document Studio")
+                }
+                TextButton(onClick = onOpenCreatorStudio, modifier = Modifier.testTag("open-creator-studio")) {
+                    Text("Creator Studio")
+                }
+                TextButton(onClick = onOpenPersonalAgents, modifier = Modifier.testTag("open-personal-agent-center")) {
+                    Text("Personal Agent Center")
                 }
             }
             if (motion != MotionState.IDLE) {
@@ -3071,25 +3190,14 @@ private fun ChatScreen(
                     IconButton(
                         enabled = listening || !busy,
                         onClick = {
-                            if (listening) {
-                                audioVm.stopListening(context)
-                            } else if (
-                                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                PackageManager.PERMISSION_GRANTED
-                            ) {
-                                audioVm.startListening(context)
-                            } else {
-                                val requested = buildList {
-                                    add(Manifest.permission.RECORD_AUDIO)
-                                    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-                                }.toTypedArray()
-                                microphonePermissionLauncher.launch(requested)
-                            }
+                            // One state transition drives the permission/service lifecycle
+                            // in LaunchedEffect, preventing duplicate foreground-service starts.
+                            vm.setVoiceModeEnabled(!voiceModeEnabled)
                         }
                     ) {
                         Icon(
-                            if (listening) Icons.Default.MicOff else Icons.Default.Mic,
-                            contentDescription = if (listening) "Stop voice listening" else "Start voice listening"
+                            if (voiceModeEnabled) Icons.Default.MicOff else Icons.Default.Mic,
+                            contentDescription = if (voiceModeEnabled) "Turn voice mode off" else "Turn voice mode on"
                         )
                     }
                     OutlinedTextField(
@@ -3213,7 +3321,7 @@ private fun MotionStatusCard(state: MotionState, source: String) {
                         val orbit = radius * 0.9f
                         drawCircle(color.copy(alpha = 0.4f), radius * 0.32f, center)
                         for (index in 0 until 3) {
-                            val phase = Math.toRadians(turn * 0.8f + index * 120f)
+                            val phase = Math.toRadians((turn * 0.8f + index * 120f).toDouble())
                             val point = Offset(
                                 center.x + kotlin.math.cos(phase).toFloat() * orbit,
                                 center.y + kotlin.math.sin(phase).toFloat() * orbit
@@ -4617,7 +4725,7 @@ private fun SettingsScreen(
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         item {
             MotionEntrance(key = "settings-panel-09", durationMillis = 460L) {
-            Text("Local Master Brain · Qwen3.5-2B", style = MaterialTheme.typography.titleLarge)
+            Text("Local Master Brain · Qwen2.5-1.5B", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -4625,7 +4733,7 @@ private fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        if (state.localModelInstalled) "Installed · " + state.localModelName else "Qwen3.5-2B text model not installed",
+                        if (state.localModelInstalled) "Installed · " + state.localModelName else "Qwen2.5-1.5B text model not installed",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (state.localModelInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -4801,13 +4909,17 @@ private fun SettingsScreen(
                         color = if (audioState.sileroInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        if (audioState.banglaOfflineVoices.isNotEmpty()) {
-                            "Offline Bengali TTS voices: " + audioState.banglaOfflineVoices.joinToString()
-                        } else {
-                            "Offline Bengali TTS voice পাওয়া যায়নি। Android Text-to-Speech settings-এ Bengali offline voice install করুন।"
+                        when {
+                            audioState.banglaOfflineVoices.size >= CharacterVoicePolicy.requiredVoiceSlots().size ->
+                                "Offline Bengali TTS voices: " + audioState.banglaOfflineVoices.joinToString()
+                            audioState.banglaOfflineVoices.isNotEmpty() ->
+                                "Offline Bengali TTS voices: " + audioState.banglaOfflineVoices.joinToString() +
+                                    ". আটটি আলাদা offline Bangla voice দরকার: Normal, Dark এবং ছয় agent (N1/N2/N3, D1/D2/D3)। আটটির কম থাকলে কোনো agent অন্য agent-এর voice পাবে না। Android TTS settings থেকে আরও Bengali offline voice install করুন।"
+                            else ->
+                                "Offline Bengali TTS voice পাওয়া যায়নি। Android Text-to-Speech settings-এ Bengali offline voice install করুন।"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (audioState.banglaOfflineVoices.isNotEmpty()) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (audioState.banglaOfflineVoices.size >= CharacterVoicePolicy.requiredVoiceSlots().size) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
                         onClick = { audioVm.installRequiredModels() },
@@ -5297,6 +5409,7 @@ private fun OrbCanvas(
     )
     val coreShell = Color(characterTheme.surfaceArgb)
     val coreHighlight = Color(characterTheme.elevatedSurfaceArgb)
+    val orbOnSurface = MaterialTheme.colorScheme.onSurface
     Canvas(Modifier.size(148.dp).semantics {
         contentDescription = when (audioMode) {
             AudioUiMode.LISTENING -> "DEADSHOT শুনছে"
@@ -5367,7 +5480,7 @@ private fun OrbCanvas(
                 style = Stroke(width = radius * 0.022f, cap = StrokeCap.Round)
             )
             drawArc(
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f),
+                color = orbOnSurface.copy(alpha = 0.32f),
                 startAngle = 28f,
                 sweepAngle = 38f,
                 useCenter = false,
@@ -5420,8 +5533,8 @@ private fun OrbCanvas(
 
         val coreBrush = Brush.radialGradient(
             colors = listOf(
-                MaterialTheme.colorScheme.onSurface,
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+                orbOnSurface,
+                orbOnSurface.copy(alpha = 0.92f),
                 color.copy(alpha = 0.92f),
                 coreHighlight
             ),
@@ -5436,7 +5549,7 @@ private fun OrbCanvas(
             style = Stroke(width = radius * 0.020f)
         )
         drawCircle(brush = coreBrush, radius = radius * 0.245f * scale, center = center)
-        drawCircle(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), radius * 0.046f * scale,
+        drawCircle(orbOnSurface.copy(alpha = 0.78f), radius * 0.046f * scale,
             Offset(center.x - radius * 0.10f, center.y - radius * 0.12f))
     }
 }

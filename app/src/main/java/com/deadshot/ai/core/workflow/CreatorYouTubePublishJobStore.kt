@@ -153,6 +153,9 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         val job = get(id) ?: throw IOException("Publish job not found.")
         require(job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_PENDING &&
             job.visibility != CreatorYouTubeVisibility.PRIVATE)
+        require(job.lastError.isNullOrBlank()) {
+            "Visibility outcome is uncertain; reconcile the live YouTube channel state before marking the job published."
+        }
         val receipt = job.approval ?: throw IllegalStateException("Fresh visibility approval required.")
         require(receipt.matches(job.videoSha256, job.metadataSha256, job.visibility))
         return job.copy(state = CreatorYouTubeJobState.PUBLISHED,
@@ -212,7 +215,7 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         } finally {
             encrypted.fill(0)
         }
-        try {
+        return try {
             require(plaintext.size <= MAX_JOB_PLAINTEXT_BYTES) {
                 "YouTube publish-job data exceeds the allowed size."
             }

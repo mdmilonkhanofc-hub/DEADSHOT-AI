@@ -14,9 +14,9 @@ class FastDecisionEngineTest {
         )
     }
 
-    @Test fun localModelWinsEvenWhenOnlineIsAvailable() {
+    @Test fun enabledOnlineProviderIsPreferredWhenConnectivityIsHealthy() {
         assertEquals(
-            FastDecisionRoute.LOCAL_MODEL,
+            FastDecisionRoute.ONLINE_MODEL,
             engine.classify(ConnectivityState.ONLINE_READY, true, true, false).route
         )
     }

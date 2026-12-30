@@ -13,13 +13,28 @@ class ProfessionalSkillCatalogTest {
 
     @Test fun profilesAreUniqueAndNotMisreportedAsLiveSkills() {
         val profiles = ProfessionalSkillCatalog.all()
-        assertEquals(21, profiles.size)
+        assertEquals(26, profiles.size)
         assertEquals(profiles.size, profiles.map { it.id }.toSet().size)
         assertTrue(profiles.any { it.id == "creator_timeline_editor" })
         assertTrue(profiles.all { it.readiness == SkillReadiness.SPECIFIED_ONLY })
         assertTrue(ProfessionalSkillCatalog.runtimeProfiles().all {
             it.readiness == SkillReadiness.SPECIFIED_ONLY
         })
+    }
+
+    @Test fun everyProfileHasAnExplicitNonOverlappingReadinessClassification() {
+        val integrated = ProfessionalSkillReadinessPolicy.engineIntegratedIds
+        val textOnly = ProfessionalSkillReadinessPolicy.modelAssistedTextOnlyIds
+        assertEquals(23, integrated.size)
+        assertEquals(3, textOnly.size)
+        assertTrue(integrated.intersect(textOnly).isEmpty())
+        assertEquals(26, (integrated + textOnly).size)
+        assertTrue((integrated + textOnly).all { id ->
+            ProfessionalSkillCatalog.find(id) != null
+        })
+        val runtime = ProfessionalSkillReadinessPolicy.applyAll()
+        assertEquals(23, runtime.count { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED })
+        assertEquals(3, runtime.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
 
     @Test fun productionRolesCarryConcreteEngineAndQualityRequirements() {

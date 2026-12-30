@@ -215,7 +215,7 @@ class CreatorProjectHistoryStore(
         } finally {
             encrypted.fill(0)
         }
-        try {
+        return try {
             val project = fromJson(JSONObject(String(plaintext, Charsets.UTF_8)))
             require(project.id == file.nameWithoutExtension) {
                 "Creator project record identity does not match its file name."
@@ -242,7 +242,7 @@ class CreatorProjectHistoryStore(
         } finally {
             encrypted.fill(0)
         }
-        try {
+        return try {
             val wrapper = JSONObject(String(plaintext, Charsets.UTF_8))
             val version = CreatorProjectVersion(
                 id = wrapper.getString("version_id"),

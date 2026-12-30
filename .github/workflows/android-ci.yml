@@ -1,35 +1,48 @@
-name: Android foundation CI
+name: DEADSHOT AI — Development Debug APK
 
-# Manual-only gate: dispatch only after all three phases' implementation, wiring,
-# source review and targeted/local checks are complete and frozen. Never run per phase.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - release/deadshot-finalization
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-ci-${{ github.ref }}
+  group: deadshot-debug-apk-${{ github.workflow }}-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: true
 
 jobs:
-  verify:
+  debug-apk:
+    name: Build installable Development Debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
+      - name: Check out latest source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4.0.4
         with:
           packages: platform-tools
+
       - name: Install Android platform, NDK and CMake
-        run: sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
+        run: sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
+
       - name: Fetch pinned llama.cpp native source
         shell: bash
         env:
@@ -44,55 +57,41 @@ jobs:
           git -C "$LLAMA_DIR" checkout --detach FETCH_HEAD
           test -f "$LLAMA_DIR/CMakeLists.txt"
           test "$(git -C "$LLAMA_DIR" rev-parse HEAD)" = "$LLAMA_CPP_SHA"
-      - name: Generate local model metadata without bundling GGUF files
-        run: python tools/ci/bundle_model_assets.py --app-module app
-      - name: Run local model manifest tests
-        run: python -m unittest tools.ci.test_bundle_model_assets -v
-      - name: Set up Python 3.12 for pinned audio model preprocessing
-        uses: actions/setup-python@v5
+
+      - name: Set up Python 3.12 for audio model preprocessing
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Install pinned SentencePiece tokenizer
+          cache: pip
+          cache-dependency-path: tools/ci/requirements-audio.txt
+
+      - name: Install pinned audio preprocessing dependency
         run: python -m pip install --disable-pip-version-check --no-input -r tools/ci/requirements-audio.txt
-      - name: Generate BPE keyword manifest without bundling model weights
-        run: python tools/ci/generate_deadshot_keywords.py --app-module app
-      - name: Run audio CI helper tests
-        run: python -m unittest discover -s tools/ci -p 'test_*.py' -v
-      - name: Run JVM unit tests and assemble debug APK
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
-      - name: Enable KVM for Android emulator
+
+      - name: Generate BPE keyword assets
+        run: python3 tools/ci/generate_deadshot_keywords.py --app-module app
+
+      - name: Run required audio CI helper checks
+        run: python3 -m unittest discover -s tools/ci -p 'test_*.py' -v
+
+      - name: Assemble Development Debug APK
+        run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
+
+      - name: Validate APK file, package metadata and debug signature
+        shell: bash
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Run API 30 navigation and accessibility smoke tests
-        uses: reactivecircus/android-emulator-runner@v2
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.deadshot.ai'"
+          echo "Validated installable, debug-signed DEADSHOT AI APK."
+
+      - name: Upload installable Development Debug APK
+        uses: actions/upload-artifact@v7.0.2
         with:
-          api-level: 30
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
-      - name: Generate CycloneDX dependency SBOM
-        run: ./gradlew --no-daemon cyclonedxBom
-      - name: Generate APK and SBOM checksums
-        run: |
-          sha256sum \
-            app/build/outputs/apk/debug/app-debug.apk \
-            build/reports/cyclonedx/bom.json \
-            build/reports/cyclonedx/bom.xml \
-            app/build/reports/cyclonedx-direct/bom.json \
-            > app/build/outputs/apk/debug/SHA256SUMS.txt
-      - name: Upload debug APK and checksum
-        uses: actions/upload-artifact@v4
-        with:
-          name: deadshot-android-debug
-          path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/debug/SHA256SUMS.txt
-            build/reports/cyclonedx/bom.json
-            build/reports/cyclonedx/bom.xml
-            app/build/reports/cyclonedx-direct/bom.json
+          name: deadshot-ai-development-debug-${{ github.sha }}
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

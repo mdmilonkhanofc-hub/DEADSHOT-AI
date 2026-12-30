@@ -1,8 +1,10 @@
+> **Current verification note — 30 December 2026:** This document retains earlier phase worklog entries for traceability. The latest exact-head CI run (`#72`, commit `7abb1ce60d95deb8a40df7b7350aabc1a6fae286`) completed environment/model/helper setup, production Kotlin compilation and debug APK packaging, then failed while compiling one test source because `DataSensitivity` was not imported by `OwnerScheduleOutcomePolicyTest.kt`. The missing import is corrected in the current follow-up commit; rerun results are pending. Older “Validation not executed”/“CI not dispatched” notes below are historical snapshots, not the current source state. Phase acceptance remains **0/3** until independent review and physical Android 11+ acceptance are recorded.
+
 # DEADSHOT AI — Implementation Status
 
 **Application source baseline:** `422d8f7af0002b56312ee3d3de46e873797318a8`  
-**Working branch:** `work/phase-1-2-gap-closure`  
-**Canonical integration target:** `execution/three-phase-plan`  
+**Current working branch:** `release/deadshot-finalization`  
+**Canonical integration target:** `main`  
 **Accepted phases:** 0/3
 
 ## Source state and outstanding evidence
@@ -13,8 +15,8 @@
 | Specialist roles | 22 registered roles, 22 canonical role→skill→engine bindings, DI registration | Exact-head tests and real per-role execution receipts |
 | Skill catalog | 26 profiles: 23 integrated-not-device-verified; 3 model-assisted text-only | Review every handler/readiness state; 0 target-device verified |
 | Worker runtime | Three-worker Skill resource back-pressure; timeout/cancel/nonce/scope/receipt checks. Provider DAG has no fixed task-count ceiling | Execute concurrency/failure/cancellation tests |
-| Normal/Dark leads | Persisted mode, bilingual voice/text command path, distinct persona/voice identity and theme/Orb transition | Audible Bangla distinction and target-phone accessibility/voice checks |
-| Six Board identities | Six distinct persona styles, character IDs, speaker IDs, voice-profile IDs; source uniqueness assertion | Run test and verify real installed offline Bangla timbres |
+| Normal/Dark leads | Persisted voice mode, bilingual voice/text commands, separate Normal/Dark Bangla voice locks and theme/Orb transition | Verify real offline Bangla timbre and target-phone accessibility |
+| Six Board agents | N1/N2/N3 and D1/D2/D3 have distinct persona, character, speaker and voice-profile IDs; each owns one Bangla voice slot | Run exact-head tests and verify six distinct installed Bangla agent voices |
 | Multi-skill execution | Up to 8 assigned skills/member bundle; individual results/status/receipts | Mixed-status, timeout, cancellation and duplicate-dispatch test execution |
 | Task-fit routing | Conservative bilingual intent selection, explicit registered role/member targeting, team/assignment guards; repository-write role excluded from automatic routing | Execute selector/scheduler tests; review ambiguous/compound intents |
 | Chair and agenda | Canonical owner-chaired turns, explicit N/D seats, persisted agenda checkpoints, bounded owner follow-up | Long-session/process-death and quality review |
@@ -57,7 +59,7 @@ Phase 1 closure and Phase 2 implementation were authorized in parallel. Acceptan
 - Debug APK assembly: **NOT RUN**.
 - Android instrumentation: **NOT RUN**.
 - Android 11+ physical-device acceptance: **NOT RUN**.
-- Eight Bangla offline voice timbres: **NOT VERIFIED**.
+- Eight dedicated Bangla voice slots are implemented: Normal, Dark, N1, N2, N3, D1, D2 and D3. Debate-only expert profiles reuse Normal or Dark and do not reserve extra voices; dynamic agents may use only surplus voices. Actual eight-voice availability and natural timbre quality on the target Android TTS engine: **NOT VERIFIED**.
 - GitHub Actions: **NOT DISPATCHED — intentionally locked**.
 
 The current execution environment has no Gradle executable, Android SDK or ADB, and no mounted Android repository checkout. A test/build pass is therefore not claimed.
@@ -66,7 +68,7 @@ The current execution environment has no Gradle executable, Android SDK or ADB, 
 
 **Phase 1:** exact-head JVM tests; compile/APK; independent review of MasterBrain/DI, role/skill/engine mapping, concurrency, timeout/cancellation, origin/data scope, receipts, Debate evidence and encrypted restore; Android 11+ Keystore/process-death and TTS/Bangla voice checks; explicit sign-off.
 
-**Phase 2:** exact-head selector/scheduler/multi-skill/failure/cancellation/provenance/verifier/minutes/accessibility tests; compile/APK; independent review of Board permission/evidence/verifier/finalization; encrypted migration/process-death checks; target-phone caption/TalkBack/large-font/Power Saver/thermal/motion checks; eight Bangla offline voice verification; explicit sign-off.
+**Phase 2:** exact-head selector/scheduler/multi-skill/failure/cancellation/provenance/verifier/minutes/accessibility tests; compile/APK; independent review of Board permission/evidence/verifier/finalization; encrypted migration/process-death checks; target-phone caption/TalkBack/large-font/Power Saver/thermal/motion checks; eight Bangla offline voice verification (two lead identities plus six agents); explicit sign-off.
 
 **Phase 3:** system hardening, device acceptance, consolidated CI, signing/release/rollback only after Phase 1 and Phase 2 acceptance.
 

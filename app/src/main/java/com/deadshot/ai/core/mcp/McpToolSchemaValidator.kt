@@ -45,10 +45,10 @@ object McpToolSchemaValidator {
             val property = properties.opt(key)
             when {
                 property is JSONObject -> validateValue(property, value.opt(key), "$path.$key", depth + 1, budget)
-                properties.has(key) -> error("$path.$key has an invalid property schema.")
-                additional == java.lang.Boolean.FALSE -> error("$path.$key is not declared by the schema.")
+                properties.has(key) -> throw IllegalArgumentException("$path.$key has an invalid property schema.")
+                additional == java.lang.Boolean.FALSE -> throw IllegalArgumentException("$path.$key is not declared by the schema.")
                 additional is JSONObject -> validateValue(additional, value.opt(key), "$path.$key", depth + 1, budget)
-                else -> error("$path.$key is not explicitly allowed by the schema.")
+                else -> throw IllegalArgumentException("$path.$key is not explicitly allowed by the schema.")
             }
         }
     }

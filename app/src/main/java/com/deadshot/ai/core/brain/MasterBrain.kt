@@ -41,6 +41,14 @@ class FastDecisionEngine {
     }
 }
 
+data class BrainHealth(
+    val registeredSkills: Int,
+    val configuredModelProviders: List<String>,
+    val canGenerateModelResponses: Boolean,
+    val localModelReady: Boolean,
+    val optionalOnlineModelReady: Boolean
+)
+
 data class MasterBrainResult(
     val text: String,
     val providerId: String? = null,

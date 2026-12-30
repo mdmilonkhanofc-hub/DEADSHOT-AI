@@ -5,12 +5,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfessionalSkillReadinessPolicyTest {
-    @Test fun allTwentyOneProfilesHaveAnExplicitRuntimeReadinessBoundary() {
+    @Test fun allTwentySixProfilesHaveAnExplicitRuntimeReadinessBoundary() {
         val profiles = ProfessionalSkillReadinessPolicy.applyAll()
-        assertEquals(21, profiles.size)
-        assertEquals(21, profiles.map { it.id }.distinct().size)
+        assertEquals(26, profiles.size)
+        assertEquals(26, profiles.map { it.id }.distinct().size)
         assertEquals(
-            18,
+            23,
             profiles.count { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED }
         )
         assertEquals(

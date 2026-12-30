@@ -8,13 +8,24 @@ val releaseKeystorePath = providers.environmentVariable("DEADSHOT_RELEASE_KEYSTO
 val releaseStorePassword = providers.environmentVariable("DEADSHOT_RELEASE_STORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("DEADSHOT_RELEASE_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("DEADSHOT_RELEASE_KEY_PASSWORD").orNull
+val configuredAndroidAbis = providers.environmentVariable("DEADSHOT_ANDROID_ABIS")
+    .orNull
+    ?.split(',')
+    ?.map { it.trim() }
+    ?.filter { it.isNotEmpty() }
+    ?.distinct()
+    ?.takeIf { it.isNotEmpty() }
+    ?: listOf("arm64-v8a")
+require(configuredAndroidAbis.all { it == "arm64-v8a" || it == "x86_64" }) {
+    "DEADSHOT_ANDROID_ABIS supports arm64-v8a and x86_64 only."
+}
 
 android {
     namespace = "com.deadshot.ai"
     compileSdk = 37
     ndkVersion = "29.0.13113456"
     defaultConfig {
-        ndk { abiFilters += listOf("arm64-v8a") }
+        ndk { abiFilters += configuredAndroidAbis }
         externalNativeBuild {
             cmake {
                 arguments += listOf(
