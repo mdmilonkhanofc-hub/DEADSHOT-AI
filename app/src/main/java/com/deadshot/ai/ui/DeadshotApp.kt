@@ -4664,6 +4664,9 @@ private fun SettingsScreen(
                         onPersonalData = { vm.setUnifiedProviderPersonalData(provider.id, it) },
                         onImageData = { vm.setUnifiedProviderImageData(provider.id, it) },
                         onSpendAcknowledgement = { vm.setUnifiedProviderSpendAcknowledgement(provider.id, it) },
+                        health = state.providerHealth.firstOrNull { it.providerId == provider.id },
+                        onTestProvider = { vm.testProvider(provider.id) },
+                        onResetProviderHealth = { vm.resetProviderHealth(provider.id) },
                         groqModels = state.groqModels,
                         groqModelsBusy = state.groqModelsBusy,
                         onRefreshGroqModels = { vm.refreshGroqModels() },
@@ -5147,6 +5150,9 @@ private fun UnifiedProviderControls(
     onPersonalData: (Boolean) -> Unit,
     onImageData: (Boolean) -> Unit,
     onSpendAcknowledgement: (Boolean) -> Unit,
+    health: ProviderHealthSnapshot? = null,
+    onTestProvider: () -> Unit = {},
+    onResetProviderHealth: () -> Unit = {},
     groqModels: List<GroqAvailableModel> = emptyList(),
     groqModelsBusy: Boolean = false,
     onRefreshGroqModels: () -> Unit = {},
@@ -5263,6 +5269,39 @@ private fun UnifiedProviderControls(
                     checked = slot.spendPolicyAcknowledged,
                     onCheckedChange = onSpendAcknowledgement
                 )
+            }
+            Divider()
+            Text(
+                when {
+                    health?.hardBlocked == true ->
+                        "Health: blocked · ${health.lastFailureType} · ${health.lastFailureReason.orEmpty()}"
+                    health?.inCooldown == true ->
+                        "Health: cooldown · ${health.lastFailureType} · retry after ${((health.cooldownUntilEpochMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1_000L)}s"
+                    health?.ewmaLatencyMillis != null ->
+                        "Health: observed · EWMA ${health.ewmaLatencyMillis} ms · ${health.successCount} success / ${health.failureCount} failures"
+                    else -> "Health: not yet measured by a successful provider request."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = when {
+                    health?.hardBlocked == true -> MaterialTheme.colorScheme.error
+                    health?.inCooldown == true -> Color(0xFFFFC66D)
+                    health?.ewmaLatencyMillis != null -> Color(0xFF68E0BD)
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onTestProvider,
+                    enabled = keySaved && slot.enabled,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Test connection") }
+                TextButton(
+                    onClick = onResetProviderHealth,
+                    enabled = health?.hardBlocked == true || health?.inCooldown == true
+                ) { Text("Reset health") }
             }
             Text(
                 if (slot.enabled) "Enabled · ${slot.modelId}"
