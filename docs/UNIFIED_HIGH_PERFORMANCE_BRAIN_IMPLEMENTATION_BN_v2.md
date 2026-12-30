@@ -57,7 +57,7 @@ References:
 - Paid-use authorization default-off। App hard USD spend cap enforce করে না; provider-side billing controls-ও app যাচাই করতে পারে না। Owner-এর provider console-এ billing/quota limit সেট করা আবশ্যক।
 - Personal-data transfer প্রতি Provider-এ আলাদা opt-in; default-off। Confidential data cloud-এ যায় না।
 - Cloud provider personal memory বা local knowledge context পায় না; Local Brain-ই local context compiler ব্যবহার করতে পারে।
-- HTTP 429 বা billing/quota rejection-এর পর একই provider family-এর sibling key/project-এ retry করা হয় না। অন্য independently enabled provider family অথবা Local fallback বিবেচিত হতে পারে। Invalid credential failure কেবল সংশ্লিষ্ট slot-কে hard-block করে; অন্য অনুমোদিত provider ব্যবহার করা যেতে পারে।
+- HTTP 429 বা billing/quota rejection-এর পর একই request-কে sibling Gemini key/project-এ retry করা হয় না; ব্যর্থ slot নিজস্ব cooldown/hard-block পায়। আলাদা Group-এর নিজস্ব Gemini project স্বাধীন task চালাতে পারে—এটি failover নয়। Groq বা Local কেবল সেই request-এর অনুমোদিত বিকল্প হলে বিবেচিত হবে। Invalid credential failure কেবল সংশ্লিষ্ট slot-কে hard-block করে; অন্য অনুমোদিত provider ব্যবহার করা যেতে পারে।
 
 ## 3. Online-first routing and execution
 
