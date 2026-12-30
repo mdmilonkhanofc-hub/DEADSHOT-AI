@@ -1,8 +1,8 @@
 # DEADSHOT AI — তিন-ফেজ বাস্তবায়ন পরিকল্পনা
 
 **পরিকল্পনার অবস্থা:** কার্যকর নতুন পরিকল্পনা  
-**বাস্তবায়ন শাখা:** work/phase-1-2-gap-closure (canonical integration target: execution/three-phase-plan)  
-**কোডের ভিত্তি:** `422d8f7af0002b56312ee3d3de46e873797318a8` — work/phase-1-2-gap-closure source snapshot  
+**বাস্তবায়ন শাখা:** implementation/high-performance-unified-brain (integration base: execution/three-phase-plan)  
+**কোডের ভিত্তি:** `d4c9978044d350d449f07b17d3203f3cbc0a3249` — high-performance Brain branch initial snapshot; see current branch HEAD for latest edits  
 **মালিকানাধীন প্রকল্প:** mdmilonkhanofc-hub/DEADSHOT-AI
 
 এই নথিই পরবর্তী কাজের একমাত্র কার্যকর execution plan। আগের সংস্করণ-নির্ভর roadmap, phase count ও execution rule আর প্রযোজ্য নয়। পুরোনো implementation মুছে ফেলা হবে না; প্রয়োজনীয় বিদ্যমান কোড যাচাই করে পুনর্ব্যবহার করা হবে। কোনো feature কেবল নাম, catalog entry, screen বা placeholder থাকার কারণে Complete গণ্য হবে না।
@@ -16,16 +16,16 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 - Normal এবং Dark আলাদা communication persona ও voice identity হবে। Dark কখনোই অতিরিক্ত permission, network access বা tool authority পাবে না।
 - Board Meeting-এ কেবল বাস্তব registry-তে থাকা agent role ও executable adapter অংশ নেবে। কৃত্রিম agent, বানানো ফলাফল বা যাচাইহীন consensus দেখানো যাবে না।
 - Personal/confidential তথ্যের network transfer, external write, irreversible action এবং account connection-এ বিদ্যমান owner-approval ও security gate অক্ষুণ্ণ থাকবে।
-- Free-only বা user-approved provider policy বজায় থাকবে; নীরবে paid fallback নয়।
+- প্রতি cloud slot default-off; key/model ও explicit possible-paid-use authorization ছাড়া enable নয়। Personal-data transfer আলাদা opt-in। App hard USD spend cap enforce করে না; owner provider console-এ budget/quota সেট করবে। নীরবে paid fallback নয়।
 - কোনো কাজ সফল হয়েছে বলার আগে বাস্তব postcondition বা যাচাইযোগ্য artifact receipt থাকতে হবে।
 
 ## বর্তমান source inventory — active branch snapshot
 
-এই snapshot branch work/phase-1-2-gap-closure-এর source inspection-ভিত্তিক; build/test/device pass নয়।
+এই snapshot branch implementation/high-performance-unified-brain-এর source inspection-ভিত্তিক; build/test/device pass নয়।
 
 | ক্ষেত্র | current source | এখনো অসম্পূর্ণ |
 |---|---|---|
-| Master Brain | একটি MasterBrain/ModelRouter; local ও optional provider route | target-device model setup, resource budget, provider failover ও long-session validation |
+| Master Brain | পাঁচ Gemini slot + shared Groq + Local; চারটি Group; online-first Group-aware routing, streaming, shared six-request provider limiter ও family-safe quota policy | real key/model/quota validation, workflow DAG auto-decomposition, exact-head tests ও target-device acceptance |
 | Specialist roles | ২২টি AgentRoleCatalog role, ২২টি canonical role→skill→engine binding এবং DI worker registration | exact-head tests, real per-role execution receipts ও readiness verification |
 | Professional skills | ২৬টি profile: ২৩টি INTEGRATED_NOT_DEVICE_VERIFIED, ৩টি MODEL_ASSISTED_TEXT_ONLY | target-device verified profile এখনো ০; text-only profile-কে production engine বলা যাবে না |
 | Worker runtime | প্রতি dispatch-এ সর্বোচ্চ ১২ task, সর্বোচ্চ ৩ concurrent worker; nonce/timeout/engine/origin/data-class/receipt gate | end-to-end test ও cancellation/failure recovery validation |
@@ -65,6 +65,47 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 - Phase 1-এর worker/permission/receipt/character API-নির্ভর Phase 2 integration চলতে পারবে; তবে shared regression ও security checks pass না হলে কোনো phase accepted হবে না।
 - Phase 1 ও Phase 2-এর acceptance স্বাধীনভাবে রেকর্ড হবে; দুটো accepted হওয়ার আগে Phase 3 শুরু হবে না।
 - দুইটি foundation lane parallel হওয়া মানে একই feature-এর duplicate registry, agent framework, Master Brain বা permission system তৈরি নয়। বিদ্যমান registry, worker orchestrator, Master Brain, TTS, MotionRuntime ও Sentinel policy-ই reuse করতে হবে।
+
+## Unified High-Performance Brain v2 amendment — 30 Dec 2026
+
+মালিকের Online-first, mostly-online কিন্তু offline-capable ব্যবহারের ধরন অনুযায়ী Master Brain-এর provider topology ও execution policy এই amendment দিয়ে নির্ধারিত হলো। এটি Phase 1/2-এর existing Character, Board, Skill, Agent ও Mission runtime প্রতিস্থাপন করে না; shared infrastructure upgrade করে।
+
+### Active Provider pool
+
+- Gemini 1–5: পাঁচটি পৃথক API key slot; প্রত্যেকটির owner-declared Google account label ও Cloud project label non-empty এবং অন্য চারটির থেকে distinct হতে হবে। App প্রকৃত Google identity label থেকে যাচাই করতে পারে না।
+- Groq: একটি shared provider, সব চার Group-এ supported text task-এর জন্য।
+- Local Brain: shared on-device fallback এবং offline/local-only execution; current source profile Qwen3.5-2B text-only।
+- OpenRouter legacy key থাকলে encrypted vault-এ রাখা যায়, কিন্তু active Brain pool-এ routed নয়। Cloudflare/DeepSeek active pool-এ নেই।
+
+### Four functional Groups
+
+1. **Group 1 — General Intelligence:** Gemini 1; Groq shared alternative.
+2. **Group 2 — Deep Reasoning & Research:** Gemini 2 primary; Gemini 3 independent review purpose; Groq shared alternative.
+3. **Group 3 — Coding & Engineering:** Gemini 4; Groq shared alternative.
+4. **Group 4 — Multimodal & Creative:** Gemini 5; Groq কেবল text-only compatible task-এ।
+
+Group membership logical routing affinity; প্রতিটি request সব Provider-এ broadcast করা হবে না। Modality capability model ID অনুযায়ী যাচাই হবে।
+
+### Routing, speed and concurrency
+
+- AUTO mode-এ validated Internet থাকলে eligible online Provider আগে; network unavailable/degraded হলে Local fallback।
+- Group affinity, privacy, model modality, provider health, EWMA latency, cooldown ও configured preference routing-এ ব্যবহৃত হবে।
+- Native streaming ব্যবহার হবে; workflow JSON marker UI-তে প্রকাশ করা যাবে না।
+- Chat, Specialist Worker ও Parallel DAG—সব provider call একটি shared six-request global limiter ব্যবহার করবে। Per-provider lock একই slot-এ concurrent HTTP call serialize করবে।
+- Parallel DAG সর্বোচ্চ 12 task; Specialist Worker-এর device/Skill concurrency cap সর্বোচ্চ 3 থাকবে। দুই concurrency budget আলাদা।
+- HTTP 429 বা billing/quota failure একই provider family-এর sibling key/project-এ retry করবে না। অন্য independently enabled provider family বা Local fallback eligible হলে ব্যবহার করা যেতে পারে।
+- Groq এবং Gemini slot-গুলো পৃথক account authorization পাবে; no silent paid fallback।
+
+### Privacy, data integrity and future expansion
+
+- Personal-data cloud transfer প্রতি slot-এ আলাদা owner opt-in; default off। Confidential data device-only।
+- API keys Android Keystore-backed encrypted vault-এ; account/project labels secret নয় এবং identity proof নয়।
+- AI Provider authoritative app data সরাসরি write করবে না। Permission-controlled host Skill, owning repository/transaction, atomic artifact commit এবং independent postcondition verification বাধ্যতামূলক।
+- Dynamic Skill manifest ও lifecycle future Skills-এর জন্য extension contract। নতুন Skill real handler, verifier, permission, dependency ও resource check ছাড়া active হবে না।
+- Dual Character ও ছয় Board member shared Brain ব্যবহার করবে, কিন্তু persona, memory, permissions, approval ও Board evidence boundary আলাদা থাকবে।
+- Future phase/feature scope project execution ledger-এ versioned হবে; Phase 1/2 acceptance waive না করে Phase 3 blocked থাকবে যতক্ষণ না দুটোই accepted হয়।
+
+Implementation mapping, exact source path এবং known incomplete gates: `docs/UNIFIED_HIGH_PERFORMANCE_BRAIN_IMPLEMENTATION_BN_v2.md`।
 
 ## Phase 1 — Core Intelligence, Specialist Agents ও Dual Character acceptance
 
