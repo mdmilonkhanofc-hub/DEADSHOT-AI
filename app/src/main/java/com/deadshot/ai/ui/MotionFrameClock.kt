@@ -205,9 +205,8 @@ fun rememberMotionIntensity(): Float {
 }
 
 @Composable
-fun rememberMotionFrameClock(): State<MotionFrame> {
+fun rememberMotionFrameClock(intensity: Float): State<MotionFrame> {
     val state = remember { mutableStateOf(MotionFrame()) }
-    val intensity = rememberMotionIntensity()
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner, intensity) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
