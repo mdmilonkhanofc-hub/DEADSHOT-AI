@@ -1,0 +1,210 @@
+name: DEADSHOT AI — Android CI, verification and supply-chain checks
+
+on:
+  workflow_dispatch:
+  # One canonical CI path: the main-branch release PR is fully verified once.
+  # Feature/integration branches are exercised through that PR, not as duplicate runs.
+  push:
+    branches:
+      - main
+    paths:
+      - "gradlew"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "app/**"
+      - "tools/**"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "gradlew"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "app/**"
+      - "tools/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  # PRs are grouped by their source commit, not synthetic refs/pull/<n>/merge refs.
+  # This prevents parallel duplicate emulator/build jobs for the same source SHA.
+  group: deadshot-android-ci-${{ github.workflow }}-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # Production/local builds default to ARM64. CI adds x86_64 solely so the
+    # API-30 emulator can load the native inference library during instrumentation.
+    env:
+      DEADSHOT_ANDROID_ABIS: arm64-v8a,x86_64
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: platform-tools
+
+      - name: Install Android platform, NDK and CMake
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
+
+      - name: Fetch pinned llama.cpp native source
+        shell: bash
+        env:
+          LLAMA_CPP_SHA: 2d69dd657e5ef863759e435e42feed3bcbf01dff
+        run: |
+          set -euo pipefail
+          LLAMA_DIR="$GITHUB_WORKSPACE/.ci/llama.cpp"
+          mkdir -p "$LLAMA_DIR"
+          git -C "$LLAMA_DIR" init
+          git -C "$LLAMA_DIR" remote add origin https://github.com/ggml-org/llama.cpp.git
+          git -C "$LLAMA_DIR" fetch --depth 1 origin "$LLAMA_CPP_SHA"
+          git -C "$LLAMA_DIR" checkout --detach FETCH_HEAD
+          test -f "$LLAMA_DIR/CMakeLists.txt"
+          test "$(git -C "$LLAMA_DIR" rev-parse HEAD)" = "$LLAMA_CPP_SHA"
+
+      - name: Generate local model metadata without bundling GGUF files
+        run: python3 tools/ci/bundle_model_assets.py --app-module app
+
+      - name: Run local model manifest tests
+        run: python3 -m unittest discover -s tools/ci -p 'test_bundle_model_assets.py' -v
+
+      - name: Set up Python 3.12 for pinned audio model preprocessing
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned SentencePiece tokenizer
+        run: python -m pip install --disable-pip-version-check --no-input -r tools/ci/requirements-audio.txt
+
+      - name: Generate BPE keyword manifest without bundling model weights
+        run: python3 tools/ci/generate_deadshot_keywords.py --app-module app
+
+      - name: Run audio CI helper tests
+        run: python3 -m unittest discover -s tools/ci -p 'test_*.py' -v
+
+      - name: Run JVM unit tests and assemble debug APK
+        run: ./gradlew --no-daemon --stacktrace --console=plain :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Upload JVM unit-test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: deadshot-jvm-test-diagnostics
+          path: |
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run API 30 navigation and accessibility smoke tests
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+
+      - name: Summarize Android emulator test failures
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          report_roots = [
+              Path("app/build/outputs/androidTest-results/connected/debug"),
+              Path("app/build/reports/androidTests/connected/debug"),
+          ]
+          reports = sorted({
+              report
+              for root in report_roots
+              if root.exists()
+              for report in root.rglob("*.xml")
+          })
+          if not reports:
+              print("No Android instrumentation XML reports were produced.")
+          failures = 0
+          for report in reports:
+              try:
+                  document = ET.parse(report).getroot()
+              except (ET.ParseError, OSError) as error:
+                  print(f"Could not parse {report}: {error}")
+                  continue
+              for case in document.iter("testcase"):
+                  result = case.find("failure")
+                  if result is None:
+                      result = case.find("error")
+                  if result is None:
+                      continue
+                  failures += 1
+                  identity = ".".join(
+                      part for part in (case.get("classname"), case.get("name")) if part
+                  )
+                  print(f"ANDROID TEST FAILURE: {identity or report}")
+                  print(f"Message: {result.get('message', '(no message)')}")
+                  details = (result.text or "").strip()
+                  if details:
+                      print(details[:12000])
+          print(f"Android instrumentation XML reports: {len(reports)}; failed test cases: {failures}")
+
+      - name: Upload Android emulator test reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: deadshot-android-emulator-test-reports
+          path: |
+            app/build/outputs/androidTest-results/connected/debug/**
+            app/build/reports/androidTests/connected/debug/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Generate CycloneDX dependency SBOM
+        run: ./gradlew --no-daemon --stacktrace cyclonedxBom
+
+      - name: Generate APK and SBOM checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          test -f build/reports/cyclonedx/bom.json
+          test -f build/reports/cyclonedx/bom.xml
+          test -f app/build/reports/cyclonedx-direct/bom.json
+          sha256sum \
+            app/build/outputs/apk/debug/app-debug.apk \
+            build/reports/cyclonedx/bom.json \
+            build/reports/cyclonedx/bom.xml \
+            app/build/reports/cyclonedx-direct/bom.json \
+            > app/build/outputs/apk/debug/SHA256SUMS.txt
+
+      - name: Upload debug APK, SBOM and checksums
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: deadshot-android-debug
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/SHA256SUMS.txt
+            build/reports/cyclonedx/bom.json
+            build/reports/cyclonedx/bom.xml
+            app/build/reports/cyclonedx-direct/bom.json
+          if-no-files-found: error
+          retention-days: 14
