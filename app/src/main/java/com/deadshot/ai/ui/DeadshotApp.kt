@@ -108,6 +108,7 @@ import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.providers.UnifiedProviderConfiguration
 import com.deadshot.ai.core.providers.ProviderSlotSnapshot
+import com.deadshot.ai.core.providers.GroqAvailableModel
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
@@ -1176,7 +1177,9 @@ data class ProviderUiState(
     val localModelName: String = "No local model",
     val localModelBusy: Boolean = false,
     val localAvailableRamBytes: Long = 0L,
-    val unifiedProviderSlots: List<ProviderSlotSnapshot> = emptyList()
+    val unifiedProviderSlots: List<ProviderSlotSnapshot> = emptyList(),
+    val groqModels: List<GroqAvailableModel> = emptyList(),
+    val groqModelsBusy: Boolean = false
 )
 
 class ProviderSettingsViewModel(
@@ -1185,7 +1188,8 @@ class ProviderSettingsViewModel(
     private val openRouter: com.deadshot.ai.core.providers.OpenRouterFreeProvider,
     private val openRouterConfig: com.deadshot.ai.core.providers.OpenRouterFreeConfiguration,
     private val localRuntime: com.deadshot.ai.core.providers.LocalLlamaRuntime,
-    private val unifiedProviderConfiguration: UnifiedProviderConfiguration
+    private val unifiedProviderConfiguration: UnifiedProviderConfiguration,
+    private val groqProvider: com.deadshot.ai.core.providers.GroqModelProvider
 ) : ViewModel() {
     private val appContext = context.applicationContext
 
@@ -1313,6 +1317,47 @@ class ProviderSettingsViewModel(
             } finally {
                 mutableState.value = mutableState.value.copy(busyId = null)
             }
+        }
+    }
+
+    fun refreshGroqModels() {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(groqModelsBusy = true, message = null)
+            try {
+                val models = runCatchingCancellable { groqProvider.listAvailableModels() }.getOrThrow()
+                    .getOrThrow()
+                mutableState.value = mutableState.value.copy(
+                    groqModels = models,
+                    groqModelsBusy = false,
+                    message = if (models.isEmpty()) {
+                        "Groq returned no active model IDs for this key."
+                    } else {
+                        "Loaded ${models.size} active model IDs from Groq. Availability is not a pricing guarantee."
+                    }
+                )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    groqModelsBusy = false,
+                    message = "Groq model discovery cancelled."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    groqModelsBusy = false,
+                    message = failure.message ?: "Groq model catalogue could not be loaded."
+                )
+            }
+        }
+    }
+
+    fun selectGroqModel(modelId: String) {
+        try {
+            unifiedProviderConfiguration.setModelId(UnifiedProviderConfiguration.GROQ_ID, modelId)
+            refreshUnifiedProviderSnapshots("Groq model selected: $modelId. Pricing/quota still depends on the Groq account.")
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                message = failure.message ?: "Groq model selection could not be saved."
+            )
         }
     }
 
@@ -4537,7 +4582,11 @@ private fun SettingsScreen(
                         onEnabled = { vm.setUnifiedProviderEnabled(provider.id, it) },
                         onPersonalData = { vm.setUnifiedProviderPersonalData(provider.id, it) },
                         onImageData = { vm.setUnifiedProviderImageData(provider.id, it) },
-                        onSpendAcknowledgement = { vm.setUnifiedProviderSpendAcknowledgement(provider.id, it) }
+                        onSpendAcknowledgement = { vm.setUnifiedProviderSpendAcknowledgement(provider.id, it) },
+                        groqModels = state.groqModels,
+                        groqModelsBusy = state.groqModelsBusy,
+                        onRefreshGroqModels = { vm.refreshGroqModels() },
+                        onSelectGroqModel = { vm.selectGroqModel(it) }
                     )
                 }
             }
@@ -5016,7 +5065,11 @@ private fun UnifiedProviderControls(
     onEnabled: (Boolean) -> Unit,
     onPersonalData: (Boolean) -> Unit,
     onImageData: (Boolean) -> Unit,
-    onSpendAcknowledgement: (Boolean) -> Unit
+    onSpendAcknowledgement: (Boolean) -> Unit,
+    groqModels: List<GroqAvailableModel> = emptyList(),
+    groqModelsBusy: Boolean = false,
+    onRefreshGroqModels: () -> Unit = {},
+    onSelectGroqModel: (String) -> Unit = {}
 ) {
     var modelId by remember(slot.id) { mutableStateOf(slot.modelId) }
     var accountLabel by remember(slot.id) { mutableStateOf(slot.accountLabel) }
@@ -5049,6 +5102,24 @@ private fun UnifiedProviderControls(
                 onClick = { onModelSave(modelId, accountLabel, projectLabel) },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Save model and labels") }
+            if (slot.id == UnifiedProviderConfiguration.GROQ_ID) {
+                OutlinedButton(
+                    onClick = onRefreshGroqModels,
+                    enabled = keySaved && !groqModelsBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (groqModelsBusy) "Loading Groq models…" else "Load available Groq models") }
+                groqModels.take(20).forEach { model ->
+                    TextButton(onClick = { modelId = model.id; onSelectGroqModel(model.id) }) {
+                        Text(model.id + if (model.owner.isNotBlank()) " · " + model.owner else "")
+                    }
+                }
+                if (groqModels.isNotEmpty()) {
+                    Text(
+                        "Live account catalogue only. The app does not infer free/paid pricing from model presence.",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
             Divider()
             Row(
                 Modifier.fillMaxWidth(),
