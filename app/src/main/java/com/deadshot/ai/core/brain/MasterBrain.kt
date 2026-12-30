@@ -257,7 +257,7 @@ class MasterBrain(
                 val response = modelRouter.withProviderPermit(provider.id) { provider.generate(providerRequest) }.getOrThrow()
                 require(response.providerId == provider.id) { "Provider identity mismatch." }
                 require(response.text.isNotBlank()) { "Provider returned an empty response." }
-                modelRouter.recordSuccess(provider.id, elapsedMillis(startedAt))
+                modelRouter.recordSuccess(provider.id, elapsedMillis(startedAt), response.inputTokens, response.outputTokens)
                 return MasterBrainResult(
                     text = response.text,
                     providerId = provider.id,
@@ -330,7 +330,7 @@ class MasterBrain(
                 require(response.providerId == provider.id && response.text.isNotBlank()) {
                     "Provider returned an invalid response."
                 }
-                modelRouter.recordSuccess(provider.id, elapsedMillis(startedAt))
+                modelRouter.recordSuccess(provider.id, elapsedMillis(startedAt), response.inputTokens, response.outputTokens)
                 return MasterBrainResult(response.text, provider.id, usedModel = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
