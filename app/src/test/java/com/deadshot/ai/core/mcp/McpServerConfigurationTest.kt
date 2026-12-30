@@ -16,6 +16,27 @@ class McpServerConfigurationTest {
         }
     }
 
+    @Test fun rejectsPrivateLocalAndReservedMcpDestinations() {
+        val blocked = listOf(
+            "https://127.0.0.1/mcp",
+            "https://10.0.0.8/mcp",
+            "https://172.20.1.2/mcp",
+            "https://192.168.1.2/mcp",
+            "https://169.254.169.254/mcp",
+            "https://[::1]/mcp",
+            "https://[fc00::1]/mcp",
+            "https://mcp.local/mcp",
+            "https://mcp.internal/mcp"
+        )
+        blocked.forEach { endpoint ->
+            assertThrows(IllegalArgumentException::class.java) {
+                McpServerConfiguration(
+                    "sample-server", endpoint, setOf("read"), System.currentTimeMillis(), true
+                )
+            }
+        }
+    }
+
     @Test fun rejectsEmptyToolAllowlist() {
         val config = McpServerConfiguration(
             "sample-server", "https://example.com/mcp", emptySet(), System.currentTimeMillis(), true
