@@ -1,24 +1,46 @@
-# Provider free-tier and zero-spend policy
+# Provider usage authorization and quota policy
 
-**Policy baseline:** 29 December 2026. Provider limits and catalogue contents change; runtime must query live status instead of hard-coding entitlements.
+**Policy baseline:** 30 December 2026. Provider model catalogues, pricing, quota and billing rules change. A key being present or a model being listed is not proof of zero-cost use.
 
-## OpenRouter free-only path
+## Active provider pool
 
-The app may use only model IDs ending in \`:free\` that the live model catalogue reports with prompt and completion prices both equal to zero. The provider request contains one exact model ID, uses \`provider.allow_fallbacks=false\`, and sends no \`models\` fallback list, tools, plugins or web-search add-ons.
+The Unified Brain routes only to:
+- Five separately configured Gemini API slots.
+- One shared Groq API slot.
+- One on-device Local Brain.
 
-Before inference, the app checks \`GET https://openrouter.ai/api/v1/key\` and requires a valid \`data.free_model_daily_requests.remaining\` value greater than zero. The app also enforces a local request-rate ceiling. If quota information cannot be retrieved, the selected model is missing from the live free catalogue, or the quota is exhausted, routing fails closed.
+OpenRouter credentials may remain in the encrypted vault for migration, but OpenRouter is disabled and excluded from active Brain routing. Cloudflare and DeepSeek are not in the active pool.
 
-The model ID suffix alone is not a blanket promise of zero cost: OpenRouter documents that free-model access can become billable if paid fallbacks or paid add-ons are enabled. Therefore the app disables fallbacks and sends no paid plugins. No OpenRouter request is sent while the user-facing free-only switch is off. Personal-data transfer has a separate opt-in; confidential data is never sent to a cloud provider.
+## Default-off authorization
 
-## Runtime documentation
+Each cloud slot remains disabled until its key is stored in the encrypted vault, a model ID is configured and the owner explicitly acknowledges that requests may incur charges. For Gemini, a distinct owner-entered Google account label and Cloud project label are also required per slot.
 
-- Free Variant documentation: https://openrouter.ai/docs/guides/routing/model-variants/free
-- Key and rate limits: https://openrouter.ai/docs/api_reference/limits
-- API authentication and key limits: https://openrouter.ai/docs/api_reference/authentication
-- Free model catalogue: https://openrouter.ai/collections/free-models/
+The account/project labels are not cryptographic identity verification. The application does not inspect the external billing account, cannot guarantee free-tier-only operation and does not enforce a hard USD spend cap. The owner must set billing budgets, quotas and alerts in the relevant provider console before enabling a slot.
 
-The daily free-model request cap varies by account purchase history. The UI must show the live quota response; do not hard-code 50 or 1,000 requests as a guaranteed entitlement. The API key status endpoint does not prove every endpoint or external tool is free, so all calls must remain constrained to verified zero-price \`:free\` model IDs and the no-fallback/no-add-on policy.
+The possible-paid-use acknowledgement is default-off. Do not enable it if the account must remain strictly free-only. The UI explicitly warns that the app cannot enforce a hard USD cap.
 
-## Other providers
+## Privacy boundary
 
-Gemini, Groq, Qwen Cloud, and any other provider must have separate live quota, pricing, billing state, model allowlist and data-use checks before registration in the free-only router. An API key being present, a provider name appearing in settings, or an advertised free tier is not proof of current zero-cost eligibility. Until an adapter can enforce these conditions, it must remain disabled in the zero-cost mode.
+- Personal-data transfer is a separate per-provider opt-in and defaults off.
+- Confidential data is device-only.
+- Local personal memory and local knowledge context are not appended to cloud prompts.
+- Image transfer is separately controlled and only enabled for the dedicated multimodal Gemini slot with a model ID in the curated image-capability allowlist.
+- Groq is text-only in the current adapter.
+
+## Quota and failover
+
+- Provider health tracks actual successes, failures, latency, token usage when returned, cooldown and hard-block state.
+- HTTP 429 or billing/quota failure blocks further attempts within that provider family for the current request. The router must not rotate among sibling Gemini keys/projects to evade a quota limit.
+- A separately enabled provider from a different family may be considered, subject to its own privacy and possible-paid-use authorization. Local Brain may be used when eligible.
+- Invalid credentials or provider-specific permission failures hard-block only the affected slot; another independently enabled provider may be eligible.
+- Invalid requests are not retried through other providers.
+- No silent paid fallback is allowed. Every cloud slot must be explicitly enabled by the owner after its own warning and policy checks.
+
+## Operational limitation
+
+The application currently does not have a reliable, provider-independent USD pricing and billing API for every model. Therefore it does not claim a hard spend cap or zero-cost guarantee. Free-tier-only operation requires the owner to verify current pricing/quota externally and keep any potentially billable slot disabled unless its cost is explicitly accepted.
+
+## Runtime references
+
+- Gemini Interactions API: https://ai.google.dev/gemini-api/docs/get-started
+- Groq API reference: https://console.groq.com/docs/api-reference
