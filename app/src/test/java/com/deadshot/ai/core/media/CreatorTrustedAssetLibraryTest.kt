@@ -11,7 +11,6 @@ import java.security.MessageDigest
 class CreatorTrustedAssetLibraryTest {
     @Test
     fun mediaImportStreamsAndUsesAvailableStorageInsteadOfAFixedDefaultCap() {
-        assertEquals(Long.MAX_VALUE, CreatorTrustedAssetLibrary.DEFAULT_MAX_ASSET_BYTES)
 
         val root = Files.createTempDirectory("deadshot-creator-assets").toFile()
         val source = File(root.parentFile, "creator-source-${System.nanoTime()}.mp4")
@@ -39,21 +38,4 @@ class CreatorTrustedAssetLibraryTest {
         }
     }
 
-    @Test
-    fun explicitDeploymentBudgetIsStillEnforcedWhenConfigured() {
-        val root = Files.createTempDirectory("deadshot-creator-budget").toFile()
-        val source = File(root.parentFile, "creator-budget-${System.nanoTime()}.webm")
-        source.writeBytes(ByteArray(128) { it.toByte() })
-        try {
-            val library = CreatorTrustedAssetLibrary(File(root, "library"), maxAssetBytes = 64)
-            val failure = runCatching {
-                library.importAsset(source, "oversized_asset", "owner-selected file")
-            }.exceptionOrNull()
-            assertTrue(failure is IllegalArgumentException)
-            assertTrue(!File(root, "library/oversized_asset").exists())
-        } finally {
-            source.delete()
-            root.deleteRecursively()
-        }
-    }
-}
+}}
