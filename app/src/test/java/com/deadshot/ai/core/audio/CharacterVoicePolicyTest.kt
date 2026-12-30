@@ -49,6 +49,27 @@ class CharacterVoicePolicyTest {
         assertTrue(boardIdentities.drop(2).all(CharacterVoicePolicy::hasDedicatedVoiceSlot))
     }
 
+    @Test fun theSixBoardAgentsEachOwnExactlyOneOfTheSixAgentVoiceSlots() {
+        val expectedAgentSlots = linkedMapOf(
+            "normal_n1" to 2,
+            "normal_n2" to 3,
+            "normal_n3" to 4,
+            "dark_d1" to 5,
+            "dark_d2" to 6,
+            "dark_d3" to 7
+        )
+        val profiles = CharacterRegistry.builtIns().associateBy { it.characterId }
+        assertEquals(6, expectedAgentSlots.size)
+        expectedAgentSlots.forEach { (agentId, slot) ->
+            val profile = requireNotNull(profiles[agentId])
+            assertEquals("voice.bn-BD.$agentId", profile.voiceProfileId)
+            assertEquals(slot, CharacterVoicePolicy.preferredVoiceIndex(agentId, 8))
+            assertTrue(CharacterVoicePolicy.hasDedicatedVoiceSlot(agentId))
+        }
+        assertEquals(2, CharacterVoicePolicy.preferredVoiceIndex("normal", 8))
+            .let { assertNotEquals(it, CharacterVoicePolicy.preferredVoiceIndex("dark", 8)) }
+    }
+
     @Test fun debateOnlyProfilesReuseLeadVoicesWithoutClaimingAdditionalSlots() {
         assertNull(CharacterVoicePolicy.preferredVoiceIndex("researcher", 32))
         assertNull(CharacterVoicePolicy.preferredVoiceIndex("historian", 32))
