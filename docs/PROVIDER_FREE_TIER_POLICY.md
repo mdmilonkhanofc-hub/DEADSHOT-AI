@@ -31,7 +31,7 @@ The possible-paid-use acknowledgement is default-off. Do not enable it if the ac
 
 - Provider health tracks actual successes, failures, latency, token usage when returned, cooldown and hard-block state.
 - HTTP 429 or billing/quota failure blocks further attempts within that provider family for the current request. The router must not rotate among sibling Gemini keys/projects to evade a quota limit.
-- A separately enabled provider from a different family may be considered, subject to its own privacy and possible-paid-use authorization. Local Brain may be used when eligible.
+- একই request-এর জন্য Groq বা Local Brain কেবল তাদের নিজস্ব privacy, capability এবং possible-paid-use authorization পূরণ হলে বিবেচিত হতে পারে।
 - Invalid credentials or provider-specific permission failures hard-block only the affected slot; another independently enabled provider may be eligible.
 - Invalid requests are not retried through other providers.
 - No silent paid fallback is allowed. Every cloud slot must be explicitly enabled by the owner after its own warning and policy checks.
