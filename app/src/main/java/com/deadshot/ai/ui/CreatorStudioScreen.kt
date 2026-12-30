@@ -1063,7 +1063,7 @@ fun CreatorTimelinePreviewScreen(
         val selectedThumbnails = stagedThumbnails
         val metadata = packageMetadataText
         val requiredSections = listOf("MAIN DOCUMENTARY", "SHORT 1", "SHORT 2", "SHORT 3", "REFERENCES")
-        if (!approval?.ownerConfirmed.orFalse() || !validator?.mayRenderFinal.orFalse()) {
+        if (approval?.ownerConfirmed != true || validator?.mayRenderFinal != true) {
             errorMessage = "Watch and explicitly approve the current preview, and clear every timeline blocker before building delivery."
             return
         }
@@ -1113,8 +1113,6 @@ fun CreatorTimelinePreviewScreen(
             }
         }
     }
-
-    fun Boolean?.orFalse(): Boolean = this == true
 
     androidx.compose.runtime.DisposableEffect(videoView) {
         onDispose {
