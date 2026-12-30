@@ -28,3 +28,9 @@ The Personal Agent message input previously truncated drafts silently at 4,000 c
 ## Verification and remaining setup
 
 The exact pull-request head must pass JVM unit tests, Android debug assembly, Android API 30 navigation/accessibility smoke tests, CycloneDX SBOM generation, APK/SBOM SHA-256 checksums and artifact upload. MCP-backed skills remain unavailable until an owner configures an HTTPS MCP server, approves exact tools and connects the session. Source integration is not target-device verification or production release acceptance.
+
+## Composition-root regression fixed
+
+The application composition root was registering the three creative text profiles twice: first as persisted `CreatorTextArtifactSkill` engines and then again through the generic `ProfessionalSkillRegistrar`. The registry correctly rejects duplicate IDs, so this could abort `AppContainer` construction before the first screen appeared. The composition root now excludes those three already-backed IDs from generic registration.
+
+Startup now runs a fail-closed registration audit: every Professional Skill profile must have exactly one registry entry, every Personal Agent card must have a backend ID that resolves to a registered skill, and every specialist-role binding must resolve to a registered skill. This verifies wiring, not target-device capability or connector credentials.

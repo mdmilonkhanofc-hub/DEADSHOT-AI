@@ -21,4 +21,31 @@ class ProfessionalSkillRegistrarTest {
         expected.forEach { id -> assertNotNull("Unregistered text-only skill: " + id, registry.find(id)) }
         assertEquals(expected, registry.all().map { it.id }.toSet())
     }
+    @Test
+    fun preRegisteredCreatorTextEnginesAreNotRegisteredTwice() = runBlocking {
+        val registry = SkillRegistry()
+        val expected = ProfessionalSkillReadinessPolicy.modelAssistedTextOnlyIds
+        val existing = expected.associateWith { skillId ->
+            object : DeadshotSkill {
+                override val id: String = skillId
+                override val displayName: String = id
+                override suspend fun execute(task: com.deadshot.ai.core.brain.BrainTask): Result<String> =
+                    Result.success("persisted creator artifact")
+            }
+        }
+        existing.values.forEach(registry::register)
+
+        ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
+            registry = registry,
+            profiles = ProfessionalSkillReadinessPolicy.applyAll(),
+            generate = { Result.success(ModelResponse("unused", "test-provider")) },
+            excludedSkillIds = expected
+        )
+
+        expected.forEach { id ->
+            org.junit.Assert.assertSame(existing.getValue(id), registry.find(id))
+        }
+        assertEquals(expected, registry.all().map { it.id }.toSet())
+    }
+
 }

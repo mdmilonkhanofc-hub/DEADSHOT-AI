@@ -145,6 +145,7 @@ import com.deadshot.ai.core.skills.SkillMotionTestVector
 import com.deadshot.ai.core.skills.SkillRegistrationService
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
+import com.deadshot.ai.core.skills.ProfessionalSkillRegistrationAudit
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.ui.ChatViewModel
 import com.deadshot.ai.ui.ProviderSettingsViewModel
@@ -608,7 +609,24 @@ class AppContainer(context: Context) {
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = professionalSkillRegistry,
             profiles = professionalSkillProfiles,
-            generate = { request -> masterBrain.generate(request) }
+            generate = { request -> masterBrain.generate(request) },
+            // The three creative profiles already have persisted CreatorTextArtifactSkill engines.
+            // Registering the generic text adapter again would throw on duplicate IDs during app startup.
+            excludedSkillIds = ProfessionalSkillReadinessPolicy.modelAssistedTextOnlyIds
+        )
+        val personalAgentCards = PersonalAgentCatalog.all.flatMap { agent ->
+            agent.skillGroups.flatMap { it.skills }
+        }
+        val unmappedAgentCards = personalAgentCards.filter { it.backendSkillId.isNullOrBlank() }
+            .map { it.id }
+        check(unmappedAgentCards.isEmpty()) {
+            "Personal Agent cards have no backend skill mapping: " + unmappedAgentCards.joinToString()
+        }
+        ProfessionalSkillRegistrationAudit.validate(
+            profiles = professionalSkillProfiles,
+            registry = professionalSkillRegistry,
+            personalAgentSkillIds = personalAgentCards.mapNotNull { it.backendSkillId }.toSet(),
+            specialistSkillIds = AgentRoleSkillBindings.all.map { it.skillId }.toSet()
         )
         // Compile and bind a version-matched motion profile for every real
         // registered professional skill; no profile is created for a catalogue-only item.
