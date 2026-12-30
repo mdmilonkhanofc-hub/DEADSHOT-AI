@@ -1,7 +1,9 @@
 # DEADSHOT AI — তিন-ফেজ বাস্তবায়ন পরিকল্পনা
 
 **পরিকল্পনার অবস্থা:** কার্যকর নতুন পরিকল্পনা  
-**বাস্তবায়ন শাখা:** work/phase-1-2-gap-closure (canonical integration target: execution/three-phase-plan)  
+**Phase 1/2 closeout শাখা:** work/phase-1-2-closeout-fixes  
+**Phase 3 hardening শাখা:** work/phase-3-hardening  
+**Canonical integration target:** execution/three-phase-plan  
 **কোডের ভিত্তি:** `422d8f7af0002b56312ee3d3de46e873797318a8` — work/phase-1-2-gap-closure source snapshot  
 **মালিকানাধীন প্রকল্প:** mdmilonkhanofc-hub/DEADSHOT-AI
 
@@ -19,9 +21,9 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 - Free-only বা user-approved provider policy বজায় থাকবে; নীরবে paid fallback নয়।
 - কোনো কাজ সফল হয়েছে বলার আগে বাস্তব postcondition বা যাচাইযোগ্য artifact receipt থাকতে হবে।
 
-## বর্তমান source inventory — active branch snapshot
+## বর্তমান source inventory — Phase 1/2 source snapshot
 
-এই snapshot branch work/phase-1-2-gap-closure-এর source inspection-ভিত্তিক; build/test/device pass নয়।
+এই inventory Phase 1/2 closeout branch-এর source inspection-ভিত্তিক; build/test/device pass নয়। Phase 3 hardening-এর বর্তমান অবস্থা `docs/THREE_PHASE_EXECUTION_STATUS.md` ও `docs/PHASE_EXECUTION_LEDGER.md`-এ নথিবদ্ধ।
 
 | ক্ষেত্র | current source | এখনো অসম্পূর্ণ |
 |---|---|---|
@@ -190,15 +192,17 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 
 ## Execution control — সব ফেজে প্রযোজ্য
 
-1. এক সময়ে একটিই active phase। পরবর্তী phase শুরুর আগে আগের phase-এর সব কাজ, review, acceptance evidence ও ledger update শেষ করতে হবে।
-2. কোনো phase অসম্পূর্ণ রেখে পরবর্তী phase-এর কাজ শুরু করা যাবে না; genuine external dependency থাকলে সেটি পরিষ্কারভাবে blocker হিসেবে লিখে রাখতে হবে।
+1. Phase acceptance সবসময় আলাদা ও নির্ভরশীল থাকবে; একটি phase-এর source work অন্য phase-এর acceptance পূরণ করে না.
+2. স্বাভাবিক execution sequencing বজায় থাকবে। তবে 30 Dec 2026-এর owner-approved sequencing amendment অনুযায়ী `work/phase-3-hardening`-এ Phase 3 implementation ও pre-CI review, Phase 1/2 acceptance-এর আগে চলতে পারে। এই ব্যতিক্রম কোনো test/build/review/device gate waive করে না.
 3. প্রতিটি feature-এর জন্য source path, handler, DI wiring, permission, success/failure path, tests, receipt এবং user-visible behaviour মিলিয়ে দেখতে হবে।
 4. UI/registry/catalog entry, mock response, model-generated text বা code skeleton একা completion evidence নয়।
 5. Phase 1 ও 2 চলাকালে GitHub Actions CI নিষ্ক্রিয় থাকবে—workflow manual-only থাকবে এবং dispatch করা হবে না। Phase 3-এর সব কাজ শেষ হলে final CI gate খোলা হবে।
 6. বাস্তব target থাকবে এই repository-র execution/three-phase-plan branch। Legacy/reference repository read-only; সেখানে কোনো নতুন কাজ বা commit নয়।
 7. প্রতিটি phase শেষে ledger-এ commit SHA, changed files, implemented behaviour, local checks, failures, unresolved dependencies এবং acceptance evidence লিখতে হবে।
 
-**পরবর্তী নির্ধারিত কাজ:** Phase 1 ও Phase 2-এর source gap-closure implementation work branch-এ landed; এখন exact-head tests/build, independent review ও Android-device acceptance বাকি। উভয় phase পৃথকভাবে accepted না হওয়া পর্যন্ত Phase 3 blocked থাকবে.
+8. বর্তমান implementation lane: Phase 1/2 closeout `work/phase-1-2-closeout-fixes`; Phase 3 hardening `work/phase-3-hardening`; canonical integration target `execution/three-phase-plan`। Legacy/reference repository-তে নতুন কাজ বা commit নয়.
+
+**বর্তমান অবস্থা:** Phase 1 ও Phase 2 source closeout branch-এ আছে, কিন্তু দুটিই NOT ACCEPTED। Owner-approved amendment অনুযায়ী Phase 3 hardening চলছে; এটি Phase 1/2 acceptance-এর বিকল্প নয়। exact-head tests/build, independent review ও target-device evidence এখনও বাধ্যতামূলক.
 
 
 ---
