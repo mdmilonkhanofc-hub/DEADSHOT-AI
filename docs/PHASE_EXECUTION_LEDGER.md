@@ -1,6 +1,6 @@
 # Phase Execution Ledger — DEADSHOT AI
 
-**Active implementation branch:** `work/phase-1-2-closeout-fixes`  
+**Active implementation branch:** `work/phase-3-hardening`  
 **Base plan branch:** `execution/three-phase-plan`  
 **Plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
@@ -13,7 +13,7 @@
 |---|---|---|
 | 1 — Core Intelligence, Specialist Agents and Dual Character | SOURCE FOUNDATION PRESENT — NOT ACCEPTED | exact-head tests/build, independent review, Android 11+ device proof and explicit sign-off |
 | 2 — Character Teams, Multi-skill execution, Animated Chat and Board Meeting | IMPLEMENTATION GAP CLOSURE ON WORK BRANCH — NOT ACCEPTED | tests/build/review, complete UI/accessibility, Android device evidence and explicit sign-off |
-| 3 — System-wide Hardening, Device Acceptance and Release | BLOCKED | Phase 1 and Phase 2 both accepted |
+| 3 — System-wide Hardening, Device Acceptance and Release | IMPLEMENTATION IN PROGRESS — OWNER-APPROVED SEQUENCING EXCEPTION | security/reliability/skill/UX/device/performance/licence/release reviews and final consolidated CI |
 
 Owner authorized Phase 1 closure and Phase 2 implementation to proceed in parallel. Acceptance remains phase-specific.
 
@@ -125,3 +125,23 @@ The Board Room minutes field previously clipped user input with `take(4,000)`, w
 - Source read-back and change-scope review completed. Automated test execution, Gradle build, emulator/instrumentation, physical-device evidence and independent reviewer acceptance remain outstanding.
 
 **Acceptance remains unchanged:** Phase 1 NOT ACCEPTED; Phase 2 NOT ACCEPTED; accepted phases 0/3; Phase 3 BLOCKED. No Actions workflow was dispatched.
+
+
+## Phase 3 implementation ledger — 30 Dec 2026
+
+**Working branch:** `work/phase-3-hardening`
+
+### Security/privacy — Keystore key-loss handling
+- Reviewed `CreatorProjectDataProtector.kt` and found that decrypt invoked a key loader that generated a new Android Keystore key when the existing alias was missing.
+- Split key access by intent: encrypt may create a key; decrypt may only load an existing key. Missing key now throws an explicit `IOException` and refuses replacement.
+- Added `CreatorProjectDataProtectorTest.kt` covering AES-GCM round-trip, no replacement-key request on decrypt after key loss, and tampered-ciphertext authentication failure.
+- Source review confirms `CreatorProjectHistoryStore.save()` refuses to overwrite an existing project record when authenticated read fails, preserving the unreadable ciphertext for recovery investigation.
+- Device-backed Keystore recovery and encrypted-store process-death tests remain unverified.
+
+### Current validation state
+- Source read-back: pending.
+- JVM tests: NOT RUN.
+- Gradle compile/debug APK: NOT RUN.
+- Android instrumentation/physical device: NOT RUN.
+- GitHub Actions: NOT DISPATCHED — final consolidated CI lock remains active.
+- Phase 1 NOT ACCEPTED; Phase 2 NOT ACCEPTED; accepted phases 0/3. Phase 3 implementation is in progress only; no release readiness claim is made.
