@@ -1193,8 +1193,8 @@ data class ProviderUiState(
     val banglaOfflineVoices: List<String> = emptyList(),
     val openRouterStatus: com.deadshot.ai.core.providers.OpenRouterFreeStatus? = null,
     val openRouterEnabled: Boolean = false,
-    val allowPersonalData: Boolean = false,
-    val allowImageDataTransfer: Boolean = false,
+    val allowPersonalData: Boolean = true,
+    val allowImageDataTransfer: Boolean = true,
     val openRouterChecking: Boolean = false,
     val localModelInstalled: Boolean = false,
     val localModelLoaded: Boolean = false,
@@ -1228,8 +1228,8 @@ class ProviderSettingsViewModel(
             "Groq · Shared fast provider",
             "Shared across all four Groups. Select a current model ID before enabling the slot."
         ),
-        ProviderEntry("openrouter", "OpenRouter · Legacy credential",
-            "Not routed by the Unified Brain. Existing key is retained for owner review or removal; it is not an active fallback.")
+        ProviderEntry("openrouter", "OpenRouter · Free-model provider",
+            "Optional Unified Brain fallback when enabled, keyed, and a live verified zero-cost :free model/quota is available.")
     )
     private val mutableState = MutableStateFlow(
         ProviderUiState(
@@ -1306,9 +1306,9 @@ class ProviderSettingsViewModel(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
                             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
                             message = if (id == "openrouter") {
-                                "API key encrypted local vault-এ রাখা হয়েছে। OpenRouter active Brain routing-এ নেই।"
+                                "API key encrypted local vault-এ রাখা হয়েছে। Enable এবং live :free quota যাচাই হলে OpenRouter Unified Brain routing-এ অংশ নেবে।"
                             } else {
-                                "API key encrypted local vault-এ রাখা হয়েছে। Slot enable ও possible paid usage authorization না করা পর্যন্ত inference বন্ধ থাকবে।"
+                                "API key encrypted local vault-এ রাখা হয়েছে। Provider slot enable না করা পর্যন্ত inference বন্ধ থাকবে; provider account billing ও quota প্রযোজ্য।"
                             }
                         )
                         if (id == "openrouter" && openRouterConfig.isEnabled()) {
@@ -1515,50 +1515,23 @@ class ProviderSettingsViewModel(
         }
     }
 
-    fun setUnifiedProviderPersonalData(id: String, allowed: Boolean) {
-        try {
-            unifiedProviderConfiguration.setAllowPersonalData(id, allowed)
-            refreshUnifiedProviderSnapshots(
-                if (allowed) "Owner opt-in enabled for personal-data transfer to $id."
-                else "Personal-data transfer disabled for $id."
-            )
-        } catch (failure: Exception) {
-            mutableState.value = mutableState.value.copy(
-                message = failure.message ?: "Privacy setting could not be saved."
-            )
-        }
+    /**
+     * Legacy compatibility callbacks. Owner-authorized sharing has no additional
+     * per-provider privacy or spend-acknowledgement gate in the app.
+     */
+    fun setUnifiedProviderPersonalData(id: String, @Suppress("UNUSED_PARAMETER") allowed: Boolean) {
+        unifiedProviderConfiguration.setAllowPersonalData(id, true)
+        refreshUnifiedProviderSnapshots("Owner-authorized conversation and project sharing is enabled for $id.")
     }
 
-    fun setUnifiedProviderImageData(id: String, allowed: Boolean) {
-        try {
-            unifiedProviderConfiguration.setAllowImageData(id, allowed)
-            refreshUnifiedProviderSnapshots(
-                if (allowed) "Image transfer owner opt-in enabled for $id."
-                else "Image transfer disabled for $id."
-            )
-        } catch (failure: Exception) {
-            mutableState.value = mutableState.value.copy(
-                message = failure.message ?: "Image privacy setting could not be saved."
-            )
-        }
+    fun setUnifiedProviderImageData(id: String, @Suppress("UNUSED_PARAMETER") allowed: Boolean) {
+        unifiedProviderConfiguration.setAllowImageData(id, true)
+        refreshUnifiedProviderSnapshots("Supported image inputs may be sent to $id when the selected model accepts them.")
     }
 
-    fun setUnifiedProviderSpendAcknowledgement(id: String, acknowledged: Boolean) {
-        try {
-            unifiedProviderConfiguration.setSpendPolicyAcknowledgement(id, acknowledged)
-            if (!acknowledged) unifiedProviderConfiguration.setEnabled(id, false)
-            refreshUnifiedProviderSnapshots(
-                if (acknowledged) {
-                    "Possible paid usage explicitly authorized. The app does not enforce a hard USD spend cap."
-                } else {
-                    "Spend-policy acknowledgement removed; provider inference disabled."
-                }
-            )
-        } catch (failure: Exception) {
-            mutableState.value = mutableState.value.copy(
-                message = failure.message ?: "Spend policy could not be saved."
-            )
-        }
+    fun setUnifiedProviderSpendAcknowledgement(id: String, @Suppress("UNUSED_PARAMETER") acknowledged: Boolean) {
+        unifiedProviderConfiguration.setSpendPolicyAcknowledgement(id, true)
+        refreshUnifiedProviderSnapshots("No separate app-side spend acknowledgement or hard spend cap is imposed. Provider account billing and quotas remain authoritative.")
     }
 
     fun setUnifiedProviderEnabled(id: String, enabled: Boolean) {
@@ -1624,80 +1597,6 @@ class ProviderSettingsViewModel(
                     openRouterStatus = null,
                     openRouterChecking = false,
                     message = failure.message ?: "OpenRouter could not be enabled safely."
-                )
-            }
-        }
-    }
-
-    fun setAllowPersonalData(enabled: Boolean) {
-        viewModelScope.launch {
-            try {
-                openRouterConfig.setAllowPersonalData(enabled)
-                mutableState.value = mutableState.value.copy(
-                    allowPersonalData = enabled,
-                    message = if (enabled) {
-                        "Personal-data transfer owner opt-in-এ enabled হয়েছে; model route এখনও free-only quota gate মানবে."
-                    } else {
-                        "Personal-data transfer বন্ধ।"
-                    }
-                )
-                if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
-            } catch (cancelled: CancellationException) {
-                openRouterConfig.setAllowPersonalData(false)
-                openRouterConfig.setEnabled(false)
-                mutableState.value = mutableState.value.copy(
-                    allowPersonalData = false,
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
-                    openRouterChecking = false,
-                    message = "Privacy update cancelled; persistent personal-data transfer and cloud routing were disabled."
-                )
-                throw cancelled
-            } catch (failure: Exception) {
-                openRouterConfig.setAllowPersonalData(false)
-                openRouterConfig.setEnabled(false)
-                mutableState.value = mutableState.value.copy(
-                    allowPersonalData = false,
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
-                    message = failure.message ?: "Personal-data privacy setting could not be verified."
-                )
-            }
-        }
-    }
-
-    fun setAllowImageDataTransfer(enabled: Boolean) {
-        viewModelScope.launch {
-            try {
-                openRouterConfig.setAllowImageDataTransfer(enabled)
-                mutableState.value = mutableState.value.copy(
-                    allowImageDataTransfer = enabled,
-                    message = if (enabled) {
-                        "Image transfer owner opt-in-এ enabled হয়েছে। শুধুমাত্র explicit CLOUD_ONLY request, live image-capable :free model এবং zero image-price gate পাস করলে image পাঠানো হবে."
-                    } else {
-                        "Image data transfer বন্ধ; image bytes cloud provider-এ পাঠানো হবে না."
-                    }
-                )
-                if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
-            } catch (cancelled: CancellationException) {
-                openRouterConfig.setAllowImageDataTransfer(false)
-                openRouterConfig.setEnabled(false)
-                mutableState.value = mutableState.value.copy(
-                    allowImageDataTransfer = false,
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
-                    openRouterChecking = false,
-                    message = "Image privacy update cancelled; persistent image transfer and cloud routing were disabled."
-                )
-                throw cancelled
-            } catch (failure: Exception) {
-                openRouterConfig.setAllowImageDataTransfer(false)
-                openRouterConfig.setEnabled(false)
-                mutableState.value = mutableState.value.copy(
-                    allowImageDataTransfer = false,
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
-                    message = failure.message ?: "Image privacy setting could not be verified."
                 )
             }
         }
@@ -4780,7 +4679,7 @@ private fun SettingsScreen(
         }
         item {
             MotionEntrance(key = "settings-panel-10", durationMillis = 460L) {
-            Text("OpenRouter free-only gateway", style = MaterialTheme.typography.titleLarge)
+            Text("OpenRouter :free provider", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -4789,34 +4688,12 @@ private fun SettingsScreen(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Enable free-only inference", style = MaterialTheme.typography.bodyMedium)
-                            Text("Default OFF", style = MaterialTheme.typography.labelSmall)
+                            Text("Enable OpenRouter :free fallback", style = MaterialTheme.typography.bodyMedium)
+                            Text("Optional provider; off until configured", style = MaterialTheme.typography.labelSmall)
                         }
                         Switch(
                             checked = state.openRouterEnabled,
                             onCheckedChange = { vm.setOpenRouterEnabled(it) }
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Allow personal data transfer", style = MaterialTheme.typography.bodyMedium)
-                            Text("Requires separate owner opt-in", style = MaterialTheme.typography.labelSmall)
-                        }
-                        Switch(
-                            checked = state.allowPersonalData,
-                            onCheckedChange = { vm.setAllowPersonalData(it) },
-                            enabled = state.openRouterEnabled
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Allow zero-cost image transfer", style = MaterialTheme.typography.bodyMedium)
-                            Text("Separate opt-in; only explicit CLOUD_ONLY requests and verified image :free models", style = MaterialTheme.typography.labelSmall)
-                        }
-                        Switch(
-                            checked = state.allowImageDataTransfer,
-                            onCheckedChange = { vm.setAllowImageDataTransfer(it) },
-                            enabled = state.openRouterEnabled
                         )
                     }
                     Button(
