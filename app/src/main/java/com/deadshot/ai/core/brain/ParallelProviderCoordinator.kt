@@ -98,9 +98,9 @@ class ParallelProviderCoordinator(
                         } else {
                             val effectiveSensitivity = mostRestrictiveSensitivity(item, completed)
                             val dependencyContext = buildDependencyContext(item, completed)
-                        globalPermits.withPermit {
-                            executeOne(item, dependencyContext, effectiveSensitivity)
-                        }
+                            globalPermits.withPermit {
+                                executeOne(item, dependencyContext, effectiveSensitivity)
+                            }
                         }
                     }
                 }.awaitAll()
