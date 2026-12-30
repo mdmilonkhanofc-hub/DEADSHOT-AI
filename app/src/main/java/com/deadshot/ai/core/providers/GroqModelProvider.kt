@@ -23,6 +23,12 @@ data class GroqAvailableModel(
     val active: Boolean
 )
 
+private data class GroqCompletion(
+    val text: String,
+    val inputTokens: Long? = null,
+    val outputTokens: Long? = null
+)
+
 /** Shared Groq endpoint. Its key is stored separately from all Gemini slot keys. */
 class GroqModelProvider(
     private val apiKey: suspend () -> String?,
@@ -136,14 +142,16 @@ class GroqModelProvider(
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setRequestProperty("Authorization", "Bearer $secret")
-                val payload = JSONObject()
+                val payloadObject = JSONObject()
                     .put("model", model)
                     .put("messages", JSONArray().put(
                         JSONObject().put("role", "user").put("content", request.prompt)
                     ))
                     .put("stream", streaming)
-                    .toString()
-                    .toByteArray(Charsets.UTF_8)
+                if (streaming) {
+                    payloadObject.put("stream_options", JSONObject().put("include_usage", true))
+                }
+                val payload = payloadObject.toString().toByteArray(Charsets.UTF_8)
                 connection.setFixedLengthStreamingMode(payload.size)
                 connection.outputStream.use { it.write(payload) }
                 val status = connection.responseCode
@@ -154,20 +162,31 @@ class GroqModelProvider(
                     )
                     throw mapHttpFailure(status, errorBody)
                 }
-                val responseText = if (streaming) {
+                val completion = if (streaming) {
                     readSse(connection, onText)
                 } else {
                     val body = JSONObject(readBounded(connection.inputStream, MAX_RESPONSE_BYTES))
-                    body.optJSONArray("choices")?.optJSONObject(0)
-                        ?.optJSONObject("message")?.optString("content").orEmpty()
+                    GroqCompletion(
+                        text = body.optJSONArray("choices")?.optJSONObject(0)
+                            ?.optJSONObject("message")?.optString("content").orEmpty(),
+                        inputTokens = body.optJSONObject("usage")?.optLong("prompt_tokens", -1L)
+                            ?.takeIf { it >= 0L },
+                        outputTokens = body.optJSONObject("usage")?.optLong("completion_tokens", -1L)
+                            ?.takeIf { it >= 0L }
+                    )
                 }
-                if (responseText.isBlank()) {
+                if (completion.text.isBlank()) {
                     throw ProviderRequestException(
                         ProviderFailureType.INVALID_RESPONSE, status,
                         "Groq returned an empty completion."
                     )
                 }
-                ModelResponse(responseText, id)
+                ModelResponse(
+                    text = completion.text,
+                    providerId = id,
+                    inputTokens = completion.inputTokens,
+                    outputTokens = completion.outputTokens
+                )
             } finally {
                 connection.disconnect()
             }
@@ -177,8 +196,10 @@ class GroqModelProvider(
     private suspend fun readSse(
         connection: HttpURLConnection,
         onText: suspend (String) -> Unit
-    ): String {
+    ): GroqCompletion {
         val accumulated = StringBuilder()
+        var inputTokens: Long? = null
+        var outputTokens: Long? = null
         BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
             while (true) {
                 val line = reader.readLine() ?: break
@@ -193,6 +214,9 @@ class GroqModelProvider(
                         "Groq stream contained invalid JSON."
                     )
                 }
+                val usage = json.optJSONObject("usage")
+                usage?.optLong("prompt_tokens", -1L)?.takeIf { it >= 0L }?.let { inputTokens = it }
+                usage?.optLong("completion_tokens", -1L)?.takeIf { it >= 0L }?.let { outputTokens = it }
                 val delta = json.optJSONArray("choices")?.optJSONObject(0)
                     ?.optJSONObject("delta")?.optString("content").orEmpty()
                 if (delta.isNotEmpty()) {
@@ -207,7 +231,7 @@ class GroqModelProvider(
                 }
             }
         }
-        return accumulated.toString()
+        return GroqCompletion(accumulated.toString(), inputTokens, outputTokens)
     }
 
     private fun mapHttpFailure(status: Int, body: String, retryAfter: String?): ProviderRequestException {
