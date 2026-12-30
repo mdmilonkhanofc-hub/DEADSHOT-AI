@@ -338,6 +338,9 @@ class WorkflowOrchestrator(
             require(taskResult.taskId == "${plan.id}.${result.stepId}") {
                 "In-memory continuation task identity does not match its workflow step."
             }
+            require(!taskResult.executionNonce.isNullOrBlank() && !taskResult.inputSha256.isNullOrBlank()) {
+                "In-memory continuation is missing the exact host execution identity."
+            }
             val inheritedSensitivity = spec.dependsOn.map { dependencyId ->
                 byId[dependencyId]?.taskResult?.sensitivity ?: DataSensitivity.CONFIDENTIAL
             }
