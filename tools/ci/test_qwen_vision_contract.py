@@ -3,7 +3,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-OVERLAY = ROOT / "source-overlay"
+OVERLAY = ROOT
 
 
 class QwenVisionIntegrationContractTests(unittest.TestCase):
