@@ -22,11 +22,10 @@ class LocalLlamaProvider(
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
         return try {
             require(isReady) { "Install Qwen3.5-2B before using the local Master Brain." }
-            if (!runtime.isQwen35Loaded) runtime.loadSelectedModel()
             require(request.image == null) {
                 "The on-device Qwen Master Brain is text-only. Use the separately approved image-analysis route."
             }
-            val answer = runtime.generate(request.prompt)
+            val answer = runtime.generateWithLazyLoad(request.prompt)
             require(answer.isNotBlank()) { "The local model returned an empty response." }
             Result.success(ModelResponse(answer, id))
         } catch (cancelled: CancellationException) {
