@@ -71,7 +71,7 @@ References:
 - Provider load reservation synchronized, যাতে simultaneous task একই idle slot-এ অকারণে জমা না হয়।
 - Dependent task সফল dependency result না পেলে চালু হয় না; dependency text untrusted data হিসেবে downstream যায়। প্রতিটি dependency-এর sensitivity downstream task-এ inherit হয়; child task PUBLIC চাইলেও PERSONAL/CONFIDENTIAL input-কে downgrade করতে পারে না।
 - একই prompt সব Provider-এ broadcast করা হয় না।
-- Existing Specialist Worker orchestration-এর device/Skill concurrency cap সর্বোচ্চ 3 এবং dispatch cap 12 অপরিবর্তিত; এই worker-গুলো MasterBrain-এর shared limiter ব্যবহার করে। Explicit Provider DAG সর্বোচ্চ 6 independent request চালাতে পারে। General WorkflowOrchestrator এখনো dependency order অনুযায়ী sequential; automatic independent Skill-step parallel waves এখনো wired/accepted নয়। Cloud request concurrency ও device Skill concurrency আলাদা budget।
+- Existing Specialist Worker orchestration-এর device/Skill concurrency cap সর্বোচ্চ 3 এবং dispatch cap 12 অপরিবর্তিত; এই worker-গুলো MasterBrain-এর shared limiter ব্যবহার করে। Explicit Provider DAG সর্বোচ্চ 6 independent request চালাতে পারে। General WorkflowOrchestrator এখন independent dependency-ready Skill steps-কে সর্বোচ্চ 3 concurrency-তে wave আকারে চালায়; একই Skill ID serialize হয় এবং কোনো step owner approval চাইলে wave-এর side effect শুরুর আগেই pause করে। Cloud request concurrency ও device Skill concurrency আলাদা budget।
 - `MasterBrain.generateParallel` coordinator expose করে। Workflow-generated plan থেকে সব provider subtasks স্বয়ংক্রিয়ভাবে তৈরি/dispatch করার end-to-end planner এখনো acceptance পায়নি; তাই coordinator-এর অস্তিত্বকে automatic six-provider fan-out-এর প্রমাণ বলা যাবে না।
 
 ### Streaming
@@ -146,7 +146,7 @@ Normal/Dark lead, পৃথক persona/context, ছয় Board member (N1–N3,
 4. Five real Gemini keys and the Groq key have not yet been configured by the owner; live account identity, model access, quota and billing cannot be verified.
 5. No hard USD spend cap is enforced by the app.
 6. Six-provider network fan-out has unit-test source, but not an executed test result or real provider quota benchmark.
-7. Automatic workflow-to-provider DAG decomposition, general WorkflowOrchestrator independent Skill-step parallel waves এবং Group 2 independent-review invocation require further end-to-end wiring/acceptance.
+7. Automatic workflow-to-provider DAG decomposition এবং Group 2 independent-review invocation require further end-to-end wiring/acceptance.
 8. Dynamic Skill group affinity propagation এবং manifest sensitivity সব model-backed host adapter-এ propagate করা require tests/integration.
 9. AtomicArtifactWriter is exposed but not every generated-artifact Skill uses it.
 10. Dual Character/Board Meeting existing source has not been re-accepted on this exact HEAD.
