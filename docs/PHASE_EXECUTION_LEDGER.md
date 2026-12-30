@@ -4,7 +4,7 @@
 **Base plan branch:** `execution/three-phase-plan`  
 **Plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
-**Updated:** 29 Dec 2026  
+**Updated:** 30 Dec 2026  
 **Accepted phases:** 0/3
 
 ## Acceptance register
