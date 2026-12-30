@@ -325,6 +325,7 @@ class AndroidSpeechOutput(
 
         val lockProfileId = CharacterVoicePolicy.voiceLockProfileId(characterId, voiceProfileId)
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        releaseLegacyDebateVoiceLocks(prefs)
         val key = lockProfileId + ".voice"
         val engineKey = lockProfileId + ".engine"
         val localeKey = lockProfileId + ".locale"
@@ -371,6 +372,29 @@ class AndroidSpeechOutput(
             .putString(localeKey, locale.toLanguageTag())
             .commit()
         return selected.takeIf { saved }
+    }
+
+    /**
+     * Older builds assigned separate locks to debate-only character profiles.
+     * Those identities now reuse Normal/Dark, so release their obsolete locks
+     * once before voice selection to keep genuinely surplus timbres available
+     * for newly registered dynamic agents.
+     */
+    private fun releaseLegacyDebateVoiceLocks(
+        preferences: android.content.SharedPreferences
+    ) {
+        val legacyProfiles = listOf(
+            "researcher", "historian", "technologist", "strategist", "skeptic",
+            "creator", "economist", "ethicist", "futurist", "verifier"
+        )
+        val editor = preferences.edit()
+        legacyProfiles.forEach { profile ->
+            val key = "voice.bn-BD.$profile"
+            editor.remove("$key.voice")
+                .remove("$key.engine")
+                .remove("$key.locale")
+        }
+        editor.apply()
     }
 
     private fun isVoiceClaimedByAnotherProfile(
