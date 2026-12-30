@@ -1343,8 +1343,6 @@ class ProviderSettingsViewModel(
                             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
                             providerHealth = modelRouter.providerHealthSnapshots(),
                             openRouterEnabled = false,
-                            allowPersonalData = false,
-                            allowImageDataTransfer = false,
                             message = "সংরক্ষিত provider key মুছে ফেলা হয়েছে এবং inference বন্ধ করা হয়েছে।"
                         )
                     }
