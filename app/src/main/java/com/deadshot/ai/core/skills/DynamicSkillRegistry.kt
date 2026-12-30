@@ -281,6 +281,7 @@ class DynamicSkillRegistry(
             ?: error("Dynamic Skill was removed while activation was in progress.")
         check(
             latest.updatedAtEpochMillis == expected.updatedAtEpochMillis &&
+                latest.manifest == expected.manifest &&
                 latest.state == expected.state &&
                 latest.state != DynamicSkillState.RETIRED
         ) {
