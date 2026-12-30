@@ -1,9 +1,11 @@
 package com.deadshot.ai.core.workflow
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.nio.file.Files
 
 class CreatorYouTubePublishJobStoreTest {
@@ -146,6 +148,39 @@ class CreatorYouTubePublishJobStoreTest {
         assertEquals(CreatorYouTubeJobState.UPLOAD_PENDING, pending.state)
         assertTrue(runCatching { store.beginUpload(draft.id) }.isFailure)
         assertTrue(runCatching { store.approve(draft.id, approval(draft, CreatorYouTubeVisibility.PRIVATE)) }.isFailure)
+    }
+
+
+    @Test
+    fun corruptExistingJobIsNotReportedAsMissingOrOverwrittenByDraftSave() {
+        val root = Files.createTempDirectory("youtube-publish-corrupt-test").toFile()
+        root.deleteOnExit()
+        val store = CreatorYouTubePublishJobStore(root, TestProtector())
+        val draft = store.saveDraft(newJob())
+        val file = root.resolve("youtube-publish-jobs").resolve(draft.id + ".json")
+        val corruptBytes = byteArrayOf(0x01, 0x02, 0x03, 0x04)
+        file.writeBytes(corruptBytes)
+
+        val readFailure = runCatching { store.get(draft.id) }.exceptionOrNull()
+        assertTrue("Corrupt encrypted state must fail closed.", readFailure is IOException)
+        assertArrayEquals(corruptBytes, file.readBytes())
+
+        val saveFailure = runCatching { store.saveDraft(draft) }.exceptionOrNull()
+        assertTrue("Draft save must not overwrite an unreadable existing record.", saveFailure is IOException)
+        assertArrayEquals(corruptBytes, file.readBytes())
+    }
+
+    @Test
+    fun listingFailsClosedWhenAnyPersistedJobIsCorrupt() {
+        val root = Files.createTempDirectory("youtube-publish-list-corrupt-test").toFile()
+        root.deleteOnExit()
+        val store = CreatorYouTubePublishJobStore(root, TestProtector())
+        val draft = store.saveDraft(newJob())
+        root.resolve("youtube-publish-jobs").resolve(draft.id + ".json")
+            .writeBytes("tampered ciphertext".toByteArray(Charsets.UTF_8))
+
+        val failure = runCatching { store.list() }.exceptionOrNull()
+        assertTrue("Listing must not silently omit a corrupt job.", failure is IOException)
     }
 
     @Test

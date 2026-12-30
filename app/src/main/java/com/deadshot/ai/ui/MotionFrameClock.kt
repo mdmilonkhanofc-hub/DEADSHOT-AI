@@ -1,6 +1,17 @@
 package com.deadshot.ai.ui
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.database.ContentObserver
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.Stable
@@ -9,12 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
-import android.provider.Settings
-import android.os.Build
-import android.os.PowerManager
 import androidx.compose.foundation.lazy.LazyListState
 import kotlin.math.abs
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.MotionDurationScale
@@ -74,48 +83,130 @@ val LocalMotionFrame = staticCompositionLocalOf<State<MotionFrame>> {
 
 val LocalMotionIntensity = staticCompositionLocalOf { 1f }
 
-@Composable
-fun rememberMotionIntensity(): Float {
-    val context = LocalContext.current
-    return remember(context) {
-        // Respect Android's reduced-animation preference without fully disabling
-        // the owner's requested identity motion. A zero system scale becomes a
-        // subtle, non-zero 12% identity motion rather than a bright animation.
-        val systemScale = runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f
-            )
-        }.getOrDefault(1f)
-        val powerManager = runCatching {
-            context.getSystemService(PowerManager::class.java)
-        }.getOrNull()
-        val powerSaveScale = if (powerManager?.isPowerSaveMode == true) 0.55f else 1f
-        val thermalScale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && powerManager != null) {
-            @Suppress("NewApi")
-            when (powerManager.currentThermalStatus) {
-                PowerManager.THERMAL_STATUS_LIGHT -> 0.85f
-                PowerManager.THERMAL_STATUS_MODERATE -> 0.70f
-                PowerManager.THERMAL_STATUS_SEVERE -> 0.45f
-                PowerManager.THERMAL_STATUS_CRITICAL,
-                PowerManager.THERMAL_STATUS_EMERGENCY,
-                PowerManager.THERMAL_STATUS_SHUTDOWN -> 0.25f
-                else -> 1f
-            }
-        } else 1f
-        if (systemScale <= 0.01f) {
-            0.12f
+internal enum class MotionThermalLevel { NORMAL, LIGHT, MODERATE, SEVERE, CRITICAL }
+
+/** Pure policy so resource-aware intensity can be regression-tested without Android hardware. */
+internal object MotionIntensityPolicy {
+    const val MIN_IDENTITY_INTENSITY = 0.12f
+
+    fun resolve(
+        animatorScale: Float,
+        powerSaveMode: Boolean,
+        thermalLevel: MotionThermalLevel
+    ): Float {
+        val safeAnimatorScale = animatorScale.takeIf { it.isFinite() && it >= 0f } ?: 1f
+        val animatorIntensity = if (safeAnimatorScale <= 0.01f) {
+            MIN_IDENTITY_INTENSITY
         } else {
-            (systemScale.coerceIn(0.2f, 1f) * powerSaveScale * thermalScale).coerceIn(0.12f, 1f)
+            safeAnimatorScale.coerceIn(0.2f, 1f)
         }
+        val powerSaveScale = if (powerSaveMode) 0.55f else 1f
+        val thermalScale = when (thermalLevel) {
+            MotionThermalLevel.NORMAL -> 1f
+            MotionThermalLevel.LIGHT -> 0.85f
+            MotionThermalLevel.MODERATE -> 0.70f
+            MotionThermalLevel.SEVERE -> 0.45f
+            MotionThermalLevel.CRITICAL -> 0.25f
+        }
+        return (animatorIntensity * powerSaveScale * thermalScale)
+            .coerceIn(MIN_IDENTITY_INTENSITY, 1f)
     }
 }
 
+private fun currentMotionIntensity(context: Context): Float {
+    val animatorScale = runCatching {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        )
+    }.getOrDefault(1f)
+    val powerManager = runCatching {
+        context.getSystemService(PowerManager::class.java)
+    }.getOrNull()
+    val thermalLevel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && powerManager != null) {
+        @Suppress("NewApi")
+        when (powerManager.currentThermalStatus) {
+            PowerManager.THERMAL_STATUS_LIGHT -> MotionThermalLevel.LIGHT
+            PowerManager.THERMAL_STATUS_MODERATE -> MotionThermalLevel.MODERATE
+            PowerManager.THERMAL_STATUS_SEVERE -> MotionThermalLevel.SEVERE
+            PowerManager.THERMAL_STATUS_CRITICAL,
+            PowerManager.THERMAL_STATUS_EMERGENCY,
+            PowerManager.THERMAL_STATUS_SHUTDOWN -> MotionThermalLevel.CRITICAL
+            else -> MotionThermalLevel.NORMAL
+        }
+    } else MotionThermalLevel.NORMAL
+    return MotionIntensityPolicy.resolve(
+        animatorScale = animatorScale,
+        powerSaveMode = powerManager?.isPowerSaveMode == true,
+        thermalLevel = thermalLevel
+    )
+}
+
 @Composable
-fun rememberMotionFrameClock(): State<MotionFrame> {
+fun rememberMotionIntensity(): Float {
+    val context = LocalContext.current.applicationContext
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val intensity = remember(context) { mutableStateOf(currentMotionIntensity(context)) }
+
+    DisposableEffect(context, lifecycleOwner) {
+        val handler = Handler(Looper.getMainLooper())
+        val refresh = { intensity.value = currentMotionIntensity(context) }
+
+        val animatorObserver = object : ContentObserver(handler) {
+            override fun onChange(selfChange: Boolean) = refresh()
+        }
+        val animatorScaleUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        context.contentResolver.registerContentObserver(animatorScaleUri, false, animatorObserver)
+
+        val powerSaveReceiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) = refresh()
+        }
+        val powerSaveFilter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        val receiverRegistered = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(powerSaveReceiver, powerSaveFilter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                context.registerReceiver(powerSaveReceiver, powerSaveFilter)
+            }
+            true
+        }.getOrDefault(false)
+
+        val powerManager = runCatching { context.getSystemService(PowerManager::class.java) }.getOrNull()
+        val thermalListener = PowerManager.OnThermalStatusChangedListener { refresh() }
+        val thermalListenerRegistered = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && powerManager != null
+        ) {
+            @Suppress("NewApi")
+            runCatching {
+                powerManager.addThermalStatusListener(context.mainExecutor, thermalListener)
+            }.getOrDefault(false)
+        } else false
+
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+        refresh()
+
+        onDispose {
+            context.contentResolver.unregisterContentObserver(animatorObserver)
+            if (receiverRegistered) runCatching { context.unregisterReceiver(powerSaveReceiver) }
+            if (thermalListenerRegistered && powerManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                @Suppress("NewApi")
+                runCatching { powerManager.removeThermalStatusListener(thermalListener) }
+            }
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+        }
+    }
+
+    return intensity.value
+}
+
+@Composable
+fun rememberMotionFrameClock(intensity: Float): State<MotionFrame> {
     val state = remember { mutableStateOf(MotionFrame()) }
-    val intensity = rememberMotionIntensity()
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner, intensity) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {

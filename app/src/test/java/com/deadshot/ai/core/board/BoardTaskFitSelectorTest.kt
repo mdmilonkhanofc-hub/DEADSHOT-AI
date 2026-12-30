@@ -34,6 +34,39 @@ class BoardTaskFitSelectorTest {
     }
 
     @Test
+    fun materializationRequestSelectsTimelineMaterializerNotTimelineEditor() {
+        val selected = BoardTaskFitSelector.select(
+            BoardTeamId.NORMAL,
+            "Materialize the approved narration and storyboard into an editable scene timeline."
+        )
+
+        assertTrue(selected.any { it.roleId == "timeline_materializer" })
+        assertFalse(selected.any { it.roleId == "timeline_editor" })
+    }
+
+    @Test
+    fun banglaSceneTimelineCreationSelectsTimelineMaterializer() {
+        val selected = BoardTaskFitSelector.select(
+            BoardTeamId.NORMAL,
+            "অনুমোদিত ন্যারেশন ও স্টোরিবোর্ড থেকে দৃশ্য টাইমলাইন তৈরি করো।"
+        )
+
+        assertTrue(selected.any { it.roleId == "timeline_materializer" })
+        assertFalse(selected.any { it.roleId == "timeline_editor" })
+    }
+
+    @Test
+    fun timelineReviewStillSelectsTimelineEditor() {
+        val selected = BoardTaskFitSelector.select(
+            BoardTeamId.NORMAL,
+            "N2: review the video timeline and clip timing."
+        )
+
+        assertTrue(selected.any { it.roleId == "timeline_editor" })
+        assertFalse(selected.any { it.roleId == "timeline_materializer" })
+    }
+
+    @Test
     fun securityModuleIsNotStartedForAGenericSecurityReview() {
         val selected = BoardTaskFitSelector.select(
             BoardTeamId.DARK,

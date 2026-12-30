@@ -21,6 +21,34 @@ class AgentRoleSkillBindingsTest {
         }
     }
 
+    @Test fun dynamicRoleAndSkillBindingCanBeAddedWithoutMutatingCoreContracts() {
+        val coreRoleCount = AgentRoleCatalog.core.size
+        val roleId = "dynamic.test_researcher"
+        val role = AgentRoleDefinition(
+            id = roleId,
+            displayName = "Dynamic Test Researcher",
+            domain = AgentDomain.RESEARCH,
+            purpose = "Validate that future specialist roles can be registered safely.",
+            requiredEngines = listOf("test-source-engine"),
+            evidenceRequirements = listOf("test-receipt")
+        )
+        AgentRoleCatalog.registerDynamic(role)
+        try {
+            AgentRoleSkillBindings.registerDynamic(
+                AgentRoleSkillBinding(roleId, "test_research_skill")
+            )
+            assertEquals(role, AgentRoleCatalog.find(roleId))
+            assertEquals("test_research_skill", AgentRoleSkillBindings.find(roleId)?.skillId)
+            assertEquals(coreRoleCount + 1, AgentRoleCatalog.all.size)
+            assertEquals(coreRoleCount + 1, AgentRoleSkillBindings.all.size)
+        } finally {
+            AgentRoleSkillBindings.unregisterDynamic(roleId)
+            AgentRoleCatalog.unregisterDynamic(roleId)
+        }
+        assertEquals(coreRoleCount, AgentRoleCatalog.all.size)
+        assertEquals(coreRoleCount, AgentRoleSkillBindings.all.size)
+    }
+
     @Test fun modelAssistedRolesResolveOnlyToTheThreeTextPlanningProfiles() {
         val expected = setOf("documentary_story_architect", "documentary_scriptwriter", "cinematic_storyboard_director")
         val mapped = AgentRoleSkillBindings.all.map { ProfessionalSkillCatalog.find(it.skillId)!! }

@@ -21,26 +21,29 @@ interface CreatorProjectDataProtector {
 }
 
 class AesGcmCreatorProjectDataProtector(
-    private val secretKey: () -> SecretKey
+    private val secretKey: (createIfMissing: Boolean) -> SecretKey
 ) : CreatorProjectDataProtector {
     override fun encrypt(plaintext: ByteArray): ByteArray {
-        require(plaintext.size <= MAX_PLAINTEXT_BYTES) { "Project data exceeds the encryption size limit." }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey(true))
         val iv = cipher.iv ?: throw IOException("AES-GCM did not provide a fresh initialization vector.")
         require(iv.size == GCM_IV_BYTES) { "Unexpected AES-GCM initialization vector length." }
         val encrypted = cipher.doFinal(plaintext)
-        return ByteBuffer.allocate(MAGIC.size + 1 + iv.size + encrypted.size)
-            .put(MAGIC)
-            .put(iv.size.toByte())
-            .put(iv)
-            .put(encrypted)
-            .array()
+        try {
+            ByteBuffer.allocate(MAGIC.size + 1 + iv.size + encrypted.size)
+                .put(MAGIC)
+                .put(iv.size.toByte())
+                .put(iv)
+                .put(encrypted)
+                .array()
+        } finally {
+            encrypted.fill(0)
+        }
     }
 
     override fun decrypt(ciphertext: ByteArray): ByteArray {
-        require(ciphertext.size in (MAGIC.size + 1 + GCM_IV_BYTES + GCM_TAG_BYTES)..MAX_CIPHERTEXT_BYTES) {
-            "Encrypted Creator project data has an invalid size."
+        require(ciphertext.size >= MAGIC.size + 1 + GCM_IV_BYTES + GCM_TAG_BYTES) {
+            "Encrypted Creator project data is truncated."
         }
         val buffer = ByteBuffer.wrap(ciphertext)
         val magic = ByteArray(MAGIC.size)
@@ -54,9 +57,16 @@ class AesGcmCreatorProjectDataProtector(
         buffer.get(iv)
         val encrypted = ByteArray(buffer.remaining())
         buffer.get(encrypted)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-        return cipher.doFinal(encrypted)
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            // Decryption must never create a replacement key: a missing key means
+            // the existing ciphertext is unrecoverable and must remain untouched.
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(false), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.doFinal(encrypted)
+        } finally {
+            encrypted.fill(0)
+            iv.fill(0)
+        }
     }
 
     private companion object {
@@ -64,8 +74,6 @@ class AesGcmCreatorProjectDataProtector(
         const val GCM_IV_BYTES = 12
         const val GCM_TAG_BITS = 128
         const val GCM_TAG_BYTES = GCM_TAG_BITS / 8
-        const val MAX_PLAINTEXT_BYTES = 250_000
-        const val MAX_CIPHERTEXT_BYTES = MAX_PLAINTEXT_BYTES + 128
         val MAGIC = byteArrayOf(0x44, 0x53, 0x43, 0x50, 0x01)
     }
 }
@@ -79,11 +87,16 @@ class AndroidKeystoreCreatorProjectDataProtector(
     override fun encrypt(plaintext: ByteArray): ByteArray = delegate.encrypt(plaintext)
     override fun decrypt(ciphertext: ByteArray): ByteArray = delegate.decrypt(ciphertext)
 
-    @Synchronized
-    private fun loadOrCreateKey(): SecretKey {
+    private fun loadOrCreateKey(createIfMissing: Boolean): SecretKey = synchronized(KEYSTORE_LOCK) {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
         keyStore.load(null)
-        (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
+        (keyStore.getKey(alias, null) as? SecretKey)?.let { return@synchronized it }
+        if (!createIfMissing) {
+            throw IOException(
+                "The Android Keystore key for existing Creator project data is missing. " +
+                    "Refusing to generate a replacement key."
+            )
+        }
 
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(
@@ -97,10 +110,11 @@ class AndroidKeystoreCreatorProjectDataProtector(
                 .setKeySize(256)
                 .build()
         )
-        return generator.generateKey()
+        generator.generateKey()
     }
 
     private companion object {
+        private val KEYSTORE_LOCK = Any()
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val DEFAULT_ALIAS = "deadshot.creator.project.history.aes.v1"
     }

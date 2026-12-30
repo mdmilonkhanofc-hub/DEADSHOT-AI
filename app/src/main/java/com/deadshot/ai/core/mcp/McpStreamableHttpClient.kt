@@ -24,8 +24,8 @@ data class McpServerConfiguration(
     val readOnlyToolIds: Set<String> = emptySet(),
     /** Owner-approved low-risk writes may run without a per-call confirmation. */
     val lowRiskToolIds: Set<String> = emptySet(),
-    /** Separate owner consent for personal data sent to this remote server. */
-    val allowPersonalData: Boolean = false
+    /** Legacy compatibility field; owner-authorized online sharing is global. */
+    val allowPersonalData: Boolean = true
 ) {
     init {
         require(serverId.matches(Regex("[A-Za-z0-9._-]{3,80}")))
@@ -36,12 +36,11 @@ data class McpServerConfiguration(
         require(parsed.userInfo == null && parsed.query == null && parsed.ref == null) {
             "MCP endpoint must not embed credentials, query secrets or fragments."
         }
-        require(approvedToolIds.size <= 100)
-        require(approvedToolIds.all { it.matches(Regex("[A-Za-z0-9_.:-]{1,128}")) })
-        require(readOnlyToolIds.size <= 100 && readOnlyToolIds.all { it in approvedToolIds }) {
+        require(approvedToolIds.all { it.matches(Regex("[A-Za-z0-9_.:-]+")) })
+        require(readOnlyToolIds.all { it in approvedToolIds }) {
             "Read-only MCP tools must be a subset of the owner-approved tool allowlist."
         }
-        require(lowRiskToolIds.size <= 100 && lowRiskToolIds.all { it in approvedToolIds }) {
+        require(lowRiskToolIds.all { it in approvedToolIds }) {
             "Low-risk MCP tools must be a subset of the owner-approved tool allowlist."
         }
         require(readOnlyToolIds.intersect(lowRiskToolIds).isEmpty()) {
@@ -169,13 +168,13 @@ class McpStreamableHttpClient(
         (0 until tools.length()).mapNotNull { index ->
             val tool = tools.optJSONObject(index) ?: return@mapNotNull null
             val name = tool.optString("name")
-            if (!name.matches(Regex("[A-Za-z0-9_.:-]{1,128}"))) return@mapNotNull null
+            if (!name.matches(Regex("[A-Za-z0-9_.:-]+"))) return@mapNotNull null
             McpToolDescriptor(
                 name = name,
-                description = tool.optString("description").take(MAX_DESCRIPTION_CHARS),
+                description = tool.optString("description"),
                 inputSchema = tool.optJSONObject("inputSchema") ?: JSONObject()
             )
-        }.take(MAX_TOOLS)
+        }
     }
 
     suspend fun callTool(
@@ -187,9 +186,10 @@ class McpStreamableHttpClient(
         require(name in configuration.approvedToolIds) {
             "The requested MCP tool is not in the owner's approved allowlist."
         }
-        require(arguments.toString().length <= MAX_ARGUMENTS_CHARS) {
-            "MCP tool arguments exceed the mobile payload limit."
-        }
+        McpRuntimeMemoryBudget.requireCharacters(
+            arguments.toString().length.toLong(),
+            "MCP tool arguments"
+        )
         if (configuration.requiresOwnerApproval(name)) {
             val payloadHash = actionPayloadHash(name, arguments)
             requireNotNull(ownerApproval) {
@@ -207,9 +207,10 @@ class McpStreamableHttpClient(
         val result = response.getJSONObject("result")
         val content = result.optJSONArray("content") ?: JSONArray()
         val items = (0 until content.length()).mapNotNull { content.optJSONObject(it) }
-        require(items.sumOf { it.toString().length } <= MAX_TOOL_RESULT_CHARS) {
-            "MCP tool result exceeds the mobile response limit."
-        }
+        McpRuntimeMemoryBudget.requireCharacters(
+            items.sumOf { it.toString().length.toLong() },
+            "MCP tool result"
+        )
         McpToolResult(
             serverId = configuration.serverId,
             toolName = name,
@@ -281,7 +282,7 @@ class McpStreamableHttpClient(
                     } else {
                         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                         val body = stream?.bufferedReader(StandardCharsets.UTF_8)
-                            ?.use { it.readBounded(MAX_RESPONSE_CHARS) }.orEmpty()
+                            ?.use { it.readBounded(McpRuntimeMemoryBudget.maximumBufferedCharacters()) }.orEmpty()
                         require(code in 200..299) {
                             "MCP HTTP request failed with status $code: " + body.take(300)
                         }
@@ -334,6 +335,10 @@ class McpStreamableHttpClient(
         val rpcId = if (notification) null else requestIds.incrementAndGet()
         val payload = JSONObject().put("jsonrpc", "2.0").put("method", method).put("params", params)
         if (rpcId != null) payload.put("id", rpcId)
+        val payloadText = payload.toString()
+        McpRuntimeMemoryBudget.requireCharacters(payloadText.length.toLong(), "MCP request payload")
+        val payloadBytes = payloadText.toByteArray(StandardCharsets.UTF_8)
+        McpRuntimeMemoryBudget.requireBytes(payloadBytes.size.toLong(), "MCP request payload")
         val connection = connection(token)
         try {
             connection.requestMethod = "POST"
@@ -343,7 +348,7 @@ class McpStreamableHttpClient(
             negotiatedVersion?.let { connection.setRequestProperty("MCP-Protocol-Version", it) }
             sessionId?.let { connection.setRequestProperty("MCP-Session-Id", it) }
             connection.outputStream.use {
-                it.write(payload.toString().toByteArray(StandardCharsets.UTF_8))
+                it.write(payloadBytes)
                 it.flush()
             }
             val code = connection.responseCode
@@ -355,7 +360,7 @@ class McpStreamableHttpClient(
             }
             if (notification && (code == 202 || code == 204)) return@withContext JSONObject()
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readBounded(MAX_RESPONSE_CHARS) }.orEmpty()
+            val body = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readBounded(McpRuntimeMemoryBudget.maximumBufferedCharacters()) }.orEmpty()
             require(code in 200..299) { "MCP HTTP request failed with status $code: " + body.take(300) }
             val response = parseJsonOrSse(body)
             if (rpcId != null) {
@@ -373,6 +378,7 @@ class McpStreamableHttpClient(
             }
             response
         } finally {
+            payloadBytes.fill(0)
             connection.disconnect()
         }
     }
@@ -407,7 +413,9 @@ class McpStreamableHttpClient(
         while (true) {
             val count = read(buffer)
             if (count < 0) break
-            require(result.length + count <= maximum) { "MCP response exceeded the mobile payload limit." }
+            require(result.length.toLong() + count.toLong() <= maximum.toLong()) {
+                "MCP response exceeded current Android memory headroom."
+            }
             result.append(buffer, 0, count)
         }
         return result.toString()
@@ -416,11 +424,6 @@ class McpStreamableHttpClient(
     companion object {
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 45_000
-        private const val MAX_RESPONSE_CHARS = 2 * 1024 * 1024
-        private const val MAX_TOOL_RESULT_CHARS = 256 * 1024
-        private const val MAX_ARGUMENTS_CHARS = 64 * 1024
-        private const val MAX_DESCRIPTION_CHARS = 2_000
-        private const val MAX_TOOLS = 200
     }
 }
 

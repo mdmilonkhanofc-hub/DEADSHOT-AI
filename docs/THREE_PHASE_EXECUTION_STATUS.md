@@ -1,17 +1,17 @@
 # DEADSHOT AI — Three-Phase Execution Status
 
-**Active implementation branch:** `work/phase-1-2-gap-closure`  
+**Active consolidated implementation branch:** `integration/phase-1-3-unified`  
 **Base execution plan branch:** `execution/three-phase-plan`  
 **Canonical plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
-**Status updated:** 29 Dec 2026  
+**Status updated:** 30 Dec 2026  
 **Accepted phases:** 0/3
 
 ## Executive status
 
 - **Phase 1 — SOURCE FOUNDATION PRESENT; CLOSURE VALIDATION PENDING / NOT ACCEPTED.** Six member persona profiles, unique speaker/voice-profile assignments, the 26-skill readiness inventory and character theme foundations already exist. This increment adds an explicit six-persona distinctness assertion and reduced-motion/power/thermal-aware animation behaviour. Exact-head JVM tests, Gradle compile/APK, independent review and Android 11+ physical-device evidence have not been run.
 - **Phase 2 — IMPLEMENTATION GAP CLOSURE COMMITTED TO WORK BRANCH / NOT ACCEPTED.** Intent-based role selection, owner-chaired turns, agenda checkpoints, host-resolved evidence, independent local-only Board verification, verifier-bound minutes, schema-v4 persistence, owner notes, source attachments, role emblems, playback captions/status pulse and accessibility semantics have been wired into the Android app. Exact-head build/test/device validation remains pending.
-- **Phase 3 — BLOCKED.** It requires explicit acceptance of both Phase 1 and Phase 2.
+- **Phase 3 — IMPLEMENTATION IN PROGRESS UNDER OWNER-APPROVED SEQUENCING AMENDMENT.** Phase 1 and Phase 2 remain NOT ACCEPTED; their acceptance evidence is not waived.
 - **GitHub Actions — NOT DISPATCHED / LOCKED.** Per the execution plan, no Actions run is started during implementation; the consolidated run remains deferred until all three phases and pre-CI reviews are complete.
 
 Owner authorization allows Phase 1 closure work and Phase 2 implementation to proceed in parallel. It does not waive their separate acceptance gates.
@@ -30,7 +30,7 @@ Owner authorization allows Phase 1 closure work and Phase 2 implementation to pr
 
 ## Phase 1 closure status
 
-Source-level foundations are present. The new test assertion checks that the six Board member profiles have six distinct persona-style definitions in addition to unique speaker and voice-profile IDs. Motion handling now reads Android animator-duration scale, Power Saver state and (API 29+) thermal status; animation amplitude and UI frame publication are bounded and reduced when those system signals require it.
+Source-level foundations are present. The new test assertion checks that the six Board member profiles have six distinct persona-style definitions in addition to unique speaker and voice-profile IDs. Motion handling observes live Android animator-duration changes, Power Saver broadcasts, API 29+ thermal-status events and app resume; animation amplitude and UI frame publication are bounded and reduced as those system signals change.
 
 The following are still **not complete**:
 1. Run targeted JVM tests on this exact branch HEAD and fix all failures.
@@ -103,13 +103,171 @@ Historical Actions run #25 on a different implementation branch is not evidence 
 
 ## Phase gate
 
-Implementation work for Phases 1 and 2 is being carried on a separate working branch. Their validation and acceptance decisions remain independent. Phase 3 stays blocked until both phases are explicitly accepted. The single consolidated CI/clean run stays deferred until Phase 3 implementation and pre-CI review are also complete.
+Implementation work for Phases 1 and 2 is being carried on a separate working branch. Their validation and acceptance decisions remain independent. Owner explicitly authorized Phase 3 implementation to begin before Phase 1/2 acceptance. This does not waive either acceptance gate or the final CI lock. The single consolidated CI/clean run stays deferred until Phase 3 implementation and pre-CI review are also complete.
 
-## Latest source boundary — `422d8f7af0002b56312ee3d3de46e873797318a8`
+## Previous source boundary — `422d8f7af0002b56312ee3d3de46e873797318a8`
 
 - Failed/blocked/timed-out member tasks keep agenda incomplete; unresolved evidence and conflicting claims are preserved.
-- Oversized owner/worker prompts are rejected rather than silently truncated (8,000-character owner instruction and 12,000-character rendered prompt bounds).
+- At the earlier source baseline, owner/worker prompts were rejected at 8,000/12,000 characters. The consolidated integration removes those owner/workflow prompt caps and passes complete context to the selected Skill/provider, subject to Android memory and provider context limits.
 - Non-terminal session restore enforces active agenda consistency; terminal legacy sessions remain supported.
 - Minutes have a shared 4,000-character full-review cap; limit+1 regression test exists but has not run.
 - Evidence reviewer identity/timestamp are mandatory and hashed; excerpt is a 250-character preview, not the full external source. The hash does not certify factual truth.
 - Reduced motion reacts to animator scale, Power Saver and thermal state; the 12% identity-motion floor means animator scale zero is not fully static.
+
+
+## Follow-up source closeout — 30 Dec 2026
+
+**Current working branch:** `work/phase-1-2-closeout-fixes`  
+**Application/source commit:** `2ebd1effb10b6e5eafb79b2706f6d4e9e7d953c5`
+
+### Phase 1 corrections
+- Motion intensity is now recalculated when Android's animator-duration setting changes, Power Saver broadcasts arrive, thermal status changes, or the application resumes. The root UI and frame clock share one monitor subscription; observers/listeners are removed with the Compose lifecycle.
+- Motion scaling is extracted into a pure policy with explicit NORMAL/LIGHT/MODERATE/SEVERE/CRITICAL thermal levels and the required 12% minimum identity-motion floor.
+- Corrected the reduced-motion oscillation test: at 250 ms in a 1,000 ms cycle, phase 0 produces the intended 0.56 value at 12% intensity; the previous phase offset mathematically produced exactly 0.50 and contradicted the assertion.
+- Added `MotionIntensityPolicyTest` coverage for normal, Power Saver, thermal pressure, zero animator scale, combined pressure and non-finite settings.
+
+### Phase 2 corrections
+- Added explicit bilingual task-fit signals for `timeline_materializer`; removed the ambiguous generic timeline signal from `timeline_editor`. Creation/materialization and editing/review now route to separate existing registered roles.
+- Added regression coverage for English materialization, Bangla scene-timeline creation and N2 timeline review.
+- Completed the Chat/Board palette pass for System Dashboard status/surfaces, network readiness, motion status, Debate status/surfaces, character monograms, Orb approval state and Board avatar foregrounds. These components now consume active theme surface/accent tokens, registered character accents and centralized semantic status-color tokens instead of component-local palette literals.
+
+### Validation boundary
+- New/updated test source is committed, but JVM tests have **NOT RUN**.
+- Gradle compile and debug APK assembly have **NOT RUN**.
+- Android instrumentation and Android 11+ physical-device validation have **NOT RUN**.
+- GitHub Actions remains manual-only and was **NOT DISPATCHED** under the three-phase CI lock.
+- Phase 1 and Phase 2 remain **NOT ACCEPTED**; Phase 3 implementation is **IN PROGRESS** under the owner-approved sequencing amendment. No acceptance gate is waived.
+
+
+## Phase 3 implementation increment — 30 Dec 2026
+
+**Working branch:** `work/phase-3-hardening`
+
+### Security/privacy correction
+- `CreatorProjectDataProtector.kt`: encryption may create the Android Keystore key, but decryption now requires the pre-existing key and fails closed if it is missing. It never generates a replacement key while attempting to read existing ciphertext.
+- Added `CreatorProjectDataProtectorTest.kt`: AES-GCM round trip, missing-key fail-closed behaviour and ciphertext-tamper authentication failure.
+- `WorkflowOrchestrator.kt` now blocks owner command context above 8,000 characters before any dispatch and rejects rendered prompts above 12,000 characters instead of silently truncating them. Regression tests cover both no-dispatch paths.
+- `ApiKeyVault.kt` serializes all vault operations across instances with a process-wide coroutine mutex and uses unique temporary files for atomic replacement. `ApiKeyVaultInstrumentedTest.kt` covers eight concurrent writes from separate vault instances.
+- These source changes close identified key-lifecycle, vault concurrency and prompt-boundary defects. They do not establish Android Keystore hardware-backed status or physical-device recovery behaviour.
+
+### Validation boundary
+- Source changes and regression-test source have been committed and read back from the branch.
+- JVM tests, Gradle compile, debug APK assembly and instrumentation have **NOT RUN**.
+- Android 11+ physical-device acceptance has **NOT RUN**.
+- GitHub Actions remains locked and has **NOT DISPATCHED**.
+- Phase 1 and Phase 2 remain NOT ACCEPTED; accepted phases remain 0/3.
+
+
+## Phase 3 hardening expansion — 30 Dec 2026
+
+**Implementation branch:** `work/phase-3-hardening`  
+**Source/workflow baseline before this status update:** `832e02767bbde7765d3f5bcc7c8f7fd5c0b1bee8`
+
+### Encrypted-state concurrency and key-loss protection
+
+The source review expanded beyond the original Creator history and API-key vault fixes. These Android Keystore-backed stores now serialize same-process access across independently constructed instances, use unique temporary files for atomic replacement where applicable, and refuse to create a replacement encryption key when an existing encrypted record is being rewritten:
+
+- `EncryptedMemoryStore.kt`: class-wide coroutine mutex; unique temporary file; existing-file key preservation.
+- `EncryptedBoardMeetingStore.kt`: class-wide monitor; unique temporary file; fail-closed key creation on overwrite.
+- `EncryptedDebateSessionStore.kt`: class-wide monitor; unique temporary file; fail-closed key creation on overwrite.
+- `EncryptedWorkflowApprovalStore.kt`: class-wide coroutine mutex; unique temporary file; fail-closed key creation on overwrite.
+- `EncryptedOwnerScheduleStore.kt`: class-wide coroutine mutex; unique temporary file; fail-closed key creation on overwrite.
+- `EncryptedMcpServerConfigurationStore.kt`: a shared lock across AtomicFile wrappers and authenticated decryption preflight before replacing an existing encrypted configuration.
+- `OwnerAutonomyGrantStore.kt`: class-wide monitor and no replacement key when previously encrypted authority state already exists.
+- `ApiKeyVault.kt`: previously added shared coroutine mutex and unique temporary file remain in force.
+- `CreatorProjectDataProtector.kt`: decryption continues to require the original key and never generates a replacement key.
+
+The process-wide locks prevent races between app-process instances; they are not cross-process file locks. Multi-process writers remain unsupported and must not be introduced without a dedicated inter-process locking strategy. Hardware-backed Keystore status and restore after real process/device failure still require Android hardware evidence.
+
+### Regression and dependency wiring
+
+- Added `EncryptedStoreConcurrencyInstrumentedTest.kt`: eight independently constructed memory-store instances and eight independently constructed schedule-store instances concurrently write to an isolated test directory; the test asserts that all records remain present. The test is committed but has **NOT RUN**.
+- Added `com.google.android.gms:play-services-auth:22.0.0` for the existing Google Identity `AuthorizationClient` use in `GoogleYouTubeOAuthSession.kt`. This fixes a missing declared direct dependency; compile resolution has **NOT RUN**.
+- Confirmed source-level HTTPS endpoint validation and redirect disabling in MCP, GitHub and YouTube HTTP clients. This review does not replace runtime network testing.
+
+### Release preparation and supply-chain evidence
+
+- `app/build.gradle.kts` now has an environment-variable-only release signing configuration. `validateSigningRelease`, `assembleRelease` and `bundleRelease` reject missing signing variables or a missing external keystore file. No signing values or keystore are committed. Release minification remains disabled pending keep-rule review.
+- Root Gradle build pins CycloneDX Gradle plugin `3.6.1`; the final manual-only Android workflow now generates aggregate JSON/XML SBOMs plus the app direct SBOM and includes their SHA-256 values alongside the debug APK checksum.
+- Added `docs/THIRD_PARTY_COMPONENTS_AND_RELEASE_GATES.md` to record direct dependency versions, notice files, model/voice provenance requirements, SBOM outputs, signing inputs, and migration/rollback acceptance blockers.
+- SBOM generation and review, licence resolution for all direct/transitive artifacts, release signing, APK signature verification and rollback remain **NOT EXECUTED / NOT ACCEPTED**.
+
+### Exact validation boundary
+
+| Item | Current result |
+|---|---|
+| Source read-back for new hardening | COMPLETED |
+| JVM tests | NOT RUN |
+| Gradle compile / dependency resolution | NOT RUN |
+| Debug APK assembly | NOT RUN |
+| Android instrumentation (including new encrypted-store concurrency test) | NOT RUN |
+| CycloneDX SBOM generation / licence review | NOT RUN |
+| Android 11/API 30 owner-phone acceptance | NOT RUN |
+| GitHub Actions | NOT DISPATCHED — final consolidated gate remains locked |
+| Phase 1 / Phase 2 / Phase 3 acceptance | 0/3 — all remain NOT ACCEPTED |
+
+Phase 3 source implementation has expanded, but no runtime, build, test, SBOM or device pass is claimed. Phase 1 and Phase 2 remain independently NOT ACCEPTED. The owner-approved sequencing amendment authorizes this Phase 3 branch only; it does not waive those phase gates.
+
+
+## Owner policy and Phase 3 implementation update — 30 Dec 2026
+
+**Owner direction:** enable ordinary conversation, personal/confidential task context, selected project/workflow context and supported creative inputs to reach enabled online providers without extra application-imposed privacy or paid-use opt-ins. Provider-owned safety policies, terms, billing, quota, rate limits, API permissions, model context/modality limits and applicable law remain authoritative. API keys, Android Keystore keys and authentication secrets stay in the encrypted local vault and are never prompt content. Quota/billing rejection is not bypassed by rotating sibling keys.
+
+**Online Brain source branch:** `implementation/high-performance-unified-brain`, current HEAD `aa5f6f9e993b0425f184bebe2b73954950bee39e`, PR #5 (Draft, base `execution/three-phase-plan`).
+
+- Removed app-level PERSONAL/CONFIDENTIAL cloud routing blocks and per-provider privacy/spend acknowledgement gates. Memory/project context can accompany cloud requests.
+- Removed fixed MasterBrain prompt (24,000 chars), specialist output (20,000 chars), TaskOrchestrator instruction (16,000 chars), provider DAG task-count (12 tasks) and dependency text (16,000/48,000 chars) ceilings.
+- Replaced Gemini/Groq fixed 100,000-character / 1.5 MB response ceilings with a runtime-derived Android heap budget. Image admission no longer has a fixed 2 MB ceiling; it checks current heap headroom. Model/provider modality and provider context windows still apply.
+- Updated routing, DAG and large-image regression test source. No test has been executed on this branch.
+
+**Creator media source branch:** `work/phase-3-hardening`, current HEAD `3c352a64879376a6bc916199c49eaf2fa1afdadf`, PR #4 (Draft, base `work/phase-1-2-closeout-fixes`).
+
+- Removed the default 512 MiB trusted-asset import cap; default budget is Long.MAX_VALUE. Import streams through a 64 KiB buffer, checks available storage and source consistency, computes SHA-256 and atomically finalizes asset plus manifest.
+- Removed the 8 GiB delivery ZIP cap and 200,000-character metadata cap. ZIP inputs and metadata stream to a temporary archive; available storage is checked and completed archive is synced and atomically finalized.
+- Added regression test source for 3 MiB+ asset import, explicit opt-in deployment budgets and ZIP contents. Tests remain NOT RUN.
+
+**Explicit remaining size/resource scope:** Office Open XML import remains a separate ByteArray-based document parser with 12 MB compressed-input and 10 MB expanded-input bounds; arbitrary-size Office document import requires a separate streaming XML/parser redesign. Control-plane timeline/history/encrypted metadata limits remain metadata retention/schema constraints, not media-file caps. Provider/Skill concurrency back-pressure remains in place to protect Android resources. The Creator registry supports JPEG/PNG/WebP/MP4/M4V/WebM/WAV; this change removes byte-size caps, not format or encoder specifications.
+
+**Integration and acceptance:** consolidated source candidate is PR #6, branch `integration/phase-1-3-unified`, base `execution/three-phase-plan`. PR #3/#4/#5 are retained as source drafts for traceability; overlapping changes are reconciled in the integration branch. This is not a passing build. Current Actions active-run count is 0; no CI was dispatched. JVM tests, Gradle compile, APK assembly, instrumentation, independent review and Android 11+ target-device acceptance remain NOT RUN. Accepted phases remain **0/3**.
+
+
+## Latest integration reconciliation — 30 Dec 2026
+
+The consolidated branch preserves Phase 1/2 semantic theme and live motion updates alongside provider settings; uses Phase 3 cross-instance API-key vault locks and atomic writes; and uses Unified Brain bounded-parallel workflow waves, approval preflight, dependency sensitivity and resume checks while removing fixed workflow prompt, owner-context, instruction, dependency-output and step-count caps. Large owner-context/dependency regression tests are present in source.
+
+Creator media trusted-asset import and delivery-archive source have no application byte cap and stream to storage with integrity/atomic finalization. A DI-exposed final-delivery coordinator now joins owner-approved final render, MP4/Shorts QA, immutable export receipt and ZIP package. The existing timeline skill now exposes `approve_preview`, requiring the host-only `BrainTask.ownerApproved` flag and exact reviewed timeline/preview hashes before it persists the encrypted owner receipt. A dedicated preview player/review UI and user-facing final ZIP retrieval/export screen remain missing; Office XML and timeline metadata bounds remain separate.
+
+No exact-head tests, Gradle build, APK, instrumentation, SBOM/licence review, provider live test or Android 11+ physical-device acceptance have run. GitHub Actions remains undispatched. Accepted phases remain **0/3**.
+
+
+## MCP, command-workflow and live Creator wiring audit — 30 December 2026
+
+Owner-authorized conversation, PERSONAL/CONFIDENTIAL task/project context may be sent to connected/enabled MCP servers only through their exact owner-approved tool allowlist. The former per-server personal-data consent UI and gateway block are removed. MCP response/request/tool-result buffering, tool descriptions, tool count, server count, tool-allowlist count and encrypted registry storage no longer have the former fixed byte/character/count ceilings; payload buffering and encrypted registry file size use current Android heap headroom. Tool schema validation, safe server setup, credential isolation, remote-result untrusted-data handling and exact owner approval for high-risk side effects remain.
+
+Command-driven workflow command, character/screen context, planner prompt and step-status output no longer use fixed character truncation. Local KnowledgeAugmentingProvider no longer shortens its context. The optional OpenRouter account-model adapter is included in the Unified Brain provider pool alongside the configured Gemini slots and Groq; it accepts any model returned by the authenticated account catalogue and leaves price, fallback, quota and billing to the provider/account.
+
+Creator trusted-media import has no application byte ceiling or configurable deployment cap; it streams to storage with integrity and free-space checks. Creator text-artifact prompt/output and project-content/AES-GCM fixed size caps have also been removed. A DI-exposed CreatorVerifiedDeliveryCoordinator now composes final rendering, owner-approved receipt validation, independent MP4/Shorts QA, immutable export persistence and ZIP packaging. Its required owner preview-approval save action is not yet wired into a live UI, so final delivery remains end-to-end NOT VERIFIED. Office XML import (12 MiB compressed / 10 MiB expanded) remains a separate in-memory parser needing a streaming redesign.
+
+MCP/command/workflow/Creator test source has been added or updated but **has not been executed**. No exact-head JVM test, Gradle build, APK assembly, instrumentation or Android 11+ physical-device acceptance has run. Accepted phases remain **0/3**.
+
+
+## Latest integration implementation increment — 30 Dec 2026
+
+**Source branch:** `integration/phase-1-3-unified` (PR #6 remains a draft; no merge or acceptance implied).
+
+- Creator trusted-asset import no longer exposes a configurable maximum-byte setting; it streams media, checks actual available storage/source consistency, computes SHA-256 and atomically finalizes.
+- Creator text-artifact prompt/task/output caps were removed; the skill now routes through AUTO in the creative provider group. Creator project content and AES-GCM payload caps were removed, and writes preflight actual free storage. These text/history paths remain heap-backed, so this is not a promise that any arbitrarily large in-memory text will fit.
+- OpenRouter is part of the active Unified Brain provider list when explicitly enabled and keyed. The authenticated account catalogue supplies available paid/free models; app-level free-only, prompt/output, RPM, privacy opt-in and spend acknowledgement gates have been removed. Provider/account billing, quota, rate-limit and fallback policy remain authoritative.
+- Added `CreatorVerifiedDeliveryCoordinator` and AppContainer DI exposure to link owner-approved preview receipt, final MP4 export, independent QA, encrypted final-export manifest and storage-backed ZIP packaging. The coordinator does not create the owner approval; the owner-facing preview approval action is still missing and must be wired before this path is production-usable.
+- Added tests for >3 MiB streaming media import, >60k project text, >250KB AES-GCM, >50k Creator text prompts/outputs; existing delivery ZIP test remains. **No test has been executed on this updated head.**
+- Office DOCX/XLSX import remains a separate ByteArray parser with 12 MiB compressed and 10 MiB expanded bounds, plus structural spreadsheet/editor bounds. It needs a streaming/file-backed redesign; simply removing those checks would risk memory exhaustion.
+- Phase 1 and Phase 2 implementation is still not accepted. Phase 3 remains implementation-in-progress, not accepted. Current accepted phases remain **0/3**.
+- JVM tests, Gradle compile, APK assembly, instrumentation, SBOM/licence audit and Android 11+ physical-device acceptance remain **NOT RUN**. GitHub Actions was not dispatched.
+
+
+## Provider-sharing alignment update — 30 Dec 2026
+
+- OpenRouter is no longer a free-only adapter. The enabled provider can select any valid model ID returned by the account catalogue; provider pricing, billing, fallback, quota and rate limits are account/API-owned.
+- The app's separate personal-data/image opt-ins, spend acknowledgement, local RPM limit, prompt/output cap, zero-price filter and forced no-fallback setting are removed from OpenRouter.
+- Relevant saved owner memory is retrieved locally and attached to provider requests by MasterBrain; the prior “local-only” UI notice was inaccurate and is corrected. API/Keystore credentials are still excluded from all model prompts.
+- Online providers in the current source pool are the five Gemini slots, Groq, OpenRouter (when configured/enabled), and the local inference runtime. DeepSeek/Cloudflare are not yet implemented as live adapters; no claim is made that all vendors are connected.
