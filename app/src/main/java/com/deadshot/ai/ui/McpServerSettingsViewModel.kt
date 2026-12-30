@@ -42,7 +42,7 @@ class McpServerSettingsViewModel(
 
     fun setServerId(value: String) { mutableState.value = mutableState.value.copy(serverId = value.take(80)) }
     fun setEndpoint(value: String) { mutableState.value = mutableState.value.copy(endpoint = value.take(2_000)) }
-    fun setBearerToken(value: String) { mutableState.value = mutableState.value.copy(bearerToken = value.take(8_192)) }
+    fun setBearerToken(value: String) { mutableState.value = mutableState.value.copy(bearerToken = value) }
     fun setApprovedToolIds(value: String) { mutableState.value = mutableState.value.copy(approvedToolIds = value) }
     fun setReadOnlyToolIds(value: String) { mutableState.value = mutableState.value.copy(readOnlyToolIds = value) }
     fun setLowRiskToolIds(value: String) { mutableState.value = mutableState.value.copy(lowRiskToolIds = value) }
