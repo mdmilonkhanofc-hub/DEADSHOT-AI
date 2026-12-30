@@ -26,7 +26,7 @@ internal object LocalModelMemoryBudget {
 
     fun requiredRamBytesWithRuntimePressure(
         modelBytes: Long,
-        contextTokens: Int = MIN_CONTEXT_TOKENS,
+        contextTokens: Int = MAX_CONTEXT_TOKENS,
         concurrentAudioWorkers: Int = 0,
         uiReserveBytes: Long = DEFAULT_UI_RESERVE_BYTES
     ): Long {
