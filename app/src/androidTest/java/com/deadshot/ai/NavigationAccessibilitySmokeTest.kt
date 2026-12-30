@@ -49,6 +49,7 @@ class NavigationAccessibilitySmokeTest {
             .performClick()
         settleMotionTransitions()
 
+        // assertDoesNotExist is a SemanticsNodeInteraction member, not a top-level import.
         compose.onNodeWithText("Browser").assertDoesNotExist()
         compose.onNodeWithText("Studio").assertDoesNotExist()
         compose.onNodeWithText("History").assertIsDisplayed().performClick()
