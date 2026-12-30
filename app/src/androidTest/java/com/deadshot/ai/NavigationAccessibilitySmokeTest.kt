@@ -108,6 +108,27 @@ class NavigationAccessibilitySmokeTest {
     }
 
     @Test
+    fun personalAgentWorkspaceOpensIsolatedPrivateConversation() {
+        compose.onNodeWithText("Personal Agent Center")
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
+        compose.onNodeWithTag("personal-agent-workspace-list")
+            .performScrollToNode(hasText("OPEN PRIVATE CONVERSATION"))
+        compose.onNodeWithText("OPEN PRIVATE CONVERSATION")
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
+        compose.onNodeWithText("BACK TO AGENTS").assertIsDisplayed()
+        compose.onNodeWithText("Private encrypted conversation loaded.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Return to Chat")
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
+        compose.onNodeWithText("Open browser").assertIsDisplayed()
+    }
+
+    @Test
     fun creatorStudioOpensSavedTimelineBrowserAndReturnsToChat() {
         compose.onNodeWithText("Creator Studio")
             .assertHasClickAction()

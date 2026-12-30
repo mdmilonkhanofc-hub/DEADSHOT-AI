@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,10 @@ fun PersonalAgentCenterScreen(
     val selectedAgent = selectedAgentId?.let(directory::findAgent)
     val selectedPresence = selectedAgentId?.let { presenceByAgent[it] } ?: AgentPresenceState.IDLE
     val selectedMetrics = selectedAgentId?.let { metricsByAgent[it] }
+
+    DisposableEffect(runtime) {
+        onDispose { runtime.dismiss() }
+    }
 
     suspend fun refreshTranscript(agentId: String) {
         turns = withContext(Dispatchers.IO) {

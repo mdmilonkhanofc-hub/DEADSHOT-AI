@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
@@ -93,7 +94,7 @@ fun PersonalAgentWorkspaceScreen(
         }
 
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).testTag("personal-agent-workspace-list"),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(visibleAgents, key = { it.id }) { agent ->
