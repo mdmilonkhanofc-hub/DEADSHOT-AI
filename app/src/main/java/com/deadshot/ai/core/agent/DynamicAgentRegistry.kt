@@ -10,6 +10,8 @@ import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -93,6 +95,7 @@ class DynamicAgentRegistry(
     )
     private val records = LinkedHashMap<String, DynamicAgentRecord>()
     private val agentPermits = ConcurrentHashMap<String, Semaphore>()
+    private val activeAgentTasks = ConcurrentHashMap<String, ConcurrentHashMap<String, Job>>()
     private val lifecycleMutex = Mutex()
 
     init {
@@ -255,30 +258,32 @@ class DynamicAgentRegistry(
         }
     }
 
-    @Synchronized
     fun suspend(agentId: String, reason: String = "Suspended by owner or host policy."): DynamicAgentRecord {
-        val current = records[agentId] ?: error("Dynamic agent was not found.")
-        check(current.state != DynamicAgentState.RETIRED) { "A retired agent cannot be changed." }
-        workers.find(current.spec.roleId)?.let {
-            workers.unregisterDynamic(current.spec.roleId)
+        val (updated, jobs) = synchronized(this) {
+            val current = records[agentId] ?: error("Dynamic agent was not found.")
+            check(current.state != DynamicAgentState.RETIRED) { "A retired agent cannot be changed." }
+            workers.find(current.spec.roleId)?.let { workers.unregisterDynamic(current.spec.roleId) }
+            val next = updateLocked(current, DynamicAgentState.SUSPENDED, reason)
+            next to activeAgentTasks[agentId]?.values?.toList().orEmpty()
         }
-        return updateLocked(current, DynamicAgentState.SUSPENDED, reason)
+        jobs.forEach { it.cancel(CancellationException("Dynamic agent $agentId was suspended by owner or host policy.")) }
+        return updated
     }
 
-    @Synchronized
     fun retire(agentId: String): DynamicAgentRecord {
-        val current = records[agentId] ?: error("Dynamic agent was not found.")
-        if (current.state == DynamicAgentState.RETIRED) return current
-        workers.find(current.spec.roleId)?.let {
-            workers.unregisterDynamic(current.spec.roleId)
+        val (updated, jobs) = synchronized(this) {
+            val current = records[agentId] ?: error("Dynamic agent was not found.")
+            if (current.state == DynamicAgentState.RETIRED) return current
+            workers.find(current.spec.roleId)?.let { workers.unregisterDynamic(current.spec.roleId) }
+            val next = updateLocked(
+                current,
+                DynamicAgentState.RETIRED,
+                "Retired. Execution is blocked; identity, role mapping and audit history are retained."
+            )
+            next to activeAgentTasks[agentId]?.values?.toList().orEmpty()
         }
-        agentPermits.remove(agentId)
-        // Character, Role and Skill binding metadata are retained for historic transcripts.
-        return updateLocked(
-            current,
-            DynamicAgentState.RETIRED,
-            "Retired. Execution is blocked; identity, role mapping and audit history are retained."
-        )
+        jobs.forEach { it.cancel(CancellationException("Dynamic agent $agentId was retired.")) }
+        return updated
     }
 
     @Synchronized
@@ -333,16 +338,23 @@ class DynamicAgentRegistry(
 
     override suspend fun acquireTaskPermit(task: AgentTask): Boolean {
         val agentId = task.agentId ?: return true
+        val job = currentCoroutineContext()[Job] ?: return false
         val semaphore = synchronized(this) {
             val record = records[agentId]
             if (record?.state != DynamicAgentState.ACTIVE) null else agentPermits[agentId]
         } ?: return false
         semaphore.acquire()
-        val stillActive = synchronized(this) {
-            records[agentId]?.state == DynamicAgentState.ACTIVE &&
+        val admitted = synchronized(this) {
+            val active = records[agentId]?.state == DynamicAgentState.ACTIVE &&
                 workers.find(task.roleId) != null
+            if (!active) {
+                false
+            } else {
+                val tasks = activeAgentTasks.getOrPut(agentId) { ConcurrentHashMap() }
+                tasks.putIfAbsent(task.id, job) == null
+            }
         }
-        if (!stillActive) {
+        if (!admitted) {
             semaphore.release()
             return false
         }
@@ -350,7 +362,12 @@ class DynamicAgentRegistry(
     }
 
     override fun releaseTaskPermit(task: AgentTask) {
-        task.agentId?.let { agentPermits[it]?.release() }
+        val agentId = task.agentId ?: return
+        synchronized(this) {
+            activeAgentTasks[agentId]?.remove(task.id)
+            if (activeAgentTasks[agentId]?.isEmpty() == true) activeAgentTasks.remove(agentId)
+            agentPermits[agentId]?.release()
+        }
     }
 
     private fun registerRoleAndBinding(spec: DynamicAgentSpec) {
