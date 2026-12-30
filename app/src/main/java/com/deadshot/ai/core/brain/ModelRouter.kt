@@ -148,7 +148,10 @@ class ModelRouter(
     fun providerHealthSnapshots(): List<ProviderHealthSnapshot> =
         providers.map { performanceMetrics.snapshot(it.id, it.family) }
 
-    /** Called after the owner replaces credentials or reviews a provider-family quota/billing block. */
+    /** Reset only one slot after its credential changes; preserve any family quota block. */
+    fun resetProviderSlotHealth(providerId: String) = performanceMetrics.reset(providerId)
+
+    /** Called only after the owner reviews quota/billing for the whole provider family. */
     fun resetProviderHealth(providerId: String) {
         val family = providers.firstOrNull { it.id == providerId }?.family
         if (family == null) performanceMetrics.reset(providerId)
