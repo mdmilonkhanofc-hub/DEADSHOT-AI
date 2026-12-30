@@ -115,7 +115,9 @@ data class ModelRequest(
     val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
     val image: ModelImage? = null,
     /** Explicit provider boundary for owner-approved local-only or cloud-only operations. */
-    val providerMode: ProviderMode = ProviderMode.AUTO
+    val providerMode: ProviderMode = ProviderMode.AUTO,
+    /** Skill manifests may set this explicitly; free-form chat uses the bilingual classifier. */
+    val group: BrainGroup? = null
 )
 
 data class PendingSkillApproval(
