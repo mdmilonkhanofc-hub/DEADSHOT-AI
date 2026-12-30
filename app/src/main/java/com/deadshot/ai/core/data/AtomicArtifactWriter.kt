@@ -7,6 +7,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.AtomicMoveNotSupportedException
@@ -55,6 +57,9 @@ class AtomicArtifactWriter(
     private val receiptDirectory = File(root, RECEIPT_DIRECTORY).apply {
         check(isDirectory || mkdirs()) { "Cannot create artifact receipt directory." }
     }
+    private val processLockDirectory = File(root, PROCESS_LOCK_DIRECTORY).apply {
+        check(isDirectory || mkdirs()) { "Cannot create artifact process-lock directory." }
+    }
     private val artifactLocks = ConcurrentHashMap<String, Mutex>()
     private val idempotencyLocks = ConcurrentHashMap<String, Mutex>()
 
@@ -63,6 +68,9 @@ class AtomicArtifactWriter(
         check(root.isDirectory || root.mkdirs()) { "Cannot create artifact root directory." }
         check(isWithinRoot(receiptDirectory.canonicalFile)) {
             "Artifact receipt directory resolves outside the configured root."
+        }
+        check(isWithinRoot(processLockDirectory.canonicalFile)) {
+            "Artifact lock directory resolves outside the configured root."
         }
     }
 
@@ -75,7 +83,12 @@ class AtomicArtifactWriter(
             idemLock.withLock {
                 val artifactLock = artifactLocks.getOrPut(path) { Mutex() }
                 artifactLock.withLock {
-                    commitLocked(request, idemHash)
+                    val artifactLockHash = sha256(path.toByteArray(Charsets.UTF_8))
+                    withProcessLock(File(processLockDirectory, "idem-$idemHash.lock")) {
+                        withProcessLock(File(processLockDirectory, "artifact-$artifactLockHash.lock")) {
+                            commitLocked(request, idemHash)
+                        }
+                    }
                 }
             }
         }
@@ -162,6 +175,19 @@ class AtomicArtifactWriter(
             if (existed) ArtifactWriteStatus.UPDATED else ArtifactWriteStatus.CREATED,
             committedAt
         )
+    }
+
+    private fun withProcessLock(lockFile: File, block: () -> ArtifactWriteReceipt): ArtifactWriteReceipt {
+        FileOutputStream(lockFile, true).channel.use { channel ->
+            val lock = try {
+                channel.tryLock()
+            } catch (_: OverlappingFileLockException) {
+                null
+            } ?: throw IllegalStateException(
+                "Artifact is currently being committed by another process. No write was attempted."
+            )
+            lock.use { return block() }
+        }
     }
 
     private fun resolveTarget(relativePath: String): File {
@@ -264,6 +290,7 @@ class AtomicArtifactWriter(
         const val DEFAULT_MAX_ARTIFACT_BYTES = 32 * 1024 * 1024
         const val MAX_ALLOWED_ARTIFACT_BYTES = 128 * 1024 * 1024
         private const val RECEIPT_DIRECTORY = ".deadshot-receipts"
+        private const val PROCESS_LOCK_DIRECTORY = ".deadshot-locks"
         private const val RECEIPT_VERSION = 1
         private val SEGMENT = Regex("[A-Za-z0-9][A-Za-z0-9._ -]{0,119}")
         private val SHA256_PATTERN = Regex("^[a-fA-F0-9]{64}$")
