@@ -4,6 +4,7 @@ Single-owner, Bengali-first Android personal assistant.
 
 - **Working implementation branch:** `implementation/high-performance-unified-brain`
 - **Canonical integration target:** `execution/three-phase-plan`
+- **Current integration review:** [Draft PR #5](https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI/pull/5) — open, not merged; build/test/device acceptance pending.
 - **Three-phase plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`
 - **Status:** `docs/THREE_PHASE_EXECUTION_STATUS.md`
 - **Execution ledger:** `docs/PHASE_EXECUTION_LEDGER.md`
