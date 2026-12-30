@@ -1,0 +1,147 @@
+# DEADSHOT AI — Unified High-Performance Brain v2.0
+
+**তারিখ:** 30 Dec 2026  
+**Implementation branch:** `implementation/high-performance-unified-brain`  
+**Integration base:** `execution/three-phase-plan`  
+**Status:** Source implementation in progress — **not accepted / not release-ready**
+
+এই নথি বর্তমান source implementation এবং ভবিষ্যৎ expansion contract-এর বাস্তব অবস্থা রেকর্ড করে। Architecture-এ কোনো Skill, Character বা Board subsystem-কে নতুন করে duplicate করা হবে না।
+
+## 1. Provider topology
+
+Active Brain pool-এর নির্ধারিত endpoint:
+
+- পাঁচটি পৃথক Gemini API slot: `gemini-slot-01` ... `gemini-slot-05`
+- একটি shared Groq slot: `groq-shared`
+- একটি on-device Local Brain: `local-llama.cpp`
+
+OpenRouter-এর পুরোনো credential থাকলে তা encrypted vault-এ রাখা হয়, কিন্তু Unified Brain-এর active routing pool-এ নেই। Migration-এর সময় credential মুছে ফেলা হয় না। Cloudflare/DeepSeek active pool-এর অংশ নয়।
+
+### Four functional Groups
+
+| Group | Primary assignment | Shared alternative |
+|---|---|---|
+| Group 1 — General Intelligence | Gemini 1 | Groq |
+| Group 2 — Deep Reasoning & Research | Gemini 2 | Groq; Gemini 3 reserved for independent review |
+| Group 3 — Coding & Engineering | Gemini 4 | Groq |
+| Group 4 — Multimodal & Creative | Gemini 5 | Groq for supported text-only tasks |
+
+Groq declares support for all four groups. It is not a second Gemini key and does not inherit Gemini quotas. Local Brain is shared as a fallback but remains text-only.
+
+### Model defaults
+
+বর্তমান default model identifiers Google-এর Interactions API documentation-এ প্রকাশিত identifier থেকে নেওয়া:
+
+- Gemini 1: `gemini-3.7-flash`
+- Gemini 2: `gemini-4-argon`
+- Gemini 3: `gemini-3.5-flash-lite`
+- Gemini 4: `gemini-helium`
+- Gemini 5: `gemini-3.8-flash`
+
+Provider model catalogue ও availability পরিবর্তনশীল। Settings-এ model ID owner-editable। Image input কেবল Group 4 slot এবং curated multimodal model allowlist-এ অনুমোদিত। অজানা/custom model ID-কে image-capable ধরে নেওয়া হয় না।
+
+References:
+- https://ai.google.dev/gemini-api/docs/get-started
+- https://docs.cloud.google.com/gemini/platform/models/capabilities/interactions
+
+## 2. Account, key, privacy and spend controls
+
+- প্রতিটি API key `ApiKeyVault`-এ Android Keystore-backed encrypted storage-এ থাকে; key SharedPreferences-এ রাখা হয় না।
+- পাঁচ Gemini slot-এর account label ও project label আলাদা এবং non-empty না হলে slot enable হয় না।
+- Labels owner-entered metadata; API key-এর প্রকৃত Google account identity app স্বাধীনভাবে প্রমাণ করে না। Key নিজেই তার project-এর credential।
+- Provider enable করার আগে key, model ID এবং possible paid usage authorization দরকার।
+- Paid-use authorization default-off। App hard USD spend cap enforce করে না; provider-side billing controls-ও app যাচাই করতে পারে না। Owner-এর provider console-এ billing/quota limit সেট করা আবশ্যক।
+- Personal-data transfer প্রতি Provider-এ আলাদা opt-in; default-off। Confidential data cloud-এ যায় না।
+- Cloud provider personal memory বা local knowledge context পায় না; Local Brain-ই local context compiler ব্যবহার করতে পারে।
+- HTTP 429 বা billing/quota rejection-এর পর একই provider family-এর sibling key/project-এ retry করা হয় না। অন্য independently enabled provider family অথবা Local fallback বিবেচিত হতে পারে। Invalid credential failure কেবল সংশ্লিষ্ট slot-কে hard-block করে; অন্য অনুমোদিত provider ব্যবহার করা যেতে পারে।
+
+## 3. Online-first routing and execution
+
+`ModelRouter` Group affinity, provider readiness, privacy, modality, health/cooldown এবং measured EWMA latency অনুযায়ী candidate সাজায়। AUTO routing-এ eligible online Provider আগে; Local শেষ fallback। Internet validated না থাকলে cloud call skip হয়।
+
+### Parallel execution
+
+- `ParallelProviderCoordinator` dependency-aware DAG গ্রহণ করে।
+- একই dispatch-এ সর্বোচ্চ 12 task।
+- Provider network concurrency default 6, hard maximum 6; প্রতি Provider slot-এর request lock থাকে।
+- Provider load reservation synchronized, যাতে simultaneous task একই idle slot-এ অকারণে জমা না হয়।
+- Dependent task সফল dependency result না পেলে চালু হয় না; dependency text untrusted data হিসেবে downstream যায়।
+- একই prompt সব Provider-এ broadcast করা হয় না।
+- Existing Specialist Worker orchestration-এর device/Skill concurrency cap সর্বোচ্চ 3 এবং dispatch cap 12 অপরিবর্তিত। Cloud request concurrency ও device Skill concurrency আলাদা budget।
+- `MasterBrain.generateParallel` coordinator expose করে। Workflow-generated plan থেকে সব provider subtasks স্বয়ংক্রিয়ভাবে তৈরি/dispatch করার end-to-end planner এখনো acceptance পায়নি; তাই coordinator-এর অস্তিত্বকে automatic six-provider fan-out-এর প্রমাণ বলা যাবে না।
+
+### Streaming
+
+Gemini/Groq native stream interface আছে। Command planner visible prose stream করে, কিন্তু `<DEADSHOT_WORKFLOW_PLAN>` marker ও JSON payload UI-তে প্রকাশ করে না। Stream-এর প্রথম visible text-এর পরে provider বদলালে partial response জোড়া লাগানো হয় না; failure-কে partial বলে দেখানো হয়।
+
+## 4. Local Brain and device resource limits
+
+বর্তমান repository implementation Qwen3.5-2B GGUF profile ব্যবহার করে; এটি text-only। Model owner action ছাড়া download হয় না, partial download resumable, final file GGUF header ও SHA-256 যাচাইয়ের পরে install হয়।
+
+- RAM admission model size, working set, context, runtime, UI ও audio reserve ধরে হিসাব করে।
+- Context budget 2,048–4,096 token।
+- Local inference serialized; load/unload/inference একই engine mutex দিয়ে নিয়ন্ত্রিত।
+- Model file maximum 1.5 GiB; import/download-এর পরে অন্তত 1 GiB free storage reserve রাখতে হয়।
+- 6 GB RAM Infinix target phone-এ প্রকৃত inference, peak PSS, thermal ও দীর্ঘ session acceptance এখনো সম্পন্ন হয়নি। বর্তমান RAM estimate device acceptance নয়।
+
+## 5. Skill, Agent, Character and Board integration
+
+### Dynamic Skills
+
+`DynamicSkillRegistry` encrypted manifest lifecycle রাখে: REGISTERED → NEEDS_SETUP / PENDING_OWNER_APPROVAL → ACTIVE, এবং SUSPENDED/RETIRED। ACTIVE হওয়ার জন্য compiled host adapter, independent verifier identity/version, dependency readiness, health check এবং প্রয়োজনীয় owner approval আবশ্যক। Model-generated script বা arbitrary executable code register/execute করা যায় না।
+
+Dynamic Skill-এর `groupAffinity`, capabilities, permission IDs, sensitivity, offline behavior, dependencies, resource budget ও verification contract থাকে। Group affinity manifest-এ সংরক্ষিত; সব future adapter-এ এই affinity routing বাধ্যতামূলকভাবে propagate করা এখনো end-to-end acceptance-এর বিষয়।
+
+### Existing Skills and Specialists
+
+বর্তমান catalog-এর 26 Professional Skill Profile ও 22 Specialist Role সংরক্ষিত। Profile/adapter থাকা মানেই target device-এ verified নয়। তিনটি text-only model-assisted profile কোনো media rendering, publishing, live retrieval বা device operation করতে পারে না।
+
+### Dual Character and Board Meeting
+
+Normal/Dark lead, পৃথক persona/context, ছয় Board member (N1–N3, D1–D3), role-to-skill mapping, owner-chaired Board Meeting, evidence resolver, encrypted meeting store, local-only independent verifier এবং contextual Board UI existing implementation থেকে reuse করা হয়। নতুন Brain কেবল shared provider/worker infrastructure দেয়; Character/Board permission boundary বদলায় না।
+
+## 6. Data integrity and recovery
+
+- AI Provider শুধু output প্রস্তাব করে; authoritative data write করে না।
+- Skill handler permission ও risk gate পেরিয়ে host-side কাজ করে।
+- Room, encrypted memory, mission, Board/Debate ও provider credential store তাদের dedicated persistence boundary বজায় রাখে।
+- `AtomicArtifactWriter` app-owned ordinary generated artifact-এর জন্য DI-তে expose করা হয়েছে। এটি create-only/update-with-expected-SHA, idempotency receipt, process lock, same-directory temp file, fsync, atomic rename ও read-back digest ব্যবহার করে।
+- Creator timeline, Board/Debate, Room ও Keystore store-কে AtomicArtifactWriter দিয়ে প্রতিস্থাপন করা হয় না।
+- Atomic writer সব existing artifact Skill-এ migrate হয়েছে—এমন দাবি করা হচ্ছে না।
+
+## 7. Current implementation mapping
+
+| Component | Source location / status |
+|---|---|
+| Five Gemini slots + Groq config | `core/providers/UnifiedProviderConfiguration.kt` |
+| Gemini Interactions adapter | `core/providers/GeminiModelProvider.kt` |
+| Groq Chat Completions adapter | `core/providers/GroqModelProvider.kt` |
+| Encrypted API key vault | `core/security/ApiKeyVault.kt` |
+| Online-first Group-aware routing | `core/brain/ModelRouter.kt` |
+| Runtime health/EWMA/cooldown | `core/brain/ProviderRuntimeMetrics.kt` |
+| Parallel provider DAG | `core/brain/ParallelProviderCoordinator.kt` |
+| Master Brain + streaming | `core/brain/MasterBrain.kt` |
+| Chat planner streaming gate | `core/workflow/CommandDrivenWorkflowExecutor.kt` |
+| Dynamic Skill lifecycle | `core/skills/DynamicSkillRegistry.kt` |
+| Atomic artifact commit | `core/data/AtomicArtifactWriter.kt` |
+| DI and provider pool | `di/AppContainer.kt` |
+| Provider settings and live preview | `ui/DeadshotApp.kt` |
+
+## 8. Known incomplete work and acceptance gates
+
+এই implementation branch-এর বর্তমান source increment-কে complete/release-ready বলা যাবে না।
+
+1. Exact-head JVM tests have not been executed after the latest edits.
+2. Gradle compile and debug APK assembly have not been run.
+3. No Android instrumentation or target-device test has been run.
+4. Five real Gemini keys and the Groq key have not yet been configured by the owner; live account identity, model access, quota and billing cannot be verified.
+5. No hard USD spend cap is enforced by the app.
+6. Six-provider network fan-out has unit-test source, but not an executed test result or real provider quota benchmark.
+7. Automatic workflow-to-provider DAG decomposition and Group 2 independent-review invocation require further end-to-end wiring/acceptance.
+8. Dynamic Skill group affinity propagation and all future adapter integration require tests.
+9. AtomicArtifactWriter is exposed but not every generated-artifact Skill uses it.
+10. Dual Character/Board Meeting existing source has not been re-accepted on this exact HEAD.
+11. Local Qwen3.5-2B RAM, Bengali/Banglish/English quality, tool planning, thermal and offline acceptance remain pending.
+12. Phase 1 and Phase 2 acceptance remain independent; Phase 3 remains blocked until both are accepted.
+
+No test, build, CI, or physical-device success is claimed in this document.
