@@ -30,7 +30,7 @@ The possible-paid-use acknowledgement is default-off. Do not enable it if the ac
 ## Quota and failover
 
 - Provider health tracks actual successes, failures, latency, token usage when returned, cooldown and hard-block state.
-- HTTP 429 or billing/quota failure blocks further attempts within that provider family for the current request. The router must not rotate among sibling Gemini keys/projects to evade a quota limit.
+- HTTP 429 or billing/quota failure blocks retry of the same request through sibling Gemini keys/projects. The failed slot receives its own cooldown or hard block. A different Group may continue using its independently assigned project for an independent task; this is not fallback for the failed request.
 - একই request-এর জন্য Groq বা Local Brain কেবল তাদের নিজস্ব privacy, capability এবং possible-paid-use authorization পূরণ হলে বিবেচিত হতে পারে।
 - Invalid credentials or provider-specific permission failures hard-block only the affected slot; another independently enabled provider may be eligible.
 - Invalid requests are not retried through other providers.
