@@ -22,6 +22,36 @@ class BrowserUrlPolicyTest {
         assertFalse(BrowserUrlPolicy.isAllowedHttpsUrl("https:///missing-host"))
     }
 
+    @Test fun rejectsPrivateLocalAndReservedDestinations() {
+        val blocked = listOf(
+            "https://127.0.0.1",
+            "https://10.1.2.3",
+            "https://172.16.0.1",
+            "https://192.168.1.10",
+            "https://169.254.169.254",
+            "https://100.64.0.1",
+            "https://198.18.0.1",
+            "https://192.0.2.1",
+            "https://224.0.0.1",
+            "https://[::1]",
+            "https://[fc00::1]",
+            "https://[fe80::1]",
+            "https://[2001:db8::1]",
+            "https://localhost",
+            "https://printer.local",
+            "https://metadata.google.internal",
+            "https://service.home.arpa",
+            "https://test.example"
+        )
+        blocked.forEach { assertFalse("Should reject $it", BrowserUrlPolicy.isAllowedHttpsUrl(it)) }
+        blocked.forEach { assertNull(BrowserUrlPolicy.normalizeAddress(it)) }
+    }
+
+    @Test fun acceptsPublicIpv4AndIpv6Destinations() {
+        assertTrue(BrowserUrlPolicy.isAllowedHttpsUrl("https://1.1.1.1/dns-query"))
+        assertTrue(BrowserUrlPolicy.isAllowedHttpsUrl("https://[2606:4700:4700::1111]/"))
+    }
+
     @Test fun rejectsInvalidOrOverlongAddresses() {
         assertNull(BrowserUrlPolicy.normalizeAddress(""))
         assertNull(BrowserUrlPolicy.normalizeAddress("http://example.com"))
