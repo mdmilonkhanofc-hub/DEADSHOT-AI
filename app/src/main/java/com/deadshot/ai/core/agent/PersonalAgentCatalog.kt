@@ -145,7 +145,8 @@ object PersonalAgentCatalog {
                     skill("storyboard", "Storyboard & Visual Direction", "Narrative-to-scene planning.", "cinematic_storyboard_director"),
                     skill("motion", "Motion Graphics", "Timeline-based visual composition.", "motion_graphics_typography"),
                     skill("video", "Video Editing & Timeline", "Editable timeline and real preview/export.", "professional_video_editor"),
-                    skill("thumbnail", "Thumbnail & Metadata", "Truthful thumbnail and metadata variants.", "thumbnail_metadata_strategist")
+                    skill("thumbnail", "Thumbnail & Metadata", "Truthful thumbnail and metadata variants.", "thumbnail_metadata_strategist"),
+                    skill("external-assets", "External Visual Assets", "Search and privately stage source-attributed images/video; owner rights review is required.", "creator_external_visual_sourcing")
                 ),
                 group("audio-quality", "Audio, Rights & Quality", "Voice, sound, licensing and final checks.",
                     skill("voice", "Voiceover & Narration", "Offline narration rendering where a voice engine is ready.", "voice_director"),

@@ -2,13 +2,13 @@
 
 ## Scope
 
-This change targets the canonical repository \`mdmilonkhanofc-hub/DEADSHOT-AI\`, integration branch \`integration/all-features-2026-12-30\`, not the archival \`forworkext-web/DEADSHOT-AI\` mirror. The six Personal Agents expose 50 skill cards. Each card must resolve to a profile and a registered native or connector adapter before it is treated as executable.
+This change targets the canonical repository \`mdmilonkhanofc-hub/DEADSHOT-AI\`, integration branch \`integration/all-features-2026-12-30\`, not the archival \`forworkext-web/DEADSHOT-AI\` mirror. The six Personal Agents expose 51 skill cards. Each card must resolve to a profile and a registered native or connector adapter before it is treated as executable.
 
 ## Backend readiness
 
-The Professional Skill Catalog now has 42 profiles, classified into three disjoint categories:
+The Professional Skill Catalog now has 43 profiles, classified into three disjoint categories:
 
-- 25 source-integrated engines, including an encrypted WorkManager-backed Personal Schedule engine and deterministic on-device CSV analysis. These integrations are not yet verified on the target handset.
+- 26 source-integrated engines, including an encrypted WorkManager-backed Personal Schedule engine and deterministic on-device CSV analysis. These integrations are not yet verified on the target handset.
 - 14 domain-scoped MCP engines. They execute only exact tools discovered from an enabled owner-approved HTTPS MCP server. Until a matching tool is connected, the UI reports connector setup required; there is no text-only fallback.
 - 3 text-only creative authoring profiles: story architecture, documentary scriptwriting and storyboard planning. These are deliberately text deliverables consumed by downstream media engines.
 
@@ -34,3 +34,8 @@ The exact pull-request head must pass JVM unit tests, Android debug assembly, An
 The application composition root was registering the three creative text profiles twice: first as persisted `CreatorTextArtifactSkill` engines and then again through the generic `ProfessionalSkillRegistrar`. The registry correctly rejects duplicate IDs, so this could abort `AppContainer` construction before the first screen appeared. The composition root now excludes those three already-backed IDs from generic registration.
 
 Startup now runs a fail-closed registration audit: every Professional Skill profile must have exactly one registry entry, every Personal Agent card must have a backend ID that resolves to a registered skill, and every specialist-role binding must resolve to a registered skill. This verifies wiring, not target-device capability or connector credentials.
+
+
+## Selective legacy engine migration
+
+The legacy Wikimedia Commons visual-source adapter was migrated into the canonical Creator Skill registry as `creator_external_visual_sourcing`. It searches Commons metadata, restricts media downloads to the approved HTTPS upload host, filters non-commercial/no-derivatives licences and keeps imported assets UNREVIEWED. Exact page/licence evidence and explicit owner approval are required before a rights record can enter the commercial-use trust set. Media downloads use 64 KiB streaming with Content-Length consistency and live available-storage checks; there is no fixed application media-byte ceiling. The existing trusted asset library verifies SHA-256 on read-back.

@@ -24,6 +24,7 @@ import com.deadshot.ai.core.skills.WorkflowExecutionSkill
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.skills.CreatorProjectHistorySkill
 import com.deadshot.ai.core.skills.CreatorRightsAuditSkill
+import com.deadshot.ai.core.skills.CreatorExternalVisualSourcingSkill
 import com.deadshot.ai.core.skills.CreatorMediaQualitySkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.CreatorTimelineEditorSkill
@@ -521,6 +522,13 @@ class AppContainer(context: Context) {
         professionalSkillRegistry.register(
             CreatorRightsAuditSkill(
                 profile("copyright_licensing_auditor"),
+                creatorProjectsRoot
+            )
+        )
+
+        professionalSkillRegistry.register(
+            CreatorExternalVisualSourcingSkill(
+                profile("creator_external_visual_sourcing"),
                 creatorProjectsRoot
             )
         )

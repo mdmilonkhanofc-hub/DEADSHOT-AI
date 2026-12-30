@@ -271,6 +271,20 @@ object ProfessionalSkillCatalog {
             )
         ),
         ProfessionalSkillProfile(
+            "creator_external_visual_sourcing", "External Visual Asset Sourcing",
+            "Search Wikimedia Commons for licence-compatible image and video candidates; stream media into private Creator storage, preserve exact attribution/provenance and require owner review before commercial final use.",
+            listOf("wikimedia_commons_api", "https_only_commons_media_download", "storage_aware_streaming_import", "creator_trusted_asset_library", "sha256_integrity_manifest", "owner_rights_approval"),
+            listOf("visual candidate list", "private staged images/videos", "source/author/licence provenance", "owner rights-review record"),
+            listOf(
+                g("approved_host_scope", "Search uses Wikimedia Commons; downloads are restricted to upload.wikimedia.org over HTTPS."),
+                g("commercial_license_filter", "Non-commercial/no-derivatives licences and unsupported MIME types are rejected before download."),
+                g("storage_aware_streaming", "Media is streamed in fixed chunks and stops on insufficient available storage; no arbitrary application byte ceiling is imposed."),
+                g("unreviewed_import", "Every external asset remains UNREVIEWED until exact page/licence evidence is approved by the owner."),
+                g("hash_integrity", "Imported files carry SHA-256 and must pass trusted-asset read-back before use."),
+                g("attribution_provenance", "Source page, author, credit and licence URL are preserved.")
+            )
+        ),
+        ProfessionalSkillProfile(
             "copyright_licensing_auditor", "Copyright & Asset Licensing Auditor",
             "Track provenance, licence terms and attribution for every external asset.",
             listOf("asset_provenance_store", "license_policy_checker", "manifest_signer"),
@@ -493,7 +507,7 @@ object ProfessionalSkillReadinessPolicy {
         "creator_timeline_materializer", "creator_timeline_editor", "professional_video_editor",
         "youtube_channel_analyst", "debate_session", "motion_graphics_typography",
         "copyright_licensing_auditor", "documentary_quality_controller", "project_memory_archivist",
-        "thumbnail_metadata_strategist", "workflow_orchestrator", "android_device_operator",
+        "thumbnail_metadata_strategist", "creator_external_visual_sourcing", "workflow_orchestrator", "android_device_operator",
         "mcp_tool_gateway", "browser_automation", "github_repository", "dark_advanced_coding",
         "defensive_threat_intelligence", "defensive_static_security_review",
         "dark_security_modules", "defensive_incident_evidence_triage",

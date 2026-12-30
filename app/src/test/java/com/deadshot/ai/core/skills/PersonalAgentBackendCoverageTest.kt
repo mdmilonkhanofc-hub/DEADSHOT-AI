@@ -73,7 +73,7 @@ class PersonalAgentBackendCoverageTest {
         )
         val cards = com.deadshot.ai.core.agent.PersonalAgentCatalog.all
             .flatMap { it.skillGroups }.flatMap { it.skills }
-        assertEquals(50, cards.size)
+        assertEquals(51, cards.size)
         cards.forEach { card ->
             val id = card.backendSkillId
             assertFalse("Missing backend for " + card.id, id.isNullOrBlank())
