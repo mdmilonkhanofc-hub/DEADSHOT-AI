@@ -277,7 +277,7 @@ This work is a source-level implementation increment. The acceptance register re
 
 **Working branch:** `work/phase-1-2-gap-closure`  
 **Canonical integration target:** `execution/three-phase-plan`  
-**Application source baseline:** `422d8f7af0002b56312ee3d3de46e873797318a8` (subsequent commits update documentation only).
+**Latest implementation source snapshot:** `123c9a0f7e5d3b2a1c8e6f4d9b0a7c2e5f1d8a6b` (30 Dec 2026; new Brain/provider/skill safety code is present; build/test/device acceptance pending).
 
 - Failed/blocked/timed-out skill results or result-count mismatch keep the agenda item open and create unresolved/disagreement records.
 - Owner instructions over 8,000 characters or rendered worker prompts over 12,000 characters are rejected; no silent truncation.
@@ -290,4 +290,4 @@ This work is a source-level implementation increment. The acceptance register re
 
 ### Board minutes UI overflow correction
 
-At application source baseline `422d8f7af0002b56312ee3d3de46e873797318a8`, the minutes field no longer silently truncates owner text at 4,000 characters. It displays count/overflow feedback, preserves the full draft and disables finalization above the shared complete-review bound. Compose/physical-device validation remains open.
+At the earlier application source baseline `422d8f7af0002b56312ee3d3de46e873797318a8`, the minutes field no longer silently truncates owner text at 4,000 characters. It displays count/overflow feedback, preserves the full draft and disables finalization above the shared complete-review bound. Compose/physical-device validation remains open.
