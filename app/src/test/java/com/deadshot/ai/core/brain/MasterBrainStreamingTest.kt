@@ -3,6 +3,7 @@ package com.deadshot.ai.core.brain
 import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.providers.ProviderFailureType
 import com.deadshot.ai.core.providers.ProviderRequestException
+import com.deadshot.ai.core.providers.StreamingModelProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

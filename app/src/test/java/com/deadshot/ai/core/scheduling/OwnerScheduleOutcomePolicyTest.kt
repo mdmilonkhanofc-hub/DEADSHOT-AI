@@ -125,6 +125,7 @@ class OwnerScheduleOutcomePolicyTest {
                 verificationReceipt = SkillVerificationReceipt(
                     taskId = taskId,
                     skillId = skillId,
+                    sensitivity = DataSensitivity.PUBLIC,
                     executionNonce = "test-execution-nonce",
                     verifierId = "test.read-back",
                     verifierVersion = "1.0.0",

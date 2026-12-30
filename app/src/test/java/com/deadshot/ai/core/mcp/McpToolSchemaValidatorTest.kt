@@ -18,68 +18,40 @@ class McpToolSchemaValidatorTest {
         }"""
     )
 
-    @Test
-    fun acceptsOnlySchemaConformingArguments() {
+    @Test fun acceptsOnlySchemaConformingArguments() {
         McpToolSchemaValidator.validate(
-            schema(),
-            JSONObject("""{"query":"channel analytics","limit":10,"includeArchived":false}""")
+            schema(), JSONObject("""{"query":"channel analytics","limit":10,"includeArchived":false}""")
         )
     }
 
-    @Test
-    fun rejectsMissingRequiredProperty() {
+    @Test fun rejectsMissingRequiredProperty() {
         assertThrows(IllegalArgumentException::class.java) {
             McpToolSchemaValidator.validate(schema(), JSONObject("""{"limit":10}"""))
         }
     }
 
-    @Test
-    fun rejectsUnknownPropertyWhenAdditionalPropertiesIsFalse() {
+    @Test fun rejectsUnknownPropertyWhenAdditionalPropertiesIsFalse() {
         assertThrows(IllegalArgumentException::class.java) {
-            McpToolSchemaValidator.validate(
-                schema(),
-                JSONObject("""{"query":"hello","forcePublish":true}""")
-            )
+            McpToolSchemaValidator.validate(schema(), JSONObject("""{"query":"hello","forcePublish":true}"""))
         }
     }
 
-    @Test
-    fun rejectsWrongPrimitiveType() {
+    @Test fun rejectsWrongPrimitiveType() {
         assertThrows(IllegalArgumentException::class.java) {
-            McpToolSchemaValidator.validate(
-                schema(),
-                JSONObject("""{"query":"hello","limit":"ten"}""")
-            )
+            McpToolSchemaValidator.validate(schema(), JSONObject("""{"query":"hello","limit":"ten"}"""))
         }
     }
 
-    @Test
-    fun rejectsValuesOutsideDeclaredRanges() {
+    @Test fun rejectsValuesOutsideDeclaredRanges() {
         assertThrows(IllegalArgumentException::class.java) {
-            McpToolSchemaValidator.validate(
-                schema(),
-                JSONObject("""{"query":"","limit":500}""")
-            )
+            McpToolSchemaValidator.validate(schema(), JSONObject("""{"query":"","limit":500}"""))
         }
     }
 
-    @Test
-    fun rejectsRemoteSchemaReferencesAndCompositions() {
+    @Test fun rejectsRemoteSchemaReferencesAndCompositions() {
         assertThrows(IllegalArgumentException::class.java) {
             McpToolSchemaValidator.validate(
-                JSONObject("""{"type":"object","${'),
-                JSONObject()
-            )
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            McpToolSchemaValidator.validate(
-                JSONObject("""{"type":"string","oneOf":[{"type":"string"}]}"""),
-                JSONObject("""{"value":"hello"}""")
-            )
-        }
-    }
-}
-}ref":"https://example.com/schema.json"}"""),
+                JSONObject().put("type", "object").put("\$ref", "https://example.com/schema.json"),
                 JSONObject()
             )
         }

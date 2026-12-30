@@ -6,48 +6,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveScreenChangeGateTest {
-    @Test
-    fun firstFrameTriggersAnalysisAndIdenticalFrameSkipsJpegAndOcr() {
+    @Test fun firstFrameTriggersAnalysisAndIdenticalFrameIsSkipped() {
+        val first = IntArray(FrameChangeDetector.SAMPLE_COUNT) { 96 }
+        assertTrue(FrameChangeDetector.compare(null, first).significant)
+        assertFalse(FrameChangeDetector.compare(first, first.copyOf()).significant)
+        val changed = first.copyOf()
+        for (index in 0 until 4) changed[index] = 220
+        val result = FrameChangeDetector.compare(first, changed)
+        assertTrue(result.significant)
+        assertEquals(4, result.changedSamples)
+    }
+
+    @Test fun changedScreenSamplesAndLocalOcrUpdateSessionState() {
         LiveScreenShareSession.markStarted()
         try {
-            val first = IntArray(FrameChangeDetector.SAMPLE_COUNT) { 96 }
-            assertTrue(LiveScreenShareSession.shouldAnalyzeSignature(first))
-            LiveScreenShareSession.publishFrame(byteArrayOf(1, 2, 3), first)
-
-            val nextIdentical = first.copyOf()
-            assertFalse(LiveScreenShareSession.shouldAnalyzeSignature(nextIdentical))
-            LiveScreenShareSession.publishUnchangedFrame()
-
+            LiveScreenShareSession.recordSample(true, 1_000L, changedSamples = 8, meanDelta = 12)
+            val previousText = LiveScreenShareSession.publishOcr(
+                1_200L, LocalScreenOcrResult("বাংলা screen text", 91, "ben+eng")
+            )
+            assertEquals("", previousText)
             val state = LiveScreenShareSession.state.value
-            assertEquals(2L, state.frameCount)
+            assertTrue(state.active)
+            assertEquals(1L, state.sampledFrameCount)
             assertEquals(1L, state.changedFrameCount)
-            assertTrue(state.status.contains("JPEG encoding and OCR skipped"))
-            assertEquals(1, LiveScreenShareSession.latestFrameCopy()?.size)
+            assertEquals(1L, state.analyzedFrameCount)
+            assertEquals("বাংলা screen text", state.lastOcrText)
+            assertEquals(91, state.lastOcrConfidencePercent)
+            assertTrue(LiveScreenShareSession.assistantContext().contains("untrusted observation"))
         } finally {
             LiveScreenShareSession.markStopped()
         }
+        assertFalse(LiveScreenShareSession.isActive)
+        assertEquals("", LiveScreenShareSession.state.value.lastOcrText)
+        assertEquals("", LiveScreenShareSession.assistantContext())
     }
 
-    @Test
-    fun changedGridTriggersASecondAnalysis() {
+    @Test fun dashboardSampleUpdatesAreThrottledWithoutLosingCounts() {
         LiveScreenShareSession.markStarted()
         try {
-            val first = IntArray(FrameChangeDetector.SAMPLE_COUNT) { 30 }
-            LiveScreenShareSession.publishFrame(byteArrayOf(1), first)
-            val changed = first.copyOf()
-            for (i in 0 until FrameChangeDetector.SAMPLE_COUNT) {
-                changed[i] = 220
-            }
-            assertTrue(LiveScreenShareSession.shouldAnalyzeSignature(changed))
+            LiveScreenShareSession.recordSample(true, 1_000L, changedSamples = 10, meanDelta = 20)
+            LiveScreenShareSession.recordSample(false, 1_500L)
+            assertEquals(1L, LiveScreenShareSession.state.value.sampledFrameCount)
+            LiveScreenShareSession.recordSample(false, 2_100L)
+            assertEquals(3L, LiveScreenShareSession.state.value.sampledFrameCount)
+            assertEquals(1L, LiveScreenShareSession.state.value.changedFrameCount)
         } finally {
             LiveScreenShareSession.markStopped()
         }
-    }
-
-    @Test
-    fun stoppedSessionDoesNotScheduleAnalysis() {
-        LiveScreenShareSession.markStopped()
-        val signature = IntArray(FrameChangeDetector.SAMPLE_COUNT)
-        assertFalse(LiveScreenShareSession.shouldAnalyzeSignature(signature))
     }
 }
