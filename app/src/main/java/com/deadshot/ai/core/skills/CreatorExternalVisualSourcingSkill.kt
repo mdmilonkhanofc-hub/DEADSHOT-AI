@@ -67,58 +67,59 @@ class CreatorExternalVisualSourcingSkill(
     }
 
     override suspend fun execute(task: BrainTask): Result<String> {
-        require(task.skillId == id) { "Task skill ID does not match external visual sourcing." }
-        if (requiresOwnerApproval(task)) {
-            if (!task.ownerApproved) {
-                return Result.failure(
-                    IllegalStateException("APPROVE_ASSET requires fresh host owner approval.")
-                )
-            }
-            return approveAsset(task)
-        }
         return try {
-        val projectId = workflowId(task.instruction)
-        val query = field(QUERY, task.instruction)
-        val limit = Regex("(?im)^MAX_RESULTS:[ \\t]*(\\d+)\\s*$")
-            .find(task.instruction)?.groupValues?.get(1)?.toIntOrNull() ?: 5
-        val root = projectAssetsRoot(projectId)
-        val mediaType = Regex("(?im)^MEDIA_TYPE:[ \\t]*(IMAGE|VIDEO)[ \\t]*$")
-            .find(task.instruction)?.groupValues?.get(1)?.uppercase() ?: "IMAGE"
-        val imported = if (mediaType == "VIDEO") {
-            source.searchAndImportVideos(query, root, limit.coerceIn(1, 10))
-        } else {
-            source.searchAndImport(query, projectId, root, limit.coerceIn(1, 10))
-        }
-        if (imported.isEmpty()) {
-            Result.success("[NO LICENCE-COMPATIBLE COMMONS VISUALS FOUND]\nQuery: $query")
-        } else {
-            Result.success(buildString {
-                appendLine("[EXTERNAL VISUAL ASSETS STAGED — OWNER REVIEW REQUIRED]")
-                appendLine("Project: $projectId")
-                appendLine("Provider: Wikimedia Commons")
-                appendLine("Media type: $mediaType")
-                appendLine("Query: $query")
-                appendLine("Imported candidates: ${imported.size}")
-                imported.forEachIndexed { index, item ->
-                    appendLine()
-                    appendLine("ASSET ${index + 1}")
-                    appendLine("ID: ${item.asset.id}")
-                    appendLine("SHA-256: ${item.asset.sha256}")
-                    appendLine("Bytes: ${item.asset.byteCount}")
-                    appendLine("Title: ${item.candidate.title}")
-                    appendLine("Media MIME: ${item.candidate.mimeType}")
-                    appendLine("Licence: ${item.candidate.license}")
-                    appendLine("Licence URL: ${item.candidate.licenseUrl}")
-                    appendLine("Artist: ${item.candidate.artist}")
-                    appendLine("Credit: ${item.candidate.credit}")
-                    appendLine("Source page: ${item.candidate.pageUrl}")
-                    appendLine("Rights state: ${item.asset.rights}")
-                    appendLine("Attribution/usage terms: ${item.candidate.usageTerms}")
+            require(task.skillId == id) {
+                "Task skill ID does not match external visual sourcing."
+            }
+            if (requiresOwnerApproval(task)) {
+                require(task.ownerApproved) {
+                    "APPROVE_ASSET requires fresh host owner approval."
                 }
-                appendLine()
-                append("No asset was marked commercially cleared. Review each exact source/licence/attribution and use ACTION: APPROVE_ASSET with ASSET_ID and LICENSE_EVIDENCE through the host owner-approval gate before final export.")
-            })
-        }
+                return approveAsset(task)
+            }
+
+            val projectId = workflowId(task.instruction)
+            val query = field(QUERY, task.instruction)
+            val limit = Regex("(?im)^MAX_RESULTS:[ \\t]*(\\d+)\\s*$")
+                .find(task.instruction)?.groupValues?.get(1)?.toIntOrNull() ?: 5
+            val root = projectAssetsRoot(projectId)
+            val mediaType = Regex("(?im)^MEDIA_TYPE:[ \\t]*(IMAGE|VIDEO)[ \\t]*$")
+                .find(task.instruction)?.groupValues?.get(1)?.uppercase() ?: "IMAGE"
+            val imported = if (mediaType == "VIDEO") {
+                source.searchAndImportVideos(query, root, limit.coerceIn(1, 10))
+            } else {
+                source.searchAndImport(query, projectId, root, limit.coerceIn(1, 10))
+            }
+            if (imported.isEmpty()) {
+                Result.success("[NO LICENCE-COMPATIBLE COMMONS VISUALS FOUND]\\nQuery: $query")
+            } else {
+                Result.success(buildString {
+                    appendLine("[EXTERNAL VISUAL ASSETS STAGED — OWNER REVIEW REQUIRED]")
+                    appendLine("Project: $projectId")
+                    appendLine("Provider: Wikimedia Commons")
+                    appendLine("Media type: $mediaType")
+                    appendLine("Query: $query")
+                    appendLine("Imported candidates: ${imported.size}")
+                    imported.forEachIndexed { index, item ->
+                        appendLine()
+                        appendLine("ASSET ${index + 1}")
+                        appendLine("ID: ${item.asset.id}")
+                        appendLine("SHA-256: ${item.asset.sha256}")
+                        appendLine("Bytes: ${item.asset.byteCount}")
+                        appendLine("Title: ${item.candidate.title}")
+                        appendLine("Media MIME: ${item.candidate.mimeType}")
+                        appendLine("Licence: ${item.candidate.license}")
+                        appendLine("Licence URL: ${item.candidate.licenseUrl}")
+                        appendLine("Artist: ${item.candidate.artist}")
+                        appendLine("Credit: ${item.candidate.credit}")
+                        appendLine("Source page: ${item.candidate.pageUrl}")
+                        appendLine("Rights state: ${item.asset.rights}")
+                        appendLine("Attribution/usage terms: ${item.candidate.usageTerms}")
+                    }
+                    appendLine()
+                    append("No asset was marked commercially cleared. Review each exact source/licence/attribution and use ACTION: APPROVE_ASSET with ASSET_ID and LICENSE_EVIDENCE through the host owner-approval gate before final export.")
+                })
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
