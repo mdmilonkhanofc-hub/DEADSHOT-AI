@@ -7,6 +7,7 @@ import com.deadshot.ai.core.character.CharacterRegistry
 import com.deadshot.ai.core.security.EncryptedRegistryDocumentStore
 import com.deadshot.ai.core.skills.DynamicSkillRegistry
 import com.deadshot.ai.core.skills.SkillRegistry
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
@@ -90,6 +91,7 @@ class DynamicAgentRegistry(
     )
     private val records = LinkedHashMap<String, DynamicAgentRecord>()
     private val agentPermits = ConcurrentHashMap<String, Semaphore>()
+    private val lifecycleMutex = Mutex()
 
     init {
         val array = store.read()
@@ -163,13 +165,16 @@ class DynamicAgentRegistry(
      * Activate only with an explicit owner action and a concrete host-side adapter.
      * Adapter-generated/model-generated source code is never accepted as an executable adapter.
      */
-    @Synchronized
     suspend fun approveAndActivate(
         agentId: String,
         ownerApproved: Boolean,
         adapter: SpecialistWorkerAdapter
     ): DynamicAgentRecord {
-        val current = records[agentId] ?: error("Dynamic agent was not found.")
+        lifecycleMutex.lock()
+        try {
+        val current = synchronized(this) {
+            records[agentId] ?: error("Dynamic agent was not found.")
+        }
         check(current.state != DynamicAgentState.RETIRED) { "A retired agent cannot be activated." }
         require(ownerApproved) { "Explicit owner approval is required to activate a dynamic agent." }
         val spec = current.spec
@@ -225,8 +230,11 @@ class DynamicAgentRegistry(
                 stateReason = "Activation failed and was rolled back: " +
                     (failure.message ?: failure.javaClass.simpleName)
             )
-            runCatching { persistLocked() }
+            runCatching { synchronized(this) { persistLocked() } }
             throw failure
+        }
+        } finally {
+            lifecycleMutex.unlock()
         }
     }
 
