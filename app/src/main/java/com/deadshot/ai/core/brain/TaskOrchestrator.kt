@@ -3,6 +3,7 @@ package com.deadshot.ai.core.brain
 import com.deadshot.ai.core.security.OwnerAutonomyGrantStore
 import com.deadshot.ai.core.security.OwnerAutonomyPolicy
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.DynamicSkillExecutionGate
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -11,7 +12,8 @@ import kotlinx.coroutines.CancellationException
  */
 class TaskOrchestrator(
     private val skills: SkillRegistry,
-    private val ownerAutonomyGrantStore: OwnerAutonomyGrantStore? = null
+    private val ownerAutonomyGrantStore: OwnerAutonomyGrantStore? = null,
+    private val dynamicSkillGate: DynamicSkillExecutionGate? = null
 ) {
     /**
      * Returns true when the action kind, original instruction or target skill's
@@ -41,6 +43,9 @@ class TaskOrchestrator(
         )
         if (task.requiresApproval || intrinsicApproval) return true
 
+        val manifestApproval = dynamicSkillGate?.requiresOwnerApprovalPerExecution(task.skillId) == true
+        if (manifestApproval) return true
+
         val dynamicSkillRisk = runCatching {
             skill.requiresOwnerApproval(task)
         }.getOrDefault(true)
@@ -64,6 +69,14 @@ class TaskOrchestrator(
         }
         if (task.instruction.length > MAX_INSTRUCTION_CHARS) {
             return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task instruction exceeds the supported size limit.")
+        }
+        if (dynamicSkillGate?.isManaged(task.skillId) == true &&
+            !dynamicSkillGate.isActive(task.skillId)) {
+            return BrainTaskResult(
+                task.id,
+                TaskStatus.BLOCKED,
+                "Dynamic Skill is not ACTIVE. Revalidate its host adapter, dependencies, health and owner approval."
+            )
         }
 
         // Only the encrypted owner-controlled grant can delegate non-payment
@@ -101,6 +114,12 @@ class TaskOrchestrator(
             // Existing adapters without a real verifier remain usable but never become VERIFIED.
             val receipt = skill.verifyExecution(executionTask, output)
             when {
+                receipt == null && dynamicSkillGate?.isManaged(task.skillId) == true -> BrainTaskResult(
+                    task.id,
+                    TaskStatus.FAILED,
+                    "Dynamic Skill did not produce the mandatory independent verification receipt.",
+                    output = output
+                )
                 receipt == null -> BrainTaskResult(
                     task.id,
                     TaskStatus.SUCCEEDED_UNVERIFIED,
