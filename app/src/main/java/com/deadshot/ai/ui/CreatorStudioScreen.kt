@@ -173,6 +173,7 @@ fun CreatorStudioScreen(
         CreatorTimelinePreviewScreen(
             projectId = selected,
             container = container,
+            modifier = modifier,
             onBack = {
                 selectedProjectId = null
                 refreshProjects()
@@ -234,6 +235,7 @@ fun CreatorStudioScreen(
 fun CreatorTimelinePreviewScreen(
     projectId: String,
     container: AppContainer,
+    modifier: Modifier = Modifier,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -905,7 +907,7 @@ fun CreatorTimelinePreviewScreen(
     }
 
     Column(
-        Modifier.fillMaxSize()
+        modifier.fillMaxSize()
             .background(PreviewBackground)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
