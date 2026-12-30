@@ -496,9 +496,3 @@ class DynamicAgentRegistry(
     companion object { /* persistent format is versioned by the encrypted store filename */ }
 }
 
-/** Dynamic gate consumed by SpecialistWorkerOrchestrator before invoking a worker adapter. */
-interface DynamicAgentExecutionGate {
-    fun validateTask(task: AgentTask): String?
-    suspend fun acquireTaskPermit(task: AgentTask): Boolean
-    fun releaseTaskPermit(task: AgentTask)
-}
