@@ -122,7 +122,7 @@ class EncryptedOwnerScheduleStore(context: Context) {
             try {
                 val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
                 try {
-                    val plaintext = try {
+                    val plaintext = run {
                         val cipher = Cipher.getInstance(TRANSFORMATION)
                         cipher.init(
                             Cipher.DECRYPT_MODE,
@@ -131,8 +131,6 @@ class EncryptedOwnerScheduleStore(context: Context) {
                         )
                         cipher.updateAAD(AAD)
                         cipher.doFinal(ciphertext)
-                    } finally {
-                        ciphertext.fill(0)
                     }
                     try {
                         val records = JSONObject(String(plaintext, Charsets.UTF_8))
