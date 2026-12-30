@@ -133,6 +133,7 @@ class MasterBrain(
         )
         val state = connectivity()
         val candidates = modelRouter.candidates(groupedRequest)
+        val quotaBlockedFamilies = mutableSetOf<ProviderFamily>()
         if (candidates.isEmpty()) {
             val reason = (modelRouter.route(groupedRequest) as? ModelRouteResult.Unavailable)?.reason
                 ?: "No model provider is permitted for this request."
@@ -142,6 +143,7 @@ class MasterBrain(
         var lastFailure: Exception? = null
         var emittedText = false
         for (provider in candidates) {
+            if (provider.family in quotaBlockedFamilies) continue
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             val startedAt = System.nanoTime()
             try {
@@ -176,6 +178,7 @@ class MasterBrain(
             } catch (failure: Exception) {
                 modelRouter.recordFailure(provider.id, failure)
                 lastFailure = failure
+                blockProviderFamilyAfterQuotaFailure(failure, provider.family, quotaBlockedFamilies)
                 if (emittedText || mustStopFailover(failure)) break
             }
         }
@@ -262,6 +265,7 @@ class MasterBrain(
             } catch (failure: Exception) {
                 modelRouter.recordFailure(provider.id, failure)
                 lastFailure = failure
+                blockProviderFamilyAfterQuotaFailure(failure, provider.family, quotaBlockedFamilies)
                 if (mustStopFailover(failure)) break
             }
         }
@@ -294,6 +298,7 @@ class MasterBrain(
             group = group ?: ProviderGroupClassifier.classify(requestText)
         )
         val candidates = modelRouter.candidates(request)
+        val quotaBlockedFamilies = mutableSetOf<ProviderFamily>()
         var lastFailure: Exception? = null
         var emittedText = false
         for (provider in candidates) {
