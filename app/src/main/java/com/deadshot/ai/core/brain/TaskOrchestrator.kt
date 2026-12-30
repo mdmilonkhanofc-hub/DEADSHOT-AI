@@ -104,7 +104,9 @@ class TaskOrchestrator(
                 task.id,
                 TaskStatus.NEEDS_APPROVAL,
                 "Owner approval is required before execution.",
-                sensitivity = effectiveTask.sensitivity
+                sensitivity = executionTask.sensitivity,
+                executionNonce = executionTask.executionNonce,
+                inputSha256 = executionInputSha256
             )
         }
 
@@ -116,15 +118,18 @@ class TaskOrchestrator(
                 sensitivity = effectiveTask.sensitivity
             )
 
+        val executionTask = effectiveTask.copy(ownerApproved = ownerApproved || delegated)
+        val executionInputSha256 = SkillVerificationReceipt.inputSha256(executionTask)
         return try {
-            val executionTask = effectiveTask.copy(ownerApproved = ownerApproved || delegated)
             val output = skill.execute(executionTask).getOrElse { failure ->
                 if (failure is CancellationException) throw failure
                 return BrainTaskResult(
                     task.id,
                     TaskStatus.FAILED,
                     failure.message ?: "Skill execution failed.",
-                    sensitivity = executionTask.sensitivity
+                    sensitivity = executionTask.sensitivity,
+                    executionNonce = executionTask.executionNonce,
+                    inputSha256 = executionInputSha256
                 )
             }
 
@@ -159,7 +164,9 @@ class TaskOrchestrator(
                     "Skill execution and independent verification both passed.",
                     output = output,
                     verificationReceipt = receipt,
-                    sensitivity = executionTask.sensitivity
+                    sensitivity = executionTask.sensitivity,
+                    executionNonce = executionTask.executionNonce,
+                    inputSha256 = executionInputSha256
                 )
             }
         } catch (cancelled: CancellationException) {
