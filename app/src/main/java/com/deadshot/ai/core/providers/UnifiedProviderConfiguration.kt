@@ -147,15 +147,15 @@ class UnifiedProviderConfiguration(context: Context) {
         const val GROQ_ID = "groq-shared"
         val GEMINI_SLOTS = listOf(
             GeminiSlotDefinition("gemini-slot-01", "Gemini 1", BrainGroup.GENERAL,
-                "General conversation, intent and planning", "gemini-2.5-flash"),
+                "General conversation, intent and planning", "gemini-3.8-flash"),
             GeminiSlotDefinition("gemini-slot-02", "Gemini 2", BrainGroup.REASONING_RESEARCH,
-                "Primary deep reasoning and research", "gemini-2.5-pro"),
+                "Primary deep reasoning and research", "gemini-3.8-flash"),
             GeminiSlotDefinition("gemini-slot-03", "Gemini 3", BrainGroup.REASONING_RESEARCH,
-                "Independent review and cross-check", "gemini-2.5-flash"),
+                "Independent review and cross-check", "gemini-3.5-flash-lite"),
             GeminiSlotDefinition("gemini-slot-04", "Gemini 4", BrainGroup.ENGINEERING,
-                "Coding, debugging and engineering", "gemini-2.5-pro"),
+                "Coding, debugging and engineering", "gemini-3.8-flash"),
             GeminiSlotDefinition("gemini-slot-05", "Gemini 5", BrainGroup.MULTIMODAL_CREATIVE,
-                "Multimodal and creative tasks", "gemini-2.5-flash", supportsImagesByDefault = true)
+                "Multimodal and creative tasks", "gemini-3.8-flash", supportsImagesByDefault = true)
         )
         private const val MODEL_ID_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._/-]{0,159}$"
         private val MODEL_ID = Regex(MODEL_ID_PATTERN)
