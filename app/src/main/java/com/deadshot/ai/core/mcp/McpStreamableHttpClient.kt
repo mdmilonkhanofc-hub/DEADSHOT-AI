@@ -335,6 +335,8 @@ class McpStreamableHttpClient(
         val rpcId = if (notification) null else requestIds.incrementAndGet()
         val payload = JSONObject().put("jsonrpc", "2.0").put("method", method).put("params", params)
         if (rpcId != null) payload.put("id", rpcId)
+        val payloadBytes = payload.toString().toByteArray(StandardCharsets.UTF_8)
+        McpRuntimeMemoryBudget.requireBytes(payloadBytes.size.toLong(), "MCP request payload")
         val connection = connection(token)
         try {
             connection.requestMethod = "POST"
@@ -344,7 +346,7 @@ class McpStreamableHttpClient(
             negotiatedVersion?.let { connection.setRequestProperty("MCP-Protocol-Version", it) }
             sessionId?.let { connection.setRequestProperty("MCP-Session-Id", it) }
             connection.outputStream.use {
-                it.write(payload.toString().toByteArray(StandardCharsets.UTF_8))
+                it.write(payloadBytes)
                 it.flush()
             }
             val code = connection.responseCode
@@ -374,6 +376,7 @@ class McpStreamableHttpClient(
             }
             response
         } finally {
+            payloadBytes.fill(0)
             connection.disconnect()
         }
     }
