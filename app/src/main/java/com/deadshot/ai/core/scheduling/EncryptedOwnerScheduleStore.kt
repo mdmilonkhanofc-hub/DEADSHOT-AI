@@ -102,8 +102,11 @@ class EncryptedOwnerScheduleStore(context: Context) {
 
     private fun readAll(): JSONObject {
         if (!file.exists()) return JSONObject()
+        require(file.length() in MIN_ENCRYPTED_BYTES.toLong()..MAX_STORE_BYTES.toLong()) {
+            "Encrypted owner schedule store size is invalid."
+        }
         val bytes = file.readBytes()
-        require(bytes.size > 30 && bytes[0].toInt() == FORMAT_VERSION) {
+        require(bytes.size in MIN_ENCRYPTED_BYTES..MAX_STORE_BYTES && bytes[0].toInt() == FORMAT_VERSION) {
             "Encrypted owner schedule store format is invalid."
         }
         val buffer = ByteBuffer.wrap(bytes)
@@ -117,27 +120,64 @@ class EncryptedOwnerScheduleStore(context: Context) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
         cipher.updateAAD(AAD)
-        return JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
+        val plaintext = try {
+            cipher.doFinal(ciphertext)
+        } finally {
+            ciphertext.fill(0)
+            bytes.fill(0)
+        }
+        try {
+            val records = JSONObject(String(plaintext, Charsets.UTF_8))
+            require(records.length() <= MAX_TASKS) {
+                "Owner schedule contains too many scheduled tasks."
+            }
+            val iterator = records.keys()
+            while (iterator.hasNext()) {
+                val id = iterator.next()
+                require(decode(records.getJSONObject(id)).id == id) {
+                    "Scheduled task key does not match the encrypted record identity."
+                }
+            }
+            records
+        } finally {
+            plaintext.fill(0)
+        }
     }
 
     private fun writeAll(records: JSONObject) {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
-        cipher.updateAAD(AAD)
-        val iv = cipher.iv
-        val ciphertext = cipher.doFinal(records.toString().toByteArray(Charsets.UTF_8))
-        val bytes = ByteBuffer.allocate(2 + iv.size + ciphertext.size)
-            .put(FORMAT_VERSION.toByte()).put(iv.size.toByte()).put(iv).put(ciphertext).array()
+        require(records.length() <= MAX_TASKS) {
+            "Owner schedule task count exceeds the mobile limit."
+        }
+        val plaintext = records.toString().toByteArray(Charsets.UTF_8)
+        require(plaintext.size <= MAX_STORE_BYTES - 64) {
+            "Owner schedule encrypted data exceeds the mobile storage limit."
+        }
         val parent = file.parentFile ?: error("Owner schedule storage directory is unavailable.")
-        if (!parent.exists() && !parent.mkdirs()) error("Owner schedule storage directory could not be created.")
+        if (!parent.exists() && !parent.mkdirs()) {
+            error("Owner schedule storage directory could not be created.")
+        }
         val temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
+        var ciphertext: ByteArray? = null
+        var encoded: ByteArray? = null
         try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
+            cipher.updateAAD(AAD)
+            ciphertext = cipher.doFinal(plaintext)
+            encoded = ByteBuffer.allocate(2 + cipher.iv.size + ciphertext.size)
+                .put(FORMAT_VERSION.toByte()).put(cipher.iv.size.toByte()).put(cipher.iv).put(ciphertext).array()
+            require(encoded.size <= MAX_STORE_BYTES) {
+                "Encrypted owner schedule store exceeded its size limit."
+            }
             FileOutputStream(temporary).use { output ->
-                output.write(bytes)
+                output.write(encoded)
                 output.fd.sync()
             }
             Os.rename(temporary.absolutePath, file.absolutePath)
         } finally {
+            plaintext.fill(0)
+            ciphertext?.fill(0)
+            encoded?.fill(0)
             if (temporary.exists()) temporary.delete()
         }
     }
@@ -193,6 +233,9 @@ class EncryptedOwnerScheduleStore(context: Context) {
         // All scheduler-store instances share the same encrypted-file lock.
         val mutex = Mutex()
         const val FORMAT_VERSION = 1
+        const val MIN_ENCRYPTED_BYTES = 30
+        const val MAX_STORE_BYTES = 4 * 1024 * 1024
+        const val MAX_TASKS = 256
         const val KEYSTORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         val AAD = "DEADSHOT_OWNER_SCHEDULES_V1".toByteArray(Charsets.UTF_8)
