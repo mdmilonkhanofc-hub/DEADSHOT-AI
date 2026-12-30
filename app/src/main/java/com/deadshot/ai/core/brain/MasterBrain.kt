@@ -50,8 +50,9 @@ data class MasterBrainResult(
 
 /**
  * Single inference boundary shared by Chat, voice, Board and Specialist adapters.
- * Routing is online-first for AUTO requests, but privacy, capability and spend gates remain
- * authoritative. Personal memory is compiled only into local requests.
+ * Routing is online-first for AUTO requests. Owner-authorized conversation and memory context
+ * may be shared with online providers; provider policy, capability, quota and billing remain
+ * authoritative. Credential-vault material is not a model context source.
  */
 class MasterBrain(
     private val modelRouter: ModelRouter,
@@ -410,11 +411,10 @@ class MasterBrain(
         local: Boolean,
         label: String
     ): ModelRequest {
-        if (!local || memoryContextCompiler == null) {
-            // Cloud providers never receive personal memory or local knowledge context.
-            return request
-        }
-        val context = memoryContextCompiler.compile(originalPrompt)
+        val compiler = memoryContextCompiler ?: return request
+        // The owner explicitly authorized sharing conversation/project context with enabled
+        // online providers. This compiler reads application memory, not the API-key vault.
+        val context = compiler.compile(originalPrompt)
         if (context.isBlank()) return request
         return request.copy(
             prompt = SYSTEM_INSTRUCTION + "\n\n" + context + "\n\n$label:\n" + originalPrompt
