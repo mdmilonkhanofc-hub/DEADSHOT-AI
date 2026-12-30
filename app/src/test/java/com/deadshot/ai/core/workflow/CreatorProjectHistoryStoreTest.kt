@@ -55,4 +55,18 @@ class CreatorProjectHistoryStoreTest {
         val failure = runCatching { store.versionHistory("project_0001") }.exceptionOrNull()
         assertTrue("Corrupt project versions must fail closed rather than disappear.", failure is IOException)
     }
+
+    @Test
+    fun creatorTextArtifactCanExceedTheFormerFixedContentLimit() {
+        val root = Files.createTempDirectory("creator-history-large-content").toFile()
+        root.deleteOnExit()
+        val store = CreatorProjectHistoryStore(root, TestProtector())
+        val content = "long-form creator script ".repeat(4_000)
+
+        val saved = store.save(project(content))
+
+        assertTrue("Test content must exceed the former 60,000 character cap.", content.length > 60_000)
+        assertTrue("Saved content must remain complete.", saved.content == content)
+        assertTrue("Read-back content must remain complete.", store.get("project_0001")?.content == content)
+    }
 }
