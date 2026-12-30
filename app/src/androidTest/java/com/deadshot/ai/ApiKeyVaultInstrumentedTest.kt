@@ -27,7 +27,7 @@ class ApiKeyVaultInstrumentedTest {
         try {
             coroutineScope {
                 providerIds.map { providerId ->
-                    async(Dispatchers.IO) { vault.put(providerId, expected.getValue(providerId)) }
+                    async(Dispatchers.IO) { ApiKeyVault(context).put(providerId, expected.getValue(providerId)) }
                 }.awaitAll()
             }
 
