@@ -159,6 +159,21 @@ class ModelRouterTest {
         )
     }
 
+    @Test fun independentReviewRejectsProvidersWithoutExplicitReviewAssignment() {
+        val generic = StubProvider("generic-cloud", isLocal = false)
+        val router = ModelRouter(listOf(generic))
+        val reviewRequest = ModelRequest(
+            prompt = "Review the primary answer",
+            sensitivity = DataSensitivity.PUBLIC,
+            group = BrainGroup.REASONING_RESEARCH,
+            purpose = ProviderPurpose.INDEPENDENT_REVIEW
+        )
+
+        assertTrue(router.candidates(reviewRequest).isEmpty())
+        val unavailable = router.route(reviewRequest) as ModelRouteResult.Unavailable
+        assertTrue(unavailable.reason.contains("independently assigned review provider"))
+    }
+
     @Test fun imageRequestsRequireAnImageCapablePermittedProvider() {
         val textOnly = StubProvider("groq-shared", isLocal = false, supportsImages = false)
         val vision = GroupProvider(
