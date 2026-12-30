@@ -10,7 +10,8 @@ class ModelRouterTest {
         override val isLocal: Boolean,
         override val isReady: Boolean = true,
         override val supportsPersonalData: Boolean = false,
-        override val supportsImages: Boolean = false
+        override val supportsImages: Boolean = false,
+        override val endpointOrigin: String? = null
     ) : ModelProvider {
         override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
             Result.failure(UnsupportedOperationException("No inference in router unit tests."))
@@ -130,6 +131,61 @@ class ModelRouterTest {
         )
 
         assertEquals(listOf("gemini-slot-04", "groq-shared"), candidates.map { it.id })
+    }
+
+    @Test fun explicitProviderOriginAllowlistFiltersCloudRoutes() {
+        val gemini = StubProvider(
+            "gemini-slot-01", isLocal = false,
+            endpointOrigin = "generativelanguage.googleapis.com"
+        )
+        val groq = StubProvider(
+            "groq-shared", isLocal = false,
+            endpointOrigin = "api.groq.com"
+        )
+        val openRouter = StubProvider(
+            "openrouter", isLocal = false,
+            endpointOrigin = "openrouter.ai"
+        )
+        val candidates = ModelRouter(listOf(gemini, groq, openRouter)).candidates(
+            ModelRequest(
+                prompt = "Scoped provider request",
+                providerMode = ProviderMode.CLOUD_ONLY,
+                allowedProviderOrigins = setOf("openrouter.ai")
+            )
+        )
+
+        assertEquals(listOf("openrouter"), candidates.map { it.id })
+    }
+
+    @Test fun unknownProviderOriginIsNeverAllowedByAnExplicitOriginScope() {
+        val unknown = StubProvider("custom-cloud", isLocal = false)
+        val router = ModelRouter(listOf(unknown))
+        val result = router.route(
+            ModelRequest(
+                prompt = "Scoped request",
+                providerMode = ProviderMode.CLOUD_ONLY,
+                allowedProviderOrigins = setOf("api.groq.com")
+            )
+        )
+
+        assertTrue(result is ModelRouteResult.Unavailable)
+    }
+
+    @Test fun localFallbackRemainsAvailableWhenOnlyCloudOriginsAreRestricted() {
+        val local = StubProvider("local-qwen", isLocal = true)
+        val unlistedCloud = StubProvider(
+            "gemini-slot-01", isLocal = false,
+            endpointOrigin = "generativelanguage.googleapis.com"
+        )
+        val candidates = ModelRouter(listOf(unlistedCloud, local)).candidates(
+            ModelRequest(
+                prompt = "Use the task-approved provider or local inference",
+                providerMode = ProviderMode.AUTO,
+                allowedProviderOrigins = setOf("api.groq.com")
+            )
+        )
+
+        assertEquals(listOf("local-qwen"), candidates.map { it.id })
     }
 
     @Test fun imagePayloadAboveFormerTwoMiBCapIsAdmittedWhenHeapAllows() {
