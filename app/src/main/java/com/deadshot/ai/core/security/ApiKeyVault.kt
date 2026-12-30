@@ -136,12 +136,13 @@ class ApiKeyVault(context: Context) {
                     }
                     val parent = file.parentFile ?: error("Vault directory is unavailable.")
                     if (!parent.exists() && !parent.mkdirs()) error("Vault directory could not be created.")
-                    temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
-                    FileOutputStream(temporary).use {
+                    val temp = File.createTempFile("." + file.name + ".", ".tmp", parent)
+                    temporary = temp
+                    FileOutputStream(temp).use {
                         it.write(encoded)
                         it.fd.sync()
                     }
-                    Os.rename(temporary.absolutePath, file.absolutePath)
+                    Os.rename(temp.absolutePath, file.absolutePath)
                 } finally {
                     encoded.fill(0)
                 }
