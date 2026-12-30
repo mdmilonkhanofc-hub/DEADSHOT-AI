@@ -19,9 +19,14 @@ internal object McpRuntimeMemoryBudget {
     fun maximumBufferedCharacters(): Int =
         (maximumBufferedBytes() / 2L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
-    fun requireCharacters(characterCount: Long, description: String) {
-        require(characterCount >= 0L && characterCount <= maximumBufferedCharacters().toLong()) {
-            "$description exceeds the current Android memory budget; no fixed application content limit is configured."
+    fun requireBytes(byteCount: Long, description: String) {
+        require(byteCount >= 0L && byteCount <= maximumBufferedBytes()) {
+            "$description exceeds current Android memory headroom; no fixed application content limit is configured."
         }
+    }
+
+    fun requireCharacters(characterCount: Long, description: String) {
+        val bytes = if (characterCount > Long.MAX_VALUE / 2L) Long.MAX_VALUE else characterCount * 2L
+        requireBytes(bytes, description)
     }
 }
