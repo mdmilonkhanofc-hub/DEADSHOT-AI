@@ -7,6 +7,7 @@ import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
+import com.deadshot.ai.core.skills.DynamicSkillExecutionGate
 import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -15,6 +16,69 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkflowOrchestratorVerificationTest {
+    @Test fun workflowDependenciesInheritTheMostRestrictiveSkillSensitivity() = runBlocking {
+        val observed = mutableMapOf<String, DataSensitivity>()
+        val registry = SkillRegistry()
+        listOf("confidential.skill", "public.skill").forEach { skillId ->
+            registry.register(object : DeadshotSkill {
+                override val id = skillId
+                override val displayName = skillId
+                override suspend fun execute(task: BrainTask): Result<String> {
+                    observed[skillId] = task.sensitivity
+                    return Result.success("output from $skillId")
+                }
+                override suspend fun verifyExecution(
+                    task: BrainTask,
+                    output: String
+                ): SkillVerificationReceipt = SkillVerificationReceipt.create(
+                    task = task,
+                    output = output,
+                    verifierId = "test.$skillId.readback",
+                    verifierVersion = "1.0.0",
+                    artifactId = "artifact-$skillId",
+                    artifactSha256 = "e".repeat(64),
+                    evidenceReference = "readback:$skillId"
+                )
+            })
+        }
+        val gate = object : DynamicSkillExecutionGate {
+            override fun isManaged(skillId: String) = true
+            override fun isActive(skillId: String) = true
+            override fun requiresOwnerApprovalPerExecution(skillId: String) = false
+            override fun requiredSensitivity(skillId: String) =
+                if (skillId == "confidential.skill") {
+                    DataSensitivity.CONFIDENTIAL
+                } else {
+                    DataSensitivity.PUBLIC
+                }
+        }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry, dynamicSkillGate = gate),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+        val plan = WorkflowPlan(
+            id = "workflow-sensitivity",
+            title = "Sensitivity inheritance",
+            steps = listOf(
+                WorkflowStepSpec("source", "confidential.skill", "Read confidential source."),
+                WorkflowStepSpec(
+                    "summary",
+                    "public.skill",
+                    "Summarize source without lowering its sensitivity.",
+                    listOf("source")
+                )
+            )
+        )
+
+        val result = workflow.execute(plan, sensitivity = DataSensitivity.PUBLIC)
+
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertEquals(DataSensitivity.CONFIDENTIAL, observed["confidential.skill"])
+        assertEquals(DataSensitivity.CONFIDENTIAL, observed["public.skill"])
+        assertEquals(DataSensitivity.CONFIDENTIAL, result.steps[1].taskResult?.sensitivity)
+    }
+
     @Test fun workflowDoesNotFinishAsVerifiedWithoutIndependentReceipts() = runBlocking {
         val registry = SkillRegistry().apply { register(fakeSkill(null)) }
         val workflow = WorkflowOrchestrator(
