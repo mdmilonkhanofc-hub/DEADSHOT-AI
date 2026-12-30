@@ -50,10 +50,12 @@ class CreatorExternalVisualSourcingSkillTest {
             skillId = profile.id
         )
         assertTrue(skill.requiresOwnerApproval(approvalTask))
-        assertTrue(skill.executeWithOwnerApproval(approvalTask, false).isFailure)
+        assertTrue(skill.execute(approvalTask).isFailure)
         assertTrue(library.record(record.id).rights == CreatorAssetRights.UNREVIEWED)
 
-        val approved = skill.executeWithOwnerApproval(approvalTask, true).getOrThrow()
+        // TaskOrchestrator copies owner approval onto BrainTask.ownerApproved only
+        // after the exact workflow step is approved by the host.
+        val approved = skill.execute(approvalTask.copy(ownerApproved = true)).getOrThrow()
         assertTrue(approved.contains("EXACT EXTERNAL ASSET RIGHTS REVIEW RECORDED"))
         assertTrue(library.record(record.id).rights == CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE)
         assertTrue(library.commerciallyClearedAssetIds().contains(record.id))

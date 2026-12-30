@@ -16,69 +16,67 @@ class CreatorExternalVisualSourcingSkill(
     private val profile: ProfessionalSkillProfile,
     private val projectsRootDirectory: File,
     private val source: WikimediaCommonsAssetSource = WikimediaCommonsAssetSource()
-) : DescribedDeadshotSkill, ApprovalAwareDeadshotSkill {
+) : DeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
-    override val description: String =
+    val description: String =
         "Search Wikimedia Commons for commercial-use-compatible image or video-footage candidates, download bounded originals into app-private storage, preserve attribution/licence provenance, and keep every imported asset blocked until exact owner rights approval."
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean =
         ACTION.find(task.instruction)?.groupValues?.get(1)
             ?.equals("APPROVE_ASSET", ignoreCase = true) == true
 
-    override suspend fun executeWithOwnerApproval(
-        task: BrainTask,
-        ownerApproved: Boolean
-    ): Result<String> {
-        if (!requiresOwnerApproval(task)) return execute(task)
-        if (!ownerApproved) return Result.failure(
-            IllegalStateException("Host owner approval is required before clearing an external asset for final export.")
-        )
-        return try {
-            require(task.skillId == id) { "Task skill ID does not match external visual sourcing." }
-            val projectId = workflowId(task.instruction)
-            val assetId = field(ASSET_ID, task.instruction)
-            val evidence = field(LICENSE_EVIDENCE, task.instruction)
-            val root = projectAssetsRoot(projectId)
-            val library = CreatorTrustedAssetLibrary(root)
-            val record = library.record(assetId)
-            require(record.rights == CreatorAssetRights.UNREVIEWED) {
-                "Only an unreviewed external asset can be cleared by this action."
-            }
-            val stored = record.licenseEvidence.orEmpty()
-            val licenceUrl = Regex("(?i)licence URL: (https://[^; ]+)").find(stored)
-                ?.groupValues?.get(1)
-            val pageUrl = Regex("(?i)Wikimedia Commons (?:video )?page: (https://[^ ]+)").find(record.sourceReference)
-                ?.groupValues?.get(1)
-            require(!licenceUrl.isNullOrBlank() && !pageUrl.isNullOrBlank() &&
-                evidence.contains(licenceUrl) && evidence.contains(pageUrl)
-            ) {
-                "Owner evidence must explicitly identify the exact Commons page and provider licence URL stored for this asset."
-            }
-            require(evidence.length in 30..1_500) {
-                "A concise owner licence review note of 30–1,500 characters is required."
-            }
-            val updated = library.setRights(
-                assetId, CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE,
-                "Owner-approved commercial derivative-use review: $evidence"
-            )
-            Result.success(
-                "[EXACT EXTERNAL ASSET RIGHTS REVIEW RECORDED]\n" +
-                    "Asset: ${updated.id}\nSHA-256: ${updated.sha256}\n" +
-                    "Rights: ${updated.rights}\nEvidence: ${updated.licenseEvidence}"
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            Result.failure(error)
+    private fun approveAsset(task: BrainTask): Result<String> = try {
+        require(task.ownerApproved) {
+            "Host owner approval is required before clearing an external asset for final export."
         }
+        require(task.skillId == id) { "Task skill ID does not match external visual sourcing." }
+        val projectId = workflowId(task.instruction)
+        val assetId = field(ASSET_ID, task.instruction)
+        val evidence = field(LICENSE_EVIDENCE, task.instruction)
+        val root = projectAssetsRoot(projectId)
+        val library = CreatorTrustedAssetLibrary(root)
+        val record = library.record(assetId)
+        require(record.rights == CreatorAssetRights.UNREVIEWED) {
+            "Only an unreviewed external asset can be cleared by this action."
+        }
+        val stored = record.licenseEvidence.orEmpty()
+        val licenceUrl = Regex("(?i)licence URL: (https://[^; ]+)").find(stored)
+            ?.groupValues?.get(1)
+        val pageUrl = Regex("(?i)Wikimedia Commons (?:video )?page: (https://[^ ]+)").find(record.sourceReference)
+            ?.groupValues?.get(1)
+        require(!licenceUrl.isNullOrBlank() && !pageUrl.isNullOrBlank() &&
+            evidence.contains(licenceUrl) && evidence.contains(pageUrl)
+        ) {
+            "Owner evidence must explicitly identify the exact Commons page and provider licence URL stored for this asset."
+        }
+        require(evidence.length in 30..1_500) {
+            "A concise owner licence review note of 30–1,500 characters is required."
+        }
+        val updated = library.setRights(
+            assetId, CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE,
+            "Owner-approved commercial derivative-use review: $evidence"
+        )
+        Result.success(
+            "[EXACT EXTERNAL ASSET RIGHTS REVIEW RECORDED]\n" +
+                "Asset: ${updated.id}\nSHA-256: ${updated.sha256}\n" +
+                "Rights: ${updated.rights}\nEvidence: ${updated.licenseEvidence}"
+        )
+    } catch (error: Exception) {
+        Result.failure(error)
     }
 
-    override suspend fun execute(task: BrainTask): Result<String> = try {
+    override suspend fun execute(task: BrainTask): Result<String> {
         require(task.skillId == id) { "Task skill ID does not match external visual sourcing." }
-        require(!requiresOwnerApproval(task)) {
-            "APPROVE_ASSET must pass through the host owner-approval gate."
+        if (requiresOwnerApproval(task)) {
+            if (!task.ownerApproved) {
+                return Result.failure(
+                    IllegalStateException("APPROVE_ASSET requires fresh host owner approval.")
+                )
+            }
+            return approveAsset(task)
         }
+        return try {
         val projectId = workflowId(task.instruction)
         val query = field(QUERY, task.instruction)
         val limit = Regex("(?im)^MAX_RESULTS:[ \\t]*(\\d+)\\s*$")
@@ -121,10 +119,11 @@ class CreatorExternalVisualSourcingSkill(
                 append("No asset was marked commercially cleared. Review each exact source/licence/attribution and use ACTION: APPROVE_ASSET with ASSET_ID and LICENSE_EVIDENCE through the host owner-approval gate before final export.")
             })
         }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        Result.failure(error)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
     }
 
     private fun projectAssetsRoot(projectId: String): File {
