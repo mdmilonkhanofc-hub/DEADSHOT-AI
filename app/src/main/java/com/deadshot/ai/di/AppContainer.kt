@@ -47,6 +47,10 @@ import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.TaskOrchestrator
+import com.deadshot.ai.core.brain.ParallelProviderCoordinator
+import com.deadshot.ai.core.providers.UnifiedProviderConfiguration
+import com.deadshot.ai.core.providers.GeminiModelProvider
+import com.deadshot.ai.core.providers.GroqModelProvider
 import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
 import com.deadshot.ai.core.audio.AudioCaptureController
@@ -198,12 +202,28 @@ class AppContainer(context: Context) {
     val encryptedMemoryStore = EncryptedMemoryStore(context.applicationContext)
     val knowledgeContextProvider = LocalKnowledgeContextProvider(context.applicationContext)
     val localMemoryContextCompiler = LocalMemoryContextCompiler(encryptedMemoryStore, knowledgeContextProvider)
-    val modelRouter = ModelRouter(listOf(localLlamaProvider, openRouterProvider))
+    val unifiedProviderConfiguration = UnifiedProviderConfiguration(context.applicationContext)
+    val geminiProviders = UnifiedProviderConfiguration.GEMINI_SLOTS.map { slot ->
+        GeminiModelProvider(
+            id = slot.id,
+            apiKey = { apiKeyVault.getForAdapter(slot.id) },
+            configuration = unifiedProviderConfiguration
+        )
+    }
+    val groqProvider = GroqModelProvider(
+        apiKey = { apiKeyVault.getForAdapter(UnifiedProviderConfiguration.GROQ_ID) },
+        configuration = unifiedProviderConfiguration
+    )
+    val modelRouter = ModelRouter(
+        geminiProviders + listOf(groqProvider, localLlamaProvider, openRouterProvider)
+    )
+    val parallelProviderCoordinator = ParallelProviderCoordinator(modelRouter)
     val masterBrain = MasterBrain(
         modelRouter,
         connectivity = { connectivityMonitor.state.value },
         registeredSkillCount = { executableSkillRegistry.activeSkillIds().size + professionalSkillRegistry.all().size },
-        memoryContextCompiler = localMemoryContextCompiler
+        memoryContextCompiler = localMemoryContextCompiler,
+        parallelCoordinator = parallelProviderCoordinator
     )
     val motionProfiles = MotionProfileCatalog()
     val professionalSkillMotionBindings = SkillMotionBindingRegistry()
@@ -579,7 +599,16 @@ class AppContainer(context: Context) {
                 speechOutput = speechOutput
 )
     }
-    val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
+    val settingsFactory = factory {
+        ProviderSettingsViewModel(
+            context.applicationContext,
+            apiKeyVault,
+            openRouterProvider,
+            openRouterConfig,
+            localLlamaRuntime,
+            unifiedProviderConfiguration
+        )
+    }
     val githubConnectorFactory = factory { GitHubConnectorViewModel(apiKeyVault, githubRestClient) }
     val mcpSettingsFactory = factory { McpServerSettingsViewModel(mcpServerManager) }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
