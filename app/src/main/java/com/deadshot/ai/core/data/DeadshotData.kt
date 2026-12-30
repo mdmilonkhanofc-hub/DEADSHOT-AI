@@ -81,6 +81,17 @@ data class ChatMessage(
     val source: String
 )
 
+object ConversationHistoryFormatter {
+    /** Formats every supplied message in order without an app-imposed count or character cap. */
+    fun format(messages: List<ChatMessage>): String = buildString {
+        messages.forEach { message ->
+            append('[').append(message.role.uppercase()).append("] ")
+            appendLine(message.content)
+            appendLine()
+        }
+    }.trimEnd()
+}
+
 class ChatRepository(private val dao: ChatMessageDao) {
     fun observeRecent(limit: Int = 250): Flow<List<ChatMessage>> =
         dao.observeRecent(limit).map { rows ->
@@ -94,13 +105,12 @@ class ChatRepository(private val dao: ChatMessageDao) {
      * The UI's recent-message window is deliberately separate from model history.
      * No arbitrary row, token or character truncation is applied here.
      */
-    suspend fun fullConversationHistory(): String = buildString {
-        dao.loadConversationHistory().forEach { message ->
-            append('[').append(message.role.uppercase()).append("] ")
-            appendLine(message.content)
-            appendLine()
-        }
-    }.trimEnd()
+    suspend fun fullConversationHistory(): String =
+        ConversationHistoryFormatter.format(
+            dao.loadConversationHistory().map {
+                ChatMessage(it.id, it.role, it.content, it.createdAt, it.source)
+            }
+        )
 
     suspend fun add(role: String, content: String, source: String) {
         dao.insert(
