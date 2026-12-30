@@ -89,7 +89,7 @@ class CreatorTrustedAssetLibrary(
                             throw IOException("Asset byte count exceeded the supported file-system range.", overflow)
                         }
                         if (total > sourceLength) {
-                            throw IOException("Source asset changed or exceeded its configured import budget.")
+                            throw IOException("Source asset changed or grew beyond its original size during import.")
                         }
                         if (directory.usableSpace < read.toLong()) {
                             throw IOException("Asset import stopped because available storage was exhausted.")
