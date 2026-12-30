@@ -196,8 +196,7 @@ class GeminiModelProvider(
             .put("store", false)
             .put("input", input)
             .put("stream", streaming)
-        // Keep the slot's tuned thinking budget only while its documented default model
-        // is selected. Custom model IDs use the provider's own default to avoid invalid levels.
+        // Use per-slot thinking tuning for the slot default; other allowlisted models keep API defaults.
         if (model == definition.defaultModel) {
             payload.put(
                 "generation_config",
@@ -319,7 +318,7 @@ class GeminiModelProvider(
 
     private companion object {
         const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-         const val CONNECT_TIMEOUT_MS = 12_000
+        const val CONNECT_TIMEOUT_MS = 12_000
         const val READ_TIMEOUT_MS = 90_000
         const val MAX_ERROR_BYTES = 16_384
         val INPUT_TOKEN_FIELDS = listOf("total_input_tokens", "input_tokens", "prompt_tokens", "promptTokenCount")
