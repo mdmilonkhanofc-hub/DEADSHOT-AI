@@ -483,6 +483,46 @@ class WorkflowOrchestratorVerificationTest {
         assertFalse(result.independentlyVerified)
     }
 
+    @Test fun workflowRejectsOversizedPlansBeforeCallingSkillAdapters() = runBlocking {
+        val executions = AtomicInteger(0)
+        val skill = object : DeadshotSkill {
+            override val id = "test.skill"
+            override val displayName = "Plan bounds test skill"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                executions.incrementAndGet()
+                return Result.success("executed")
+            }
+        }
+        val registry = SkillRegistry().apply { register(skill) }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+        val oversizedTitle = WorkflowPlan(
+            id = "workflow-title-limit",
+            title = "t".repeat(161),
+            steps = listOf(WorkflowStepSpec("one", "test.skill", "Run."))
+        )
+        val tooManySteps = WorkflowPlan(
+            id = "workflow-step-limit",
+            title = "Too many steps",
+            steps = (1..21).map { index ->
+                WorkflowStepSpec("step-$index", "test.skill", "Run step $index.")
+            }
+        )
+        val oversizedInstruction = WorkflowPlan(
+            id = "workflow-instruction-limit",
+            title = "Oversized step",
+            steps = listOf(WorkflowStepSpec("one", "test.skill", "x".repeat(3_001)))
+        )
+
+        assertEquals(WorkflowStatus.BLOCKED, workflow.execute(oversizedTitle).status)
+        assertEquals(WorkflowStatus.BLOCKED, workflow.execute(tooManySteps).status)
+        assertEquals(WorkflowStatus.BLOCKED, workflow.execute(oversizedInstruction).status)
+        assertEquals(0, executions.get())
+    }
+
     @Test fun ownerContextAboveFormerEightThousandCharacterLimitReachesTheSkill() = runBlocking {
         var dispatchedInstruction = ""
         val skill = object : DeadshotSkill {
