@@ -66,7 +66,7 @@ object PublicInternetHostPolicy {
     }
 
     fun isPublicInternetAddress(address: InetAddress): Boolean {
-        if (address !isAnyLocalOrUnusable()) return false
+        if (!address.isUsableUnicastAddress()) return false
         val bytes = address.address
         return when (address) {
             is Inet4Address -> isPublicIpv4Bytes(bytes)
@@ -74,7 +74,7 @@ object PublicInternetHostPolicy {
         }
     }
 
-    private fun InetAddress.isAnyLocalOrUnusable(): Boolean =
+    private fun InetAddress.isUsableUnicastAddress(): Boolean =
         !isAnyLocalAddress &&
             !isLoopbackAddress &&
             !isLinkLocalAddress &&
