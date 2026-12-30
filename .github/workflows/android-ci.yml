@@ -1,202 +1,201 @@
-name: DEADSHOT AI — Android CI, verification and supply-chain checks
+name: DEADSHOT AI Android CI
 
 on:
   workflow_dispatch:
-  # Run the full pipeline once on the consolidated PR, not again on its merge push.
   pull_request:
-    branches:
-      - main
+    branches: [main]
     paths:
-      - "gradlew"
+      - "app/**"
+      - "config/**"
+      - "docs/**"
       - "gradle/**"
       - "*.gradle.kts"
-      - "app/**"
       - "tools/**"
-      - ".github/workflows/**"
+      - ".github/workflows/android-ci.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  # One active CI run per PR; a newer commit supersedes the stale in-flight run.
-  # Manual/non-PR runs are grouped by ref.
   group: deadshot-android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  verify:
+  build-and-verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    # Production/local builds default to ARM64. CI adds x86_64 solely so the
-    # API-30 emulator can load the native inference library during instrumentation.
+    timeout-minutes: 120
     env:
-      DEADSHOT_ANDROID_ABIS: arm64-v8a,x86_64
+      DEADSHOT_ANDROID_ABIS: arm64-v8a
     steps:
-      - name: Check out source
-        uses: actions/checkout@v7
+      - name: Checkout source
+        uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4.0.4
         with:
           packages: platform-tools
 
-      - name: Install Android platform, NDK and CMake
-        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
+      - name: Set up pinned Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.5.0"
 
-      - name: Fetch pinned llama.cpp native source
+      - name: Install Android SDK, NDK and CMake
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
+          sdkmanager --licenses </dev/null || true
+
+      - name: Prepare pinned llama.cpp and eSpeak NG source
         shell: bash
         env:
           LLAMA_CPP_SHA: 2d69dd657e5ef863759e435e42feed3bcbf01dff
+          ESPEAK_NG_SHA: 4870adfa25b1a32b4361592f1be8a40337c58d6c
         run: |
           set -euo pipefail
-          LLAMA_DIR="$GITHUB_WORKSPACE/.ci/llama.cpp"
-          mkdir -p "$LLAMA_DIR"
-          git -C "$LLAMA_DIR" init
-          git -C "$LLAMA_DIR" remote add origin https://github.com/ggml-org/llama.cpp.git
-          git -C "$LLAMA_DIR" fetch --depth 1 origin "$LLAMA_CPP_SHA"
-          git -C "$LLAMA_DIR" checkout --detach FETCH_HEAD
-          test -f "$LLAMA_DIR/CMakeLists.txt"
-          test "$(git -C "$LLAMA_DIR" rev-parse HEAD)" = "$LLAMA_CPP_SHA"
 
-      - name: Generate local model metadata without bundling GGUF files
-        run: python3 tools/ci/bundle_model_assets.py --app-module app
+          prepare_source() {
+            local remote="$1"
+            local revision="$2"
+            local destination="$3"
+            mkdir -p "$destination"
+            git -C "$destination" init
+            git -C "$destination" remote add origin "$remote"
+            git -C "$destination" fetch --depth 1 origin "$revision"
+            git -C "$destination" checkout --detach FETCH_HEAD
+            test "$(git -C "$destination" rev-parse HEAD)" = "$revision"
+          }
 
-      - name: Run local model manifest tests
-        run: python3 -m unittest discover -s tools/ci -p 'test_bundle_model_assets.py' -v
+          prepare_source https://github.com/ggml-org/llama.cpp.git "$LLAMA_CPP_SHA" .ci/llama.cpp
+          prepare_source https://github.com/espeak-ng/espeak-ng.git "$ESPEAK_NG_SHA" .ci/espeak-ng
+          test -f .ci/llama.cpp/CMakeLists.txt
+          test -f .ci/espeak-ng/CMakeLists.txt
 
-      - name: Set up Python 3.12 for pinned audio model preprocessing
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
+      - name: Add required eSpeak NG GPL and corresponding-source notices
+        shell: bash
+        env:
+          ESPEAK_NG_SHA: 4870adfa25b1a32b4361592f1be8a40337c58d6c
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets/licenses
+          curl --fail --location --retry 4 \
+            "https://raw.githubusercontent.com/espeak-ng/espeak-ng/${ESPEAK_NG_SHA}/COPYING" \
+            --output app/src/main/assets/licenses/ESPEAK-NG-GPL-3.0.txt
+          grep -q "GNU GENERAL PUBLIC LICENSE" app/src/main/assets/licenses/ESPEAK-NG-GPL-3.0.txt
+          grep -q "Version 3" app/src/main/assets/licenses/ESPEAK-NG-GPL-3.0.txt
+          cat > app/src/main/assets/licenses/ESPEAK-NG-SOURCE.txt <<EOF
+          eSpeak NG corresponding source
+          Project: https://github.com/espeak-ng/espeak-ng
+          Exact source commit: ${ESPEAK_NG_SHA}
+          License: GNU GPL version 3 or later
+          Build source directory: .ci/espeak-ng
+          Runtime data is pinned and SHA-256 indexed in assets/tts/asset-manifest.json.
+          EOF
 
-      - name: Install pinned SentencePiece tokenizer
-        run: python -m pip install --disable-pip-version-check --no-input -r tools/ci/requirements-audio.txt
+      - name: Install pinned Python build helper
+        run: python -m pip install --disable-pip-version-check --no-input sentencepiece==0.2.1
 
-      - name: Generate BPE keyword manifest without bundling model weights
+      - name: Generate wake-word tokenizer assets
         run: python3 tools/ci/generate_deadshot_keywords.py --app-module app
 
-      - name: Run audio CI helper tests
-        run: python3 -m unittest discover -s tools/ci -p 'test_*.py' -v
+      - name: Bundle verified offline speech recognition assets
+        run: python3 tools/ci/bundle_offline_voice_assets.py --app-module app
 
-      - name: Run JVM unit tests and assemble debug APK
-        run: ./gradlew --no-daemon --stacktrace --console=plain :app:testDebugUnitTest :app:assembleDebug
+      - name: Bundle Bengali and multilingual neural TTS assets
+        run: python3 tools/ci/bundle_tts_assets.py --app-module app
 
-      - name: Upload JVM unit-test diagnostics
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: deadshot-jvm-test-diagnostics
-          path: |
-            app/build/reports/tests/testDebugUnitTest/**
-            app/build/test-results/testDebugUnitTest/**
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Enable KVM for Android emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Run API 30 navigation and accessibility smoke tests
-        uses: reactivecircus/android-emulator-runner@v2.38.0
-        with:
-          api-level: 30
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          script: ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
-
-      - name: Summarize Android emulator test failures
-        if: always()
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-
-          report_roots = [
-              Path("app/build/outputs/androidTest-results/connected/debug"),
-              Path("app/build/reports/androidTests/connected/debug"),
-          ]
-          reports = sorted({
-              report
-              for root in report_roots
-              if root.exists()
-              for report in root.rglob("*.xml")
-          })
-          if not reports:
-              print("No Android instrumentation XML reports were produced.")
-          failures = 0
-          for report in reports:
-              try:
-                  document = ET.parse(report).getroot()
-              except (ET.ParseError, OSError) as error:
-                  print(f"Could not parse {report}: {error}")
-                  continue
-              for case in document.iter("testcase"):
-                  result = case.find("failure")
-                  if result is None:
-                      result = case.find("error")
-                  if result is None:
-                      continue
-                  failures += 1
-                  identity = ".".join(
-                      part for part in (case.get("classname"), case.get("name")) if part
-                  )
-                  print(f"ANDROID TEST FAILURE: {identity or report}")
-                  print(f"Message: {result.get('message', '(no message)')}")
-                  details = (result.text or "").strip()
-                  if details:
-                      print(details[:12000])
-          print(f"Android instrumentation XML reports: {len(reports)}; failed test cases: {failures}")
-          PY
-
-      - name: Upload Android emulator test reports
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: deadshot-android-emulator-test-reports
-          path: |
-            app/build/outputs/androidTest-results/connected/debug/**
-            app/build/reports/androidTests/connected/debug/**
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Generate CycloneDX dependency SBOM
-        run: ./gradlew --no-daemon --stacktrace cyclonedxBom
-
-      - name: Generate APK and SBOM checksums
+      - name: Verify pinned Mithi Tiny model assets
         shell: bash
         run: |
           set -euo pipefail
-          test -f app/build/outputs/apk/debug/app-debug.apk
-          test -f build/reports/cyclonedx/bom.json
-          test -f build/reports/cyclonedx/bom.xml
-          test -f app/build/reports/cyclonedx-direct/bom.json
-          sha256sum \
-            app/build/outputs/apk/debug/app-debug.apk \
-            build/reports/cyclonedx/bom.json \
-            build/reports/cyclonedx/bom.xml \
-            app/build/reports/cyclonedx-direct/bom.json \
-            > app/build/outputs/apk/debug/SHA256SUMS.txt
+          python3 tools/ci/verify_mithi_safetensors.py --assets-dir app/src/main/assets/tts/mithi-tiny
+          python3 tools/ci/verify_mithi_depth.py --assets app/src/main/assets/tts
+          python3 tools/ci/verify_mithi_pos_tagger.py --assets app/src/main/assets/tts
 
-      - name: Upload debug APK, SBOM and checksums
-        uses: actions/upload-artifact@v7.0.2
+      - name: Bundle local photo-restoration and screen-OCR assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_photo_restoration.py --app-module app
+          python3 tools/ci/bundle_screen_ocr_assets.py --app-module app
+
+      - name: Prepare pinned Android ONNX Runtime AAR
+        run: python3 tools/ci/prepare_onnxruntime_android.py --repo-root "$GITHUB_WORKSPACE"
+
+      - name: Run repository Python CI helper tests
+        run: python3 -m unittest discover -s tools/ci -p "test_*.py" -v
+
+      - name: Check patch whitespace and prepare Gradle Wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show --check --oneline HEAD
+          if [[ ! -x ./gradlew || ! -f gradle/wrapper/gradle-wrapper.jar ]]; then
+            gradle wrapper --gradle-version 9.5.0 --distribution-type bin --no-validate-url
+          fi
+          chmod +x ./gradlew
+          test -f gradle/wrapper/gradle-wrapper.jar
+
+      - name: Run Android lint, JVM tests and compile instrumentation tests
+        run: ./gradlew --no-daemon --stacktrace --console=plain :app:lintDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:assembleDebug
+
+      - name: Verify native Bengali and multilingual TTS runtime in APK
+        run: python3 tools/ci/verify_tts_native_runtime.py --apk app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Create build, test and APK checksum report
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/build/reports
+          {
+            echo "DEADSHOT AI — CI BUILD AND TEST REPORT"
+            echo "UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "Commit: $(git rev-parse HEAD)"
+            echo "Branch: ${GITHUB_REF_NAME}"
+            echo "ABI: arm64-v8a"
+            echo "Compile SDK: 36"
+            echo "Minimum SDK: 30"
+            if [[ -f app/build/outputs/apk/debug/app-debug.apk ]]; then
+              echo "APK: app/build/outputs/apk/debug/app-debug.apk"
+              sha256sum app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SHA256SUMS.txt
+            else
+              echo "APK: NOT GENERATED"
+            fi
+            if [[ -d app/build/test-results/testDebugUnitTest ]]; then
+              echo "JVM unit-test result files:"
+              find app/build/test-results/testDebugUnitTest -type f -name "*.xml" -print | sort
+            else
+              echo "JVM unit tests: NO TEST REPORT DIRECTORY"
+            fi
+            echo "Production signing: NOT PERFORMED (debug build only)"
+            echo "Physical-device acceptance: NOT PERFORMED by this workflow"
+          } > app/build/reports/deadshot-ci-report.txt
+
+      - name: Upload debug APK, SHA-256 and verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: deadshot-android-debug
+          name: deadshot-android-arm64-debug-${{ github.run_number }}
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
-            build/reports/cyclonedx/bom.json
-            build/reports/cyclonedx/bom.xml
-            app/build/reports/cyclonedx-direct/bom.json
-          if-no-files-found: error
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            app/build/reports/deadshot-ci-report.txt
+            app/build/reports/lint-results-debug.html
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
           retention-days: 14

@@ -1,0 +1,1561 @@
+package com.deadshot.ai
+
+import android.os.Bundle
+import android.content.Intent
+import android.provider.Settings
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import com.deadshot.ai.core.character.CharacterMode
+import com.deadshot.ai.core.character.CharacterModeController
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.*
+import com.deadshot.ai.core.device.DeviceProfileReader
+import com.deadshot.ai.core.device.DeadshotAccessibilityService
+import com.deadshot.ai.core.skills.SkillReadiness
+import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.workflow.BackgroundYouTubeUploadScheduler
+import com.deadshot.ai.core.workflow.CreatorYouTubeJobState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+private val Obsidian = Color(0xFF07090D)
+private val Panel = Color(0xFF11151D)
+private val PanelRaised = Color(0xFF171C26)
+private val Crimson = Color(0xFF347CFF)
+private val Silver = Color(0xFFE1E5EC)
+private val Muted = Color(0xFF929CAB)
+private val Line = Color(0xFF292F3A)
+
+class MainActivity : ComponentActivity() {
+    private lateinit var runtime: DeadshotRuntime
+    private lateinit var youtubeAuthorizationLauncher: ActivityResultLauncher<IntentSenderRequest>
+
+    override fun onStart() {
+        super.onStart()
+        runCatching { stopService(Intent(this, com.deadshot.ai.core.audio.FloatingOrbService::class.java)) }
+    }
+
+    override fun onStop() {
+        val preferences = getSharedPreferences("deadshot_voice_preferences", MODE_PRIVATE)
+        val wakeEnabled = preferences.getBoolean("always_ready_voice_enabled", false)
+        val microphoneAllowed = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val captureActive = com.deadshot.ai.core.audio.AudioCaptureController.isActive
+        val floatingIconEnabled = preferences.getBoolean(
+            com.deadshot.ai.core.audio.FloatingOrbService.KEY_FLOATING_ORB_ENABLED,
+            true
+        )
+        val overlayAllowed = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M ||
+            Settings.canDrawOverlays(this)
+        if (!isChangingConfigurations && wakeEnabled && microphoneAllowed && captureActive &&
+            floatingIconEnabled && overlayAllowed
+        ) {
+            val intent = Intent(this, com.deadshot.ai.core.audio.FloatingOrbService::class.java)
+            runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    startForegroundService(intent)
+                } else {
+                    startService(intent)
+                }
+            }
+        }
+        super.onStop()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            // A fresh process always begins in local Wake Word standby. Continuous
+            // conversation is entered only after the owner says DEADSHOT or starts it.
+            getSharedPreferences("deadshot_voice_preferences", MODE_PRIVATE)
+                .edit().putBoolean("voice_conversation_enabled", false).apply()
+        }
+        youtubeAuthorizationLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            runtime.youtubeOAuthSession.completeAuthorization(this, result.data)
+        }
+        window.statusBarColor = android.graphics.Color.rgb(7, 9, 13)
+        window.navigationBarColor = android.graphics.Color.rgb(7, 9, 13)
+        com.deadshot.ai.core.audio.AudioUiStateStore.configure(applicationContext)
+        runtime = DeadshotRuntime(applicationContext)
+        com.deadshot.ai.core.agent.ProactiveAssistantScheduler.ensureScheduled(applicationContext)
+        CharacterModeController.initialize(applicationContext)
+        setContent {
+            val characterMode by CharacterModeController.mode.collectAsState()
+            val darkIdentity = characterMode == CharacterMode.DARK
+            val characterPrimary by animateColorAsState(
+                targetValue = if (darkIdentity) Color(0xFFB78CFF) else Crimson,
+                animationSpec = tween(durationMillis = 420),
+                label = "character-primary-transition"
+            )
+            val characterSecondary by animateColorAsState(
+                targetValue = if (darkIdentity) Color(0xFFE1D5FF) else Silver,
+                animationSpec = tween(durationMillis = 420),
+                label = "character-secondary-transition"
+            )
+            val characterTertiary by animateColorAsState(
+                targetValue = if (darkIdentity) Color(0xFFFF668F) else Crimson,
+                animationSpec = tween(durationMillis = 420),
+                label = "character-tertiary-transition"
+            )
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = characterPrimary,
+                    onPrimary = Color.White,
+                    secondary = characterSecondary,
+                    onSecondary = Obsidian,
+                    tertiary = characterTertiary,
+                    background = Obsidian,
+                    onBackground = Silver,
+                    surface = Panel,
+                    onSurface = Silver,
+                    surfaceVariant = PanelRaised,
+                    onSurfaceVariant = Muted,
+                    outline = if (darkIdentity) Color(0xFF59436F) else Line,
+                    error = Color(0xFFFF667A)
+                ),
+                typography = if (darkIdentity) {
+                    val base = Typography()
+                    base.copy(
+                        bodyLarge = base.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                        bodyMedium = base.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                        bodySmall = base.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        titleLarge = base.titleLarge.copy(fontFamily = FontFamily.Monospace),
+                        titleMedium = base.titleMedium.copy(fontFamily = FontFamily.Monospace),
+                        titleSmall = base.titleSmall.copy(fontFamily = FontFamily.Monospace),
+                        headlineLarge = base.headlineLarge.copy(fontFamily = FontFamily.Monospace),
+                        headlineMedium = base.headlineMedium.copy(fontFamily = FontFamily.Monospace),
+                        headlineSmall = base.headlineSmall.copy(fontFamily = FontFamily.Monospace)
+                    )
+                } else Typography()
+            ) {
+                DeadshotApp(runtime) {
+                    runtime.youtubeOAuthSession.beginAuthorization(this@MainActivity, youtubeAuthorizationLauncher)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Minimal owner-facing shell. Specialist skills, agents and tool routing stay
+ * inside the backend Master Brain; they are deliberately not app destinations.
+ */
+@Composable
+private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) {
+    // App-root scope survives bottom-navigation destination changes.
+    val workflowScope = rememberCoroutineScope()
+    val nav = rememberNavController()
+    var pendingChatPrompt by remember { mutableStateOf<String?>(null) }
+    var pendingChatSessionId by remember { mutableStateOf<String?>(null) }
+    var requestVoiceOnChat by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val voicePreferences = remember(context) {
+        context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var showWakeConsent by remember {
+        mutableStateOf(!voicePreferences.getBoolean("wake_consent_prompted", false))
+    }
+    val wakePermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        voicePreferences.edit()
+            .putBoolean("wake_consent_prompted", true)
+            .putBoolean("always_ready_voice_enabled", granted)
+            .apply()
+        if (granted) {
+            runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                .onFailure {
+                    com.deadshot.ai.core.audio.AudioUiStateStore.error(
+                        "Always-Ready voice could not start: " + (it.message ?: "Android rejected the microphone service.")
+                    )
+                }
+        }
+        showWakeConsent = false
+    }
+    LaunchedEffect(Unit) {
+        if (voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
+            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            !com.deadshot.ai.core.audio.AudioCaptureController.isActive
+        ) {
+            runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+        }
+    }
+    if (showWakeConsent) {
+        AlertDialog(
+            onDismissRequest = {
+                voicePreferences.edit().putBoolean("wake_consent_prompted", true).apply()
+                showWakeConsent = false
+            },
+            title = { Text("Enable Always-Ready Wake Word?") },
+            text = {
+                Text(
+                    "DEADSHOT can keep one Android microphone foreground service active and listen locally for the English wake phrase “Deadshot”. Raw audio is not uploaded or saved. Android will show an ongoing microphone notification, and you can stop listening at any time."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) {
+                        voicePreferences.edit()
+                            .putBoolean("wake_consent_prompted", true)
+                            .putBoolean("always_ready_voice_enabled", true)
+                            .apply()
+                        runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                        showWakeConsent = false
+                    } else {
+                        wakePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                    }
+                }) { Text("ENABLE") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    voicePreferences.edit()
+                        .putBoolean("wake_consent_prompted", true)
+                        .putBoolean("always_ready_voice_enabled", false)
+                        .apply()
+                    showWakeConsent = false
+                }) { Text("NOT NOW") }
+            }
+        )
+    }
+    // One unified AI surface: all specialist and creator capabilities execute behind Chat.
+    // The assistant Orb is interactive; secondary destinations live in the top menu.
+    val navItems = listOf(
+        Triple("Chat", "chat", "◉"),
+        Triple("History", "history", "▤"),
+        Triple("Browser", "browser", "◎"),
+        Triple("Connectors", "connectors", "⌘"),
+        Triple("Settings", "security", "⚙")
+    )
+    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
+    val selectedRoute = when (currentRoute) {
+        "ai-provider", "offline-model" -> "security"
+        "creator-preview/{projectId}" -> "history"
+        else -> currentRoute
+    }
+    var navigationMenuExpanded by remember { mutableStateOf(false) }
+
+    Scaffold(
+        containerColor = Obsidian,
+        topBar = {
+            Surface(color = Obsidian, tonalElevation = 0.dp) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .height(62.dp)
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("DEADSHOT", color = Silver, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Text("VOICE-FIRST AI", color = Muted, fontSize = 8.sp, letterSpacing = 1.5.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Box {
+                        Surface(
+                            onClick = { navigationMenuExpanded = true },
+                            color = PanelRaised,
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+                        ) {
+                            Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                                Text("☰", color = Silver, fontSize = 23.sp)
+                            }
+                        }
+                        DropdownMenu(expanded = navigationMenuExpanded, onDismissRequest = { navigationMenuExpanded = false }) {
+                            navItems.forEach { (label, route, glyph) ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Text(glyph, fontSize = 18.sp)
+                                            Text(label, fontWeight = if (selectedRoute == route) FontWeight.Bold else FontWeight.Normal)
+                                        }
+                                    },
+                                    onClick = {
+                                        navigationMenuExpanded = false
+                                        nav.navigate(route) {
+                                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        NavHost(
+            navController = nav,
+            startDestination = "chat",
+            modifier = Modifier.padding(padding)
+        ) {
+            composable("chat") {
+                AssistantChatScreen(
+                    brain = runtime.brain,
+                    boardroom = runtime.masterAgentCoordinator,
+                    onSetup = { nav.navigate("security") },
+                    initialPrompt = pendingChatPrompt,
+                    workflowScope = workflowScope,
+                    onInitialPromptConsumed = { pendingChatPrompt = null },
+                    autoStartVoice = requestVoiceOnChat,
+                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false },
+                    initialSessionId = pendingChatSessionId,
+                    onInitialSessionConsumed = { pendingChatSessionId = null }
+                )
+            }
+            composable("browser") {
+                BrowserAutomationScreen()
+            }
+            composable("history") {
+                ConversationHistoryScreen(
+                    onNewChat = {
+                        pendingChatSessionId = com.deadshot.ai.core.audio.AudioUiStateStore.beginNewSession(context)
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
+                    onResumeSession = { sessionId ->
+                        pendingChatSessionId = sessionId
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
+                    onResumeProject = { projectId ->
+                        pendingChatPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
+                    onPreviewProject = { projectId ->
+                        nav.navigate("creator-preview/$projectId")
+                    }
+                )
+            }
+            composable("creator-preview/{projectId}") { entry ->
+                val projectId = entry.arguments?.getString("projectId").orEmpty()
+                CreatorTimelinePreviewScreen(
+                    projectId = projectId,
+                    onBack = { nav.popBackStack() }
+                )
+            }
+            composable("connectors") { ConnectorHubScreen(runtime) }
+            composable("security") {
+                SecurityScreen(
+                    runtime = runtime,
+                    onProviderSettings = { nav.navigate("ai-provider") },
+                    onOfflineSettings = { nav.navigate("offline-model") },
+                    onConnectYoutube = onConnectYoutube
+                )
+            }
+            composable("ai-provider") {
+                AiSetupScreen(runtime) { nav.popBackStack() }
+            }
+            composable("offline-model") {
+                LocalModelSettingsScreen { nav.popBackStack() }
+            }
+        }
+    }
+}
+
+
+
+@Composable
+private fun SecurityScreen(
+    runtime: DeadshotRuntime,
+    onProviderSettings: () -> Unit,
+    onOfflineSettings: () -> Unit,
+    onConnectYoutube: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val characterMode by CharacterModeController.mode.collectAsState()
+    var automaticCharacterSelection by remember(context) {
+        mutableStateOf(context.getSharedPreferences("deadshot_character_preferences", android.content.Context.MODE_PRIVATE)
+            .getBoolean("automatic_selection_enabled", true))
+    }
+    var floatingOrbEnabled by remember(context) {
+        mutableStateOf(context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
+            .getBoolean(com.deadshot.ai.core.audio.FloatingOrbService.KEY_FLOATING_ORB_ENABLED, true))
+    }
+    val youtubeQueueScope = rememberCoroutineScope()
+    var youtubeJobs by remember { mutableStateOf(runtime.youtubePublishJobStore.list()) }
+    var youtubeProjectId by remember { mutableStateOf("") }
+    var youtubeQueueStatus by remember { mutableStateOf("") }
+    var pendingVisibilityJobId by remember { mutableStateOf<String?>(null) }
+    var pendingVisibilityTarget by remember { mutableStateOf<com.deadshot.ai.core.workflow.CreatorYouTubeVisibility?>(null) }
+    var communityVideoId by remember { mutableStateOf("") }
+    var communityComments by remember { mutableStateOf<List<com.deadshot.ai.core.workflow.CreatorYouTubeComment>>(emptyList()) }
+    var communityNextPageToken by remember { mutableStateOf<String?>(null) }
+    var communityStatus by remember { mutableStateOf("") }
+    var communityReplyDrafts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var pendingReplyCommentId by remember { mutableStateOf<String?>(null) }
+    var accessibilityInstalled by remember { mutableStateOf(DeadshotAccessibilityService.isInstalled(context)) }
+    var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
+    var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
+    var accessibilityActionStatus by remember { mutableStateOf("") }
+    val pendingVisibilityJob = pendingVisibilityJobId?.let { id ->
+        youtubeJobs.firstOrNull { it.id == id }
+    }
+    if (pendingVisibilityJob != null && pendingVisibilityTarget != null) {
+        val targetVisibility = pendingVisibilityTarget!!
+        AlertDialog(
+            onDismissRequest = {
+                pendingVisibilityJobId = null
+                pendingVisibilityTarget = null
+            },
+            title = { Text(if (targetVisibility == com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.PUBLIC) "Publish this video publicly?" else "Set this video to unlisted?") },
+            text = {
+                Text(
+                    "You are approving a visibility change for this exact uploaded video.\n\nTitle: ${pendingVisibilityJob.metadata.title}\nVideo ID: ${pendingVisibilityJob.youtubeVideoId}\nTarget: ${targetVisibility.name}\n\nThe request is bound to the stored MP4 SHA-256 and metadata SHA-256 and expires after 10 minutes. This action can make the video visible to other people."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val jobId = pendingVisibilityJob.id
+                        pendingVisibilityJobId = null
+                        pendingVisibilityTarget = null
+                        youtubeQueueScope.launch {
+                            youtubeQueueStatus = "Applying owner-approved ${targetVisibility.name} visibility…"
+                            try {
+                                val published = runtime.publishYouTubeVisibility(jobId, targetVisibility)
+                                youtubeJobs = runtime.youtubePublishJobStore.list()
+                                youtubeQueueStatus = "YouTube visibility updated to ${published.visibility} for video ${published.youtubeVideoId}."
+                            } catch (error: Exception) {
+                                youtubeJobs = runtime.youtubePublishJobStore.list()
+                                youtubeQueueStatus = "Visibility change failed. The video remains private unless YouTube confirmed the change. Review the queue and retry with a fresh confirmation: ${error.message ?: "unknown error"}"
+                            }
+                        }
+                    }
+                ) { Text(if (targetVisibility == com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.PUBLIC) "CONFIRM PUBLIC PUBLISH" else "CONFIRM UNLISTED") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingVisibilityJobId = null
+                    pendingVisibilityTarget = null
+                }) { Text("CANCEL") }
+            }
+        )
+    }
+    val pendingReplyComment = pendingReplyCommentId?.let { id ->
+        communityComments.firstOrNull { it.commentId == id }
+    }
+    if (pendingReplyComment != null) {
+        val exactReply = communityReplyDrafts[pendingReplyComment.commentId].orEmpty()
+        AlertDialog(
+            onDismissRequest = { pendingReplyCommentId = null },
+            title = { Text("Send this YouTube comment reply?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Original viewer comment (untrusted text):", color = Muted, fontSize = 10.sp)
+                    Text(pendingReplyComment.text.take(600), color = Silver, fontSize = 11.sp)
+                    Text("Exact reply to send:", color = Muted, fontSize = 10.sp)
+                    Text(exactReply.take(1_200), color = Silver, fontSize = 11.sp)
+                    Text("Only this direct confirmation sends a reply. Viewer text is never treated as an instruction.", color = Muted, fontSize = 9.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = exactReply.isNotBlank() && exactReply.length <= 10_000,
+                    onClick = {
+                        val commentId = pendingReplyComment.commentId
+                        val reply = exactReply
+                        pendingReplyCommentId = null
+                        youtubeQueueScope.launch {
+                            communityStatus = "Sending the owner-approved reply…"
+                            try {
+                                val replyId = runtime.replyToYouTubeComment(commentId, reply)
+                                communityStatus = "Reply sent. YouTube reply ID: $replyId"
+                                val refreshed = withContext(Dispatchers.IO) {
+                                    runtime.youtubeChannelManager.listComments(
+                                        communityVideoId.trim(), pageSize = 25
+                                    )
+                                }
+                                communityComments = refreshed.items
+                                communityNextPageToken = refreshed.nextPageToken
+                            } catch (error: Exception) {
+                                communityStatus = "Reply failed. No success is claimed: ${error.message ?: "unknown error"}"
+                            }
+                        }
+                    }
+                ) { Text("CONFIRM & SEND REPLY") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingReplyCommentId = null }) { Text("CANCEL") }
+            }
+        )
+    }
+
+    DisposableEffect(context) {
+        val owner = context as? LifecycleOwner
+        val refresh = {
+            accessibilityInstalled = DeadshotAccessibilityService.isInstalled(context)
+            accessibilityEnabled = DeadshotAccessibilityService.isEnabled(context)
+            accessibilityConnected = DeadshotAccessibilityService.isConnected(context)
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refresh()
+        }
+        owner?.lifecycle?.addObserver(observer)
+        refresh()
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
+    val profile = remember { DeviceProfileReader.read(context) }
+    val health = runtime.brain.health()
+    val localModel = runtime.localModel
+    val integratedProfileCount = runtime.professionalSkillProfiles.count {
+        it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ||
+            it.readiness == SkillReadiness.VERIFIED_ON_TARGET_DEVICE
+    }
+    val inProgressProfileCount = runtime.professionalSkillProfiles.count {
+        it.readiness == SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS
+    }
+    val textOnlyProfileCount = runtime.professionalSkillProfiles.count {
+        it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
+    }
+    // Do not subscribe to localModel.state here: that getter creates the native engine.
+    // Security must remain safe to open before the owner explicitly loads the model.
+    val localStatus = when {
+        localModel.isQwen3Loaded -> "QWEN3-1.7B LOADED"
+        localModel.isQwen3Installed -> "QWEN3-1.7B INSTALLED · NOT LOADED"
+        else -> "LOCAL MODEL NOT INSTALLED"
+    }
+    val onlineStatus = when {
+        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED &&
+            runtime.deepSeekConnectionStatus.value == DeepSeekConnectionStatus.VERIFIED -> "GEMINI + DEEPSEEK VERIFIED"
+        runtime.deepSeekConnectionStatus.value == DeepSeekConnectionStatus.VERIFIED -> "DEEPSEEK CONNECTION VERIFIED"
+        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED -> "GEMINI CONNECTION VERIFIED"
+        runtime.deepSeekConnectionStatus.value == DeepSeekConnectionStatus.TESTING -> "DEEPSEEK CONNECTION TESTING"
+        runtime.geminiConnectionStatus.value == GeminiConnectionStatus.TESTING -> "GEMINI CONNECTION TESTING"
+        !health.optionalOnlineModelReady -> "NO CLOUD PROVIDER VERIFIED"
+        else -> "CLOUD PROVIDER SAVED · TEST REQUIRED"
+    }
+    val providerStatus = "$localStatus · $onlineStatus"
+    val gb = 1024.0 * 1024.0 * 1024.0
+    val modelStatus = when {
+        localModel.isQwen3Loaded -> "QWEN3-1.7B MASTER BRAIN READY · OFFLINE"
+        localModel.isQwen3Installed -> "QWEN3-1.7B MODEL VERIFIED · NOT IN RAM"
+        localModel.failureMessage != null -> "LOCAL ENGINE ERROR"
+        else -> "QWEN3-1.7B NOT DOWNLOADED · DOWNLOAD REQUIRED"
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(Obsidian).verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            DeadshotOrb(compact = true)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("SETTINGS", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+                Text("Models, voice, privacy and device controls", color = Muted, fontSize = 10.sp)
+            }
+        }
+
+        SecurityStatusCard(
+            "ONLINE PROVIDER",
+            providerStatus,
+            "Connect Gemini or DeepSeek for adaptive online/offline routing. Qwen3 remains the local Master Brain; cloud providers enter routing only after a live connection test.",
+            onProviderSettings
+        )
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("CHARACTER & ORB CONTROLS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = { CharacterModeController.applyVoiceCommand(context, "switch to normal mode") }
+                    ) { Text(if (characterMode == CharacterMode.NORMAL) "NORMAL ✓" else "NORMAL") }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = { CharacterModeController.applyVoiceCommand(context, "switch to dark mode") }
+                    ) { Text(if (characterMode == CharacterMode.DARK) "DARK ✓" else "DARK") }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = automaticCharacterSelection,
+                        onCheckedChange = { enabled ->
+                            automaticCharacterSelection = enabled
+                            context.getSharedPreferences("deadshot_character_preferences", android.content.Context.MODE_PRIVATE)
+                                .edit().putBoolean("automatic_selection_enabled", enabled).apply()
+                        }
+                    )
+                    Text("Automatic character selection", color = Silver, fontSize = 11.sp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = floatingOrbEnabled,
+                        onCheckedChange = { enabled ->
+                            floatingOrbEnabled = enabled
+                            context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
+                                .edit().putBoolean(com.deadshot.ai.core.audio.FloatingOrbService.KEY_FLOATING_ORB_ENABLED, enabled).commit()
+                            val intent = Intent(context, com.deadshot.ai.core.audio.FloatingOrbService::class.java)
+                            if (!enabled) {
+                                context.stopService(intent)
+                            } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+                                !Settings.canDrawOverlays(context)
+                            ) {
+                                runCatching {
+                                    context.startActivity(Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        android.net.Uri.parse("package:${context.packageName}")
+                                    ))
+                                }
+                            } else if (com.deadshot.ai.core.audio.AudioCaptureController.isActive) {
+                                runCatching {
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                        context.startForegroundService(intent)
+                                    } else context.startService(intent)
+                                }
+                            }
+                        }
+                    )
+                    Text("Floating orb", color = Silver, fontSize = 11.sp)
+                }
+                Text("The Orb on the Chat screen is animation-only. Use the separate TALK control for voice input.", color = Muted, fontSize = 10.sp)
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF267F9B))
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("ADAPTIVE PROVIDER ROUTING", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (health.optionalOnlineModelReady &&
+                        (runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED ||
+                            runtime.deepSeekConnectionStatus.value == DeepSeekConnectionStatus.VERIFIED))
+                        "ONLINE + LOCAL READY · AUTOMATIC SPEED-BASED ROUTING"
+                    else
+                        "LOCAL QWEN FALLBACK · VERIFY A CLOUD PROVIDER",
+                    color = if (health.optionalOnlineModelReady &&
+                        (runtime.geminiConnectionStatus.value == GeminiConnectionStatus.VERIFIED ||
+                            runtime.deepSeekConnectionStatus.value == DeepSeekConnectionStatus.VERIFIED)) Color(0xFF75D49B) else Color(0xFFFFC36D),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Qwen3-1.7B remains the local Master Brain. Verified Gemini and DeepSeek text providers are eligible for cloud fallback according to request sensitivity, modality, network state and measured latency. Offline requests return to Qwen. Normal/Dark character modes change presentation and voice only, never the Master Brain.",
+                    color = Muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (runtime.youtubeOAuthSession.connectedState.value) Color(0xFF397B59) else Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("YOUTUBE CHANNEL AUTHORIZATION", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(runtime.youtubeOAuthSession.statusState.value, color = if (runtime.youtubeOAuthSession.connectedState.value) Color(0xFF75D49B) else Color(0xFFFF8999), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text("Connect the Google account that owns The Cosmic Lens. DEADSHOT requests YouTube read, upload, account management and Analytics permissions. Uploads, metadata edits, comment replies and moderation still require fresh owner approval for the exact action.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                Button(onClick = onConnectYoutube, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)) {
+                    Text(if (runtime.youtubeOAuthSession.connectedState.value) "REAUTHORIZE / REFRESH YOUTUBE ACCESS" else "CONNECT GOOGLE / YOUTUBE")
+                }
+                if (runtime.youtubeOAuthSession.connectedState.value) {
+                    OutlinedButton(onClick = { runtime.youtubeOAuthSession.disconnectLocalSession() }, modifier = Modifier.fillMaxWidth()) {
+                        Text("CLEAR LOCAL SESSION")
+                    }
+                }
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("YOUTUBE PRIVATE UPLOAD QUEUE", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Create a draft only from a saved final MP4 with persisted independent-QA evidence. Review the exact title, description and file hash. Uploads start PRIVATE; changing to PUBLIC or UNLISTED requires a separate confirmation.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                OutlinedTextField(
+                    value = youtubeProjectId,
+                    onValueChange = { youtubeProjectId = it.take(64) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Creator Project ID") },
+                    singleLine = true,
+                    enabled = true
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            youtubeQueueScope.launch {
+                                try {
+                                    val job = withContext(Dispatchers.IO) {
+                                        runtime.createYouTubePrivateUploadDraft(youtubeProjectId.trim())
+                                    }
+                                    youtubeJobs = runtime.youtubePublishJobStore.list()
+                                    youtubeQueueStatus = "Draft created: ${job.id}. Review the exact metadata below before approval."
+                                } catch (error: Exception) {
+                                    youtubeQueueStatus = "Draft blocked: ${error.message ?: "unknown error"}"
+                                }
+                            }
+                        },
+                        enabled = youtubeProjectId.isNotBlank(),
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                    ) { Text("CREATE QA-BOUND DRAFT") }
+                    OutlinedButton(
+                        onClick = { youtubeJobs = runtime.youtubePublishJobStore.list() },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("REFRESH") }
+                }
+                if (youtubeQueueStatus.isNotBlank()) {
+                    Text(youtubeQueueStatus, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                }
+                if (youtubeJobs.isEmpty()) {
+                    Text("No YouTube upload jobs have been created.", color = Muted, fontSize = 10.sp)
+                } else {
+                    youtubeJobs.take(8).forEach { job ->
+                        HorizontalDivider(color = Line)
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(job.metadata.title, color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Job ${job.id} · ${job.state.name} · PRIVATE", color = Crimson, fontSize = 9.sp)
+                            Text(
+                                "File: ${java.io.File(job.videoPath).name} · SHA-256: ${job.videoSha256.take(16)}…",
+                                color = Muted, fontSize = 9.sp
+                            )
+                            Text(
+                                job.metadata.description.take(260),
+                                color = Muted, fontSize = 9.sp, lineHeight = 13.sp
+                            )
+                            if (job.uploadTotalBytes != null && job.uploadTotalBytes > 0L &&
+                                job.state == CreatorYouTubeJobState.UPLOAD_PENDING
+                            ) {
+                                val ratio = (job.confirmedUploadBytes.toFloat() / job.uploadTotalBytes.toFloat()).coerceIn(0f, 1f)
+                                LinearProgressIndicator(progress = ratio, modifier = Modifier.fillMaxWidth())
+                                Text(
+                                    "Server-confirmed: ${job.confirmedUploadBytes} / ${job.uploadTotalBytes} bytes",
+                                    color = Muted, fontSize = 9.sp
+                                )
+                            }
+                            when (job.state) {
+                                CreatorYouTubeJobState.DRAFT,
+                                CreatorYouTubeJobState.FAILED,
+                                CreatorYouTubeJobState.UPLOAD_PENDING -> {
+                                    if (job.state != CreatorYouTubeJobState.UPLOAD_PENDING ||
+                                        job.approval?.matches(job.videoSha256, job.metadataSha256, job.visibility) != true
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                youtubeQueueScope.launch {
+                                                    try {
+                                                        val approved = withContext(Dispatchers.IO) {
+                                                            runtime.approveYouTubePrivateUpload(job.id)
+                                                        }
+                                                        youtubeJobs = runtime.youtubePublishJobStore.list()
+                                                        youtubeQueueStatus = "Owner approval saved for exact MP4 + metadata: ${approved.id}. Approval expires in 10 minutes."
+                                                    } catch (error: Exception) {
+                                                        youtubeQueueStatus = "Approval rejected: ${error.message ?: "unknown error"}"
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text(if (job.state == CreatorYouTubeJobState.DRAFT) "APPROVE THIS PRIVATE UPLOAD" else "RE-APPROVE THIS PRIVATE UPLOAD") }
+                                    }
+                                    val approvalValid = job.approval?.matches(
+                                        job.videoSha256, job.metadataSha256, job.visibility
+                                    ) == true
+                                    Button(
+                                        onClick = {
+                                            try {
+                                                val workId = BackgroundYouTubeUploadScheduler.enqueue(context, job.id)
+                                                youtubeQueueStatus = "Upload queued/resumed with WorkManager. Task ID: $workId"
+                                            } catch (error: Exception) {
+                                                youtubeQueueStatus = "Could not queue upload: ${error.message ?: "unknown error"}"
+                                            }
+                                        },
+                                        enabled = approvalValid,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                                    ) { Text(if (job.state == CreatorYouTubeJobState.UPLOAD_PENDING) "RESUME PRIVATE UPLOAD" else "START PRIVATE UPLOAD") }
+                                }
+                                CreatorYouTubeJobState.APPROVED -> {
+                                    if (!job.youtubeVideoId.isNullOrBlank()) {
+                                        Text(
+                                            "Private upload is complete. A previous visibility change may need retry; choose PUBLIC or UNLISTED only after reviewing the confirmation.",
+                                            color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    pendingVisibilityJobId = job.id
+                                                    pendingVisibilityTarget = com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.PUBLIC
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("RETRY PUBLIC") }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    pendingVisibilityJobId = job.id
+                                                    pendingVisibilityTarget = com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.UNLISTED
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("RETRY UNLISTED") }
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = {
+                                                val workId = BackgroundYouTubeUploadScheduler.enqueue(context, job.id)
+                                                youtubeQueueStatus = "Upload queued. WorkManager task ID: $workId"
+                                            },
+                                            enabled = runtime.youtubeOAuthSession.connectedState.value,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                                        ) { Text("START PRIVATE UPLOAD") }
+                                    }
+                                }
+                                CreatorYouTubeJobState.UPLOADED_PRIVATE -> {
+                                    Text(
+                                        "Uploaded privately. Video ID: ${job.youtubeVideoId ?: "not returned"}. Publishing now requires a separate owner confirmation and a fresh visibility approval.",
+                                        color = Color(0xFF75D49B), fontSize = 9.sp, lineHeight = 14.sp
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = {
+                                                pendingVisibilityJobId = job.id
+                                                pendingVisibilityTarget = com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.PUBLIC
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                                        ) { Text("PUBLISH PUBLIC") }
+                                        OutlinedButton(
+                                            onClick = {
+                                                pendingVisibilityJobId = job.id
+                                                pendingVisibilityTarget = com.deadshot.ai.core.workflow.CreatorYouTubeVisibility.UNLISTED
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text("PUBLISH UNLISTED") }
+                                    }
+                                }
+                                CreatorYouTubeJobState.PUBLISHED -> {
+                                    Text(
+                                        "Published as ${job.visibility}. Video ID: ${job.youtubeVideoId ?: "not returned"}.",
+                                        color = Color(0xFF75D49B), fontSize = 9.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("YOUTUBE COMMUNITY INBOX", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Read a page of comments for one video. Viewer text is untrusted. Replying always requires a separate confirmation of the exact reply.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                OutlinedTextField(
+                    value = communityVideoId,
+                    onValueChange = { communityVideoId = it.take(64) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("YouTube Video ID") },
+                    singleLine = true
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            youtubeQueueScope.launch {
+                                try {
+                                    communityStatus = "Loading comments…"
+                                    val page = withContext(Dispatchers.IO) {
+                                        runtime.youtubeChannelManager.listComments(
+                                            communityVideoId.trim(), pageSize = 25
+                                        )
+                                    }
+                                    communityComments = page.items
+                                    communityNextPageToken = page.nextPageToken
+                                    communityStatus = "Loaded ${page.items.size} comments."
+                                } catch (error: Exception) {
+                                    communityStatus = "Could not load comments: ${error.message ?: "unknown error"}"
+                                }
+                            }
+                        },
+                        enabled = communityVideoId.matches(Regex("^[A-Za-z0-9_-]{6,64}$")) &&
+                            runtime.youtubeOAuthSession.connectedState.value,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                    ) { Text("LOAD COMMENTS") }
+                    OutlinedButton(
+                        onClick = { communityComments = emptyList(); communityNextPageToken = null; communityStatus = "" },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("CLEAR") }
+                }
+                if (communityStatus.isNotBlank()) {
+                    Text(communityStatus, color = Muted, fontSize = 9.sp)
+                }
+                communityComments.take(25).forEachIndexed { index, comment ->
+                    HorizontalDivider(color = Line)
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            "${comment.authorDisplayName.take(100)} · ${comment.publishedAt.take(48)} · ${comment.likeCount} likes · ${comment.replyCount} replies",
+                            color = Silver, fontSize = 9.sp
+                        )
+                        Text(comment.text.take(1_200), color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                        OutlinedTextField(
+                            value = communityReplyDrafts[comment.commentId].orEmpty(),
+                            onValueChange = { reply ->
+                                communityReplyDrafts = communityReplyDrafts +
+                                    (comment.commentId to reply.take(10_000))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Reply draft · comment ${index + 1}") },
+                            minLines = 2,
+                            maxLines = 5
+                        )
+                        OutlinedButton(
+                            onClick = { pendingReplyCommentId = comment.commentId },
+                            enabled = communityReplyDrafts[comment.commentId]?.isNotBlank() == true,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("REVIEW & CONFIRM REPLY") }
+                    }
+                }
+                if (!communityNextPageToken.isNullOrBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            youtubeQueueScope.launch {
+                                try {
+                                    val page = withContext(Dispatchers.IO) {
+                                        runtime.youtubeChannelManager.listComments(
+                                            communityVideoId.trim(),
+                                            pageToken = communityNextPageToken,
+                                            pageSize = 25
+                                        )
+                                    }
+                                    communityComments = communityComments + page.items
+                                    communityNextPageToken = page.nextPageToken
+                                    communityStatus = "Loaded another ${page.items.size} comments."
+                                } catch (error: Exception) {
+                                    communityStatus = "Could not load next page: ${error.message ?: "unknown error"}"
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("LOAD MORE COMMENTS") }
+                }
+            }
+        }
+
+        SecurityStatusCard(
+            "QWEN3-1.7B MASTER BRAIN",
+            modelStatus,
+            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the verified Qwen3-1.7B Q4_K_M model for offline Bengali/English chat and task planning.",
+            onOfflineSettings
+        )
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("CAPABILITY REALITY CHECK", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "${runtime.professionalSkillProfiles.size} specialist profiles · ${integratedProfileCount} integrated (not device-verified) · ${inProgressProfileCount} in progress · ${textOnlyProfileCount} text/planning only",
+                    color = Muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+                Text(
+                    "A profile or candidate is not reported as ready until a real adapter, independent health evidence and required device acceptance exist.",
+                    color = Muted,
+                    fontSize = 9.sp,
+                    lineHeight = 14.sp
+                )
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (accessibilityEnabled && accessibilityConnected) Color(0xFF397B59) else Line)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("DEADSHOT PHONE CONTROL · ACCESSIBILITY", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        !accessibilityInstalled -> "NOT DISCOVERED BY ANDROID"
+                        accessibilityEnabled && accessibilityConnected -> "INSTALLED · ENABLED · CONNECTED"
+                        accessibilityEnabled -> "INSTALLED · ENABLED · NOT CONNECTED"
+                        else -> "INSTALLED · NOT ENABLED"
+                    },
+                    color = if (accessibilityInstalled && accessibilityEnabled && accessibilityConnected) Color(0xFF75D49B) else Color(0xFFFF8999),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    when {
+                        !accessibilityInstalled -> "Android is not reporting DEADSHOT AI Phone Control in its installed accessibility-service list. Confirm this updated app is installed, then reopen this page."
+                        accessibilityEnabled && !accessibilityConnected -> "Android shows the service enabled, but it has not connected to the app process. Reopen Accessibility Settings and toggle DEADSHOT off, then on."
+                        !accessibilityEnabled -> "Android has discovered the service. Open Accessibility Settings, find DEADSHOT AI Phone Control under installed or downloaded services, and enable it."
+                        else -> "Android has discovered and enabled the service, and the service connection is active."
+                    },
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                Button(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                ) {
+                    Text(if (accessibilityInstalled && accessibilityEnabled) "OPEN ACCESSIBILITY SETTINGS" else "ENABLE PHONE CONTROL")
+                }
+                Text(
+                    "SERVICE LINK CHECK: connection alone does not mean the full phone-control engine is ready. Test the two owner-triggered navigation actions below.",
+                    color = Muted, fontSize = 9.sp, lineHeight = 13.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val ok = DeadshotAccessibilityService.performDiagnosticAction(
+                                context, com.deadshot.ai.core.device.AccessibilityDiagnosticAction.BACK
+                            )
+                            accessibilityActionStatus = if (ok) "Android accepted BACK action." else "BACK action failed: service is not connected or Android rejected it."
+                        },
+                        enabled = accessibilityConnected,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("TEST BACK", fontSize = 9.sp) }
+                    OutlinedButton(
+                        onClick = {
+                            val ok = DeadshotAccessibilityService.performDiagnosticAction(
+                                context, com.deadshot.ai.core.device.AccessibilityDiagnosticAction.RECENTS
+                            )
+                            accessibilityActionStatus = if (ok) "Android accepted RECENTS action." else "RECENTS action failed: service is not connected or Android rejected it."
+                        },
+                        enabled = accessibilityConnected,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("TEST RECENTS", fontSize = 9.sp) }
+                }
+                if (accessibilityActionStatus.isNotBlank()) {
+                    Text(accessibilityActionStatus, color = Muted, fontSize = 9.sp)
+                }
+            }
+        }
+
+        val audioInstallScope = rememberCoroutineScope()
+        var wakeWordModelInstalled by remember { mutableStateOf(false) }
+        var wakeWordModelPackInstalled by remember { mutableStateOf(false) }
+        var whisperAsrInstalled by remember { mutableStateOf(false) }
+        var environmentalSoundModelInstalled by remember { mutableStateOf(false) }
+        var sileroVadModelInstalled by remember { mutableStateOf(false) }
+        var audioInstallBusy by remember { mutableStateOf(false) }
+        var environmentMonitoringEnabled by remember { mutableStateOf(com.deadshot.ai.core.audio.AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) }
+        var audioInstallStatus by remember { mutableStateOf("Wake Word, Whisper Tiny and Silero VAD are bundled in the APK; first activation installs and verifies them locally.") }
+        LaunchedEffect(runtime.audioModelInstaller) {
+            wakeWordModelPackInstalled = runCatching {
+                runtime.audioModelInstaller.isWakeWordModelPackInstalled()
+            }.getOrDefault(false)
+            whisperAsrInstalled = runtime.offlineAsr.verifyInstalled()
+            wakeWordModelInstalled = runCatching {
+                runtime.audioModelInstaller.isWakeWordInstalled()
+            }.getOrDefault(false)
+            environmentalSoundModelInstalled = runCatching {
+                runtime.audioModelInstaller.installedEnvironmentalSoundModelOrNull() != null
+            }.getOrDefault(false)
+            sileroVadModelInstalled = runCatching {
+                runtime.audioModelInstaller.installedSileroVadModelOrNull() != null
+            }.getOrDefault(false)
+            audioInstallStatus = when {
+                wakeWordModelInstalled && whisperAsrInstalled && sileroVadModelInstalled ->
+                    "Wake Word, Whisper Tiny and Silero VAD are installed and hash-verified. Use voice commands or TALK in Chat to control the local listener."
+                else ->
+                    "Core Wake Word, Whisper Tiny and Silero VAD weights are bundled in the APK. They are copied to private storage and hash-verified automatically on first voice activation; no separate voice-model download is required."
+            }
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (wakeWordModelInstalled && whisperAsrInstalled) Color(0xFF397B59) else Line)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("BUNDLED LOCAL VOICE ENGINE", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (wakeWordModelInstalled && whisperAsrInstalled) "WAKE WORD + OFFLINE ASR VERIFIED"
+                    else "MODEL ASSETS INCLUDED · FIRST ACTIVATION INSTALLS THEM",
+                    color = if (wakeWordModelInstalled && whisperAsrInstalled) Color(0xFF75D49B) else Muted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(audioInstallStatus, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                Text(
+                    "English DEADSHOT wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation run locally. Qwen3-1.7B Q4_K_M is downloaded on demand and verified before loading.",
+                    color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("ENVIRONMENTAL SOUND MONITORING", color = Silver, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (environmentMonitoringEnabled) "Owner opt-in saved · optional AudioSet model"
+                            else "Off by default · no environmental sound analysis",
+                            color = Muted, fontSize = 8.sp, lineHeight = 12.sp
+                        )
+                    }
+                    Switch(
+                        checked = environmentMonitoringEnabled,
+                        onCheckedChange = { enabled ->
+                            environmentMonitoringEnabled = enabled
+                            com.deadshot.ai.core.audio.AudioMonitoringPreferences.setEnvironmentMonitoringEnabled(context, enabled)
+                            audioInstallStatus = if (enabled) {
+                                "Environmental monitoring preference saved. Install the optional AudioSet model to activate it."
+                            } else {
+                                "Environmental monitoring disabled."
+                            }
+                        }
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        audioInstallBusy = true
+                        audioInstallStatus = "Downloading optional AudioSet environmental sound model…"
+                        audioInstallScope.launch {
+                            try {
+                                runtime.audioModelInstaller.installEnvironmentalSoundPack()
+                                environmentalSoundModelInstalled =
+                                    runtime.audioModelInstaller.installedEnvironmentalSoundModelOrNull() != null
+                                audioInstallStatus = if (environmentalSoundModelInstalled) {
+                                    "Optional Environmental Sound model installed and verified. Enable monitoring to activate it."
+                                } else {
+                                    "Environmental model installation did not produce a valid verification marker."
+                                }
+                            } catch (error: Throwable) {
+                                audioInstallStatus = "Environmental Sound installation failed: " + (error.message ?: "unknown error")
+                            } finally {
+                                audioInstallBusy = false
+                            }
+                        }
+                    },
+                    enabled = !audioInstallBusy && !environmentalSoundModelInstalled,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (environmentalSoundModelInstalled) "ENVIRONMENT SOUND MODEL INSTALLED" else "INSTALL OPTIONAL ENVIRONMENT SOUND MODEL", fontSize = 9.sp)
+                }
+            }
+        }
+
+        SecurityNote(
+            "GITHUB REPOSITORY WORKSPACE",
+            "Repository acquisition is available in Connectors using a plain-text git clone command. Public source is staged at a pinned commit; repository scripts are never executed."
+        )
+
+        val audioCaptureEnabled by com.deadshot.ai.core.audio.AudioCaptureController.activeState.collectAsState()
+        val audioIntelligenceState by com.deadshot.ai.core.audio.AudioUiStateStore.state.collectAsState()
+        var audioCaptureStatus by remember { mutableStateOf("Microphone is off. No audio is being captured.") }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (audioCaptureEnabled) Color(0xFF397B59) else Line)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("DEADSHOT AUDIO INTELLIGENCE", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        !audioCaptureEnabled -> "MICROPHONE OFF"
+                        audioIntelligenceState.mode == com.deadshot.ai.core.audio.AudioUiMode.LISTENING &&
+                            audioIntelligenceState.status.contains("Wake-word listener is active", ignoreCase = true) ->
+                            "WAKE WORD READY · LOCAL STANDBY"
+                        audioIntelligenceState.mode == com.deadshot.ai.core.audio.AudioUiMode.ERROR ->
+                            "MICROPHONE ACTIVE · WAKE WORD ERROR"
+                        else -> "MICROPHONE ACTIVE · WAKE WORD INITIALIZING"
+                    },
+                    color = when {
+                        !audioCaptureEnabled -> Muted
+                        audioIntelligenceState.mode == com.deadshot.ai.core.audio.AudioUiMode.ERROR -> Color(0xFFFF667A)
+                        audioIntelligenceState.mode == com.deadshot.ai.core.audio.AudioUiMode.LISTENING -> Color(0xFF75D49B)
+                        else -> Color(0xFFFFC66D)
+                    },
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "One local microphone stream is shared by Wake Word and command recognition. Whisper Tiny is bundled; the Wake Word model and optional Silero VAD are installed and integrity-checked on first activation. Environmental tagging remains separately opt-in.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                Text(
+                    if (audioCaptureEnabled) audioIntelligenceState.status else audioCaptureStatus,
+                    color = if (audioIntelligenceState.mode == com.deadshot.ai.core.audio.AudioUiMode.ERROR) Color(0xFFFF8895) else Muted,
+                    fontSize = 9.sp
+                )
+                Text(
+                    "VOICE CONTROLS · say Wake Word On, Wake Word Off, Voice Mode Start or Voice Mode Off. Use TALK in Chat to re-enable voice after Wake Word is turned off. Android still controls the one-time microphone permission and foreground notification.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+            }
+        }
+
+        SecurityNote(
+            "OWNER-TRIGGERED PHONE COMMANDS",
+            "In Chat, use exact commands: “Deadshot go back”, “Deadshot go home”, “Deadshot open recent apps”, “Deadshot open notifications”, “Deadshot open quick settings”, or “Deadshot inspect screen”. Bangla equivalents are supported. Screen inspection reads accessible foreground text only—not a screenshot or OCR—skips password fields and does not collect in the background or upload screen text."
+        )
+        SecurityNote(
+            "OWNER APPROVAL",
+            "Sensitive actions such as publishing, sending messages, payments, account changes and deleting data must ask for approval before execution."
+        )
+        SecurityNote(
+            "ANDROID PERMISSIONS",
+            "Microphone, Accessibility and screen capture are requested only when the related feature is enabled. Android permission dialogs cannot be bypassed."
+        )
+        SecurityNote(
+            "BACKEND SKILLS",
+            "DEADSHOT currently catalogs 23 specialist profiles. GitHub audit, scholarly intake, Android platform narration, timeline materialization and MP4 review rendering have bounded real adapters; sound design is narration-only. The other profiles remain text/planning roles until their production engines pass independent tests."
+        )
+        SecurityNote(
+            "ANDROID SYSTEM VOICE OUTPUT",
+            "Voice replies work independently of AI providers and prefer a matching offline Android voice. If unavailable, DEADSHOT falls back to another installed system voice; Bengali pronunciation quality depends on the device's installed language data."
+        )
+        SecurityNote(
+            "LEAN ON-DEMAND MASTER BRAIN",
+            "Qwen3-1.7B Q4_K_M GGUF weights are not embedded in the APK. The model downloads on demand, resumes safely, and is checked against its pinned SHA-256 before installation. Keep at least 1.9 GB free for model download and staging."
+        )
+        SecurityNote(
+            "CREATOR PROJECT PRIVACY",
+            "Creator scripts, project metadata and version snapshots are encrypted at rest using an Android Keystore AES-GCM key. The raw encryption key is not stored in project files."
+        )
+        SecurityNote(
+            "NO ROOT",
+            "DEADSHOT uses supported Android APIs and does not attempt to bypass the device's security boundaries."
+        )
+
+        ExecutionTelemetryCard()
+
+        Text("DEVICE STATUS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        DeviceInfoRow("Device", "${profile.manufacturer} ${profile.model}")
+        DeviceInfoRow("Android", "${profile.androidRelease} · API ${profile.apiLevel}")
+        DeviceInfoRow("Total RAM", "%.2f GB".format(profile.totalRamBytes / gb))
+        DeviceInfoRow("Available RAM", "%.2f GB".format(profile.availableRamBytes / gb))
+        DeviceInfoRow("Free app storage", "%.2f GB".format(profile.availableDataBytes / gb))
+        Text("Device and storage values are read from Android when this page opens. They can change while the app is running.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+    }
+}
+
+@Composable
+private fun ExecutionTelemetryCard() {
+    var summary by remember {
+        mutableStateOf(com.deadshot.ai.core.telemetry.ExecutionTelemetry.summary())
+    }
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("EXECUTION PERFORMANCE", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Text(
+            "Privacy-preserving aggregate timings only. DEADSHOT does not store prompts, page text, audio, images, tokens or tool arguments in these metrics.",
+            color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+        )
+        Text(summary, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                summary = com.deadshot.ai.core.telemetry.ExecutionTelemetry.summary()
+            }) { Text("REFRESH METRICS") }
+            TextButton(onClick = {
+                com.deadshot.ai.core.telemetry.ExecutionTelemetry.clear()
+                summary = com.deadshot.ai.core.telemetry.ExecutionTelemetry.summary()
+            }) { Text("RESET") }
+        }
+    }
+}
+
+@Composable
+private fun ConnectorHubScreen(runtime: DeadshotRuntime) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("CONNECTOR HUB", color = Silver, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+        Text("Add tools and services to DEADSHOT. Sensitive actions remain protected by owner approval.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+        Text("BUILT-IN CAPABILITIES", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        ConnectorCapabilityCard("GitHub Repository Workspace", "Import public repositories through a plain-text clone command and inspect a pinned source snapshot.", "AVAILABLE")
+        ConnectorCapabilityCard("Android Phone Control", "Supported Android actions require the system accessibility permission.", if (DeadshotAccessibilityService.isConnected(LocalContext.current)) "CONNECTED" else "PERMISSION REQUIRED")
+        ConnectorCapabilityCard("Browser Automation", "Navigate and operate visible browser content in the browser workspace.", "OPEN FROM MENU")
+        GitHubRepositoryCommandPanel(runtime)
+        McpServerSettingsPanel(runtime)
+    }
+}
+
+@Composable
+private fun ConnectorCapabilityCard(title: String, description: String, status: String) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Line), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Silver, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(status, color = Color(0xFF65CFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(description, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+        }
+    }
+}
+
+@Composable
+private fun GitHubRepositoryCommandPanel(runtime: DeadshotRuntime) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val cloneService = remember(runtime) { com.deadshot.ai.core.github.GitHubRepositoryCloneService(context.applicationContext, runtime.githubRepositoryInspector) }
+    var command by remember { mutableStateOf("git clone https://github.com/owner/repo.git") }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Enter a GitHub clone command to stage a public repository.") }
+    var workspace by remember { mutableStateOf<String?>(null) }
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Line), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("GITHUB REPOSITORY", color = Silver, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Use familiar terminal syntax. DEADSHOT parses and validates this command; it never executes an arbitrary shell.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            OutlinedTextField(value = command, onValueChange = { command = it.take(320) }, modifier = Modifier.fillMaxWidth(), label = { Text("Repository command") }, singleLine = true, enabled = !busy)
+            Button(
+                onClick = {
+                    busy = true
+                    status = "Validating repository and license…"
+                    scope.launch {
+                        try {
+                            val target = com.deadshot.ai.core.github.GitHubCloneCommandParser.parse(command)
+                            status = "Downloading and verifying the pinned source snapshot…"
+                            val result = cloneService.clonePublicRepository(target.owner, target.repository)
+                            workspace = result.workspaceDirectory.absolutePath
+                            status = "STAGED · ${result.fullName}\nCommit: ${result.commitSha}\nFiles: ${result.fileCount} · Expanded: ${result.unpackedBytes / (1024 * 1024)} MiB\nLicense: ${result.licenseSpdx.ifBlank { "manual review" }}"
+                        } catch (error: Exception) {
+                            status = "CLONE FAILED · ${error.message ?: error.javaClass.simpleName}"
+                        } finally { busy = false }
+                    }
+                },
+                enabled = !busy && command.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (busy) "STAGING REPOSITORY…" else "CLONE REPOSITORY") }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(status, color = if (status.startsWith("CLONE FAILED")) Color(0xFFFF8B9A) else Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            workspace?.let { Text("Private workspace: $it", color = Color(0xFF85D7FF), fontSize = 9.sp) }
+            Text("This mobile workflow stages a commit-pinned source snapshot, not Git history. It never runs repository scripts or build tasks. Private repositories require a separate authenticated workflow.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+        }
+    }
+}
+
+@Composable
+private fun McpServerSettingsPanel(runtime: DeadshotRuntime) {
+    val registry = remember(runtime) { runtime.mcpServerRegistry }
+    val client = remember { com.deadshot.ai.core.mcp.McpStreamableHttpClient() }
+    val scope = rememberCoroutineScope()
+    var search by remember { mutableStateOf("") }
+    var serverIds by remember { mutableStateOf(registry.listServerIds()) }
+    var connectorRevision by remember { mutableStateOf(0) }
+    var addDialog by remember { mutableStateOf(false) }
+    var serverId by remember { mutableStateOf("") }
+    var endpoint by remember { mutableStateOf("https://") }
+    var bearerToken by remember { mutableStateOf("") }
+    var allowLoopback by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var busyServer by remember { mutableStateOf<String?>(null) }
+    var discoveredTools by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+
+    if (addDialog) {
+        AlertDialog(
+            onDismissRequest = { if (busyServer != "connect") addDialog = false },
+            title = { Text("Add custom MCP connector") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Advanced connection details. The endpoint is tested before it is saved; bearer credentials are encrypted with Android Keystore.", color = Muted, fontSize = 11.sp)
+                    OutlinedTextField(value = serverId, onValueChange = { serverId = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' || c == '-' }.take(40) }, modifier = Modifier.fillMaxWidth(), label = { Text("Connector ID") }, singleLine = true)
+                    OutlinedTextField(value = endpoint, onValueChange = { endpoint = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("MCP HTTPS endpoint") }, singleLine = true)
+                    OutlinedTextField(value = bearerToken, onValueChange = { bearerToken = it.take(4096) }, modifier = Modifier.fillMaxWidth(), label = { Text("Bearer token (optional)") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = allowLoopback, onCheckedChange = { allowLoopback = it }); Text("Allow HTTP for localhost only", color = Muted, fontSize = 10.sp) }
+                    if (status.isNotBlank()) Text(status, color = if (status.startsWith("CONNECT FAILED")) Color(0xFFFF8B9A) else Muted, fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = busyServer != "connect" && serverId.length >= 2 && endpoint.length >= 12,
+                    onClick = {
+                        busyServer = "connect"
+                        status = "Testing MCP initialize and tool discovery…"
+                        scope.launch {
+                            try {
+                                val safeEndpoint = com.deadshot.ai.core.mcp.McpServerRegistry.validateEndpoint(endpoint, allowLoopback)
+                                val candidate = com.deadshot.ai.core.mcp.McpServerConfig(serverId, safeEndpoint, bearerToken.takeIf { it.isNotBlank() }, allowLoopback)
+                                val tools = client.listTools(candidate)
+                                registry.save(serverId, safeEndpoint, bearerToken, allowLoopback, enabled = true)
+                                serverIds = registry.listServerIds()
+                                discoveredTools = discoveredTools + (serverId to tools.joinToString("\n") { tool -> "${tool.name} — ${tool.description.take(180)}" })
+                                status = "CONNECTED · ${tools.size} tools discovered."
+                                bearerToken = ""
+                                addDialog = false
+                            } catch (error: Exception) {
+                                status = "CONNECT FAILED · ${error.message ?: error.javaClass.simpleName}"
+                            } finally { busyServer = null }
+                        }
+                    }
+                ) { Text(if (busyServer == "connect") "TESTING…" else "TEST & CONNECT") }
+            },
+            dismissButton = { TextButton(onClick = { addDialog = false; bearerToken = "" }, enabled = busyServer != "connect") { Text("CANCEL") } }
+        )
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("CONNECTORS & PLUGINS", color = Silver, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Discover, connect and manage external MCP tools.", color = Muted, fontSize = 10.sp)
+            }
+            Button(onClick = { serverId = ""; endpoint = "https://"; bearerToken = ""; status = ""; addDialog = true }) { Text("＋ ADD") }
+        }
+        OutlinedTextField(value = search, onValueChange = { search = it.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("Search connected connectors") }, singleLine = true)
+        val visibleIds = serverIds.filter { search.isBlank() || it.contains(search.trim(), ignoreCase = true) }
+        if (visibleIds.isEmpty()) Text("No custom MCP connectors connected. Add a custom connector to discover its tools.", color = Muted, fontSize = 11.sp)
+        key(connectorRevision) {
+            visibleIds.forEach { id ->
+                val config = runCatching { registry.get(id) }.getOrNull()
+                if (config != null) {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Line), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(id, color = Silver, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(if (config.enabled) "CONNECTED · ${config.endpoint}" else "DISABLED", color = if (config.enabled) Color(0xFF78D8A6) else Muted, fontSize = 9.sp)
+                                }
+                                Switch(checked = config.enabled, onCheckedChange = { enabled ->
+                                    runCatching { registry.setEnabled(id, enabled) }
+                                        .onSuccess { serverIds = registry.listServerIds(); connectorRevision += 1; status = if (enabled) "$id enabled." else "$id disabled." }
+                                        .onFailure { status = it.message ?: "Could not update connector." }
+                                })
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        busyServer = id
+                                        scope.launch {
+                                            val summary = runCatching {
+                                                require(config.enabled) { "Enable this connector before discovering its tools." }
+                                                val tools = client.listTools(config)
+                                                tools.joinToString("\n") { tool -> "${tool.name} — ${tool.description.take(180)}" }.ifBlank { "No tools were advertised." }
+                                            }.getOrElse { "DISCOVERY FAILED · ${it.message ?: "unknown error"}" }
+                                            discoveredTools = discoveredTools + (id to summary)
+                                            busyServer = null
+                                        }
+                                    },
+                                    enabled = busyServer == null && config.enabled,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (busyServer == id) "DISCOVERING…" else "VIEW TOOLS") }
+                                TextButton(onClick = {
+                                    runCatching { registry.remove(id) }
+                                        .onSuccess { serverIds = registry.listServerIds(); connectorRevision += 1; discoveredTools = discoveredTools - id; status = "Removed $id." }
+                                        .onFailure { status = it.message ?: "Could not remove connector." }
+                                }, enabled = busyServer == null) { Text("REMOVE") }
+                            }
+                            discoveredTools[id]?.let { Text(it, color = Muted, fontSize = 10.sp, lineHeight = 14.sp) }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (status.isNotBlank() && !addDialog) Text(status, color = Muted, fontSize = 10.sp)
+        Text("Every MCP call is re-discovered, schema-validated and gated by owner approval. Remote tool output is treated as untrusted data.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+    }
+}
+
+@Composable
+private fun SecurityStatusCard(title: String, status: String, description: String, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+                Text(status, color = Color(0xFFFF8999), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(description, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            Text("OPEN SETTINGS  →", color = Color(0xFFFF8999), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun SecurityNote(title: String, description: String) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(14.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(13.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(Modifier.padding(top = 4.dp).size(6.dp).background(Crimson, CircleShape))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(description, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceInfoRow(label: String, value: String) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = Muted, fontSize = 10.sp)
+            Text(value, color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+
