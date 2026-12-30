@@ -68,24 +68,28 @@ class CreatorTimelineEditorSkill(
         val reportedHash = HASH_LINE.find(output)?.groupValues?.get(1) ?: return null
         if (!timelineHash.equals(reportedHash, ignoreCase = true)) return null
         val approval = previewApprovalStore.load(projectId)
-        if (operation == "approve_preview") {
-            val approvedPreviewHash = PREVIEW_HASH_LINE.find(output)?.groupValues?.get(1) ?: return null
+        val approvedPreviewHash = if (operation == "approve_preview") {
+            val reportedPreviewHash = PREVIEW_HASH_LINE.find(output)?.groupValues?.get(1) ?: return null
             if (approval?.ownerConfirmed != true ||
                 !approval.timelineSha256.equals(timelineHash, ignoreCase = true) ||
-                !approval.previewSha256.equals(approvedPreviewHash, ignoreCase = true)
+                !approval.previewSha256.equals(reportedPreviewHash, ignoreCase = true)
             ) return null
-        }
+            reportedPreviewHash
+        } else null
         if (operation == "apply" && approval?.timelineSha256?.equals(timelineHash, ignoreCase = true) == true) {
             return null
         }
+        val isApprovalReceipt = approvedPreviewHash != null
         return SkillVerificationReceipt.create(
             task = task,
             output = output,
-            verifierId = "creator_timeline_editor_store_reopen",
+            verifierId = if (isApprovalReceipt) "creator.preview.owner-approved-receipt-reopen" else "creator_timeline_editor_store_reopen",
             verifierVersion = "1.0.0",
-            artifactId = "timeline:$projectId",
-            artifactSha256 = timelineHash,
-            evidenceReference = "encrypted-timeline:$projectId:$timelineHash"
+            artifactId = if (isApprovalReceipt) "$projectId:preview:$approvedPreviewHash" else "timeline:$projectId",
+            artifactSha256 = approvedPreviewHash ?: timelineHash,
+            evidenceReference = if (isApprovalReceipt) {
+                "owner-review:creator-preview:$projectId:$timelineHash:$approvedPreviewHash"
+            } else "encrypted-timeline:$projectId:$timelineHash"
         )
     }
 
