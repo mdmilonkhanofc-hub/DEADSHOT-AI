@@ -48,30 +48,28 @@ References:
 - https://docs.cloud.google.com/gemini/platform/models/gemini/choosing-a-model
 - https://docs.cloud.google.com/gemini/platform/models/capabilities/thinking
 
-## 2. Account, key, privacy and spend controls
+## 2. Account, key, owner data-sharing and billing
 
 - প্রতিটি API key `ApiKeyVault`-এ Android Keystore-backed encrypted storage-এ থাকে; key SharedPreferences-এ রাখা হয় না।
-- পাঁচ Gemini slot-এর account label ও project label আলাদা এবং non-empty না হলে slot enable হয় না।
-- Labels owner-entered metadata; API key-এর প্রকৃত Google account identity app স্বাধীনভাবে প্রমাণ করে না। Key নিজেই তার project-এর credential।
-- Provider enable করার আগে key, model ID এবং possible paid usage authorization দরকার।
-- Paid-use authorization default-off। App hard USD spend cap enforce করে না; provider-side billing controls-ও app যাচাই করতে পারে না। Owner-এর provider console-এ billing/quota limit সেট করা আবশ্যক।
-- Personal-data transfer প্রতি Provider-এ আলাদা opt-in; default-off। Confidential data cloud-এ যায় না।
-- Cloud provider personal memory বা local knowledge context পায় না; Local Brain-ই local context compiler ব্যবহার করতে পারে।
-- HTTP 429 বা billing/quota rejection-এর পর একই request-কে sibling Gemini key/project-এ retry করা হয় না; ব্যর্থ slot নিজস্ব cooldown/hard-block পায়। আলাদা Group-এর নিজস্ব Gemini project স্বাধীন task চালাতে পারে—এটি failover নয়। Groq বা Local কেবল সেই request-এর অনুমোদিত বিকল্প হলে বিবেচিত হবে। Invalid credential failure কেবল সংশ্লিষ্ট slot-কে hard-block করে; অন্য অনুমোদিত provider ব্যবহার করা যেতে পারে।
+- পাঁচ Gemini slot-এর account label ও project label আলাদা এবং non-empty না হলে slot enable হয়। Labels owner-entered metadata; প্রকৃত Google identity app স্বাধীনভাবে প্রমাণ করে না।
+- Owner-approved data-sharing policy অনুযায়ী normal conversation, PERSONAL/CONFIDENTIAL task context, owner-selected project memory এবং supported image input enabled online provider-এ পাঠানো যায়। Per-provider privacy toggle বা app-level confidential-data block নেই।
+- Separate paid-use acknowledgement gate নেই। Provider enablement key, model ID এবং Gemini slot-এর distinct account/project configuration-এর ওপর নির্ভর করে। Actual model availability, account billing, quota and API permissions provider-owned.
+- এই সিদ্ধান্ত provider-এর নিজস্ব safety policy, terms, account control, quota, rate limit বা applicable law bypass করে না। DEADSHOT একই quota/billing failure এড়াতে sibling Gemini key/project rotate করবে না; failure handling পৃথক provider family ও Local fallback-এর নিজস্ব বৈধ eligibility মানবে।
+- API keys, Android Keystore keys, refresh tokens ও authentication secrets কখনো prompt বা workflow context-এ যুক্ত হয় না; এগুলো dedicated secure vault/store-এ থাকে।
+- HTTP 429 বা billing/quota rejection-এর পর একই request-কে sibling Gemini key/project-এ retry করা হয় না; ব্যর্থ slot নিজস্ব cooldown/hard-block পায়। Invalid credential failure কেবল সংশ্লিষ্ট slot-কে hard-block করে; অন্য স্বাধীনভাবে enabled provider-এর নিজস্ব policy/quota path বিবেচিত হতে পারে।
 
 ## 3. Online-first routing and execution
 
-`ModelRouter` Group affinity, provider readiness, privacy, modality, health/cooldown এবং measured EWMA latency অনুযায়ী candidate সাজায়। AUTO routing-এ eligible online Provider আগে; Local শেষ fallback। Internet validated না থাকলে cloud call skip হয়।
+`ModelRouter` Group affinity, provider readiness, modality, health/cooldown এবং measured EWMA latency অনুযায়ী candidate সাজায়। Owner-authorized data scope-কে app-level cloud privacy gate হিসেবে ব্যবহার করে না। AUTO routing-এ eligible online Provider আগে; Local শেষ fallback। Internet validated না থাকলে cloud call skip হয়।
 
 ### Parallel execution
 
-- `ParallelProviderCoordinator` dependency-aware DAG গ্রহণ করে।
-- একই dispatch-এ সর্বোচ্চ 12 task।
-- Provider network concurrency default 6, hard maximum 6; প্রতি Provider slot-এর request lock থাকে।
+- `ParallelProviderCoordinator` dependency-aware DAG গ্রহণ করে; task-count এবং dependency-result character limits সরানো হয়েছে। Dependency text সম্পূর্ণ downstream request-এ পাঠানো হয়; provider-এর নিজস্ব context window চূড়ান্তভাবে নির্ধারণ করে request গ্রহণযোগ্য কি না।
+- Provider network concurrency runtime back-pressure default 6; প্রতি Provider slot-এর request lock থাকে। এটি Android memory/network stability safeguard, prompt/file-size cap নয়।
 - Provider load reservation synchronized, যাতে simultaneous task একই idle slot-এ অকারণে জমা না হয়।
-- Dependent task সফল dependency result না পেলে চালু হয় না; dependency text untrusted data হিসেবে downstream যায়। প্রতিটি dependency-এর sensitivity downstream task-এ inherit হয়; child task PUBLIC চাইলেও PERSONAL/CONFIDENTIAL input-কে downgrade করতে পারে না।
+- Dependent task সফল dependency result না পেলে চালু হয় না; dependency text untrusted data হিসেবে downstream যায়। প্রতিটি dependency-এর sensitivity downstream task-এ inherit হয়; metadata audit-এর জন্য রাখা হয়, owner sharing policy থাকায় এটি cloud block করে না।
 - একই prompt সব Provider-এ broadcast করা হয় না।
-- Existing Specialist Worker orchestration-এর device/Skill concurrency cap সর্বোচ্চ 3 এবং dispatch cap 12 অপরিবর্তিত; এই worker-গুলো MasterBrain-এর shared limiter ব্যবহার করে। Explicit Provider DAG সর্বোচ্চ 6 independent request চালাতে পারে। TaskOrchestrator সব managed Skill caller-এর জন্য shared maximum-3 execution semaphore এবং per-Skill mutex enforce করে। WorkflowOrchestrator শুধু adapter-এর explicit `supportsConcurrentExecution` opt-in থাকা independent step-গুলো parallel wave-এ dispatch করে; Dynamic Skill-এর ক্ষেত্রে owner-approved manifest-এর `parallelExecutionSafe`-ও true হতে হবে। অন্য Skill sequential থাকে। বর্তমানে production opt-in দেওয়া হয়েছে pure text-only `ModelAssistedSpecialistSkill`-কে; অন্য native adapter-গুলো review না হওয়া পর্যন্ত sequential। কোনো step owner approval চাইলে wave-এর side effect শুরুর আগেই pause করে। Cloud request concurrency ও device Skill concurrency আলাদা budget।
+- Existing Specialist Worker orchestration-এর Skill concurrency budget 3; TaskOrchestrator-এর fixed 16,000-character instruction rejection সরানো হয়েছে। Per-Skill mutex, cancellation, verification, owner-action approval ও Dynamic Skill manifest checks বজায় থাকে। WorkflowOrchestrator শুধু adapter-এর explicit `supportsConcurrentExecution` opt-in থাকা independent step-গুলো parallel wave-এ dispatch করে; Dynamic Skill-এর ক্ষেত্রে owner-approved manifest-এর `parallelExecutionSafe`-ও true হতে হবে। অন্য Skill sequential থাকে। Cloud request concurrency ও device Skill concurrency আলাদা resource budget।
 - `MasterBrain.generateParallel` coordinator expose করে। Workflow-generated plan থেকে সব provider subtasks স্বয়ংক্রিয়ভাবে তৈরি/dispatch করার end-to-end planner এখনো acceptance পায়নি; তাই coordinator-এর অস্তিত্বকে automatic six-provider fan-out-এর প্রমাণ বলা যাবে না।
 
 ### Streaming
