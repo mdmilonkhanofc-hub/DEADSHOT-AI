@@ -31,22 +31,36 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
             "Encrypted Board Meeting store size is invalid."
         }
         val encoded = file.readBytes()
-        require(encoded.size in MIN_STORE_BYTES..MAX_STORE_BYTES)
-        require(encoded.copyOfRange(0, HEADER.size).contentEquals(HEADER)) {
-            "Encrypted Board Meeting store header is invalid."
+        try {
+            require(encoded.size in MIN_STORE_BYTES..MAX_STORE_BYTES)
+            require(encoded.copyOfRange(0, HEADER.size).contentEquals(HEADER)) {
+                "Encrypted Board Meeting store header is invalid."
+            }
+            val buffer = ByteBuffer.wrap(encoded)
+            buffer.position(HEADER.size)
+            val ivLength = buffer.get().toInt() and 0xff
+            require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
+                "Encrypted Board Meeting store is truncated."
+            }
+            val iv = ByteArray(ivLength).also(buffer::get)
+            val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
+            try {
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
+                cipher.updateAAD(HEADER)
+                val plaintext = cipher.doFinal(ciphertext)
+                try {
+                    decode(String(plaintext, StandardCharsets.UTF_8))
+                } finally {
+                    plaintext.fill(0)
+                }
+            } finally {
+                iv.fill(0)
+                ciphertext.fill(0)
+            }
+        } finally {
+            encoded.fill(0)
         }
-        val buffer = ByteBuffer.wrap(encoded)
-        buffer.position(HEADER.size)
-        val ivLength = buffer.get().toInt() and 0xff
-        require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
-            "Encrypted Board Meeting store is truncated."
-        }
-        val iv = ByteArray(ivLength).also(buffer::get)
-        val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
-        cipher.updateAAD(HEADER)
-        decode(String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8))
     }
 
     override fun saveAll(sessions: List<BoardMeetingSession>) = synchronized(lock) {
@@ -55,30 +69,42 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
         }
         val retained = sessions.takeLast(MAX_SESSIONS)
         val plaintext = encode(retained).toByteArray(StandardCharsets.UTF_8)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
-        cipher.updateAAD(HEADER)
-        val ciphertext = cipher.doFinal(plaintext)
-        val encrypted = ByteBuffer.allocate(HEADER.size + 1 + cipher.iv.size + ciphertext.size)
-            .put(HEADER)
-            .put(cipher.iv.size.toByte())
-            .put(cipher.iv)
-            .put(ciphertext)
-            .array()
-        require(encrypted.size <= MAX_STORE_BYTES) {
-            "Encrypted Board Meeting store exceeded its size limit."
-        }
-        val parent = file.parentFile ?: error("Encrypted Board Meeting directory is unavailable.")
-        if (!parent.exists() && !parent.mkdirs()) error("Could not create encrypted Board Meeting directory.")
-        val temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
         try {
-            FileOutputStream(temporary).use { output ->
-                output.write(encrypted)
-                output.fd.sync()
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
+            cipher.updateAAD(HEADER)
+            val ciphertext = cipher.doFinal(plaintext)
+            try {
+                val encrypted = ByteBuffer.allocate(HEADER.size + 1 + cipher.iv.size + ciphertext.size)
+                    .put(HEADER)
+                    .put(cipher.iv.size.toByte())
+                    .put(cipher.iv)
+                    .put(ciphertext)
+                    .array()
+                try {
+                    require(encrypted.size <= MAX_STORE_BYTES) {
+                        "Encrypted Board Meeting store exceeded its size limit."
+                    }
+                    val parent = file.parentFile ?: error("Encrypted Board Meeting directory is unavailable.")
+                    if (!parent.exists() && !parent.mkdirs()) error("Could not create encrypted Board Meeting directory.")
+                    val temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
+                    try {
+                        FileOutputStream(temporary).use { output ->
+                            output.write(encrypted)
+                            output.fd.sync()
+                        }
+                        Os.rename(temporary.absolutePath, file.absolutePath)
+                    } finally {
+                        if (temporary.exists()) temporary.delete()
+                    }
+                } finally {
+                    encrypted.fill(0)
+                }
+            } finally {
+                ciphertext.fill(0)
             }
-            Os.rename(temporary.absolutePath, file.absolutePath)
         } finally {
-            if (temporary.exists()) temporary.delete()
+            plaintext.fill(0)
         }
     }
 
