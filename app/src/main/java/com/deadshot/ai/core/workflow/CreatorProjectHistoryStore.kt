@@ -189,7 +189,7 @@ class CreatorProjectHistoryStore(
             .put("version_id", versionId)
             .put("created_at", System.currentTimeMillis())
             .put("snapshot", toJson(project))
-        atomicWrite(File(directory, versionId + ".json"), dataProtector.encrypt(wrapper.toString().toByteArray(Charsets.UTF_8)))
+        encryptAndWrite(File(directory, versionId + ".json"), wrapper.toString())
         listFiles(directory)
             .map { file ->
                 readVersion(file) ?: throw IOException("Creator project version disappeared during retention.")
@@ -200,7 +200,7 @@ class CreatorProjectHistoryStore(
     }
 
     private fun writeProject(project: CreatorProjectRecord) {
-        atomicWrite(projectFile(project.id), dataProtector.encrypt(toJson(project).toString().toByteArray(Charsets.UTF_8)))
+        encryptAndWrite(projectFile(project.id), toJson(project).toString())
     }
 
     private fun readProject(file: File): CreatorProjectRecord? {
@@ -299,6 +299,26 @@ class CreatorProjectHistoryStore(
         return File(versionsDirectory, id)
     }
 
+    private fun encryptAndWrite(destination: File, value: String) {
+        val plaintext = value.toByteArray(Charsets.UTF_8)
+        require(plaintext.size <= MAX_PROJECT_PLAINTEXT_BYTES) {
+            "Creator project record exceeds the encrypted storage limit."
+        }
+        try {
+            val encrypted = dataProtector.encrypt(plaintext)
+            try {
+                require(encrypted.size <= MAX_ENCRYPTED_FILE_BYTES) {
+                    "Encrypted Creator project record exceeds the storage limit."
+                }
+                atomicWrite(destination, encrypted)
+            } finally {
+                encrypted.fill(0)
+            }
+        } finally {
+            plaintext.fill(0)
+        }
+    }
+
     private fun atomicWrite(destination: File, bytes: ByteArray) {
         val parent = destination.parentFile
             ?: throw IOException("Invalid project storage path.")
@@ -344,6 +364,6 @@ class CreatorProjectHistoryStore(
         const val MAX_VERSIONS = 8
         const val MAX_CONTENT_CHARS = 60_000
         const val MAX_WORKFLOW_STATE_CHARS = 48_000
-        const val MAX_STORAGE_FILE_BYTES = (MAX_CONTENT_CHARS + MAX_WORKFLOW_STATE_CHARS) * 4L + 8_192L
+        const val MAX_PROJECT_PLAINTEXT_BYTES = 250_000
     }
 }
