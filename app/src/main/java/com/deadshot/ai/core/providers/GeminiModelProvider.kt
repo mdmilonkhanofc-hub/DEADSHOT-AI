@@ -132,7 +132,7 @@ class GeminiModelProvider(
                 val completion = if (streaming) {
                     readSse(connection, onText)
                 } else {
-                    val body = JSONObject(readBounded(connection.inputStream, MAX_RESPONSE_BYTES))
+                    val body = JSONObject(readBounded(connection.inputStream, ProviderResponseMemoryBudget.maximumBufferedResponseBytes().toInt()))
                     ProviderCompletion(
                         text = extractOutputText(body),
                         inputTokens = extractTokenCount(body, INPUT_TOKEN_FIELDS),
@@ -196,6 +196,7 @@ class GeminiModelProvider(
         connection: HttpURLConnection,
         onText: suspend (String) -> Unit
     ): ProviderCompletion {
+        val maxResponseChars = ProviderResponseMemoryBudget.maximumBufferedResponseBytes() / 2L
         val accumulated = StringBuilder()
         var inputTokens: Long? = null
         var outputTokens: Long? = null
@@ -220,13 +221,13 @@ class GeminiModelProvider(
                 if (delta.optString("type") != "text") continue
                 val chunk = delta.optString("text")
                 if (chunk.isBlank()) continue
-                accumulated.append(chunk)
-                if (accumulated.length > MAX_RESPONSE_CHARS) {
+                if (accumulated.length.toLong() + chunk.length > maxResponseChars) {
                     throw ProviderRequestException(
                         ProviderFailureType.INVALID_RESPONSE, connection.responseCode,
-                        "Gemini response exceeded the configured output limit."
+                        "Gemini response exceeded the current Android heap budget."
                     )
                 }
+                accumulated.append(chunk)
                 onText(chunk)
             }
         }
@@ -258,13 +259,6 @@ class GeminiModelProvider(
                         append(block.optString("text").takeIf { it != "null" }.orEmpty())
                     }
                 }
-            }
-        }.also {
-            if (it.length > MAX_RESPONSE_CHARS) {
-                throw ProviderRequestException(
-                    ProviderFailureType.INVALID_RESPONSE, null,
-                    "Gemini response exceeded the configured output limit."
-                )
             }
         }
     }
@@ -299,7 +293,7 @@ class GeminiModelProvider(
                 if (total > limit) {
                     throw ProviderRequestException(
                         ProviderFailureType.INVALID_RESPONSE, null,
-                        "Provider response exceeded the configured size limit."
+                        "Provider response exceeded the current Android heap budget."
                     )
                 }
                 output.write(buffer, 0, count)
@@ -328,8 +322,6 @@ class GeminiModelProvider(
         )
         const val CONNECT_TIMEOUT_MS = 12_000
         const val READ_TIMEOUT_MS = 90_000
-        const val MAX_RESPONSE_CHARS = 100_000
-        const val MAX_RESPONSE_BYTES = 1_500_000
         const val MAX_ERROR_BYTES = 16_384
         val INPUT_TOKEN_FIELDS = listOf("total_input_tokens", "input_tokens", "prompt_tokens", "promptTokenCount")
         val OUTPUT_TOKEN_FIELDS = listOf("total_output_tokens", "output_tokens", "completion_tokens", "candidatesTokenCount")
