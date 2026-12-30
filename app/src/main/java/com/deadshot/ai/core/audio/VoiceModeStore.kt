@@ -7,22 +7,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 
 /**
- * Persists the owner's voice-interaction preference. A true value requests voice mode;
- * Android microphone permission and verified ASR/wake-word models are still required
- * before the foreground listening service can actually start.
+ * Persists the owner's voice-interaction preference. Voice mode is opt-in and defaults
+ * to OFF; only an explicit owner action enables microphone permission/model setup.
+ * Android permission and verified ASR/wake-word models are still required before
+ * the foreground listening service can actually start.
  */
 class VoiceModeStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences(
         PREFERENCES_NAME,
         Context.MODE_PRIVATE
     )
-    // A new app process always starts in voice mode. An OFF command remains in
-    // effect for the lifetime of the current process; relaunch restores the default.
-    private val mutableEnabled = MutableStateFlow(true)
-
-    init {
-        preferences.edit().putBoolean(KEY_ENABLED, true).apply()
-    }
+    // Restores an explicit owner choice; a fresh install remains text-only until opted in.
+    private val mutableEnabled = MutableStateFlow(
+        preferences.getBoolean(KEY_ENABLED, false)
+    )
 
     val enabled: StateFlow<Boolean> = mutableEnabled.asStateFlow()
 
