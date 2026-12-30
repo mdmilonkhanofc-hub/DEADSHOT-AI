@@ -354,8 +354,11 @@ class CreatorProjectHistoryStore(
         if (!directory.isDirectory) throw IOException("Creator History storage path is not a directory.")
     }
 
-    private fun listFiles(directory: File): List<File> =
-        directory.listFiles()?.filter { it.isFile && it.name.endsWith(".json") } ?: emptyList()
+    private fun listFiles(directory: File): List<File> {
+        if (!directory.exists()) return emptyList()
+        return directory.listFiles()?.filter { it.isFile && it.name.endsWith(".json") }
+            ?: throw IOException("Could not enumerate Creator History storage safely.")
+    }
 
     private companion object {
         const val MAX_PROJECTS = 60
