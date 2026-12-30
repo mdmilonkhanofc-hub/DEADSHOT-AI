@@ -38,6 +38,34 @@ class ProviderRuntimeMetricsTest {
         assertTrue(metrics.isEligible("groq-shared", now = 15_000L))
     }
 
+    @Test fun rateLimitCooldownAppliesToEveryGeminiSlotInTheFamily() {
+        val metrics = ProviderRuntimeMetrics()
+        metrics.recordFamilyFailure(
+            family = ProviderFamily.GEMINI,
+            type = ProviderFailureType.RATE_LIMITED,
+            retryAfterMillis = 5_000L,
+            now = 10_000L
+        )
+
+        assertFalse(metrics.isFamilyEligible(ProviderFamily.GEMINI, now = 14_999L))
+        assertTrue(metrics.isFamilyEligible(ProviderFamily.GEMINI, now = 15_000L))
+        assertTrue(metrics.isFamilyEligible(ProviderFamily.GROQ, now = 10_001L))
+    }
+
+    @Test fun billingBlockAppliesToFamilyUntilExplicitOwnerReset() {
+        val metrics = ProviderRuntimeMetrics()
+        metrics.recordFamilyFailure(
+            family = ProviderFamily.GEMINI,
+            type = ProviderFailureType.BILLING_OR_QUOTA,
+            now = 10_000L
+        )
+
+        assertFalse(metrics.isFamilyEligible(ProviderFamily.GEMINI, now = 10_000_000L))
+        assertTrue(metrics.snapshot("gemini-slot-01", ProviderFamily.GEMINI).familyHardBlocked)
+        metrics.reset("gemini-slot-01", ProviderFamily.GEMINI)
+        assertTrue(metrics.isFamilyEligible(ProviderFamily.GEMINI, now = 10_000_000L))
+    }
+
     @Test fun invalidCredentialsHardBlockUntilOwnerReset() {
         val metrics = ProviderRuntimeMetrics()
         metrics.recordFailure(
