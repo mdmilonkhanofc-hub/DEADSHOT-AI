@@ -38,7 +38,7 @@ Groq declares support for all four groups. It is not a second Gemini key and doe
 - Gemini 4: `gemini-helium`
 - Gemini 5: `gemini-3.8-flash`
 
-Provider model catalogue ও availability পরিবর্তনশীল। Settings-এ model ID owner-editable। Image input কেবল Group 4 slot এবং curated multimodal model allowlist-এ অনুমোদিত। অজানা/custom model ID-কে image-capable ধরে নেওয়া হয় না।
+Provider model catalogue ও availability পরিবর্তনশীল। Settings-এ model ID owner-editable। Default model-এর জন্য workload-specific Interactions thinking level ব্যবহৃত হয়: Group 1 minimal, Group 2 high, Group 3/4 medium, independent review medium। Custom model ID-তে unsupported thinking level পাঠানো হয় না। Image input কেবল Group 4 slot এবং curated multimodal model allowlist-এ অনুমোদিত। অজানা/custom model ID-কে image-capable ধরে নেওয়া হয় না।
 
 References:
 - https://ai.google.dev/gemini-api/docs/get-started
