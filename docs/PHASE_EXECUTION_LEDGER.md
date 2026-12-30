@@ -277,3 +277,10 @@ This increment closes source-level defects and wires deferred release evidence g
 - Updated OpenRouter settings UI to enumerate the account catalogue without the previous 16-model display cap and to show provider billing/quota ownership.
 - Corrected personal memory wording. `MasterBrain.requestForProvider()` already compiled relevant saved owner memory locally and appended it to each selected provider request; the Settings UI incorrectly claimed that it was not sent to online models. The UI/compiler labels now match the actual data flow. Credential/Keystore secrets remain outside prompts.
 - Tests/build have not been run on this head.
+
+
+### Final source wiring cross-check — 30 Dec 2026
+- OpenRouter catalogue requests now use the authenticated account-scoped `/api/v1/models/user` endpoint; model eligibility therefore follows the actual API-key/workspace catalogue, not a public model list or local free-only filter.
+- Source re-read confirms `ModelRouter.isEligible()` no longer blocks PERSONAL/CONFIDENTIAL requests; it still requires the provider to be enabled/ready, support the requested image modality and match the requested local/cloud mode/group. `MasterBrain.requestForProvider()` appends relevant owner memory. API/Keystore secrets remain excluded.
+- The integrated Creator delivery coordinator can independently QA the final documentary and three Shorts, persist the final export manifest and compose the ZIP, but the required owner preview-approval UI/action and user-facing ZIP retrieval/export flow are absent. Do not mark Phase 3 complete until this is wired and verified.
+- Office DOCX/XLSX still has its independent in-memory ZIP/XML bounds and is not covered by the Creator media no-byte-cap change.
