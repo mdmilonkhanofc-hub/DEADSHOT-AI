@@ -5,6 +5,7 @@ import com.deadshot.ai.core.brain.GroupAwareModelProvider
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
+import com.deadshot.ai.core.brain.ProviderFamily
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -35,6 +36,7 @@ class GroqModelProvider(
     private val configuration: UnifiedProviderConfiguration
 ) : ModelProvider, GroupAwareModelProvider, StreamingModelProvider {
     private val requestLock = Mutex()
+    override val family: ProviderFamily = ProviderFamily.GROQ
     override val id: String = UnifiedProviderConfiguration.GROQ_ID
     override val supportedGroups: Set<BrainGroup> = BrainGroup.entries.toSet()
     override val routingPriority: Int = 30
