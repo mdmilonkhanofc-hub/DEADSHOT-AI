@@ -124,7 +124,7 @@ class MasterBrain(
             return Result.failure(IllegalArgumentException("Model request is empty or exceeds the safe limit."))
         }
         val groupedRequest = request.copy(
-            prompt = SYSTEM_INSTRUCTION + "\\n\\nSPECIALIST REQUEST:\\n" + prompt,
+            prompt = SYSTEM_INSTRUCTION + "\n\nSPECIALIST REQUEST:\n" + prompt,
             group = request.group ?: ProviderGroupClassifier.classify(prompt)
         )
         val state = connectivity()
