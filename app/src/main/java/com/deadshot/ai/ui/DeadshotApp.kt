@@ -1226,8 +1226,8 @@ class ProviderSettingsViewModel(
             "Groq · Shared fast provider",
             "Shared across all four Groups. Select a current model ID before enabling the slot."
         ),
-        ProviderEntry("openrouter", "OpenRouter · Free-model provider",
-            "Optional Unified Brain fallback when enabled, keyed, and a live verified zero-cost :free model/quota is available.")
+        ProviderEntry("openrouter", "OpenRouter · Account model provider",
+            "Optional Unified Brain provider. Select any model available to the connected OpenRouter account; provider pricing, quota and billing apply.")
     )
     private val mutableState = MutableStateFlow(
         ProviderUiState(
@@ -1302,7 +1302,7 @@ class ProviderSettingsViewModel(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
                             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
                             message = if (id == "openrouter") {
-                                "API key encrypted local vault-এ রাখা হয়েছে। Enable এবং live :free quota যাচাই হলে OpenRouter Unified Brain routing-এ অংশ নেবে।"
+                                "API key encrypted local vault-এ রাখা হয়েছে। Provider enable ও account model catalogue যাচাই হলে OpenRouter Unified Brain routing-এ অংশ নেবে।"
                             } else {
                                 "API key encrypted local vault-এ রাখা হয়েছে। Provider slot enable না করা পর্যন্ত inference বন্ধ থাকবে; provider account billing ও quota প্রযোজ্য।"
                             }
@@ -1561,7 +1561,7 @@ class ProviderSettingsViewModel(
                     mutableState.value = mutableState.value.copy(
                         openRouterEnabled = true,
                         openRouterStatus = null,
-                        message = "Checking the live free-only quota before this provider can be used."
+                        message = "Loading the account model catalogue before this provider can be used."
                     )
                     refreshOpenRouterStatusNow()
                 } else {
@@ -1570,7 +1570,7 @@ class ProviderSettingsViewModel(
                         openRouterEnabled = false,
                         openRouterStatus = null,
                         openRouterChecking = false,
-                        message = "OpenRouter free-only inference বন্ধ করা হয়েছে।"
+                        message = "OpenRouter provider disabled।"
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -1579,7 +1579,7 @@ class ProviderSettingsViewModel(
                     openRouterEnabled = false,
                     openRouterStatus = null,
                     openRouterChecking = false,
-                    message = "Provider setting update cancelled; online routing was disabled until a new owner enable and live quota check."
+                    message = "Provider setting update cancelled."
                 )
                 throw cancelled
             } catch (failure: Exception) {
@@ -1601,7 +1601,7 @@ class ProviderSettingsViewModel(
                 if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
                 else mutableState.value = mutableState.value.copy(
                     openRouterStatus = null,
-                    message = "Free model selection saved; provider remains disabled."
+                    message = "Model selection saved; provider remains disabled."
                 )
             } catch (cancelled: CancellationException) {
                 openRouterConfig.setEnabled(false)
@@ -1609,7 +1609,7 @@ class ProviderSettingsViewModel(
                     openRouterEnabled = false,
                     openRouterStatus = null,
                     openRouterChecking = false,
-                    message = "Model selection cancelled; cloud routing was disabled until the free catalogue is checked again."
+                    message = "Model selection cancelled."
                 )
                 throw cancelled
             } catch (failure: Exception) {
@@ -1618,7 +1618,7 @@ class ProviderSettingsViewModel(
                     openRouterEnabled = false,
                     openRouterStatus = null,
                     openRouterChecking = false,
-                    message = failure.message ?: "Selected free model could not be saved or verified."
+                    message = failure.message ?: "Selected OpenRouter model could not be saved."
                 )
             }
         }
@@ -1639,25 +1639,20 @@ class ProviderSettingsViewModel(
                 message = status.reason
             )
         } catch (cancelled: CancellationException) {
-            openRouterConfig.setEnabled(false)
             mutableState.value = mutableState.value.copy(
-                openRouterEnabled = false,
-                openRouterStatus = null,
                 openRouterChecking = false,
-                message = "Live free quota check cancelled; cloud inference is disabled until the owner re-enables it and a fresh check passes."
+                openRouterEnabled = openRouterConfig.isEnabled(),
+                message = "OpenRouter catalogue check cancelled; no provider setting was changed."
             )
             throw cancelled
         } catch (failure: Exception) {
-            openRouterConfig.setEnabled(false)
             mutableState.value = mutableState.value.copy(
-                openRouterEnabled = false,
-                openRouterStatus = null,
                 openRouterChecking = false,
-                message = "Live free quota check failed closed: " +
+                openRouterEnabled = openRouterConfig.isEnabled(),
+                message = "OpenRouter catalogue check failed: " +
                     (failure.message ?: failure.javaClass.simpleName)
             )
         } finally {
-            // The state must never remain in CHECKING after a cancellation or exception.
             mutableState.value = mutableState.value.copy(openRouterChecking = false)
         }
     }
@@ -2663,11 +2658,11 @@ private fun SystemDashboardCard(
                         )
                         DashboardPhaseRow(
                             "04 · Master Brain and providers",
-                            "Local model: ${if (providers.localModelInstalled) "installed" else "not installed"} / ${if (providers.localModelLoaded) "loaded" else "not loaded"} · OpenRouter: ${if (providers.openRouterEnabled) "enabled" else "disabled"} · API key: ${if ("openrouter" in providers.saved) "saved in encrypted vault" else "not saved"} · live free quota: ${providers.openRouterStatus?.remainingDailyRequests?.toString() ?: "not checked"} / ${providers.openRouterStatus?.dailyLimit?.toString() ?: "unknown"} · selected model: ${providers.openRouterStatus?.selectedModel ?: "not selected"} · network: ${network.name}",
+                            "Local model: ${if (providers.localModelInstalled) "installed" else "not installed"} / ${if (providers.localModelLoaded) "loaded" else "not loaded"} · OpenRouter: ${if (providers.openRouterEnabled) "enabled" else "disabled"} · API key: ${if ("openrouter" in providers.saved) "saved in encrypted vault" else "not saved"} · available account models: ${providers.openRouterStatus?.models?.size?.toString() ?: "not checked"} · selected model: ${providers.openRouterStatus?.selectedModel ?: "not selected"} · network: ${network.name}",
                             when {
                                 readiness.localModelReady -> "Local inference available"
                                 providers.openRouterStatus?.ready == true -> "Free-only cloud route available"
-                                providers.openRouterChecking -> "Checking free quota"
+                                providers.openRouterChecking -> "Checking account models"
                                 else -> "No eligible model route"
                             },
                             DashboardPhaseState.PARTIAL
@@ -4669,16 +4664,16 @@ private fun SettingsScreen(
         }
         item {
             MotionEntrance(key = "settings-panel-10", durationMillis = 460L) {
-            Text("OpenRouter :free provider", style = MaterialTheme.typography.titleLarge)
+            Text("OpenRouter provider", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Inference কেবল API quota handshake-এর পরে \$0 :free model-এ যাবে। Paid fallback, paid model ID, web-search add-on এবং tool/plugin request পাঠানো হয় না। API key রাখা মানেই inference চালু নয়।",
+                        "Selected account-available model ব্যবহার হবে। Model pricing, account quota, provider fallback ও billing OpenRouter account-এর নিয়ন্ত্রণে; DEADSHOT AI আলাদা spend acknowledgement, free-only filter বা local RPM cap যোগ করে না। API key রাখা মানেই inference চালু নয়.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Enable OpenRouter :free fallback", style = MaterialTheme.typography.bodyMedium)
+                            Text("Enable OpenRouter provider", style = MaterialTheme.typography.bodyMedium)
                             Text("Optional provider; off until configured", style = MaterialTheme.typography.labelSmall)
                         }
                         Switch(
@@ -4694,32 +4689,29 @@ private fun SettingsScreen(
                             MotionSpinner(Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                         }
-                        Text(if (state.openRouterChecking) "Checking live free quota…" else "Check free quota and models")
+                        Text(if (state.openRouterChecking) "Loading account models…" else "Load available models")
                     }
                     state.openRouterStatus?.let { status ->
                         Text(
-                            if (status.remainingDailyRequests != null && status.dailyLimit != null) {
-                                "Free requests remaining today: " + status.remainingDailyRequests + " / " + status.dailyLimit
-                            } else "Live free quota is not verified.",
-                            style = MaterialTheme.typography.labelMedium,
+                            "Account model catalogue: " + status.models.size + " available model(s).",
                             color = if (status.ready) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         status.selectedModel?.let {
                             Text("Selected model: " + it, style = MaterialTheme.typography.bodySmall)
                         }
                         Text(
-                            if (status.ready) "Verified free endpoint ready. No paid fallback configured."
-                            else status.reason ?: "Free route not ready.",
+                            if (status.ready) "Selected account model is available."
+                            else status.reason ?: "OpenRouter model route not ready.",
                             style = MaterialTheme.typography.bodySmall
                         )
-                        status.freeModels.take(16).forEach { model ->
+                        status.models.take(16).forEach { model ->
                             TextButton(
                                 onClick = { vm.selectOpenRouterModel(model.id) },
                                 enabled = state.openRouterEnabled
                             ) {
                                 Text(
                                     (if (status.selectedModel == model.id) "✓ " else "") +
-                                        model.name + " · " + model.id + if (model.supportsImages) " · image $0" else ""
+                                        model.name + " · " + model.id + if (model.supportsImages) " · image input" else ""
                                 )
                             }
                         }
