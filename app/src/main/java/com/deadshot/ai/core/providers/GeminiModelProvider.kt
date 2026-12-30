@@ -26,6 +26,12 @@ import java.net.URL
  * Android Keystore vault at call time and are never copied into preferences or logs.
  * No provider-side conversation history is retained: store=false is always sent.
  */
+private data class ProviderCompletion(
+    val text: String,
+    val inputTokens: Long? = null,
+    val outputTokens: Long? = null
+)
+
 class GeminiModelProvider(
     override val id: String,
     private val apiKey: suspend () -> String?,
@@ -120,19 +126,28 @@ class GeminiModelProvider(
                     throw mapHttpFailure(status, errorBody, connection.getHeaderField("Retry-After"))
                 }
 
-                val text = if (streaming) {
+                val completion = if (streaming) {
                     readSse(connection, onText)
                 } else {
                     val body = JSONObject(readBounded(connection.inputStream, MAX_RESPONSE_BYTES))
-                    extractOutputText(body)
+                    ProviderCompletion(
+                        text = extractOutputText(body),
+                        inputTokens = extractTokenCount(body, INPUT_TOKEN_FIELDS),
+                        outputTokens = extractTokenCount(body, OUTPUT_TOKEN_FIELDS)
+                    )
                 }
-                if (text.isBlank()) {
+                if (completion.text.isBlank()) {
                     throw ProviderRequestException(
                         ProviderFailureType.INVALID_RESPONSE, status,
                         "Gemini Interactions API returned no text output."
                     )
                 }
-                ModelResponse(text, id)
+                ModelResponse(
+                    text = completion.text,
+                    providerId = id,
+                    inputTokens = completion.inputTokens,
+                    outputTokens = completion.outputTokens
+                )
             } finally {
                 connection.disconnect()
             }
@@ -168,8 +183,10 @@ class GeminiModelProvider(
     private suspend fun readSse(
         connection: HttpURLConnection,
         onText: suspend (String) -> Unit
-    ): String {
+    ): ProviderCompletion {
         val accumulated = StringBuilder()
+        var inputTokens: Long? = null
+        var outputTokens: Long? = null
         BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
             while (true) {
                 val line = reader.readLine() ?: break
@@ -184,6 +201,8 @@ class GeminiModelProvider(
                         "Gemini interaction stream contained invalid JSON."
                     )
                 }
+                extractTokenCount(json, INPUT_TOKEN_FIELDS)?.let { inputTokens = it }
+                extractTokenCount(json, OUTPUT_TOKEN_FIELDS)?.let { outputTokens = it }
                 if (json.optString("event_type") != "step.delta") continue
                 val delta = json.optJSONObject("delta") ?: continue
                 if (delta.optString("type") != "text") continue
@@ -199,7 +218,19 @@ class GeminiModelProvider(
                 onText(chunk)
             }
         }
-        return accumulated.toString()
+        return ProviderCompletion(accumulated.toString(), inputTokens, outputTokens)
+    }
+
+    private fun extractTokenCount(json: JSONObject, fieldNames: List<String>): Long? {
+        val usage = json.optJSONObject("usage")
+            ?: json.optJSONObject("usage_metadata")
+            ?: json.optJSONObject("usageMetadata")
+            ?: json
+        for (field in fieldNames) {
+            val value = usage.optLong(field, -1L)
+            if (value >= 0L) return value
+        }
+        return null
     }
 
     private fun extractOutputText(interaction: JSONObject): String {
@@ -272,6 +303,8 @@ class GeminiModelProvider(
         const val MAX_RESPONSE_CHARS = 100_000
         const val MAX_RESPONSE_BYTES = 1_500_000
         const val MAX_ERROR_BYTES = 16_384
+        val INPUT_TOKEN_FIELDS = listOf("total_input_tokens", "input_tokens", "prompt_tokens", "promptTokenCount")
+        val OUTPUT_TOKEN_FIELDS = listOf("total_output_tokens", "output_tokens", "completion_tokens", "candidatesTokenCount")
         val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
     }
 }
