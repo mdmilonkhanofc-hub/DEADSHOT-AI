@@ -35,7 +35,6 @@ data class MemoryStoreStatus(val entries: Int, val encrypted: Boolean, val lastU
 /** Owner-controlled encrypted memory. No plaintext index, cloud sync or automatic writes. */
 class EncryptedMemoryStore(context: Context) {
     private val file = File(context.applicationContext.filesDir, "secure/personal-memory.v1")
-    private val mutex = Mutex()
 
     suspend fun save(
         text: String,
@@ -190,16 +189,15 @@ class EncryptedMemoryStore(context: Context) {
         require(encoded.size <= MAX_STORE_BYTES) { "Encrypted memory store exceeded its size limit." }
         val parent = file.parentFile ?: error("Encrypted memory directory is unavailable.")
         if (!parent.exists() && !parent.mkdirs()) error("Could not create encrypted memory directory.")
-        val temporary = File(parent, file.name + ".tmp")
-        FileOutputStream(temporary).use { output ->
-            output.write(encoded)
-            output.fd.sync()
-        }
+        val temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
         try {
+            FileOutputStream(temporary).use { output ->
+                output.write(encoded)
+                output.fd.sync()
+            }
             Os.rename(temporary.absolutePath, file.absolutePath)
-        } catch (failure: Exception) {
-            temporary.delete()
-            throw failure
+        } finally {
+            if (temporary.exists()) temporary.delete()
         }
     }
 
@@ -229,6 +227,8 @@ class EncryptedMemoryStore(context: Context) {
             .map { it.value }.filter { it.length >= 2 }.toSet()
 
     companion object {
+        // All instances in this app process share one lock for the same encrypted file.
+        private val mutex = Mutex()
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "deadshot.personal-memory.v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
