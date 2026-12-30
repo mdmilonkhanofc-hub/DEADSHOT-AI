@@ -46,7 +46,7 @@ class OpenRouterConfiguration(context: Context) {
         private const val KEY_ALLOW_PERSONAL = "allow_personal_data"
         private const val KEY_ALLOW_IMAGES = "allow_image_data_transfer"
         private const val KEY_MODEL = "selected_model"
-        private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{1,180}$")
+        private val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/:@+-]{1,180}$")
     }
 }
 
