@@ -1,10 +1,10 @@
 # DEADSHOT AI — Three-Phase Execution Status
 
-**Active implementation branch:** `work/phase-1-2-gap-closure`  
+**Active implementation branch:** `work/phase-1-2-closeout-fixes`  
 **Base execution plan branch:** `execution/three-phase-plan`  
 **Canonical plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
-**Status updated:** 29 Dec 2026  
+**Status updated:** 30 Dec 2026  
 **Accepted phases:** 0/3
 
 ## Executive status
@@ -30,7 +30,7 @@ Owner authorization allows Phase 1 closure work and Phase 2 implementation to pr
 
 ## Phase 1 closure status
 
-Source-level foundations are present. The new test assertion checks that the six Board member profiles have six distinct persona-style definitions in addition to unique speaker and voice-profile IDs. Motion handling now reads Android animator-duration scale, Power Saver state and (API 29+) thermal status; animation amplitude and UI frame publication are bounded and reduced when those system signals require it.
+Source-level foundations are present. The new test assertion checks that the six Board member profiles have six distinct persona-style definitions in addition to unique speaker and voice-profile IDs. Motion handling observes live Android animator-duration changes, Power Saver broadcasts, API 29+ thermal-status events and app resume; animation amplitude and UI frame publication are bounded and reduced as those system signals change.
 
 The following are still **not complete**:
 1. Run targeted JVM tests on this exact branch HEAD and fix all failures.
@@ -105,7 +105,7 @@ Historical Actions run #25 on a different implementation branch is not evidence 
 
 Implementation work for Phases 1 and 2 is being carried on a separate working branch. Their validation and acceptance decisions remain independent. Phase 3 stays blocked until both phases are explicitly accepted. The single consolidated CI/clean run stays deferred until Phase 3 implementation and pre-CI review are also complete.
 
-## Latest source boundary — `422d8f7af0002b56312ee3d3de46e873797318a8`
+## Previous source boundary — `422d8f7af0002b56312ee3d3de46e873797318a8`
 
 - Failed/blocked/timed-out member tasks keep agenda incomplete; unresolved evidence and conflicting claims are preserved.
 - Oversized owner/worker prompts are rejected rather than silently truncated (8,000-character owner instruction and 12,000-character rendered prompt bounds).
@@ -113,3 +113,27 @@ Implementation work for Phases 1 and 2 is being carried on a separate working br
 - Minutes have a shared 4,000-character full-review cap; limit+1 regression test exists but has not run.
 - Evidence reviewer identity/timestamp are mandatory and hashed; excerpt is a 250-character preview, not the full external source. The hash does not certify factual truth.
 - Reduced motion reacts to animator scale, Power Saver and thermal state; the 12% identity-motion floor means animator scale zero is not fully static.
+
+
+## Follow-up source closeout — 30 Dec 2026
+
+**Current working branch:** `work/phase-1-2-closeout-fixes`  
+**Application/source commit:** `8d2429e028331233ca66283287316fdd05c1e4ca`
+
+### Phase 1 corrections
+- Motion intensity is now recalculated when Android's animator-duration setting changes, Power Saver broadcasts arrive, thermal status changes, or the application resumes. Observers/listeners are removed with the Compose lifecycle.
+- Motion scaling is extracted into a pure policy with explicit NORMAL/LIGHT/MODERATE/SEVERE/CRITICAL thermal levels and the required 12% minimum identity-motion floor.
+- Corrected the reduced-motion oscillation test: at 250 ms in a 1,000 ms cycle, phase 0 produces the intended 0.56 value at 12% intensity; the previous phase offset mathematically produced exactly 0.50 and contradicted the assertion.
+- Added `MotionIntensityPolicyTest` coverage for normal, Power Saver, thermal pressure, zero animator scale, combined pressure and non-finite settings.
+
+### Phase 2 corrections
+- Added explicit bilingual task-fit signals for `timeline_materializer`; removed the ambiguous generic timeline signal from `timeline_editor`. Creation/materialization and editing/review now route to separate existing registered roles.
+- Added regression coverage for English materialization, Bangla scene-timeline creation and N2 timeline review.
+- Completed the Chat/Board palette pass for System Dashboard status/surfaces, network readiness, motion status, Debate status/surfaces, character monograms, Orb approval state and Board avatar foregrounds. These components now consume the active theme's Material color tokens or registered character accent instead of embedded view-level hex/white/black values.
+
+### Validation boundary
+- New/updated test source is committed, but JVM tests have **NOT RUN**.
+- Gradle compile and debug APK assembly have **NOT RUN**.
+- Android instrumentation and Android 11+ physical-device validation have **NOT RUN**.
+- GitHub Actions remains manual-only and was **NOT DISPATCHED** under the three-phase CI lock.
+- Phase 1 and Phase 2 remain **NOT ACCEPTED**; Phase 3 remains **BLOCKED**. The source corrections do not waive exact-HEAD testing, independent review, device evidence or explicit owner acceptance.
