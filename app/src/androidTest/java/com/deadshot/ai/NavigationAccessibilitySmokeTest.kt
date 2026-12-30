@@ -43,6 +43,8 @@ class NavigationAccessibilitySmokeTest {
 
         compose.onNodeWithContentDescription("Open navigation").performClick()
         compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("settings-scroll")
+            .performScrollToNode(hasText("AI model providers"))
         compose.onNodeWithText("AI model providers").assertIsDisplayed()
         compose.onNodeWithTag("settings-scroll")
             .performScrollToNode(hasText("GitHub REST connector"))
