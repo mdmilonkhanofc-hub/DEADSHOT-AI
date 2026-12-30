@@ -33,23 +33,28 @@ class CharacterVoicePolicyTest {
         assertEquals(indexes.size, indexes.distinct().size)
     }
 
-    @Test fun allBuiltInCharactersHaveDistinctStableVoiceSlots() {
+    @Test fun exactlyTwoLeadsAndSixAgentsHaveEightStableVoiceSlots() {
         val slots = CharacterVoicePolicy.requiredVoiceSlots()
-        assertEquals(18, slots.size)
-        assertEquals((0..17).toSet(), slots.values.toSet())
+        assertEquals(8, slots.size)
+        assertEquals((0..7).toSet(), slots.values.toSet())
         repeat(20) {
             slots.forEach { (id, slot) ->
-                assertEquals(slot, CharacterVoicePolicy.preferredVoiceIndex(id, 18))
+                assertEquals(slot, CharacterVoicePolicy.preferredVoiceIndex(id, 8))
             }
         }
+        assertEquals(8, CharacterVoicePolicy.reservedVoiceSlotCount())
+        assertTrue(CharacterVoicePolicy.hasDedicatedVoiceSlot("normal"))
+        assertTrue(CharacterVoicePolicy.hasDedicatedVoiceSlot("dark"))
+        assertTrue(boardIdentities.drop(2).all(CharacterVoicePolicy::hasDedicatedVoiceSlot))
     }
 
-    @Test fun missingCharacterSlotsAndUnregisteredDynamicCharactersDoNotAlias() {
-        val slots = CharacterVoicePolicy.requiredVoiceSlots()
-        slots.forEach { (id, slot) ->
-            assertNull(CharacterVoicePolicy.preferredVoiceIndex(id, slot))
-        }
-        assertNull(CharacterVoicePolicy.preferredVoiceIndex("specialist.custom", 32))
+    @Test fun nonAgentProfilesCannotConsumeReservedOrDynamicAgentVoiceSlots() {
+        assertNull(CharacterVoicePolicy.preferredVoiceIndex("researcher", 32))
+        assertNull(CharacterVoicePolicy.preferredVoiceIndex("historian", 32))
+        assertFalse(CharacterVoicePolicy.hasDedicatedVoiceSlot("researcher"))
+        assertFalse(CharacterVoicePolicy.isDynamicAgentCharacter("researcher"))
+        assertTrue(CharacterVoicePolicy.isDynamicAgentCharacter("dynamic.generated"))
+        assertFalse(CharacterVoicePolicy.hasDedicatedVoiceSlot("dynamic.generated"))
         assertNull(CharacterVoicePolicy.preferredVoiceIndex("dynamic.generated", 32))
     }
 
@@ -69,7 +74,7 @@ class CharacterVoicePolicyTest {
         assertEquals(CharacterVoiceProsody(1.00f, 1.00f), CharacterVoicePolicy.prosody("specialist.custom"))
     }
 
-    @Test fun everyBuiltInProsodyRemainsWithinSafeAndroidTtsBounds() {
+    @Test fun everyReservedAgentAndLeadProsodyRemainsWithinSafeAndroidTtsBounds() {
         CharacterVoicePolicy.requiredVoiceSlots().keys.forEach { id ->
             val prosody = CharacterVoicePolicy.prosody(id)
             assertTrue(prosody.pitch in 0.5f..2.0f)
