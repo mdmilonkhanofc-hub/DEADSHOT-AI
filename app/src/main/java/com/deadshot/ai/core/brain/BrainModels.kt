@@ -47,7 +47,7 @@ data class SkillVerificationReceipt(
             artifactId.isNotBlank() &&
             evidenceReference.isNotBlank() &&
             SHA256.matches(artifactSha256) &&
-            inputSha256 == sha256(task.instruction) &&
+            inputSha256 == taskInputSha256(task) &&
             outputSha256 == sha256(output) &&
             verifiedAtEpochMillis >= nowEpochMillis - MAX_RECEIPT_AGE_MILLIS &&
             verifiedAtEpochMillis <= nowEpochMillis + MAX_FUTURE_SKEW_MILLIS
@@ -75,10 +75,20 @@ data class SkillVerificationReceipt(
             artifactId = artifactId,
             artifactSha256 = artifactSha256,
             evidenceReference = evidenceReference,
-            inputSha256 = sha256(task.instruction),
+            inputSha256 = taskInputSha256(task),
             outputSha256 = sha256(output),
             verifiedAtEpochMillis = verifiedAtEpochMillis
         )
+
+        private fun taskInputSha256(task: BrainTask): String {
+            val canonicalInput = listOf(
+                task.skillId,
+                task.actionKind.name,
+                task.sensitivity.name,
+                task.instruction
+            ).joinToString("") { field -> "${field.length}:$field" }
+            return sha256(canonicalInput)
+        }
 
         private fun sha256(value: String): String =
             MessageDigest.getInstance("SHA-256")
@@ -94,7 +104,9 @@ data class BrainTaskResult(
     val message: String,
     /** Exact adapter output, passed downstream only as untrusted task data. */
     val output: String? = null,
-    val verificationReceipt: SkillVerificationReceipt? = null
+    val verificationReceipt: SkillVerificationReceipt? = null,
+    /** Effective scope used by the host after manifest and dependency policy inheritance. */
+    val sensitivity: DataSensitivity = DataSensitivity.CONFIDENTIAL
 )
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }
