@@ -63,7 +63,7 @@ class GroqModelProvider(
                         if (status >= 400) connection.errorStream else connection.inputStream,
                         MAX_ERROR_BYTES
                     )
-                    throw mapHttpFailure(status, errorBody)
+                    throw mapHttpFailure(status, errorBody, connection.getHeaderField("Retry-After"))
                 }
                 val body = JSONObject(readBounded(connection.inputStream, MAX_RESPONSE_BYTES))
                 val array = body.optJSONArray("data") ?: JSONArray()
@@ -210,7 +210,7 @@ class GroqModelProvider(
         return accumulated.toString()
     }
 
-    private fun mapHttpFailure(status: Int, body: String): ProviderRequestException {
+    private fun mapHttpFailure(status: Int, body: String, retryAfter: String?): ProviderRequestException {
         val message = runCatching {
             JSONObject(body).optJSONObject("error")?.optString("message")
                 ?: JSONObject(body).optString("message")
@@ -225,7 +225,7 @@ class GroqModelProvider(
             in 500..599 -> ProviderFailureType.SERVER_ERROR
             else -> ProviderFailureType.UNKNOWN
         }
-        return ProviderRequestException(type, status, message)
+        return ProviderRequestException(type, status, message, ProviderRequestException.parseRetryAfterMillis(retryAfter))
     }
 
     private fun readBounded(stream: java.io.InputStream?, limit: Int): String {
