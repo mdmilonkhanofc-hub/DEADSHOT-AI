@@ -267,3 +267,16 @@ The owner explicitly instructed that Phase 3 implementation begin before Phase 1
 - The final consolidated CI lock remains unchanged: no Actions run until implementation, wiring, review and targeted/local checks across all three phases are complete and frozen.
 - Android 11+ physical-device acceptance remains an owner-side final acceptance activity; source-level review or emulator evidence cannot substitute for it.
 - This amendment supersedes the earlier sequencing sentence that said Phase 3 could not start before Phase 1 and Phase 2 acceptance. All technical acceptance criteria and release gates remain in force.
+
+
+## Owner direction and latest source update — 30 Dec 2026
+
+The owner authorized normal conversation, personal/confidential task context, selected project/workflow data and supported creative assets to be shared with enabled online providers without application-imposed per-provider privacy or paid-use acknowledgement gates. Provider safety policy, terms, API permission, context/modality limits, quotas, rate limits, billing and applicable law remain in force. Credential and encryption secrets remain in the local secure vault and are never sent as prompt context.
+
+On the separate online Brain branch, fixed app-side limits on MasterBrain prompts (24,000 chars), specialist responses (20,000 chars), Skill instructions (16,000 chars), parallel DAG size (12 tasks) and dependency output/context (16,000/48,000 chars) have been removed. Provider response buffering and image admission now use runtime Android heap headroom rather than fixed response/image-size constants. Provider/Skill concurrency back-pressure remains to protect device resources.
+
+On this Phase 3 branch, Creator trusted-media import no longer has a 512 MiB default cap and delivery ZIP creation no longer has an 8 GiB cap or 200,000-character metadata cap. Both paths stream through fixed-size buffers, check available storage, verify data integrity and atomically finalize. Regression test source was added but not run.
+
+Office Open XML document import remains a separate parser with 12 MB compressed and 10 MB expanded limits; it requires a streaming parser redesign before those limits can be removed safely. Timeline/history/encrypted metadata limits are control-plane constraints, not media file-size caps.
+
+**Current gate:** accepted phases remain 0/3. The Phase 1–2 closeout, Phase 3 hardening and online Brain/provider work are still in separate draft PRs. No exact-head JVM test, Gradle build, APK assembly, instrumentation, independent review or Android 11+ physical-device acceptance has been completed. GitHub Actions remains manual-only and locked; no run was dispatched.
