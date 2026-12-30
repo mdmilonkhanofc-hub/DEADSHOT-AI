@@ -49,13 +49,19 @@ class CharacterVoicePolicyTest {
         assertTrue(boardIdentities.drop(2).all(CharacterVoicePolicy::hasDedicatedVoiceSlot))
     }
 
-    @Test fun nonAgentProfilesCannotConsumeReservedOrDynamicAgentVoiceSlots() {
+    @Test fun debateOnlyProfilesReuseLeadVoicesWithoutClaimingAdditionalSlots() {
         assertNull(CharacterVoicePolicy.preferredVoiceIndex("researcher", 32))
         assertNull(CharacterVoicePolicy.preferredVoiceIndex("historian", 32))
         assertFalse(CharacterVoicePolicy.hasDedicatedVoiceSlot("researcher"))
+        assertEquals("normal", CharacterVoicePolicy.voiceSlotOwnerCharacterId("researcher"))
+        assertEquals("dark", CharacterVoicePolicy.voiceSlotOwnerCharacterId("skeptic"))
+        assertEquals("voice.bn-BD.normal",
+            CharacterVoicePolicy.voiceLockProfileId("researcher", "voice.bn-BD.researcher"))
+        assertEquals("voice.bn-BD.dark",
+            CharacterVoicePolicy.voiceLockProfileId("verifier", "voice.bn-BD.verifier"))
         assertFalse(CharacterVoicePolicy.isDynamicAgentCharacter("researcher"))
         assertTrue(CharacterVoicePolicy.isDynamicAgentCharacter("dynamic.generated"))
-        assertFalse(CharacterVoicePolicy.hasDedicatedVoiceSlot("dynamic.generated"))
+        assertNull(CharacterVoicePolicy.voiceSlotOwnerCharacterId("dynamic.generated"))
         assertNull(CharacterVoicePolicy.preferredVoiceIndex("dynamic.generated", 32))
     }
 
