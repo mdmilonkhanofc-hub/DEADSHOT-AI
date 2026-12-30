@@ -2939,11 +2939,11 @@ private fun ChatScreen(
     var draft by remember { mutableStateOf("") }
 
     LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItemWithAppFrames(messages.lastIndex)
+        if (messages.isNotEmpty()) listState.animateScrollToItemWithAppFrames(messages.lastIndex + 1)
     }
     LaunchedEffect(streamingText.isNotBlank()) {
         if (streamingText.isNotBlank()) {
-            listState.animateScrollToItemWithAppFrames(messages.size)
+            listState.animateScrollToItemWithAppFrames(messages.size + if (messages.isEmpty()) 2 else 1)
         }
     }
 
