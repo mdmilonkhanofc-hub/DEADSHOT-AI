@@ -2899,6 +2899,7 @@ private fun ChatScreen(
     val context = LocalContext.current
     val messages by vm.messages.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val streamingText by vm.streamingText.collectAsStateWithLifecycle()
     val motion by vm.motion.collectAsStateWithLifecycle()
     val motionSource by vm.motionSource.collectAsStateWithLifecycle()
     val audioState by vm.audioState.collectAsStateWithLifecycle()
@@ -2928,6 +2929,11 @@ private fun ChatScreen(
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItemWithAppFrames(messages.lastIndex)
+    }
+    LaunchedEffect(streamingText.isNotBlank()) {
+        if (streamingText.isNotBlank()) {
+            listState.animateScrollToItemWithAppFrames(messages.size)
+        }
     }
 
     Box(
@@ -3109,6 +3115,26 @@ private fun ChatScreen(
                 items(messages, key = { it.id }) { message ->
                     MotionEntrance(key = "chat-message-" + message.id) {
                         MessageBubble(message)
+                    }
+                }
+                if (streamingText.isNotBlank()) {
+                    item(key = "streaming-assistant-response") {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Start
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.fillMaxWidth(0.88f)
+                            ) {
+                                Text(
+                                    streamingText,
+                                    Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                     }
                 }
                 pendingApproval?.let { approval ->
