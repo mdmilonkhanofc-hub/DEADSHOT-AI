@@ -260,12 +260,27 @@ class SpecialistWorkerRegistry {
     }
 
     @Synchronized fun find(roleId: String): SpecialistWorkerAdapter? = adapters[roleId]
+
+    @Synchronized
+    fun unregisterDynamic(roleId: String) {
+        require(AgentRoleCatalog.isDynamicRole(roleId)) {
+            "Only adapters bound to a dynamic role may be unregistered by the agent lifecycle."
+        }
+        adapters.remove(roleId)
+    }
+
     @Synchronized fun activeRoleIds(): Set<String> = adapters.keys.toSet()
+}
+
+/** Host gate for active dynamic agent identity and isolated memory scope. */
+interface DynamicAgentExecutionGate {
+    fun validateTask(task: AgentTask): String?
 }
 
 class SpecialistWorkerOrchestrator(
     private val registry: SpecialistWorkerRegistry,
-    maxParallelWorkers: Int = 3
+    maxParallelWorkers: Int = 3,
+    private val dynamicAgentGate: DynamicAgentExecutionGate? = null
 ) {
     private val permits = Semaphore(maxParallelWorkers.also { require(it in 1..6) })
 
@@ -295,6 +310,13 @@ class SpecialistWorkerOrchestrator(
         }
         if (adapter.requiredEngineId !in task.scope.allowedEngineIds) {
             return blocked(task, "Required engine is outside this task's allowlist.")
+        }
+        if (AgentRoleCatalog.isDynamicRole(task.roleId) || task.agentId != null ||
+            task.scope.memoryNamespace != null) {
+            val gate = dynamicAgentGate
+                ?: return blocked(task, "Dynamic agent execution is not configured.")
+            val gateFailure = gate.validateTask(task)
+            if (gateFailure != null) return blocked(task, gateFailure)
         }
         if (task.scope.allowNetwork && task.scope.allowedOrigins.isEmpty()) {
             return blocked(task, "Network egress requires an explicit origin allowlist.")
