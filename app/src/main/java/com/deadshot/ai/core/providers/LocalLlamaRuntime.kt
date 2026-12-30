@@ -481,7 +481,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val KEY_MODEL_DISPLAY_NAME = "selected_model_display_name"
         private const val MODEL_FILE_NAME = "deadshot-local.gguf"
         private const val QWEN25_FILE_NAME = "qwen2.5-1.5b-instruct-q5_k_m.gguf"
-        private const val QWEN25_DOWNLOAD_URL = "https://huggingface.co/gguf/Qwen2.5-1.5B-Instruct-GGUF/resolve/19bb3a8fe3d2976d563e3c61e69c75e61806f2bc/qwen2.5-1.5b-instruct-q5_k_m.gguf"
+        private const val QWEN25_DOWNLOAD_URL = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q5_k_m.gguf"
         private const val QWEN25_SHA256 = "b46661073c18e5b56a41fa320975f866a00def1ff08feef4718e013258896f8c"
         private const val MINIMUM_QWEN25_SIZE_BYTES = 1_000L * 1024L * 1024L
         private const val MODEL_ID_QWEN25 = "qwen25"
