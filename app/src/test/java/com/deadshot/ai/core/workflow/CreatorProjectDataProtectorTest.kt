@@ -65,4 +65,16 @@ class CreatorProjectDataProtectorTest {
             // Expected: altered ciphertext must not produce plaintext.
         }
     }
+
+    @Test
+    fun aesGcmRoundTripsPayloadsLargerThanTheFormer250KbCap() {
+        val key = newKey()
+        val protector = AesGcmCreatorProjectDataProtector { key }
+        val plaintext = ByteArray(300_123) { (it % 251).toByte() }
+
+        val encrypted = protector.encrypt(plaintext)
+        val decrypted = protector.decrypt(encrypted)
+
+        assertArrayEquals(plaintext, decrypted)
+    }
 }
