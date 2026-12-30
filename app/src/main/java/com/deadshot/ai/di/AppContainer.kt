@@ -247,7 +247,7 @@ class AppContainer(context: Context) {
         motionProfiles,
         professionalSkillMotionBindings
     )
-    private val creatorProjectsRoot = File(context.applicationContext.filesDir, "creator-projects")
+    val creatorProjectsRoot = File(context.applicationContext.filesDir, "creator-projects")
     val characterRegistry = CharacterRegistry()
     val characterModeStore = ConversationCharacterModeStore(
         context.applicationContext,
@@ -299,16 +299,16 @@ class AppContainer(context: Context) {
     private val creatorProjectProtector = AndroidKeystoreCreatorProjectDataProtector(
         alias = "deadshot.creator.v4.project-store.aes.v1"
     )
-    private val creatorTimelineProjectStore = CreatorTimelineProjectStore(
+    val creatorTimelineProjectStore = CreatorTimelineProjectStore(
         creatorProjectsRoot, creatorProjectProtector
     )
     private val creatorProjectHistoryStore = CreatorProjectHistoryStore(
         creatorProjectsRoot, creatorProjectProtector
     )
-    private val creatorPreviewArtifactStore = CreatorPreviewArtifactStore(
+    val creatorPreviewArtifactStore = CreatorPreviewArtifactStore(
         creatorProjectsRoot, creatorProjectProtector
     )
-    private val creatorPreviewApprovalStore = CreatorPreviewApprovalStore(
+    val creatorPreviewApprovalStore = CreatorPreviewApprovalStore(
         creatorProjectsRoot, creatorProjectProtector
     )
     /** Owner-approved final MP4 QA, immutable export persistence and ZIP packaging service. */
