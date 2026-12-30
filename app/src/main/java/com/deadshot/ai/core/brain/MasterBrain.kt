@@ -247,6 +247,7 @@ class MasterBrain(
 
         var lastFailure: Exception? = null
         for (provider in candidates) {
+            if (provider.family in quotaBlockedFamilies) continue
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             val startedAt = System.nanoTime()
             try {
@@ -302,6 +303,7 @@ class MasterBrain(
         var lastFailure: Exception? = null
         var emittedText = false
         for (provider in candidates) {
+            if (provider.family in quotaBlockedFamilies) continue
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             val startedAt = System.nanoTime()
             try {
