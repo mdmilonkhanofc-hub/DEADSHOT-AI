@@ -56,34 +56,50 @@ class CreatorDeliveryPackager {
         try {
             FileOutputStream(temp).use { fileOutput ->
                 ZipOutputStream(fileOutput).use { zip ->
-                fun add(file: File, entryName: String) {
-                    require(entryName !in names) { "Duplicate package entry." }
-                    zip.putNextEntry(ZipEntry(entryName).apply { time = 0L })
-                    FileInputStream(file).use { input ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            zip.write(buffer, 0, count)
-                            if (parent.usableSpace <= 0L) throw IOException("Delivery packaging stopped because available storage was exhausted.")
+                    fun ensureStorageAvailable() {
+                        if (parent.usableSpace <= 0L) {
+                            throw IOException("Delivery packaging stopped because available storage was exhausted.")
                         }
                     }
-                    zip.closeEntry(); names += entryName
-                }
-                add(request.finalDocumentary, "documentary/final-documentary.mp4")
-                request.shorts.forEachIndexed { index, file -> add(file, "shorts/short-${index + 1}.mp4") }
-                zip.putNextEntry(ZipEntry("metadata-and-references.txt").apply { time = 0L })
-                val metadataWriter = OutputStreamWriter(zip, Charsets.UTF_8)
-                metadataWriter.write(request.metadataText)
-                metadataWriter.flush()
-                zip.closeEntry(); names += "metadata-and-references.txt"
-                request.thumbnailOptions.forEachIndexed { index, file ->
-                    val ext = file.extension.lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "img"
-                    add(file, "thumbnails/thumbnail-${index + 1}.$ext")
-                }
-                zip.finish()
-                zip.flush()
-                fileOutput.fd.sync()
+
+                    fun add(file: File, entryName: String) {
+                        require(entryName !in names) { "Duplicate package entry." }
+                        zip.putNextEntry(ZipEntry(entryName).apply { time = 0L })
+                        FileInputStream(file).use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                zip.write(buffer, 0, count)
+                                ensureStorageAvailable()
+                            }
+                        }
+                        zip.closeEntry()
+                        names += entryName
+                    }
+
+                    add(request.finalDocumentary, "documentary/final-documentary.mp4")
+                    request.shorts.forEachIndexed { index, file ->
+                        add(file, "shorts/short-${index + 1}.mp4")
+                    }
+
+                    zip.putNextEntry(ZipEntry("metadata-and-references.txt").apply { time = 0L })
+                    val metadataWriter = OutputStreamWriter(zip, Charsets.UTF_8)
+                    metadataWriter.write(request.metadataText)
+                    metadataWriter.flush()
+                    ensureStorageAvailable()
+                    zip.closeEntry()
+                    names += "metadata-and-references.txt"
+
+                    request.thumbnailOptions.forEachIndexed { index, file ->
+                        val extension = file.extension.lowercase()
+                            .takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "img"
+                        add(file, "thumbnails/thumbnail-${index + 1}.$extension")
+                    }
+
+                    zip.finish()
+                    zip.flush()
+                    fileOutput.fd.sync()
                 }
             }
             require(temp.isFile && temp.length() > 0L) { "Delivery archive is empty or incomplete." }
