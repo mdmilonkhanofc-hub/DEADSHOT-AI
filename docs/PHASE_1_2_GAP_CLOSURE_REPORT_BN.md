@@ -116,7 +116,7 @@ Board minutes field-এ আগে `take(4,000)` থাকায় text field �
 ## ৩০ ডিসেম্বর ২০২৬ — অতিরিক্ত Phase 1/2 source gap closure
 
 **বর্তমান working branch:** `work/phase-1-2-closeout-fixes`  
-**সর্বশেষ source commit:** `3736a52332ed33bda09e7f2936077b3afd0ddab1`
+**সর্বশেষ source commit:** `2ebd1effb10b6e5eafb79b2706f6d4e9e7d953c5`
 
 ### Phase 1
 - Android animator-duration setting পরিবর্তন, Power Saver broadcast, thermal-status listener এবং app resume-এ motion intensity পুনরায় গণনা হয়; Compose lifecycle শেষ হলে observer/listener সরিয়ে ফেলা হয়। Root UI ও frame clock একই monitor subscription ভাগ করে, duplicate receiver/observer তৈরি করে না।
@@ -127,7 +127,7 @@ Board minutes field-এ আগে `take(4,000)` থাকায় text field �
 ### Phase 2
 - `timeline_materializer`-এর English/Bangla task-fit signal যোগ করা হয়েছে এবং `timeline_editor` থেকে generic timeline signal সরানো হয়েছে। Timeline তৈরি/materialize এবং বিদ্যমান timeline edit/review এখন আলাদা role-এ route হয়।
 - English materialization, Bangla scene-timeline creation এবং N2 timeline review-এর জন্য ৩টি routing regression test যোগ হয়েছে।
-- Chat/Board-এর System Dashboard, readiness/network indicator, Motion status, Debate surface/status, character monogram, Orb approval indicator ও Board avatar foreground active theme token বা registered character accent ব্যবহার করছে; সংশ্লিষ্ট composable-এ fixed hex/white/black palette literal সরানো হয়েছে।
+- Chat/Board-এর System Dashboard, readiness/network indicator, Motion status, Debate surface/status, character monogram, Orb approval indicator ও Board avatar foreground active theme surface/accent token, registered character accent এবং centralized semantic status-color token ব্যবহার করছে; সংশ্লিষ্ট composable-এ component-local fixed palette literal সরানো হয়েছে।
 
 ### যাচাইয়ের সীমা
 নতুন test source যোগ/সংশোধন করা হয়েছে, কিন্তু JVM test, Gradle compile, APK assembly, instrumentation এবং Android 11+ physical-device validation **চালানো হয়নি**। GitHub Actions manual-only lock অনুযায়ী dispatch করা হয়নি। তাই Phase 1 ও Phase 2 **NOT ACCEPTED**, accepted phase ০/৩ এবং Phase 3 **BLOCKED** অপরিবর্তিত।
