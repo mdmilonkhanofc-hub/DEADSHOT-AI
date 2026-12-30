@@ -335,7 +335,15 @@ class SpecialistWorkerOrchestrator(
         if (agentGate != null) {
             val gateFailure = agentGate.validateTask(task)
             if (gateFailure != null) return blocked(task, gateFailure)
-            if (!agentGate.acquireTaskPermit(task)) {
+            val acquired = try {
+                agentGate.acquireTaskPermit(task)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                return blocked(task, "Dynamic agent admission failed: " +
+                    (failure.message ?: failure.javaClass.simpleName))
+            }
+            if (!acquired) {
                 return blocked(task, "Dynamic agent is suspended or its per-agent execution budget is exhausted.")
             }
         }
@@ -374,7 +382,8 @@ class SpecialistWorkerOrchestrator(
                 AgentExecutionStatus.TIMED_OUT,
                 "Worker exceeded its time budget.",
                 adapter.adapterId,
-                adapter.version
+                adapter.version,
+                agentId = task.agentId
             )
         } catch (failure: kotlinx.coroutines.CancellationException) {
             // withTimeoutOrNull only converts this worker's own deadline to TIMED_OUT.
@@ -393,7 +402,7 @@ class SpecialistWorkerOrchestrator(
 
     private fun blocked(task: AgentTask, reason: String) = AgentWorkerResult(
         taskId = task.id, roleId = task.roleId, status = AgentExecutionStatus.BLOCKED,
-        output = reason, adapterId = null, adapterVersion = null
+        output = reason, adapterId = null, adapterVersion = null, agentId = task.agentId
     )
 }
 
