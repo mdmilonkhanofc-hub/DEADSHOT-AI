@@ -292,18 +292,26 @@ class CommandDrivenWorkflowExecutor(
             } else {
                 characterDirective.take(MAX_CHARACTER_DIRECTIVE_CHARS) + "\n\nOWNER REQUEST:\n" + command
             }
-            val fallback = if (onStream != null && !streamedVisibleText && !workflowMarkerSeen) {
-                brain.respondStream(fallbackPrompt, onStream, sensitivity, ProviderMode.AUTO)
-            } else if (onStream == null) {
-                brain.respond(fallbackPrompt, sensitivity, ProviderMode.AUTO)
-            } else {
+            if (onStream != null && !streamedVisibleText) {
+                // Internal workflow markers/JSON are never shown to the user. If the first
+                // stream failed before visible prose, retry planning through the normal
+                // provider router; the failed slot/family has already been health-gated.
+                brain.generate(modelRequest).getOrElse { retryFailure ->
+                    return CommandDrivenResponse(
+                        "Workflow planning stream failed before a visible answer. " +
+                            (retryFailure.message ?: failure.message ?: failure.javaClass.simpleName)
+                    )
+                }
+            }
+            if (onStream == null) {
+                val fallback = brain.respond(fallbackPrompt, sensitivity, ProviderMode.AUTO)
                 return CommandDrivenResponse(
-                    "উত্তরের stream মাঝপথে ব্যর্থ হয়েছে। আগের আংশিক লেখা সম্পূর্ণ উত্তর নয়। " +
+                    fallback.text + "\n\nExecution was not started: " +
                         (failure.message ?: failure.javaClass.simpleName)
                 )
             }
             return CommandDrivenResponse(
-                fallback.text + "\n\nExecution was not started: " +
+                "উত্তরের stream মাঝপথে ব্যর্থ হয়েছে। আগের আংশিক লেখা সম্পূর্ণ উত্তর নয়। " +
                     (failure.message ?: failure.javaClass.simpleName)
             )
         }
