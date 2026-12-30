@@ -33,6 +33,7 @@ import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
+import com.deadshot.ai.core.media.CreatorVerifiedDeliveryCoordinator
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.CommandDrivenWorkflowExecutor
 import com.deadshot.ai.core.workflow.EncryptedWorkflowApprovalStore
@@ -306,6 +307,13 @@ class AppContainer(context: Context) {
     )
     private val creatorPreviewApprovalStore = CreatorPreviewApprovalStore(
         creatorProjectsRoot, creatorProjectProtector
+    )
+    /** Owner-approved final MP4 QA, immutable export persistence and ZIP packaging service. */
+    val creatorVerifiedDeliveryCoordinator = CreatorVerifiedDeliveryCoordinator(
+        projectsRootDirectory = creatorProjectsRoot,
+        timelineStore = creatorTimelineProjectStore,
+        approvalStore = creatorPreviewApprovalStore,
+        exportArtifactStore = creatorPreviewArtifactStore
     )
     val youtubePublishJobStore = CreatorYouTubePublishJobStore(
         creatorProjectsRoot, creatorProjectProtector
