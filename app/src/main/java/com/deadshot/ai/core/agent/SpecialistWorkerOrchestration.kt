@@ -123,7 +123,8 @@ data class AgentTaskScope(
     val ownerApprovedDataTransfer: Boolean = false,
     val ownerApprovedAction: Boolean = false,
     /** Required exact namespace for dynamic agents; host adapters must not fall back to shared memory. */
-    val memoryNamespace: String? = null
+    val memoryNamespace: String? = null,
+    val permissionIds: Set<String> = emptySet()
 )
 
 data class AgentTask(
@@ -212,6 +213,7 @@ data class AgentVerificationReceipt(
                 add(task.scope.ownerApprovedAction.toString())
                 add(task.scope.memoryNamespace.orEmpty())
                 add(task.agentId.orEmpty())
+                task.scope.permissionIds.sorted().forEach { add("permission:$it") }
                 task.scope.allowedEngineIds.sorted().forEach { add("engine:$it") }
                 task.scope.allowedOrigins.map { it.lowercase() }.sorted().forEach { add("origin:$it") }
             }
@@ -311,12 +313,19 @@ class SpecialistWorkerOrchestrator(
         if (adapter.requiredEngineId !in task.scope.allowedEngineIds) {
             return blocked(task, "Required engine is outside this task's allowlist.")
         }
-        if (AgentRoleCatalog.isDynamicRole(task.roleId) || task.agentId != null ||
-            task.scope.memoryNamespace != null) {
-            val gate = dynamicAgentGate
+        val requiresDynamicAgentGate = AgentRoleCatalog.isDynamicRole(task.roleId) ||
+            task.agentId != null || task.scope.memoryNamespace != null ||
+            task.scope.permissionIds.isNotEmpty()
+        val agentGate = if (requiresDynamicAgentGate) {
+            dynamicAgentGate
                 ?: return blocked(task, "Dynamic agent execution is not configured.")
-            val gateFailure = gate.validateTask(task)
+        } else null
+        if (agentGate != null) {
+            val gateFailure = agentGate.validateTask(task)
             if (gateFailure != null) return blocked(task, gateFailure)
+            if (!agentGate.acquireTaskPermit(task)) {
+                return blocked(task, "Dynamic agent is suspended or its per-agent execution budget is exhausted.")
+            }
         }
         if (task.scope.allowNetwork && task.scope.allowedOrigins.isEmpty()) {
             return blocked(task, "Network egress requires an explicit origin allowlist.")
@@ -340,6 +349,11 @@ class SpecialistWorkerOrchestrator(
                 }
                 require(result.adapterId == adapter.adapterId && result.adapterVersion == adapter.version) {
                     "Worker adapter provenance did not match the registered adapter."
+                }
+                if (task.agentId != null) {
+                    require(result.agentId == task.agentId) {
+                        "Dynamic worker result did not preserve the exact agent identity."
+                    }
                 }
                 if (result.status == AgentExecutionStatus.SUCCEEDED) {
                     require(result.verificationReceipt?.matches(task, result.output, adapter) == true) {
@@ -366,8 +380,13 @@ class SpecialistWorkerOrchestrator(
             // Parent/owner cancellation (including an outer timeout) must propagate.
             throw failure
         } catch (failure: Exception) {
-            AgentWorkerResult(task.id, task.roleId, AgentExecutionStatus.FAILED,
-                failure.message ?: "Worker failed.", adapter.adapterId, adapter.version)
+            AgentWorkerResult(
+                task.id, task.roleId, AgentExecutionStatus.FAILED,
+                failure.message ?: "Worker failed.", adapter.adapterId, adapter.version,
+                agentId = task.agentId
+            )
+        } finally {
+            if (agentGate != null) agentGate.releaseTaskPermit(task)
         }
     }
 
