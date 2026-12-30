@@ -84,6 +84,7 @@ import com.deadshot.ai.core.mission.EncryptedMissionJournal
 import com.deadshot.ai.core.mission.MissionRuntime
 import com.deadshot.ai.core.agent.SpecialistWorkerRegistry
 import com.deadshot.ai.core.agent.SpecialistWorkerOrchestrator
+import com.deadshot.ai.core.agent.DynamicAgentRegistry
 import com.deadshot.ai.core.agent.AgentRoleCatalog
 import com.deadshot.ai.core.agent.AgentRoleSkillBindings
 import com.deadshot.ai.core.agent.ModelAssistedSpecialistWorkerAdapter
@@ -171,7 +172,9 @@ class AppContainer(context: Context) {
     val motionRuntime = MotionRuntime()
     val missionRuntime = MissionRuntime(EncryptedMissionJournal(context.applicationContext))
     val specialistWorkerRegistry = SpecialistWorkerRegistry()
-    val specialistWorkerOrchestrator = SpecialistWorkerOrchestrator(specialistWorkerRegistry)
+    val specialistWorkerOrchestrator by lazy {
+        SpecialistWorkerOrchestrator(specialistWorkerRegistry, dynamicAgentGate = dynamicAgentRegistry)
+    }
     val apiKeyVault = ApiKeyVault(context.applicationContext)
     val githubRestClient = GitHubRestClient {
         apiKeyVault.getForAdapter("github")
@@ -305,6 +308,13 @@ class AppContainer(context: Context) {
     )
     val professionalSkillRegistry = SkillRegistry()
     val dynamicSkillRegistry = DynamicSkillRegistry(context.applicationContext, professionalSkillRegistry)
+    val dynamicAgentRegistry = DynamicAgentRegistry(
+        context.applicationContext,
+        characterRegistry,
+        specialistWorkerRegistry,
+        professionalSkillRegistry,
+        dynamicSkillRegistry
+    )
     val taskOrchestrator = TaskOrchestrator(
         professionalSkillRegistry,
         ownerAutonomyGrantStore,
