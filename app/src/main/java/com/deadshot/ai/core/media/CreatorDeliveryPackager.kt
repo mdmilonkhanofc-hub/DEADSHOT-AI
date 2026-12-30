@@ -73,10 +73,9 @@ class CreatorDeliveryPackager {
                 add(request.finalDocumentary, "documentary/final-documentary.mp4")
                 request.shorts.forEachIndexed { index, file -> add(file, "shorts/short-${index + 1}.mp4") }
                 zip.putNextEntry(ZipEntry("metadata-and-references.txt").apply { time = 0L })
-                OutputStreamWriter(zip, Charsets.UTF_8).use { writer ->
-                    writer.write(request.metadataText)
-                    writer.flush()
-                }
+                val metadataWriter = OutputStreamWriter(zip, Charsets.UTF_8)
+                metadataWriter.write(request.metadataText)
+                metadataWriter.flush()
                 zip.closeEntry(); names += "metadata-and-references.txt"
                 zip.finish()
                 zip.flush()
