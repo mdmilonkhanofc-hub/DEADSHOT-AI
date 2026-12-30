@@ -54,7 +54,9 @@ class GeminiModelProvider(
         get() = configuration.allowsPersonalData(id)
 
     override val supportsImages: Boolean
-        get() = configuration.allowsImageData(id)
+        get() = definition.supportsImagesByDefault &&
+            configuration.allowsImageData(id) &&
+            configuration.modelId(id) in IMAGE_CAPABLE_MODEL_IDS
 
     override val isLocal: Boolean = false
 
@@ -298,6 +300,22 @@ class GeminiModelProvider(
 
     private companion object {
         const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+        // Curated from Google's current Interactions API supported-model documentation.
+        // Unknown/custom model IDs remain text-only until their modality is explicitly verified.
+        val IMAGE_CAPABLE_MODEL_IDS = setOf(
+            "gemini-4-argon",
+            "gemini-helium",
+            "gemini-3.8-flash",
+            "gemini-3.7-flash",
+            "gemini-3.6-flash",
+            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-pro-preview",
+            "gemini-3.1-flash-lite",
+            "gemini-omni-1.2-flash",
+            "gemini-omni-1.1-flash-preview",
+            "gemini-omni-flash-preview"
+        )
         const val CONNECT_TIMEOUT_MS = 12_000
         const val READ_TIMEOUT_MS = 90_000
         const val MAX_RESPONSE_CHARS = 100_000
