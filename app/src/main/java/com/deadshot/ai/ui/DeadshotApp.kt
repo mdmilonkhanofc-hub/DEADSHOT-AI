@@ -1356,7 +1356,7 @@ class ProviderSettingsViewModel(
         modelRouter.resetProviderHealth(id)
         refreshProviderHealth()
         mutableState.value = mutableState.value.copy(
-            message = "$id slot and its provider-family quota/billing block were reset. Only do this after checking the provider console; the next request will validate the current credentials and permissions."
+            message = "$id provider health/cooldown reset. The next request will validate the current credentials and permissions."
         )
     }
 
@@ -5326,12 +5326,8 @@ private fun UnifiedProviderControls(
             Divider()
             Text(
                 when {
-                    health?.familyHardBlocked == true ->
-                        "Health: provider family blocked by billing/quota. Review the provider console before resetting."
                     health?.hardBlocked == true ->
                         "Health: blocked · ${health.lastFailureType} · ${health.lastFailureReason.orEmpty()}"
-                    health?.familyInCooldown == true ->
-                        "Health: provider-family cooldown · retry after ${((health.familyCooldownUntilEpochMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1_000L)}s"
                     health?.inCooldown == true ->
                         "Health: cooldown · ${health.lastFailureType} · retry after ${((health.cooldownUntilEpochMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1_000L)}s"
                     health?.ewmaLatencyMillis != null ->
@@ -5340,9 +5336,8 @@ private fun UnifiedProviderControls(
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = when {
-                    health?.familyHardBlocked == true || health?.hardBlocked == true ->
-                        MaterialTheme.colorScheme.error
-                    health?.familyInCooldown == true || health?.inCooldown == true ->
+                    health?.hardBlocked == true -> MaterialTheme.colorScheme.error
+                    health?.inCooldown == true ->
                         Color(0xFFFFC66D)
                     health?.ewmaLatencyMillis != null -> Color(0xFF68E0BD)
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -5368,9 +5363,8 @@ private fun UnifiedProviderControls(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(
                     onClick = onResetProviderHealth,
-                    enabled = health?.hardBlocked == true || health?.inCooldown == true ||
-                        health?.familyHardBlocked == true || health?.familyInCooldown == true
-                ) { Text("Reset provider/family health") }
+                    enabled = health?.hardBlocked == true || health?.inCooldown == true
+                ) { Text("Reset health") }
             }
             Text(
                 if (slot.enabled) "Enabled · ${slot.modelId}"
