@@ -91,7 +91,7 @@ class GeminiModelProvider(
         onText: suspend (String) -> Unit
     ): ModelResponse {
         require(isReady) {
-            "Gemini slot is disabled, lacks owner spend-policy acknowledgement, or has an invalid model ID."
+            "Gemini slot is disabled, has no stored key, or has an invalid model ID."
         }
         require(request.image == null || supportsImages) {
             "Image transfer is disabled for this Gemini slot."
