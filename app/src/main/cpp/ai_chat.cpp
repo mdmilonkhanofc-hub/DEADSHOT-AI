@@ -3,6 +3,8 @@
 #include <iomanip>
 #include <cmath>
 #include <algorithm>
+#include <atomic>
+#include <cstring>
 #include <vector>
 #include <exception>
 #include <string>
@@ -32,7 +34,14 @@ constexpr int   N_THREADS_MAX           = 4;
 constexpr int   N_THREADS_HEADROOM      = 2;
 
 static int g_context_size = 0;
+static std::atomic<float> g_model_load_progress{0.0f};
 constexpr int   OVERFLOW_HEADROOM       = 4;
+constexpr int   DEFAULT_IMPORTED_CONTEXT_TOKENS = 4_096;
+
+static bool model_load_progress_callback(float progress, void *) {
+    g_model_load_progress.store(std::clamp(progress, 0.0f, 1.0f), std::memory_order_relaxed);
+    return true;
+}
 constexpr int   BATCH_SIZE              = 64;
 constexpr float DEFAULT_SAMPLER_TEMP    = 0.3f;
 
@@ -61,23 +70,75 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstring jmodel_path) {
+Java_com_arm_aichat_internal_InferenceEngineImpl_load(
+        JNIEnv *env, jobject, jstring jmodel_path, jint context_length_override) {
     llama_model_params model_params = llama_model_default_params();
     // Keep model weights file-backed and reclaimable under Android memory pressure.
     // The pinned llama.cpp API replaced use_mmap/use_mlock with load_mode/lazy_mode.
     model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
     model_params.lazy_mode = LLAMA_LAZY_MODE_AUTO;
 
-    const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
+    const auto *model_path = env->GetStringUTFChars(jmodel_path, nullptr);
+    if (model_path == nullptr) return 1;
+
+    // A positive override is used only for the pinned Qwen2.5 GGUF. Other imported
+    // models retain their own metadata and are clamped to the 4K safe mobile profile.
+    llama_model_kv_override context_overrides[2]{};
+    if (context_length_override > 0) {
+        if (context_length_override != 2_048 &&
+            context_length_override != 4_096 &&
+            context_length_override != 8_192 &&
+            context_length_override != 16_384 &&
+            context_length_override != 32_768) {
+            env->ReleaseStringUTFChars(jmodel_path, model_path);
+            return 2;
+        }
+        context_overrides[0].tag = LLAMA_KV_OVERRIDE_TYPE_INT;
+        std::strncpy(
+            context_overrides[0].key,
+            "qwen2.context_length",
+            sizeof(context_overrides[0].key) - 1
+        );
+        context_overrides[0].val_i64 = context_length_override;
+        model_params.kv_overrides = context_overrides;
+    }
+    model_params.progress_callback = model_load_progress_callback;
+    model_params.progress_callback_user_data = nullptr;
+    g_model_load_progress.store(0.0f, std::memory_order_relaxed);
     LOGd("%s: Loading model from: \n%s\n", __func__, model_path);
 
     auto *model = llama_model_load_from_file(model_path, model_params);
     env->ReleaseStringUTFChars(jmodel_path, model_path);
-    if (!model) {
-        return 1;
-    }
+    if (!model) return 1;
+
     g_model = model;
+    const int trained_context_size = llama_model_n_ctx_train(g_model);
+    if (context_length_override > 0 && trained_context_size != context_length_override) {
+        LOGe("Qwen context metadata override was not applied (expected %d, got %d).",
+             context_length_override, trained_context_size);
+        llama_model_free(g_model);
+        g_model = nullptr;
+        g_context_size = 0;
+        return 3;
+    }
+    g_context_size = context_length_override > 0
+            ? context_length_override
+            : std::min(trained_context_size, DEFAULT_IMPORTED_CONTEXT_TOKENS);
+    if (g_context_size <= OVERFLOW_HEADROOM + 64) {
+        llama_model_free(g_model);
+        g_model = nullptr;
+        g_context_size = 0;
+        return 2;
+    }
+    g_model_load_progress.store(1.0f, std::memory_order_relaxed);
+    LOGi("Using a %d-token native context profile.", g_context_size);
     return 0;
+}
+
+extern "C"
+JNIEXPORT jfloat JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_getLoadProgress(JNIEnv *, jobject) {
+    return g_model_load_progress.load(std::memory_order_relaxed);
 }
 
 static llama_context *init_context(llama_model *model, const int requested_context_size = 0) {
@@ -103,6 +164,9 @@ static llama_context *init_context(llama_model *model, const int requested_conte
              __func__, requested_context_size, trained_context_size);
     }
     ctx_params.n_ctx = n_ctx;
+    // Q8_0 K/V cache keeps long-context memory use predictable on mobile devices.
+    ctx_params.type_k = GGML_TYPE_Q8_0;
+    ctx_params.type_v = GGML_TYPE_Q8_0;
     ctx_params.n_batch = BATCH_SIZE;
     ctx_params.n_ubatch = BATCH_SIZE;
     ctx_params.n_threads = n_threads;
@@ -123,11 +187,14 @@ static common_sampler *new_sampler(float temp) {
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_prepare(JNIEnv * /*env*/, jobject /*unused*/) {
-    auto *context = init_context(g_model);
+    if (!g_model || g_context_size <= OVERFLOW_HEADROOM + 64) {
+        LOGe("Model context metadata is unavailable.");
+        return 1;
+    }
+    auto *context = init_context(g_model, g_context_size);
     if (!context) { return 1; }
     g_context = context;
-    g_context_size = (int) llama_n_ctx(context);
-    LOGi("Using model-native context window: %d tokens", g_context_size);
+    LOGi("Using %d tokens for the native context window.", g_context_size);
     g_batch = common_batch(context);
     g_chat_templates = common_chat_templates_init(g_model, "");
     g_sampler = new_sampler(DEFAULT_SAMPLER_TEMP);
@@ -278,7 +345,7 @@ static void reset_long_term_states(const bool clear_kv_cache = true) {
     system_prompt_position = 0;
     current_position = 0;
 
-    if (clear_kv_cache)
+    if (clear_kv_cache && g_context != nullptr)
         llama_memory_clear(llama_get_memory(g_context), false);
 }
 
@@ -456,12 +523,23 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
     // Reserve room for the system prompt, this user message, and the requested
     // response. Reject oversized input rather than silently truncating private context.
     const int user_prompt_size = (int) user_tokens.size();
-    const int remaining_context = g_context_size - OVERFLOW_HEADROOM - current_position - n_predict;
-    if (remaining_context <= 0 || user_prompt_size > remaining_context) {
-        LOGe("%s: Prompt exceeds available context (input=%d, remaining=%d, output=%d)",
-             __func__, user_prompt_size, remaining_context, n_predict);
+    int remaining_context = g_context_size - OVERFLOW_HEADROOM - current_position - user_prompt_size;
+    // Reclaim older dialogue before rejecting a prompt. The system prompt remains intact.
+    while (remaining_context <= 1 &&
+           current_position > system_prompt_position + 1) {
+        const llama_pos previous_position = current_position;
+        shift_context();
+        if (current_position >= previous_position) break;
+        remaining_context = g_context_size - OVERFLOW_HEADROOM - current_position - user_prompt_size;
+    }
+    if (remaining_context <= 1) {
+        LOGe("%s: Prompt exceeds available context (input=%d, remaining=%d)",
+             __func__, user_prompt_size, remaining_context);
         return 3;
     }
+    // predictLength is a maximum: clamp it to available context instead of rejecting
+    // otherwise-valid prompts when a caller requests the global 8K generation ceiling.
+    n_predict = std::min(n_predict, remaining_context);
 
     // Decode user tokens in batches
     if (decode_tokens_in_batches(g_context, g_batch, user_tokens, current_position, true)) {
@@ -572,16 +650,33 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_generateNextToken(
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, jobject /*unused*/) {
-    // Reset long-term & short-term states
-    reset_long_term_states();
+    // Failed model/context initialization may leave only some native resources allocated.
+    // Release every resource defensively so a retry starts from a clean singleton state.
+    if (g_context != nullptr) {
+        reset_long_term_states();
+    } else {
+        chat_msgs.clear();
+        system_prompt_position = 0;
+        current_position = 0;
+    }
     reset_short_term_states();
 
-    // Free up resources
-    common_sampler_free(g_sampler);
+    if (g_sampler != nullptr) {
+        common_sampler_free(g_sampler);
+        g_sampler = nullptr;
+    }
     g_chat_templates.reset();
     g_batch = common_batch();
-    llama_free(g_context);
-    llama_model_free(g_model);
+    if (g_context != nullptr) {
+        llama_free(g_context);
+        g_context = nullptr;
+    }
+    if (g_model != nullptr) {
+        llama_model_free(g_model);
+        g_model = nullptr;
+    }
+    g_context_size = 0;
+    g_model_load_progress.store(0.0f, std::memory_order_relaxed);
 }
 
 extern "C"

@@ -13,12 +13,15 @@ interface InferenceEngine {
      */
     val state: StateFlow<State>
 
+    /** Actual native llama.cpp model-load progress (0f..1f). */
+    val loadProgress: StateFlow<Float>
+
     /**
      * Load a model from the given path.
      *
      * @throws UnsupportedArchitectureException if model architecture not supported
      */
-    suspend fun loadModel(pathToModel: String)
+    suspend fun loadModel(pathToModel: String, contextLengthOverride: Int = 0)
 
     /**
      * Sends a system prompt to the loaded model

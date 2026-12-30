@@ -1,26 +1,24 @@
 package com.deadshot.ai.core.providers
 
 /**
- * Conservative admission estimate for the mmap-backed CPU-only Qwen text profile.
+ * RAM admission for the mmap-backed ARM64 CPU profile.
  *
- * GGUF length is not resident RAM. This budget adds a working-set allowance,
- * the full Qwen GQA KV-cache estimate, native/runtime headroom, UI reserve and concurrent
- * audio-worker reserve. Android's native allocator remains the final authority.
+ * Qwen2.5-1.5B has 28 layers and 2 KV heads. With the native Q8_0 K/V cache,
+ * 16 KiB/token is used as a conservative planning estimate. A separate 384 MiB
+ * remains reserved for other foreground skills; the Android allocator is authoritative.
  */
 internal object LocalModelMemoryBudget {
     private const val MIB = 1024L * 1024L
     private const val MINIMUM_AVAILABLE_RAM_BYTES = 512L * MIB
     private const val RUNTIME_HEADROOM_BYTES = 192L * MIB
     private const val WEIGHT_WORKING_SET_DIVISOR = 16L
-    // Conservative 64 KiB per token for the configured Qwen2.5-1.5B mobile profile.
-    private const val CONTEXT_BYTES_PER_TOKEN = 64L * 1024L
+    private const val Q8_KV_BYTES_PER_TOKEN = 16L * 1024L
     private const val DEFAULT_UI_RESERVE_BYTES = 96L * MIB
+    private const val SKILL_RUNTIME_RESERVE_BYTES = 384L * MIB
     private const val AUDIO_WORKER_RESERVE_BYTES = 24L * MIB
 
-    /**
-     * Compatibility/default profile when no other model workload is running:
-     * Full model-trained context, foreground UI and no separate audio inference worker.
-     */
+    private val qwenContextProfiles = intArrayOf(32_768, 16_384, 8_192, 4_096, 2_048)
+
     fun requiredRamBytes(modelBytes: Long): Long =
         requiredRamBytesWithRuntimePressure(modelBytes)
 
@@ -40,19 +38,36 @@ internal object LocalModelMemoryBudget {
         require(uiReserveBytes >= 0L) { "UI reserve cannot be negative." }
 
         val weightWorkingSet = modelBytes / WEIGHT_WORKING_SET_DIVISOR
-        val contextReserve = Math.multiplyExact(contextTokens.toLong(), CONTEXT_BYTES_PER_TOKEN)
+        val contextReserve = Math.multiplyExact(contextTokens.toLong(), Q8_KV_BYTES_PER_TOKEN)
         val audioReserve = Math.multiplyExact(concurrentAudioWorkers.toLong(), AUDIO_WORKER_RESERVE_BYTES)
-        val base = maxOf(
-            MINIMUM_AVAILABLE_RAM_BYTES,
+        val base = Math.addExact(
             Math.addExact(
-                Math.addExact(
-                    Math.addExact(modelBytes, weightWorkingSet),
-                    Math.addExact(RUNTIME_HEADROOM_BYTES, contextReserve)
-                ),
-                uiReserveBytes
+                Math.addExact(modelBytes, weightWorkingSet),
+                Math.addExact(RUNTIME_HEADROOM_BYTES, contextReserve)
+            ),
+            Math.addExact(
+                Math.addExact(uiReserveBytes, SKILL_RUNTIME_RESERVE_BYTES),
+                audioReserve
             )
         )
-        return Math.addExact(base, audioReserve)
+        return maxOf(MINIMUM_AVAILABLE_RAM_BYTES, base)
+    }
+
+    fun largestAdmissibleContextTokens(
+        availableRamBytes: Long,
+        modelBytes: Long,
+        concurrentAudioWorkers: Int = 0,
+        uiReserveBytes: Long = DEFAULT_UI_RESERVE_BYTES
+    ): Int {
+        require(availableRamBytes >= 0L) { "Available RAM cannot be negative." }
+        return qwenContextProfiles.firstOrNull { contextTokens ->
+            availableRamBytes >= requiredRamBytesWithRuntimePressure(
+                modelBytes = modelBytes,
+                contextTokens = contextTokens,
+                concurrentAudioWorkers = concurrentAudioWorkers,
+                uiReserveBytes = uiReserveBytes
+            )
+        } ?: 0
     }
 
     fun canAdmit(
@@ -69,5 +84,6 @@ internal object LocalModelMemoryBudget {
     }
 
     const val MIN_CONTEXT_TOKENS = 2_048
-    const val MAX_CONTEXT_TOKENS = 4_096
+    const val MAX_CONTEXT_TOKENS = 32_768
+    const val MAX_IMPORTED_CONTEXT_TOKENS = 4_096
 }

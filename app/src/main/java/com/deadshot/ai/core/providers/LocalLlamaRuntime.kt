@@ -87,6 +87,9 @@ class LocalLlamaRuntime private constructor(context: Context) {
     val state: StateFlow<InferenceEngine.State>
         get() = engine.state
 
+    val loadProgress: StateFlow<Float>
+        get() = engine.loadProgress
+
     val isModelLoaded: Boolean
         get() = engine.state.value.isModelLoaded
 
@@ -374,23 +377,46 @@ class LocalLlamaRuntime private constructor(context: Context) {
         }
 
         if (engine.state.value.isModelLoaded) engine.cleanUp()
+        // A failed native load can leave the singleton in Error. Reset native resources before retrying.
+        if (engine.state.value is InferenceEngine.State.Error) engine.cleanUp()
 
         val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memoryInfo = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
         val activeAudioWorkers = if (AudioCaptureController.isActive) 1 else 0
-        val estimatedRequiredRam = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
-            modelBytes = model.length(),
-            contextTokens = LocalModelMemoryBudget.MAX_CONTEXT_TOKENS,
-            concurrentAudioWorkers = activeAudioWorkers
-        )
         require(!memoryInfo.lowMemory) {
             "Android has entered low-memory mode. Close unused apps and stop background workloads before loading the local text model."
         }
-        require(memoryInfo.availMem >= estimatedRequiredRam) {
-            "Not enough free RAM for the low-memory Qwen text profile: Android reports " +
-                "${memoryInfo.availMem / (1024L * 1024L)} MB available; about " +
-                "${estimatedRequiredRam / (1024L * 1024L)} MB is recommended. " +
-                "Close background apps, refresh RAM and retry. The local text model is the only model loaded here."
+
+        // Qwen2.5 gets the largest supported context admitted by the current RAM snapshot.
+        // Arbitrary imported GGUF models retain a conservative 4K native context ceiling.
+        val isPinnedQwen = selectedModelId == MODEL_ID_QWEN25
+        val selectedContextTokens = if (isPinnedQwen) {
+            LocalModelMemoryBudget.largestAdmissibleContextTokens(
+                availableRamBytes = memoryInfo.availMem,
+                modelBytes = model.length(),
+                concurrentAudioWorkers = activeAudioWorkers
+            )
+        } else {
+            val importedContext = LocalModelMemoryBudget.MAX_IMPORTED_CONTEXT_TOKENS
+            if (LocalModelMemoryBudget.canAdmit(
+                    availableRamBytes = memoryInfo.availMem,
+                    modelBytes = model.length(),
+                    contextTokens = importedContext,
+                    concurrentAudioWorkers = activeAudioWorkers
+                )
+            ) importedContext else 0
+        }
+        if (selectedContextTokens == 0) {
+            val minimumRequiredRam = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+                modelBytes = model.length(),
+                contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
+                concurrentAudioWorkers = activeAudioWorkers
+            )
+            throw IllegalStateException(
+                "Not enough free RAM for even the 2K local text profile. Android reports " +
+                    "${memoryInfo.availMem / (1024L * 1024L)} MB available; about " +
+                    "${minimumRequiredRam / (1024L * 1024L)} MB is required while preserving UI and skill reserves."
+            )
         }
 
         val initialized = withTimeout(90_000L) {
@@ -401,7 +427,10 @@ class LocalLlamaRuntime private constructor(context: Context) {
         if (initialized is InferenceEngine.State.Error) {
             throw IllegalStateException("Native llama.cpp initialization failed.", initialized.exception)
         }
-        engine.loadModel(model.absolutePath)
+        engine.loadModel(
+            model.absolutePath,
+            contextLengthOverride = if (isPinnedQwen) selectedContextTokens else 0
+        )
         val systemPrompt =
             "You are DEADSHOT, powered locally by Qwen2.5-1.5B-Instruct. You are the single Master Brain for this device. " +
                 "Answer in the user's language, including Bengali and English. Be accurate, admit uncertainty, and never claim an action was completed unless a verified tool result confirms it. " +
@@ -493,7 +522,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val KEY_MODEL_DISPLAY_NAME = "selected_model_display_name"
         private const val MODEL_FILE_NAME = "deadshot-local.gguf"
         private const val QWEN25_FILE_NAME = "qwen2.5-1.5b-instruct-q5_k_m.gguf"
-        private const val QWEN25_DOWNLOAD_URL = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q5_k_m.gguf"
+        private const val QWEN25_DOWNLOAD_URL = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q5_k_m.gguf"
         private const val QWEN25_SHA256 = "b46661073c18e5b56a41fa320975f866a00def1ff08feef4718e013258896f8c"
         private const val MINIMUM_QWEN25_SIZE_BYTES = 1_000L * 1024L * 1024L
         private const val MODEL_ID_QWEN25 = "qwen25"

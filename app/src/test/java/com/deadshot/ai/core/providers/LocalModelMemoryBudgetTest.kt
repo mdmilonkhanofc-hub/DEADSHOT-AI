@@ -7,7 +7,7 @@ import org.junit.Test
 
 class LocalModelMemoryBudgetTest {
     @Test
-    fun contextAndAudioWorkloadsIncreaseTheAdmissionBudget() {
+    fun q8ContextAndAudioWorkloadsIncreaseTheAdmissionBudget() {
         val modelBytes = 1_200L * 1024L * 1024L
         val base = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
             modelBytes = modelBytes,
@@ -19,28 +19,58 @@ class LocalModelMemoryBudgetTest {
             contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
             concurrentAudioWorkers = 1
         )
-        val largerContext = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+        val fullContext = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
             modelBytes = modelBytes,
             contextTokens = LocalModelMemoryBudget.MAX_CONTEXT_TOKENS,
             concurrentAudioWorkers = 0
         )
         assertEquals(24L * 1024L * 1024L, withAudio - base)
-        assertEquals(128L * 1024L * 1024L, largerContext - base)
+        assertEquals(480L * 1024L * 1024L, fullContext - base)
     }
 
     @Test
-    fun modelWorkingSetAndForegroundReserveAreIncluded() {
+    fun budgetIncludesModelWorkingSetUiAndOtherSkills() {
         val modelBytes = 1_000L * 1024L * 1024L
         val required = LocalModelMemoryBudget.requiredRamBytes(modelBytes)
         val expected = modelBytes + modelBytes / 16L +
             192L * 1024L * 1024L +
-            2_048L * 64L * 1024L +
-            96L * 1024L * 1024L
+            2_048L * 16L * 1024L +
+            96L * 1024L * 1024L +
+            384L * 1024L * 1024L
         assertEquals(expected, required)
     }
 
     @Test
-    fun canAdmitUsesCompleteMobilePressureBudget() {
+    fun choosesLargestContextThatFitsAndFallsBackSafely() {
+        val modelBytes = 1_200L * 1024L * 1024L
+        val atSixteenK = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = 16_384
+        )
+        val atThirtyTwoK = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = 32_768
+        )
+        assertEquals(
+            16_384,
+            LocalModelMemoryBudget.largestAdmissibleContextTokens(atSixteenK, modelBytes)
+        )
+        assertEquals(
+            16_384,
+            LocalModelMemoryBudget.largestAdmissibleContextTokens(atThirtyTwoK - 1, modelBytes)
+        )
+        val minimum = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS
+        )
+        assertEquals(
+            0,
+            LocalModelMemoryBudget.largestAdmissibleContextTokens(minimum - 1, modelBytes)
+        )
+    }
+
+    @Test
+    fun canAdmitUsesExactBoundary() {
         val modelBytes = 1_200L * 1024L * 1024L
         val required = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
             modelBytes = modelBytes,
