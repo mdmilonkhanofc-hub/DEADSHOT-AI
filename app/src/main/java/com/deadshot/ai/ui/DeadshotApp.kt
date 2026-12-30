@@ -3703,7 +3703,6 @@ private fun McpServerSettingsCard(
     onApprovedTools: (String) -> Unit,
     onReadOnlyTools: (String) -> Unit,
     onLowRiskTools: (String) -> Unit,
-    onPersonalData: (Boolean) -> Unit,
     onSaveAndConnect: () -> Unit,
     onConnect: (String) -> Unit,
     onDisable: (String) -> Unit,
@@ -3763,16 +3762,10 @@ private fun McpServerSettingsCard(
                 minLines = 1,
                 supportingText = { Text("Unclassified tools remain high-risk and require exact owner approval.") }
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = state.allowPersonalData, onCheckedChange = onPersonalData)
-                Column(Modifier.weight(1f)) {
-                    Text("Allow personal data transfer to this server")
-                    Text(
-                        "Separate consent per server. Confidential data is never sent.",
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-            }
+            Text(
+                "Owner-authorized conversation and project context may be shared with this enabled server through its exact tool allowlist. API keys remain in secure local storage; high-risk actions still require exact owner approval.",
+                style = MaterialTheme.typography.labelSmall
+            )
             Button(
                 onClick = onSaveAndConnect,
                 enabled = !state.busy && state.serverId.isNotBlank() && state.endpoint.isNotBlank() &&
@@ -3804,7 +3797,7 @@ private fun McpServerSettingsCard(
                             )
                         }
                         Text(
-                            "Approved: ${server.approvedToolIds.size} · Read-only: ${server.readOnlyToolIds.size} · Low-risk: ${server.lowRiskToolIds.size} · Personal data: ${server.allowPersonalData}",
+                            "Approved: ${server.approvedToolIds.size} · Read-only: ${server.readOnlyToolIds.size} · Low-risk: ${server.lowRiskToolIds.size}",
                             style = MaterialTheme.typography.labelSmall
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -4390,7 +4383,6 @@ private fun SettingsScreen(
                 onApprovedTools = mcpVm::setApprovedToolIds,
                 onReadOnlyTools = mcpVm::setReadOnlyToolIds,
                 onLowRiskTools = mcpVm::setLowRiskToolIds,
-                onPersonalData = mcpVm::setAllowPersonalData,
                 onSaveAndConnect = mcpVm::saveAndConnect,
                 onConnect = mcpVm::connect,
                 onDisable = mcpVm::disable,
