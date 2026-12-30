@@ -36,7 +36,7 @@ data class McpServerConfiguration(
         require(parsed.userInfo == null && parsed.query == null && parsed.ref == null) {
             "MCP endpoint must not embed credentials, query secrets or fragments."
         }
-        require(approvedToolIds.all { it.matches(Regex("[A-Za-z0-9_.:-]{1,128}")) })
+        require(approvedToolIds.all { it.matches(Regex("[A-Za-z0-9_.:-]+")) })
         require(readOnlyToolIds.all { it in approvedToolIds }) {
             "Read-only MCP tools must be a subset of the owner-approved tool allowlist."
         }
@@ -335,7 +335,9 @@ class McpStreamableHttpClient(
         val rpcId = if (notification) null else requestIds.incrementAndGet()
         val payload = JSONObject().put("jsonrpc", "2.0").put("method", method).put("params", params)
         if (rpcId != null) payload.put("id", rpcId)
-        val payloadBytes = payload.toString().toByteArray(StandardCharsets.UTF_8)
+        val payloadText = payload.toString()
+        McpRuntimeMemoryBudget.requireCharacters(payloadText.length.toLong(), "MCP request payload")
+        val payloadBytes = payloadText.toByteArray(StandardCharsets.UTF_8)
         McpRuntimeMemoryBudget.requireBytes(payloadBytes.size.toLong(), "MCP request payload")
         val connection = connection(token)
         try {
