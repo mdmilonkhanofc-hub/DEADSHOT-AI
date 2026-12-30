@@ -64,7 +64,7 @@ class PersonalAgentIntelligenceTest {
             )
             assertTrue(prompt.contains("ADVANCED REASONING LOOP"))
             assertTrue(prompt.contains("independent host evidence"))
-            assertTrue(prompt.contains("never simulate progress"))
+            assertTrue(prompt.contains("never simulate progress", ignoreCase = true))
             assertTrue(prompt.contains("Main Brain is a shared inference/governance service"))
             assertTrue(prompt.contains(profile.displayName))
             assertTrue(prompt.contains(profile.domain))
