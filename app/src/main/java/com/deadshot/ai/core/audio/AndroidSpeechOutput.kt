@@ -327,8 +327,18 @@ class AndroidSpeechOutput(
             return voices.firstOrNull { it.name == locked }
         }
         val preferredIndex = CharacterVoicePolicy.preferredVoiceIndex(characterId, voices.size)
-            ?: return null
-        val selected = voices[preferredIndex]
+        val selected = if (preferredIndex != null) {
+            voices[preferredIndex]
+        } else {
+            // Dynamic characters may use only surplus voices beyond the reserved
+            // built-in slots, and must claim one not already locked to another profile.
+            val firstDynamicSlot = CharacterVoicePolicy.requiredVoiceSlots().size
+            voices.drop(firstDynamicSlot).firstOrNull { candidate ->
+                !isVoiceClaimedByAnotherProfile(
+                    prefs, key, candidate.name, engine, locale.toLanguageTag()
+                )
+            } ?: return null
+        }
         if (isVoiceClaimedByAnotherProfile(prefs, key, selected.name, engine, locale.toLanguageTag())) {
             return null
         }
