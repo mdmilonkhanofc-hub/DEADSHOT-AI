@@ -152,5 +152,6 @@ Normal/Dark lead, পৃথক persona/context, ছয় Board member (N1–N3,
 10. Dual Character/Board Meeting existing source has not been re-accepted on this exact HEAD.
 11. Local Qwen3.5-2B RAM, Bengali/Banglish/English quality, tool planning, thermal and offline acceptance remain pending.
 12. Phase 1 and Phase 2 acceptance remain independent; Phase 3 remains blocked until both are accepted.
+13. Safe public-only response cache, speculative inference and universal parallel-result aggregation are not implemented; duplicate provider fan-out remains disabled by default to avoid unnecessary quota/cost.
 
 No test, build, CI, or physical-device success is claimed in this document.
