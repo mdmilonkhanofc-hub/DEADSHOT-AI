@@ -313,6 +313,13 @@ class AndroidSpeechOutput(
         locale: Locale,
         voiceProfileId: String
     ): Voice? {
+        val hasDedicatedSlot = CharacterVoicePolicy.hasDedicatedVoiceSlot(characterId)
+        val isDynamicAgent = CharacterVoicePolicy.isDynamicAgentCharacter(characterId)
+        if (!hasDedicatedSlot && !isDynamicAgent) return null
+        val reservedSlots = CharacterVoicePolicy.reservedVoiceSlotCount()
+        if (voices.size < reservedSlots) return null
+        if (isDynamicAgent && voices.size <= reservedSlots) return null
+
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val key = voiceProfileId + ".voice"
         val engineKey = voiceProfileId + ".engine"
@@ -330,10 +337,10 @@ class AndroidSpeechOutput(
         val selected = if (preferredIndex != null) {
             voices[preferredIndex]
         } else {
-            // Dynamic characters may use only surplus voices beyond the reserved
-            // built-in slots, and must claim one not already locked to another profile.
-            val firstDynamicSlot = CharacterVoicePolicy.requiredVoiceSlots().size
-            voices.drop(firstDynamicSlot).firstOrNull { candidate ->
+            // Only explicitly registered dynamic agents may claim surplus voices.
+            // Unassigned built-in specialist/debate profiles remain silent instead
+            // of consuming an agent's dedicated voice.
+            voices.drop(reservedSlots).firstOrNull { candidate ->
                 !isVoiceClaimedByAnotherProfile(
                     prefs, key, candidate.name, engine, locale.toLanguageTag()
                 )
