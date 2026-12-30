@@ -50,7 +50,7 @@ jobs:
       - name: Generate local model metadata without bundling GGUF files
         run: python tools/ci/bundle_model_assets.py --app-module app
       - name: Run local model manifest tests
-        run: python -m unittest tools.ci.test_bundle_model_assets -v
+        run: python -m unittest discover -s tools/ci -p 'test_bundle_model_assets.py' -v
       - name: Set up Python 3.12 for pinned audio model preprocessing
         uses: actions/setup-python@v5
         with:
