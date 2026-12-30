@@ -202,7 +202,7 @@ class UnifiedProviderConfiguration(context: Context) {
         const val GROQ_ID = "groq-shared"
         val GEMINI_SLOTS = listOf(
             GeminiSlotDefinition("gemini-slot-01", "Gemini 1", BrainGroup.GENERAL,
-                "General conversation, intent and planning", "gemini-3.7-flash"),
+                "General conversation, intent and planning", "gemini-helium"),
             GeminiSlotDefinition("gemini-slot-02", "Gemini 2", BrainGroup.REASONING_RESEARCH,
                 "Primary deep reasoning and research", "gemini-4-argon"),
             GeminiSlotDefinition("gemini-slot-03", "Gemini 3", BrainGroup.REASONING_RESEARCH,
