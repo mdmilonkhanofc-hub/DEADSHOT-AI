@@ -80,11 +80,11 @@ Gemini/Groq native stream interface আছে। Command planner visible prose s
 
 ## 4. Local Brain and device resource limits
 
-বর্তমান repository implementation Qwen3.5-2B GGUF profile ব্যবহার করে; এটি text-only। Model owner action ছাড়া download হয় না, partial download resumable, final file GGUF header ও SHA-256 যাচাইয়ের পরে install হয়।
+বর্তমান repository implementation Qwen3.5-2B GGUF profile ব্যবহার করে; এটি text-only। Model owner action ছাড়া download হয় না, partial download resumable, final file GGUF header ও SHA-256 যাচাইয়ের পরে install হয়। Installed model first local request-এ lazy-load হয়; Android ComponentCallbacks2 low-memory/background trim signal-এ model asynchronously unload করে।
 
 - RAM admission model size, working set, context, runtime, UI ও audio reserve ধরে হিসাব করে।
 - Context budget 2,048–4,096 token।
-- Local inference serialized; load/unload/inference একই engine mutex দিয়ে নিয়ন্ত্রিত।
+- Local inference serialized; load/unload/inference একই engine mutex দিয়ে নিয়ন্ত্রিত। Memory trim-এ unload বর্তমান inference শেষ হওয়ার পর lock নিয়ে চলে।
 - Model file maximum 1.5 GiB; import/download-এর পরে অন্তত 1 GiB free storage reserve রাখতে হয়।
 - 6 GB RAM Infinix target phone-এ প্রকৃত inference, peak PSS, thermal ও দীর্ঘ session acceptance এখনো সম্পন্ন হয়নি। বর্তমান RAM estimate device acceptance নয়।
 
