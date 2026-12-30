@@ -148,6 +148,7 @@ class BoardMeetingControllerTest {
         ))
         assertEquals("objective", created.activeAgendaItemId)
         assertTrue(created.completedAgendaItemIds.isEmpty())
+        controller.activate(id)
 
         val challenge = controller.advanceAgenda(id)
         assertEquals("challenge", challenge.activeAgendaItemId)
