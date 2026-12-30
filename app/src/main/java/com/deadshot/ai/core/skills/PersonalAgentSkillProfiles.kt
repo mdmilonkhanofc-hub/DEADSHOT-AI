@@ -56,38 +56,38 @@ internal object PersonalAgentSkillProfiles {
         connector(
             "personal_communications_planner", "Personal Communications Connector",
             "Place owner-requested calls, prepare or send messages, or access notifications through explicitly approved communication tools.",
-            "(?i)(^|[._:/-])(dial|call|sms|message|notification|contact)(?=$|[._:/-])", "send_sms"
+            "(?i)(^|[._:/-])(dial|call|sms|message|messages|notification|notifications|contact|contacts)(?=$|[._:/-])", "send_sms"
         ),
         connector(
             "personal_file_operations_planner", "Personal File & Document Connector",
             "Read, create, organise, move or update files only in storage locations explicitly shared with an approved connector.",
-            "(?i)(^|[._:/-])(file|document|drive|storage|folder|spreadsheet)(?=$|[._:/-])", "drive_list_files"
+            "(?i)(^|[._:/-])(file|files|document|documents|drive|storage|folder|folders|spreadsheet|spreadsheets)(?=$|[._:/-])", "drive_list_files"
         ),
         connector(
             "social_account_operations_planner", "Social Account & OAuth Connector",
             "Inspect and manage only social accounts authenticated through an owner-approved provider connection.",
-            "(?i)(^|[._:/-])(account|oauth|auth|profile|social|channel)(?=$|[._:/-])", "account_profile"
+            "(?i)(^|[._:/-])(account|accounts|oauth|auth|profile|profiles|social|channel|channels)(?=$|[._:/-])", "account_profile"
         ),
         connector(
             "social_publishing_planner", "Social Publishing Connector",
             "Publish or schedule owner-approved content through explicitly connected publishing providers.",
-            "(?i)(^|[._:/-])(publish|post|upload|schedule|content)(?=$|[._:/-])", "publish_post"
+            "(?i)(^|[._:/-])(publish|publishing|post|posts|upload|uploads|schedule|schedules|content)(?=$|[._:/-])", "publish_post"
         ),
         connector(
             "social_community_management_planner", "Community & Messaging Connector",
             "Read and manage comments, replies, inbox items and direct messages through owner-approved accounts.",
-            "(?i)(^|[._:/-])(comment|reply|direct_message|dm|inbox|moderation|message)(?=$|[._:/-])", "read_inbox"
+            "(?i)(^|[._:/-])(comment|comments|reply|replies|direct_message|direct_messages|dm|inbox|inboxes|moderation|message|messages)(?=$|[._:/-])", "read_inbox"
         ),
         connector(
             "social_audience_insights_planner", "Audience Analytics Connector",
             "Retrieve live audience and sentiment metrics only from explicitly connected analytics providers.",
-            "(?i)(^|[._:/-])(audience|analytics|insight|sentiment|metric|report)(?=$|[._:/-])", "audience_insights",
+            "(?i)(^|[._:/-])(audience|analytics|insight|insights|sentiment|metric|metrics|report|reports)(?=$|[._:/-])", "audience_insights",
             requiresApproval = false
         ),
         connector(
             "social_trend_monitoring_planner", "Trend & Competitor Monitoring Connector",
             "Retrieve current trends and competitor data through approved read-only research tools; one request is not continuous monitoring.",
-            "(?i)(^|[._:/-])(monitor|trend|competitor|feed|search|news)(?=$|[._:/-])", "competitor_trend",
+            "(?i)(^|[._:/-])(monitor|monitoring|trend|trends|competitor|competitors|feed|feeds|search|news)(?=$|[._:/-])", "competitor_trend",
             requiresApproval = false
         ),
         connector(
@@ -108,7 +108,7 @@ internal object PersonalAgentSkillProfiles {
         connector(
             "software_testing_planner", "Automated Testing Connector",
             "Run only the exact tests, builds, linters or CI workflows exposed by an owner-approved tool.",
-            "(?i)(^|[._:/-])(test|build|workflow|action|ci|lint|scan)(?=$|[._:/-])", "run_tests"
+            "(?i)(^|[._:/-])(test|tests|build|workflow|workflows|action|actions|ci|lint|scan|scans)(?=$|[._:/-])", "run_tests"
         ),
         connector(
             "devops_delivery_planner", "DevOps & Release Connector",
