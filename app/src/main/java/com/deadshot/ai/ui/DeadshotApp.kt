@@ -1375,12 +1375,17 @@ class ProviderSettingsViewModel(
             val started = System.nanoTime()
             try {
                 val response = runCatchingCancellable { provider.generate(request) }.getOrThrow().getOrThrow()
-                check(response.providerId == id && response.text.isNotBlank()) {
-                    "Provider identity or response validation failed."
+                check(
+                    response.providerId == id &&
+                        response.text.contains("DEADSHOT_PROVIDER_OK", ignoreCase = true)
+                ) {
+                    "Provider identity or response-token validation failed."
                 }
                 modelRouter.recordSuccess(
                     id,
-                    (System.nanoTime() - started).coerceAtLeast(0L) / 1_000_000L
+                    (System.nanoTime() - started).coerceAtLeast(0L) / 1_000_000L,
+                    response.inputTokens,
+                    response.outputTokens
                 )
                 mutableState.value = mutableState.value.copy(
                     providerHealth = modelRouter.providerHealthSnapshots(),
@@ -5298,6 +5303,9 @@ private fun UnifiedProviderControls(
                     enabled = keySaved && slot.enabled,
                     modifier = Modifier.weight(1f)
                 ) { Text("Test connection") }
+                Text("This test sends a small public request and may consume provider quota.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(
                     onClick = onResetProviderHealth,
                     enabled = health?.hardBlocked == true || health?.inCooldown == true
