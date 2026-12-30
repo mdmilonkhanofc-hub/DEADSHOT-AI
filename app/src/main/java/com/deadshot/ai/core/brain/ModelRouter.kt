@@ -18,11 +18,14 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
     }
 
     /** Returns the ready providers eligible for this exact group, modality and data scope. */
-    fun candidates(request: ModelRequest): List<ModelProvider> {
+    fun candidates(
+        request: ModelRequest,
+        purpose: ProviderPurpose = ProviderPurpose.PRIMARY
+    ): List<ModelProvider> {
         val snapshot = providers
         val group = request.group
         val eligible = snapshot.filter { provider ->
-            isEligible(request, provider, includeIndependentReview = false) &&
+            isEligible(request, provider, purpose) &&
                 (group == null || provider !is GroupAwareModelProvider ||
                     group in provider.supportedGroups)
         }
@@ -44,23 +47,24 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
     }
 
     /** Exact provider selection for explicit parallel subtask or independent-review work. */
-    fun providerFor(request: ModelRequest, providerId: String): ModelProvider? =
-        providers.firstOrNull { it.id == providerId && isEligible(
-            request, it, includeIndependentReview = true
-        ) }
+    fun providerFor(
+        request: ModelRequest,
+        providerId: String,
+        purpose: ProviderPurpose = ProviderPurpose.PRIMARY
+    ): ModelProvider? = providers.firstOrNull {
+        it.id == providerId && isEligible(request, it, purpose)
+    }
 
     private fun isEligible(
         request: ModelRequest,
         provider: ModelProvider,
-        includeIndependentReview: Boolean
+        purpose: ProviderPurpose
     ): Boolean {
         if (!provider.isReady) return false
         if (request.image != null && !provider.supportsImages) return false
         if (request.group != null && provider is GroupAwareModelProvider) {
             if (request.group !in provider.supportedGroups) return false
-            if (!includeIndependentReview && provider.purpose == ProviderPurpose.INDEPENDENT_REVIEW) {
-                return false
-            }
+            if (provider.purpose != purpose) return false
         }
         val modeAllowed = when (request.providerMode) {
             ProviderMode.LOCAL_ONLY -> provider.isLocal
