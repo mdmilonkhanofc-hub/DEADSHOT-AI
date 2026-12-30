@@ -293,6 +293,7 @@ class CommandDrivenWorkflowExecutor(
                 characterDirective.take(MAX_CHARACTER_DIRECTIVE_CHARS) + "\n\nOWNER REQUEST:\n" + command
             }
             if (onStream != null && !streamedVisibleText) {
+                pendingVisiblePrefix.setLength(0)
                 // Internal workflow markers/JSON are never shown to the user. If the first
                 // stream failed before visible prose, retry planning through the normal
                 // provider router; the failed slot/family has already been health-gated.
