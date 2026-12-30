@@ -105,8 +105,8 @@ import com.deadshot.ai.core.mcp.McpSecretProvider
 import com.deadshot.ai.core.mcp.McpCredentialId
 import com.deadshot.ai.core.skills.McpToolGatewaySkill
 import com.deadshot.ai.ui.McpServerSettingsViewModel
-import com.deadshot.ai.core.providers.OpenRouterFreeConfiguration
-import com.deadshot.ai.core.providers.OpenRouterFreeProvider
+import com.deadshot.ai.core.providers.OpenRouterConfiguration
+import com.deadshot.ai.core.providers.OpenRouterModelProvider
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.LocalLlamaProvider
 import com.deadshot.ai.core.device.LiveScreenShareSession
@@ -196,8 +196,8 @@ class AppContainer(context: Context) {
         }
     )
     val mcpServerManager = McpServerManager(mcpServerRegistry, mcpToolGateway, apiKeyVault)
-    val openRouterConfig = OpenRouterFreeConfiguration(context.applicationContext)
-    val openRouterProvider = OpenRouterFreeProvider(
+    val openRouterConfig = OpenRouterConfiguration(context.applicationContext)
+    val openRouterProvider = OpenRouterModelProvider(
         apiKey = { apiKeyVault.getForAdapter("openrouter") },
         configuration = openRouterConfig
     )
