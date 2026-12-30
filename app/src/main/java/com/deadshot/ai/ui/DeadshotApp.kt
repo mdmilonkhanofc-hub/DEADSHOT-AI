@@ -106,6 +106,8 @@ import com.deadshot.ai.core.motion.MotionState
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.security.ApiKeyVault
+import com.deadshot.ai.core.providers.UnifiedProviderConfiguration
+import com.deadshot.ai.core.providers.ProviderSlotSnapshot
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
@@ -1173,7 +1175,8 @@ data class ProviderUiState(
     val localModelLoaded: Boolean = false,
     val localModelName: String = "No local model",
     val localModelBusy: Boolean = false,
-    val localAvailableRamBytes: Long = 0L
+    val localAvailableRamBytes: Long = 0L,
+    val unifiedProviderSlots: List<ProviderSlotSnapshot> = emptyList()
 )
 
 class ProviderSettingsViewModel(
@@ -1181,11 +1184,19 @@ class ProviderSettingsViewModel(
     private val vault: ApiKeyVault,
     private val openRouter: com.deadshot.ai.core.providers.OpenRouterFreeProvider,
     private val openRouterConfig: com.deadshot.ai.core.providers.OpenRouterFreeConfiguration,
-    private val localRuntime: com.deadshot.ai.core.providers.LocalLlamaRuntime
+    private val localRuntime: com.deadshot.ai.core.providers.LocalLlamaRuntime,
+    private val unifiedProviderConfiguration: UnifiedProviderConfiguration
 ) : ViewModel() {
     private val appContext = context.applicationContext
 
-    val catalog = listOf(
+    val catalog = UnifiedProviderConfiguration.GEMINI_SLOTS.map { slot ->
+        ProviderEntry(slot.id, slot.label, "${slot.purpose} · ${slot.group.displayName}")
+    } + listOf(
+        ProviderEntry(
+            UnifiedProviderConfiguration.GROQ_ID,
+            "Groq · Shared fast provider",
+            "Shared across all four Groups. Select a current model ID before enabling the slot."
+        ),
         ProviderEntry("openrouter", "OpenRouter · Free models only",
             "Only verified \$0 :free model IDs are permitted. Paid fallback, tools and plugins are disabled.")
     )
@@ -1193,7 +1204,8 @@ class ProviderSettingsViewModel(
         ProviderUiState(
             openRouterEnabled = openRouterConfig.isEnabled(),
             allowPersonalData = openRouterConfig.allowPersonalData(),
-            allowImageDataTransfer = openRouterConfig.allowImageDataTransfer()
+            allowImageDataTransfer = openRouterConfig.allowImageDataTransfer(),
+            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots()
         )
     )
     val state = mutableState.asStateFlow()
@@ -1204,7 +1216,10 @@ class ProviderSettingsViewModel(
             try {
                 runCatchingCancellable { vault.listProviderIds() }
                     .onSuccess { ids ->
-                        mutableState.value = mutableState.value.copy(saved = ids)
+                        mutableState.value = mutableState.value.copy(
+                            saved = ids,
+                            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots()
+                        )
                     }
                     .onFailure { failure ->
                         mutableState.value = mutableState.value.copy(
@@ -1240,7 +1255,12 @@ class ProviderSettingsViewModel(
                     .onSuccess {
                         mutableState.value = mutableState.value.copy(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
-                            message = "API key encrypted local vault-এ রাখা হয়েছে। Inference remains gated by explicit enable and live free-quota verification."
+                            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+                            message = if (id == "openrouter") {
+                                "API key encrypted local vault-এ রাখা হয়েছে। OpenRouter-এর live free quota check ছাড়া inference চালু হবে না।"
+                            } else {
+                                "API key encrypted local vault-এ রাখা হয়েছে। Provider slot আলাদাভাবে enable এবং external billing/quota review acknowledge না করা পর্যন্ত inference বন্ধ থাকবে।"
+                            }
                         )
                         if (id == "openrouter" && openRouterConfig.isEnabled()) {
                             refreshOpenRouterStatusNow()
@@ -1268,9 +1288,16 @@ class ProviderSettingsViewModel(
                             openRouterConfig.setEnabled(false)
                             openRouterConfig.setAllowPersonalData(false)
                             openRouterConfig.setAllowImageDataTransfer(false)
+                        } else if (id == UnifiedProviderConfiguration.GROQ_ID ||
+                            UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
+                            unifiedProviderConfiguration.setEnabled(id, false)
+                            unifiedProviderConfiguration.setAllowPersonalData(id, false)
+                            unifiedProviderConfiguration.setAllowImageData(id, false)
+                            unifiedProviderConfiguration.setSpendPolicyAcknowledgement(id, false)
                         }
                         mutableState.value = ProviderUiState(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
+                            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
                             openRouterEnabled = false,
                             allowPersonalData = false,
                             allowImageDataTransfer = false,
@@ -1286,6 +1313,105 @@ class ProviderSettingsViewModel(
             } finally {
                 mutableState.value = mutableState.value.copy(busyId = null)
             }
+        }
+    }
+
+    private fun refreshUnifiedProviderSnapshots(message: String? = null) {
+        mutableState.value = mutableState.value.copy(
+            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+            message = message ?: mutableState.value.message
+        )
+    }
+
+    fun setUnifiedProviderModel(id: String, modelId: String) {
+        try {
+            unifiedProviderConfiguration.setModelId(id, modelId)
+            refreshUnifiedProviderSnapshots("Model selection saved for $id. Provider enablement is unchanged.")
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                message = failure.message ?: "Provider model could not be saved."
+            )
+        }
+    }
+
+    fun setUnifiedProviderLabels(id: String, account: String, project: String) {
+        try {
+            unifiedProviderConfiguration.setAccountLabel(id, account)
+            unifiedProviderConfiguration.setProjectLabel(id, project)
+            refreshUnifiedProviderSnapshots("Account/project labels saved. These labels are not verified account identity.")
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                message = failure.message ?: "Provider labels could not be saved."
+            )
+        }
+    }
+
+    fun setUnifiedProviderPersonalData(id: String, allowed: Boolean) {
+        try {
+            unifiedProviderConfiguration.setAllowPersonalData(id, allowed)
+            refreshUnifiedProviderSnapshots(
+                if (allowed) "Owner opt-in enabled for personal-data transfer to $id."
+                else "Personal-data transfer disabled for $id."
+            )
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                message = failure.message ?: "Privacy setting could not be saved."
+            )
+        }
+    }
+
+    fun setUnifiedProviderImageData(id: String, allowed: Boolean) {
+        try {
+            unifiedProviderConfiguration.setAllowImageData(id, allowed)
+            refreshUnifiedProviderSnapshots(
+                if (allowed) "Image transfer owner opt-in enabled for $id."
+                else "Image transfer disabled for $id."
+            )
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                message = failure.message ?: "Image privacy setting could not be saved."
+            )
+        }
+    }
+
+    fun setUnifiedProviderSpendAcknowledgement(id: String, acknowledged: Boolean) {
+        try {
+            unifiedProviderConfiguration.setSpendPolicyAcknowledgement(id, acknowledged)
+            if (!acknowledged) unifiedProviderConfiguration.setEnabled(id, false)
+            refreshUnifiedProviderSnapshots(
+                if (acknowledged) {
+                    "External provider billing/quota review acknowledged. This is not a guaranteed spend cap."
+                } else {
+                    "Spend-policy acknowledgement removed; provider inference disabled."
+                }
+            )
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                message = failure.message ?: "Spend policy could not be saved."
+            )
+        }
+    }
+
+    fun setUnifiedProviderEnabled(id: String, enabled: Boolean) {
+        try {
+            if (enabled) {
+                check(id in mutableState.value.saved) {
+                    "Save this provider's API key in the encrypted vault first."
+                }
+                check(unifiedProviderConfiguration.hasSpendPolicyAcknowledgement(id)) {
+                    "Review the external account/project billing and quota settings before enabling this slot."
+                }
+                check(unifiedProviderConfiguration.modelId(id).isNotBlank()) {
+                    "Choose a valid model ID before enabling this slot."
+                }
+            }
+            unifiedProviderConfiguration.setEnabled(id, enabled)
+            refreshUnifiedProviderSnapshots(
+                if (enabled) "$id enabled. A successful live request is still needed to verify provider connectivity."
+                else "$id disabled."
+            )
+        } catch (failure: Exception) {
+            refreshUnifiedProviderSnapshots(failure.message ?: "Provider state could not be changed.")
         }
     }
 
