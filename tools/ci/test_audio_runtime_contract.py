@@ -3,7 +3,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / "source-overlay" / "app" / "src" / "main"
+APP = ROOT / "app" / "src" / "main"
 
 
 class AudioRuntimeContractTests(unittest.TestCase):
@@ -108,8 +108,8 @@ class AudioRuntimeContractTests(unittest.TestCase):
         self.assertIn("MAX_RETAINED_EVENTS", ui_store)
 
     def test_orb_exposes_distinct_state_profiles(self):
-        orb = (ROOT / "source-overlay/app/src/main/java/com/deadshot/ai/DeadshotOrb.kt").read_text(encoding="utf-8")
-        tests = (ROOT / "source-overlay/app/src/test/java/com/deadshot/ai/DeadshotOrbMotionTest.kt").read_text(encoding="utf-8")
+        orb = (ROOT / "app/src/main/java/com/deadshot/ai/DeadshotOrb.kt").read_text(encoding="utf-8")
+        tests = (ROOT / "app/src/test/java/com/deadshot/ai/DeadshotOrbMotionTest.kt").read_text(encoding="utf-8")
         for state in ("LISTEN", "THINK", "SPEAK", "ERROR"):
             self.assertIn(state, orb)
         self.assertIn("DeadshotOrbMotionTest", tests)
