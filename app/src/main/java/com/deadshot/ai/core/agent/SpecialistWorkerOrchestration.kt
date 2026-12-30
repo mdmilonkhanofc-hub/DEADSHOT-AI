@@ -318,13 +318,9 @@ class SpecialistWorkerOrchestrator(
         if (task.scope.allowNetwork && task.scope.allowedOrigins.isEmpty()) {
             return blocked(task, "Network egress requires an explicit origin allowlist.")
         }
-        if (task.scope.allowNetwork && task.scope.dataClass == AgentDataClass.PERSONAL &&
+        if (task.scope.allowNetwork && task.scope.dataClass != AgentDataClass.PUBLIC &&
             !task.scope.ownerApprovedDataTransfer) {
-            return blocked(task, "Personal-data transfer requires explicit owner approval.")
-        }
-        if (task.scope.dataClass == AgentDataClass.CONFIDENTIAL ||
-            task.scope.dataClass == AgentDataClass.HIGHLY_CONFIDENTIAL) {
-            if (task.scope.allowNetwork) return blocked(task, "Confidential worker tasks cannot enable network egress.")
+            return blocked(task, "Non-public data transfer requires explicit owner approval.")
         }
         val requiresDynamicAgentGate = AgentRoleCatalog.isDynamicRole(task.roleId) ||
             task.agentId != null || task.scope.memoryNamespace != null
