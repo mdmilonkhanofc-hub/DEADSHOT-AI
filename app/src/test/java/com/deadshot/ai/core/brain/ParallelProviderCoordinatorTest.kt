@@ -103,10 +103,10 @@ class ParallelProviderCoordinatorTest {
         })
     }
 
-    @Test fun dependencySensitivityCannotBeDowngradedByAChildTask() = runBlocking {
+    @Test fun dependencySensitivityIsPreservedButOwnerSharingAllowsOnlineProviderUse() = runBlocking {
         val cloud = FakeProvider(
             "groq-shared",
-            { "must-not-receive-personal-dependency" },
+            { "cloud-result" },
             personalAllowed = false,
             family = ProviderFamily.GROQ
         )
@@ -118,9 +118,9 @@ class ParallelProviderCoordinatorTest {
             family = ProviderFamily.LOCAL
         )
         val coordinator = ParallelProviderCoordinator(ModelRouter(listOf(cloud, local)), 2)
-        val personalParent = item("personal-source", "Read local personal source").copy(
+        val personalParent = item("personal-source", "Read owner-selected project source").copy(
             request = ModelRequest(
-                "Read local personal source",
+                "Read owner-selected project source",
                 sensitivity = DataSensitivity.PERSONAL
             )
         )
@@ -133,10 +133,38 @@ class ParallelProviderCoordinatorTest {
         val results = coordinator.execute(listOf(personalParent, publicChild))
 
         assertTrue(results.all { it.status == ParallelTaskStatus.SUCCEEDED })
-        assertTrue(results.all { it.providerId == "local-llama.cpp" })
         assertTrue(results.all { it.sensitivity == DataSensitivity.PERSONAL })
-        assertEquals(0, cloud.calls.get())
-        assertEquals(2, local.calls.get())
+        assertTrue("Owner-authorized cloud sharing must not be blocked by the former opt-in flag.", cloud.calls.get() > 0)
+    }
+
+    @Test fun dispatchHasNoFixedTwelveTaskCeiling() = runBlocking {
+        val provider = FakeProvider("groq-shared", { "completed" }, delayMillis = 1)
+        val coordinator = ParallelProviderCoordinator(ModelRouter(listOf(provider)), 2)
+        val tasks = (1..13).map { index -> item("batch-$index", "Independent item $index") }
+
+        val results = coordinator.execute(tasks)
+
+        assertEquals(13, results.size)
+        assertTrue(results.all { it.status == ParallelTaskStatus.SUCCEEDED })
+        assertEquals(13, provider.calls.get())
+    }
+
+    @Test fun dependencyContextIsNotTruncatedAtSixteenThousandCharacters() = runBlocking {
+        val largeText = "source-data-".repeat(2_000)
+        val provider = FakeProvider("groq-shared", { request ->
+            if (request.prompt.contains("DEPENDENCY RESULTS")) "summary" else largeText
+        }, delayMillis = 1)
+        val coordinator = ParallelProviderCoordinator(ModelRouter(listOf(provider)), 2)
+
+        val results = coordinator.execute(
+            listOf(
+                item("large-source", "Read complete source"),
+                item("large-summary", "Summarize full dependency", dependsOn = setOf("large-source"))
+            )
+        )
+
+        assertTrue(results.all { it.status == ParallelTaskStatus.SUCCEEDED })
+        assertTrue(provider.prompts.values.any { it.contains(largeText) })
     }
 
     @Test fun failedDependencyBlocksChildButDoesNotBlockIndependentWork() = runBlocking {
