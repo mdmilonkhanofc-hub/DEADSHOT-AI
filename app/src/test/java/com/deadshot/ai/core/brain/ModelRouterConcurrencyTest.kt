@@ -1,14 +1,36 @@
 package com.deadshot.ai.core.brain
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
 class ModelRouterConcurrencyTest {
+    @Test fun sharedInFlightCountIncludesQueuedProviderRequestsAndReleasesOnCompletion() = runBlocking {
+        val router = ModelRouter(emptyList())
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val job = async {
+            router.withProviderPermit("provider-one") {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+
+        entered.await()
+        assertEquals(1, router.inFlightCount("provider-one"))
+        assertEquals(0, router.inFlightCount("provider-two"))
+
+        release.complete(Unit)
+        job.await()
+        assertEquals(0, router.inFlightCount("provider-one"))
+    }
+
     @Test fun sharedLimiterCapsAllCallersAtSixAndSerializesEachProvider() = runBlocking {
         val router = ModelRouter(emptyList())
         val active = AtomicInteger(0)
