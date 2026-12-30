@@ -51,18 +51,19 @@ class CharacterVoicePolicyTest {
 
     @Test fun theSixBoardAgentsEachOwnExactlyOneOfTheSixAgentVoiceSlots() {
         val expectedAgentSlots = linkedMapOf(
-            "normal_n1" to 2,
-            "normal_n2" to 3,
-            "normal_n3" to 4,
-            "dark_d1" to 5,
-            "dark_d2" to 6,
-            "dark_d3" to 7
+            "normal_n1" to ("voice.bn-BD.normal.n1" to 2),
+            "normal_n2" to ("voice.bn-BD.normal.n2" to 3),
+            "normal_n3" to ("voice.bn-BD.normal.n3" to 4),
+            "dark_d1" to ("voice.bn-BD.dark.d1" to 5),
+            "dark_d2" to ("voice.bn-BD.dark.d2" to 6),
+            "dark_d3" to ("voice.bn-BD.dark.d3" to 7)
         )
         val profiles = CharacterRegistry.builtIns().associateBy { it.characterId }
         assertEquals(6, expectedAgentSlots.size)
-        expectedAgentSlots.forEach { (agentId, slot) ->
+        expectedAgentSlots.forEach { (agentId, expected) ->
+            val (voiceProfileId, slot) = expected
             val profile = requireNotNull(profiles[agentId])
-            assertEquals("voice.bn-BD.$agentId", profile.voiceProfileId)
+            assertEquals(voiceProfileId, profile.voiceProfileId)
             assertEquals(slot, CharacterVoicePolicy.preferredVoiceIndex(agentId, 8))
             assertTrue(CharacterVoicePolicy.hasDedicatedVoiceSlot(agentId))
         }
