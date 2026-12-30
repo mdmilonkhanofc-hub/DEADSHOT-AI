@@ -307,16 +307,27 @@ class WorkflowOrchestrator(
                 continue
             }
 
-            prepared.forEach { (step, _) ->
+            // Only adapters that explicitly declare parallel safety may share a wave.
+            // If none opt in, execute one step at a time to avoid cross-Skill resource races.
+            val parallelSafe = prepared.filter { (step, _) ->
+                taskOrchestrator.isParallelExecutionSafe(step.skillId)
+            }
+            val executionBatch = if (parallelSafe.isNotEmpty()) parallelSafe else listOf(prepared.first())
+
+            executionBatch.forEach { (step, _) ->
                 onStep(
                     WorkflowStepResult(
                         step.id, step.skillId, WorkflowStepStatus.RUNNING,
-                        "Executing independent skill step in a bounded parallel wave."
+                        if (parallelSafe.isNotEmpty()) {
+                            "Executing explicitly parallel-safe independent Skill step."
+                        } else {
+                            "Executing Skill step sequentially; adapter has not declared parallel safety."
+                        }
                     )
                 )
             }
             val taskResults = coroutineScope {
-                prepared.map { (step, task) ->
+                executionBatch.map { (step, task) ->
                     async {
                         taskOrchestrator.execute(
                             task,
@@ -325,13 +336,13 @@ class WorkflowOrchestrator(
                     }
                 }.awaitAll()
             }
-            prepared.zip(taskResults).forEach { (entry, taskResult) ->
+            executionBatch.zip(taskResults).forEach { (entry, taskResult) ->
                 val completed = toStepResult(entry.first, taskResult)
                 results[entry.first.id] = completed
                 onStep(completed)
                 if (completed.status == WorkflowStepStatus.NEEDS_APPROVAL) pausedForApproval = true
             }
-            val executedIds = prepared.map { it.first.id }.toSet()
+            val executedIds = executionBatch.map { it.first.id }.toSet()
             remaining.removeAll { it.id in executedIds }
         }
 
