@@ -103,6 +103,9 @@ jobs:
       - name: Run JVM unit tests
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:testDebugUnitTest
 
+      - name: Run Android Lint
+        run: ./gradlew --no-daemon --stacktrace --console=plain :app:lintDebug
+
       - name: Generate and validate debug APK checksum
         if: steps.assemble_debug_apk.outcome == 'success'
         shell: bash
@@ -132,6 +135,8 @@ jobs:
           path: |
             app/build/reports/tests/testDebugUnitTest/**
             app/build/test-results/testDebugUnitTest/**
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
           if-no-files-found: warn
           retention-days: 14
 
