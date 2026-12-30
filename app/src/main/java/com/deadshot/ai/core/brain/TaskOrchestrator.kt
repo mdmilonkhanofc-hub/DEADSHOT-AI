@@ -90,9 +90,6 @@ class TaskOrchestrator(
         if (task.instruction.isBlank()) {
             return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task instruction is empty.")
         }
-        if (task.instruction.length > MAX_INSTRUCTION_CHARS) {
-            return BrainTaskResult(task.id, TaskStatus.BLOCKED, "Task instruction exceeds the supported size limit.")
-        }
         if (dynamicSkillGate?.isManaged(task.skillId) == true &&
             !dynamicSkillGate.isActive(task.skillId)) {
             return BrainTaskResult(
@@ -224,6 +221,5 @@ class TaskOrchestrator(
 
     private companion object {
         const val MAX_CONCURRENT_SKILL_EXECUTIONS = 3
-        const val MAX_INSTRUCTION_CHARS = 16_000
     }
 }
