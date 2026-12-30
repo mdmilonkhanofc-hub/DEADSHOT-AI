@@ -277,7 +277,7 @@ This work is a source-level implementation increment. The acceptance register re
 
 **Working branch:** `work/phase-1-2-gap-closure`  
 **Canonical integration target:** `execution/three-phase-plan`  
-**Latest implementation source snapshot:** `123c9a0f7e5d3b2a1c8e6f4d9b0a7c2e5f1d8a6b` (30 Dec 2026; new Brain/provider/skill safety code is present; build/test/device acceptance pending).
+**Latest implementation source snapshot:** `095d8d23bfca1fd97fd60dfd4362af024d9d8fe3` (30 Dec 2026; new Brain/provider/skill safety code is present; build/test/device acceptance pending).
 
 - Failed/blocked/timed-out skill results or result-count mismatch keep the agenda item open and create unresolved/disagreement records.
 - Owner instructions over 8,000 characters or rendered worker prompts over 12,000 characters are rejected; no silent truncation.
