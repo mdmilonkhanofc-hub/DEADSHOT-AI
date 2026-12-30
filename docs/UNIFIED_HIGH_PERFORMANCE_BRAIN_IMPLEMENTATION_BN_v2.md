@@ -94,7 +94,7 @@ Gemini/Groq native stream interface আছে। Command planner visible prose s
 
 `DynamicSkillRegistry` encrypted manifest lifecycle রাখে: REGISTERED → NEEDS_SETUP / PENDING_OWNER_APPROVAL → ACTIVE, এবং SUSPENDED/RETIRED। ACTIVE হওয়ার জন্য compiled host adapter, independent verifier identity/version, dependency readiness, health check এবং প্রয়োজনীয় owner approval আবশ্যক। Model-generated script বা arbitrary executable code register/execute করা যায় না।
 
-Dynamic Skill-এর `groupAffinity`, capabilities, permission IDs, sensitivity, offline behavior, dependencies, resource budget ও verification contract থাকে। Group affinity manifest-এ সংরক্ষিত; সব future adapter-এ এই affinity routing বাধ্যতামূলকভাবে propagate করা এখনো end-to-end acceptance-এর বিষয়।
+Dynamic Skill-এর `groupAffinity`, capabilities, permission IDs, sensitivity, offline behavior, dependencies, resource budget ও verification contract থাকে। `TaskOrchestrator` manifest-এর minimum sensitivity অনুযায়ী BrainTask-এর sensitivity upgrade করে; downstream model-backed adapter-কে সেই effective sensitivity মানতে হবে। Group affinity manifest-এ সংরক্ষিত; সব future adapter-এ affinity routing বাধ্যতামূলকভাবে propagate করা এখনো end-to-end acceptance-এর বিষয়।
 
 ### Existing Skills and Specialists
 
