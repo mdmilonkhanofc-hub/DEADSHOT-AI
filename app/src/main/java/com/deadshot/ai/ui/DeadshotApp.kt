@@ -4903,7 +4903,7 @@ private fun SettingsScreen(
                                 "Offline Bengali TTS voices: " + audioState.banglaOfflineVoices.joinToString()
                             audioState.banglaOfflineVoices.isNotEmpty() ->
                                 "Offline Bengali TTS voices: " + audioState.banglaOfflineVoices.joinToString() +
-                                    ". ১৮টি built-in character-এর স্বতন্ত্র timbre নিশ্চিত করতে ১৮টি আলাদা offline Bengali voice দরকার। কম থাকলে voice slot না-পাওয়া character-কে অন্যের voice দেওয়া হবে না।"
+                                    ". আটটি আলাদা offline Bangla voice দরকার: Normal, Dark এবং ছয় agent (N1/N2/N3, D1/D2/D3)। আটটির কম থাকলে কোনো agent অন্য agent-এর voice পাবে না। Android TTS settings থেকে আরও Bengali offline voice install করুন।"
                             else ->
                                 "Offline Bengali TTS voice পাওয়া যায়নি। Android Text-to-Speech settings-এ Bengali offline voice install করুন।"
                         },
