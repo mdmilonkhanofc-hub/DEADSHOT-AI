@@ -7,9 +7,21 @@ on:
   push:
     branches:
       - main
+    paths:
+      - "gradlew"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "app/**"
+      - "tools/**"
   pull_request:
     branches:
       - main
+    paths:
+      - "gradlew"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "app/**"
+      - "tools/**"
 
 permissions:
   contents: read
