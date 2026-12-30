@@ -46,7 +46,9 @@ data class DynamicSkillManifest(
     val resourceBudget: SkillResourceBudget = SkillResourceBudget(),
     val verificationContract: String,
     val requiresOwnerApprovalAtActivation: Boolean = true,
-    val requiresOwnerApprovalPerExecution: Boolean = false
+    val requiresOwnerApprovalPerExecution: Boolean = false,
+    /** Must be owner-reviewed and adapter-opted-in before this Skill may share a parallel wave. */
+    val parallelExecutionSafe: Boolean = false
 )
 
 data class DynamicSkillRecord(
@@ -272,6 +274,10 @@ class DynamicSkillRegistry(
     override fun requiredSensitivity(skillId: String): DataSensitivity? =
         records[skillId]?.manifest?.dataSensitivity
 
+    @Synchronized
+    override fun supportsConcurrentExecution(skillId: String): Boolean =
+        records[skillId]?.manifest?.parallelExecutionSafe == true
+
     /**
      * A health check may suspend while an owner suspends or retires the Skill.
      * Never let a stale activation result overwrite that newer lifecycle decision.
@@ -366,6 +372,7 @@ class DynamicSkillRegistry(
             .put("verificationContract", m.verificationContract)
             .put("requiresOwnerApprovalAtActivation", m.requiresOwnerApprovalAtActivation)
             .put("requiresOwnerApprovalPerExecution", m.requiresOwnerApprovalPerExecution)
+            .put("parallelExecutionSafe", m.parallelExecutionSafe)
             .put("state", record.state.name)
             .put("stateReason", record.stateReason)
             .put("updatedAtEpochMillis", record.updatedAtEpochMillis)
@@ -397,7 +404,8 @@ class DynamicSkillRegistry(
             ),
             verificationContract = json.getString("verificationContract"),
             requiresOwnerApprovalAtActivation = json.optBoolean("requiresOwnerApprovalAtActivation", true),
-            requiresOwnerApprovalPerExecution = json.optBoolean("requiresOwnerApprovalPerExecution", false)
+            requiresOwnerApprovalPerExecution = json.optBoolean("requiresOwnerApprovalPerExecution", false),
+            parallelExecutionSafe = json.optBoolean("parallelExecutionSafe", false)
         )
         validateManifest(manifest)
         return DynamicSkillRecord(
@@ -433,4 +441,6 @@ interface DynamicSkillExecutionGate {
     fun requiresOwnerApprovalPerExecution(skillId: String): Boolean
     /** Minimum sensitivity declared by the Skill manifest; null for unmanaged/native Skills. */
     fun requiredSensitivity(skillId: String): DataSensitivity? = null
+    /** Dynamic Skills must explicitly declare parallel safety in their owner-approved manifest. */
+    fun supportsConcurrentExecution(skillId: String): Boolean = false
 }
