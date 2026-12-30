@@ -313,6 +313,17 @@ class SpecialistWorkerOrchestrator(
         if (adapter.requiredEngineId !in task.scope.allowedEngineIds) {
             return blocked(task, "Required engine is outside this task's allowlist.")
         }
+        if (task.scope.allowNetwork && task.scope.allowedOrigins.isEmpty()) {
+            return blocked(task, "Network egress requires an explicit origin allowlist.")
+        }
+        if (task.scope.allowNetwork && task.scope.dataClass == AgentDataClass.PERSONAL &&
+            !task.scope.ownerApprovedDataTransfer) {
+            return blocked(task, "Personal-data transfer requires explicit owner approval.")
+        }
+        if (task.scope.dataClass == AgentDataClass.CONFIDENTIAL ||
+            task.scope.dataClass == AgentDataClass.HIGHLY_CONFIDENTIAL) {
+            if (task.scope.allowNetwork) return blocked(task, "Confidential worker tasks cannot enable network egress.")
+        }
         val requiresDynamicAgentGate = AgentRoleCatalog.isDynamicRole(task.roleId) ||
             task.agentId != null || task.scope.memoryNamespace != null
         val agentGate = if (requiresDynamicAgentGate) {
@@ -325,17 +336,6 @@ class SpecialistWorkerOrchestrator(
             if (!agentGate.acquireTaskPermit(task)) {
                 return blocked(task, "Dynamic agent is suspended or its per-agent execution budget is exhausted.")
             }
-        }
-        if (task.scope.allowNetwork && task.scope.allowedOrigins.isEmpty()) {
-            return blocked(task, "Network egress requires an explicit origin allowlist.")
-        }
-        if (task.scope.allowNetwork && task.scope.dataClass == AgentDataClass.PERSONAL &&
-            !task.scope.ownerApprovedDataTransfer) {
-            return blocked(task, "Personal-data transfer requires explicit owner approval.")
-        }
-        if (task.scope.dataClass == AgentDataClass.CONFIDENTIAL ||
-            task.scope.dataClass == AgentDataClass.HIGHLY_CONFIDENTIAL) {
-            if (task.scope.allowNetwork) return blocked(task, "Confidential worker tasks cannot enable network egress.")
         }
         return try {
             val completed = withTimeoutOrNull(task.timeoutMillis) {
