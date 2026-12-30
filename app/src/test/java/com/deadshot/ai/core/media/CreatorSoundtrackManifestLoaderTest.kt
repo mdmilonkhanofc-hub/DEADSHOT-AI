@@ -3,6 +3,7 @@ package com.deadshot.ai.core.media
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -14,6 +15,19 @@ import java.security.MessageDigest
 
 class CreatorSoundtrackManifestLoaderTest {
     @get:Rule val temporary = TemporaryFolder()
+
+    @Test
+    fun acceptsStemLengthsAboveFormerOneGiBApplicationCeiling() {
+        val largerThanFormerLimit = 1_073_741_825L
+        assertTrue(
+            CreatorSoundtrackManifestLoader.hasConsistentStemLength(
+                largerThanFormerLimit,
+                largerThanFormerLimit
+            )
+        )
+        assertFalse(CreatorSoundtrackManifestLoader.hasConsistentStemLength(0L, 0L))
+        assertFalse(CreatorSoundtrackManifestLoader.hasConsistentStemLength(largerThanFormerLimit, largerThanFormerLimit - 1L))
+    }
 
     @Test
     fun loadsOnlyOwnerApprovedHashVerifiedPcmStems() {
