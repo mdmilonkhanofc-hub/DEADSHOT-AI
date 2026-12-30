@@ -41,7 +41,7 @@ class CreatorTimelineEditorSkill(
         val projectId = PROJECT_ID.find(task.instruction)?.groupValues?.get(1)
             ?: throw IllegalArgumentException("WORKFLOW must contain a safe Creator project ID.")
         val operation = OPERATION.find(task.instruction)?.groupValues?.get(1)
-            ?: throw IllegalArgumentException("TIMELINE_OPERATION must be inspect or apply.")
+            ?: throw IllegalArgumentException("TIMELINE_OPERATION must be inspect, apply, or approve_preview.")
         val project = requireNotNull(timelineStore.load(projectId)) {
             "Encrypted timeline does not exist for project $projectId."
         }
@@ -102,7 +102,7 @@ class CreatorTimelineEditorSkill(
                     "track=${clip.track.name} | treatment=${clip.visualTreatment?.name} | beats=${clip.beatIds.joinToString(",")}"
             )
         }
-        appendLine("Use TIMELINE_OPERATION: apply with the exact Timeline SHA-256 above and TIMELINE_EDITS_JSON.")
+        appendLine("Use TIMELINE_OPERATION: apply with TIMELINE_EDITS_JSON, or approve_preview with exact preview/timeline hashes after explicit host approval.")
     }
 
     /**
@@ -115,7 +115,7 @@ class CreatorTimelineEditorSkill(
         currentHash: String,
         instruction: String
     ): String {
-        require(task.requiresApproval && task.ownerApproved) {
+        require(task.ownerApproved) {
             "Preview approval is locked: the host must obtain explicit owner confirmation for this exact task."
         }
         val expectedTimeline = EXPECTED_HASH.find(instruction)?.groupValues?.get(1)
