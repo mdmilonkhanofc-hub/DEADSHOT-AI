@@ -32,7 +32,7 @@ class TaskOrchestratorVerificationTest {
         val result = TaskOrchestrator(registry, dynamicSkillGate = gate)
             .execute(task().copy(sensitivity = DataSensitivity.PUBLIC))
 
-        assertEquals(TaskStatus.SUCCEEDED_UNVERIFIED, result.status)
+        assertEquals(TaskStatus.FAILED, result.status) // Dynamic Skills must also provide an independent verifier.
         assertEquals(DataSensitivity.CONFIDENTIAL, observedSensitivity)
     }
 
