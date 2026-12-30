@@ -4,7 +4,7 @@
 
 ## Canonical repository
 
-This is the primary project repository: **[`mdmilonkhanofc-hub/DEADSHOT-AI`](https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI)**. The `main` branch is the canonical integration target. The consolidated implementation and verification work is currently carried on `release/deadshot-finalization`; the complete source tree is promoted to `main` only after the same-head CI gate is reviewed.
+This is the primary project repository: **[`mdmilonkhanofc-hub/DEADSHOT-AI`](https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI)**. The `main` branch is the canonical integration target. The consolidated implementation and verification work is currently carried on `integration/all-features-2026-12-30` (PR #12, not merged); the complete source tree is promoted to `main` only after the exact-head CI and review gates pass.
 
 This is an implemented Android project, **not a bootstrap-only repository**. The source, Gradle build, tests, CI workflow and project documentation are present in the implementation branch.
 
@@ -22,7 +22,7 @@ The consolidated source contains:
 
 - **22 specialist roles** with canonical role-to-Skill-to-engine bindings.
 - **26 professional Skill profiles**: 23 are integrated in source but not target-device verified; 3 are model-assisted text-only profiles. A profile or catalog entry is not proof of end-to-end capability.
-- **One online-first provider pool** with five independently configured Gemini slots and one shared Groq slot, plus an on-device Local Brain. Provider availability depends on a saved credential, enabled slot, provider/model capability, account permissions, connectivity and provider-side quota/billing.
+- **One online-first provider pool** with five independently configured Gemini slots, one shared Groq slot, an optional account-catalogue-based OpenRouter adapter, and an on-device Local Brain. Provider availability depends on a saved credential, enabled slot, provider/model capability, account permissions, connectivity and provider-side quota/billing.
 - **Six Board members** (Normal N1–N3 and Dark D1–D3), distinct character/persona/speaker identities, owner-chaired meeting state, evidence references, encrypted persistence and verifier-gated minutes.
 - **Eight preferred offline TTS voice slots**. Actual Bangla voice availability and distinct audible timbres depend on Android's installed TTS voices and have not been accepted on the target phone.
 - **Debate sessions** with Normal/Dark participants, evidence-bound review and explicit persisted stop/pause/resume state.
@@ -79,7 +79,7 @@ Source implementation and product acceptance are separate:
 - Eight distinct offline Bangla TTS voices, sustained RAM/thermal behaviour, accessibility/TalkBack, Keystore recovery, media export and long-file reliability: **not yet verified on the target device**.
 - No production-signed release is claimed.
 
-The latest repository audit and CI failure/fix history are recorded in [`docs/REPOSITORY_AUDIT_2026-12-30.md`](docs/REPOSITORY_AUDIT_2026-12-30.md). Phase acceptance evidence and the detailed execution ledger are in [`docs/THREE_PHASE_EXECUTION_STATUS.md`](docs/THREE_PHASE_EXECUTION_STATUS.md) and [`docs/PHASE_EXECUTION_LEDGER.md`](docs/PHASE_EXECUTION_LEDGER.md).
+The latest full repository completeness audit, CI failure/fix history, missing integrations and release blockers are recorded in [`docs/REPOSITORY_COMPLETENESS_AUDIT_2026-12-30.md`](docs/REPOSITORY_COMPLETENESS_AUDIT_2026-12-30.md). The earlier [`docs/REPOSITORY_AUDIT_2026-12-30.md`](docs/REPOSITORY_AUDIT_2026-12-30.md) is retained as a historical audit snapshot. Phase acceptance evidence and the detailed execution ledger are in [`docs/THREE_PHASE_EXECUTION_STATUS.md`](docs/THREE_PHASE_EXECUTION_STATUS.md) and [`docs/PHASE_EXECUTION_LEDGER.md`](docs/PHASE_EXECUTION_LEDGER.md).
 
 ## Security and third-party notices
 

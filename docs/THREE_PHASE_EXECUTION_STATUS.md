@@ -1,8 +1,10 @@
+> **Latest repository re-audit — 30 December 2026:** Current candidate: PR #12, branch `integration/all-features-2026-12-30`, audit baseline `f2a1371335c0f7075937bd20a384022a96e65269`. CI #202 passed setup/model/helper/JVM/debug-APK stages but was cancelled during connected Android instrumentation; the emulator eventually booted, but zero instrumentation XML reports were produced, so instrumentation is **unverified**, not passed. SBOM/checksum/APK-upload stages were skipped. Run #203 is the next run on the latest PR commit. See `docs/REPOSITORY_COMPLETENESS_AUDIT_2026-12-30.md` for the run analysis and remaining product/release gaps. Historical NOT RUN/locked entries below describe their original snapshots. Phases remain **0/3 accepted**.
+
 > **Current verification note — 30 December 2026:** CI run `#72` completed environment/native/model/helper checks, production Kotlin compilation and debug APK packaging. It stopped at test-source compilation because one `DataSensitivity` import was missing; the current follow-up commit adds it. A fresh CI run is pending. Older “NOT RUN / manual-only / CI locked” matrix entries below are historical and do not describe the current workflow. Phases remain **0/3 accepted** pending exact-head test/build evidence, independent review and target-device acceptance.
 
 # DEADSHOT AI — Three-Phase Execution Status
 
-**Current consolidated implementation branch:** `release/deadshot-finalization`  
+**Current consolidated implementation branch:** `integration/all-features-2026-12-30` (PR #12)  
 **Canonical integration target:** `main`  
 **Canonical plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
@@ -14,7 +16,7 @@
 - **Phase 1 — SOURCE FOUNDATION PRESENT; CLOSURE VALIDATION PENDING / NOT ACCEPTED.** Six member persona profiles, unique speaker/voice-profile assignments, the 26-skill readiness inventory and character theme foundations already exist. This increment adds an explicit six-persona distinctness assertion and reduced-motion/power/thermal-aware animation behaviour. Exact-head JVM tests, Gradle compile/APK, independent review and Android 11+ physical-device evidence have not been run.
 - **Phase 2 — IMPLEMENTATION GAP CLOSURE COMMITTED TO WORK BRANCH / NOT ACCEPTED.** Intent-based role selection, owner-chaired turns, agenda checkpoints, host-resolved evidence, independent local-only Board verification, verifier-bound minutes, schema-v4 persistence, owner notes, source attachments, role emblems, playback captions/status pulse and accessibility semantics have been wired into the Android app. Exact-head build/test/device validation remains pending.
 - **Phase 3 — IMPLEMENTATION IN PROGRESS UNDER OWNER-APPROVED SEQUENCING AMENDMENT.** Phase 1 and Phase 2 remain NOT ACCEPTED; their acceptance evidence is not waived.
-- **GitHub Actions — NOT DISPATCHED / LOCKED.** Per the execution plan, no Actions run is started during implementation; the consolidated run remains deferred until all three phases and pre-CI reviews are complete.
+- **GitHub Actions — ACTIVE VERIFICATION.** Historical run #202 was cancelled during Android instrumentation before test results were recorded; run #203 is checking the latest PR head. This does not constitute phase acceptance.
 
 Owner authorization allows Phase 1 closure work and Phase 2 implementation to proceed in parallel. It does not waive their separate acceptance gates.
 

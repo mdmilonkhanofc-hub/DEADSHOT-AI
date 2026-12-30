@@ -222,7 +222,7 @@ internal class InferenceEngineImpl private constructor(
     /**
      * Process the plain text system prompt
      *
-     * TODO-han.yin: return error code if system prompt not correct processed?
+     * Non-zero native status is converted to an exception and the engine enters Error state.
      */
     override suspend fun setSystemPrompt(prompt: String) =
         withContext(llamaDispatcher) {

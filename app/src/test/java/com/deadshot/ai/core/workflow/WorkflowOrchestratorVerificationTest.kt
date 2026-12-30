@@ -483,43 +483,66 @@ class WorkflowOrchestratorVerificationTest {
         assertFalse(result.independentlyVerified)
     }
 
-    @Test fun workflowRejectsOversizedPlansBeforeCallingSkillAdapters() = runBlocking {
+    @Test fun workflowRejectsMalformedPlansBeforeCallingSkillAdapters() = runBlocking {
         val executions = AtomicInteger(0)
-        val skill = object : DeadshotSkill {
-            override val id = "test.skill"
-            override val displayName = "Plan bounds test skill"
-            override suspend fun execute(task: BrainTask): Result<String> {
-                executions.incrementAndGet()
-                return Result.success("executed")
-            }
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill {
+                override val id = "test.skill"
+                override val displayName = "Workflow validation test skill"
+                override suspend fun execute(task: BrainTask): Result<String> {
+                    executions.incrementAndGet()
+                    return Result.success("executed")
+                }
+            })
         }
-        val registry = SkillRegistry().apply { register(skill) }
         val workflow = WorkflowOrchestrator(
             taskOrchestrator = TaskOrchestrator(registry),
             skillRegistry = registry,
             profiles = emptyList()
         )
-        val oversizedTitle = WorkflowPlan(
-            id = "workflow-title-limit",
-            title = "t".repeat(161),
-            steps = listOf(WorkflowStepSpec("one", "test.skill", "Run."))
-        )
-        val tooManySteps = WorkflowPlan(
-            id = "workflow-step-limit",
-            title = "Too many steps",
-            steps = (1..21).map { index ->
-                WorkflowStepSpec("step-$index", "test.skill", "Run step $index.")
-            }
-        )
-        val oversizedInstruction = WorkflowPlan(
-            id = "workflow-instruction-limit",
-            title = "Oversized step",
-            steps = listOf(WorkflowStepSpec("one", "test.skill", "x".repeat(3_001)))
+        val validStep = WorkflowStepSpec("one", "test.skill", "Run.")
+        val invalidPlans = listOf(
+            WorkflowPlan("invalid id", "Valid title", listOf(validStep)),
+            WorkflowPlan("workflow-blank-title", " ", listOf(validStep)),
+            WorkflowPlan("workflow-empty-steps", "Empty steps", emptyList()),
+            WorkflowPlan(
+                "workflow-empty-instruction",
+                "Empty instruction",
+                listOf(WorkflowStepSpec("one", "test.skill", " "))
+            ),
+            WorkflowPlan(
+                "workflow-unknown-skill",
+                "Unknown skill",
+                listOf(WorkflowStepSpec("one", "missing.skill", "Run."))
+            ),
+            WorkflowPlan(
+                "workflow-duplicate-ids",
+                "Duplicate IDs",
+                listOf(validStep, validStep.copy(instruction = "Run again."))
+            ),
+            WorkflowPlan(
+                "workflow-unknown-dependency",
+                "Unknown dependency",
+                listOf(WorkflowStepSpec("one", "test.skill", "Run.", listOf("missing")))
+            ),
+            WorkflowPlan(
+                "workflow-self-dependency",
+                "Self dependency",
+                listOf(WorkflowStepSpec("one", "test.skill", "Run.", listOf("one")))
+            ),
+            WorkflowPlan(
+                "workflow-cycle",
+                "Cyclic dependency",
+                listOf(
+                    WorkflowStepSpec("first", "test.skill", "First.", listOf("second")),
+                    WorkflowStepSpec("second", "test.skill", "Second.", listOf("first"))
+                )
+            )
         )
 
-        assertEquals(WorkflowStatus.BLOCKED, workflow.execute(oversizedTitle).status)
-        assertEquals(WorkflowStatus.BLOCKED, workflow.execute(tooManySteps).status)
-        assertEquals(WorkflowStatus.BLOCKED, workflow.execute(oversizedInstruction).status)
+        invalidPlans.forEach { invalid ->
+            assertEquals(invalid.id, WorkflowStatus.BLOCKED, workflow.execute(invalid).status)
+        }
         assertEquals(0, executions.get())
     }
 
@@ -655,12 +678,14 @@ class WorkflowOrchestratorVerificationTest {
             profiles = emptyList()
         )
 
+        val longTitle = "Large workflow context " + "t".repeat(200)
         val result = workflow.execute(
-            plan = WorkflowPlan("workflow-large-context", "Large workflow context", steps),
+            plan = WorkflowPlan("workflow-large-context", longTitle, steps),
             sensitivity = DataSensitivity.PUBLIC,
             ownerCommandContext = ownerContext
         )
 
+        assertEquals(longTitle, result.title)
         assertEquals(21, result.steps.size)
         assertEquals(WorkflowStatus.COMPLETED, result.status)
         assertTrue(requireNotNull(result.steps.first { it.stepId == "source" }.taskResult?.output).length > 16_000)

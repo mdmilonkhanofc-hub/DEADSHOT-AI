@@ -1,8 +1,8 @@
 # DEADSHOT AI — Unified High-Performance Brain v2.0
 
 **তারিখ:** 30 Dec 2026  
-**Implementation branch:** `implementation/high-performance-unified-brain`  
-**Integration base:** `execution/three-phase-plan`  
+**Current consolidated implementation branch:** `integration/all-features-2026-12-30` (PR #12; the original Brain branch is historical)  
+**Integration base:** `main`  
 **Status:** Source implementation in progress — **not accepted / not release-ready**
 
 এই নথি বর্তমান source implementation এবং ভবিষ্যৎ expansion contract-এর বাস্তব অবস্থা রেকর্ড করে। Architecture-এ কোনো Skill, Character বা Board subsystem-কে নতুন করে duplicate করা হবে না।
@@ -15,7 +15,7 @@ Active Brain pool-এর নির্ধারিত endpoint:
 - একটি shared Groq slot: `groq-shared`
 - একটি on-device Local Brain: `local-llama.cpp`
 
-OpenRouter-এর পুরোনো credential থাকলে তা encrypted vault-এ রাখা হয়, কিন্তু Unified Brain-এর active routing pool-এ নেই। Migration-এর সময় credential মুছে ফেলা হয় না। Cloudflare/DeepSeek active pool-এর অংশ নয়।
+বর্তমান `AppContainer`-এ `OpenRouterModelProvider` সক্রিয় provider pool-এ register করা আছে; owner credential ও enablement থাকলে account catalogue থেকে উপলভ্য model ব্যবহার করতে পারে। Cloudflare/DeepSeek-এর live adapter এই source tree-তে নেই।
 
 ### Four functional Groups
 
@@ -78,7 +78,7 @@ Gemini/Groq native stream interface আছে। Command planner visible prose s
 
 ## 4. Local Brain and device resource limits
 
-বর্তমান repository implementation Qwen3.5-2B GGUF profile ব্যবহার করে; এটি text-only। Model owner action ছাড়া download হয় না, partial download resumable, final file GGUF header ও SHA-256 যাচাইয়ের পরে install হয়। Installed model first local request-এ lazy-load হয়; Android ComponentCallbacks2 low-memory/background trim signal-এ model asynchronously unload করে।
+বর্তমান repository implementation Qwen2.5-1.5B GGUF profile ব্যবহার করে; এটি text-only। Model owner action ছাড়া download হয় না, partial download resumable, final file GGUF header ও SHA-256 যাচাইয়ের পরে install হয়। Installed model first local request-এ lazy-load হয়; Android ComponentCallbacks2 low-memory/background trim signal-এ model asynchronously unload করে।
 
 - RAM admission model size, working set, context, runtime, UI ও audio reserve ধরে হিসাব করে।
 - Context budget 2,048–4,096 token।
@@ -148,8 +148,16 @@ Normal/Dark lead, পৃথক persona/context, ছয় Board member (N1–N3,
 8. Dynamic Skill group affinity propagation এবং manifest sensitivity সব model-backed host adapter-এ propagate করা require tests/integration.
 9. AtomicArtifactWriter is exposed but not every generated-artifact Skill uses it.
 10. Dual Character/Board Meeting existing source has not been re-accepted on this exact HEAD.
-11. Local Qwen3.5-2B RAM, Bengali/Banglish/English quality, tool planning, thermal and offline acceptance remain pending.
+11. Local Qwen2.5-1.5B RAM, Bengali/Banglish/English quality, tool planning, thermal and offline acceptance remain pending.
 12. Phase 1 and Phase 2 acceptance remain independent; Phase 3 remains blocked until both are accepted.
 13. Safe public-only response cache, speculative inference and universal parallel-result aggregation are not implemented; duplicate provider fan-out remains disabled by default to avoid unnecessary quota/cost.
 
 No test, build, CI, or physical-device success is claimed in this document.
+
+
+## 9. Consolidated repository completeness recheck — 30 December 2026
+
+- The active application candidate is PR #12 (`integration/all-features-2026-12-30`). `OpenRouterModelProvider` is registered in `AppContainer`; Cloudflare and DeepSeek are not live adapters.
+- `MasterBrain.generateParallel()` exists as a batch API, but the source audit found no production call site. `generateWithIndependentReview()` is similarly optional and has tests, but no automatic Task Planner, Board or Workflow invocation was found. Dynamic Skill `groupAffinity` is persisted and exposed by `groupFor()`, but the live TaskOrchestrator does not consume it for provider routing. These remain integration gaps until wired and tested.
+- The local model manifest targets Qwen2.5-1.5B-Instruct GGUF and is text-only. Device RAM/thermal behaviour, offline inference and Bengali/English quality require target-device acceptance.
+- See `docs/REPOSITORY_COMPLETENESS_AUDIT_2026-12-30.md` for the CI history, exact Personal Agent backend mapping gaps and product/release blockers.

@@ -1,11 +1,13 @@
 # Phase Execution Ledger — DEADSHOT AI
 
-**Active implementation branch:** `work/phase-3-hardening`  
+**Active implementation branch:** `integration/all-features-2026-12-30` (PR #12; prior work-branch notes below are historical)  
 **Base plan branch:** `execution/three-phase-plan`  
 **Plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
 **Updated:** 30 Dec 2026  
 **Accepted phases:** 0/3
+
+> **Current verification addendum — 30 December 2026:** PR #12 is the consolidated candidate. Run #202 passed JVM tests and debug APK assembly but was cancelled during `connectedDebugAndroidTest`; no XML test report was produced. Run #203 is checking the latest candidate head. CI run history, incomplete function wiring and missing acceptance evidence are tracked in `docs/REPOSITORY_COMPLETENESS_AUDIT_2026-12-30.md`. Phase acceptance remains 0/3.
 
 ## Acceptance register
 

@@ -1,7 +1,7 @@
 # DEADSHOT AI Architecture
 
 **Canonical repository:** `mdmilonkhanofc-hub/DEADSHOT-AI`  
-**Current implementation branch:** `release/deadshot-finalization` (candidate for `main` after CI review)  
+**Current implementation branch:** `integration/all-features-2026-12-30` (PR #12; candidate for `main` after exact-head CI and review)  
 **Architecture status:** Source implementation present; phases accepted 0/3.
 
 ## Operating model
@@ -10,14 +10,14 @@ DEADSHOT AI is **online-first and offline-capable**. With validated connectivity
 
 ## Provider topology
 
-The active Unified Brain pool is five separate Gemini API slots, one shared Groq slot and one on-device Local Brain. Gemini slots are logically assigned to four functional Groups:
+The active Unified Brain pool is five separate Gemini API slots, one shared Groq slot, an optional OpenRouter account-catalogue adapter and one on-device Local Brain. Gemini slots are logically assigned to four functional Groups:
 
 1. Group 1 — General Intelligence: Gemini 1.
 2. Group 2 — Deep Reasoning & Research: Gemini 2; Gemini 3 reserved for independent review.
 3. Group 3 — Coding & Engineering: Gemini 4.
 4. Group 4 — Multimodal & Creative: Gemini 5.
 
-Groq is shared across Groups for supported tasks. Local Brain is shared as an offline/local-only fallback and is currently text-only. Provider readiness depends on credentials, owner enablement, model ID, Gemini account/project labels, modality/capability and live health. No separate app-level privacy or paid-use acknowledgement gate is imposed. OpenRouter credentials may be retained for migration but are not in the active routing pool.
+Groq is shared across Groups for supported tasks. OpenRouter is registered in AppContainer and participates when the owner has enabled it, supplied a valid credential and selected a model available to that account. Local Brain is shared as an offline/local-only fallback and is currently text-only. Provider readiness depends on credentials, owner enablement, model ID, account permissions, modality/capability and live health. No separate app-level privacy or paid-use acknowledgement gate is imposed. DeepSeek and Cloudflare do not have active provider adapters in this source tree.
 
 ## Logical layers
 
@@ -25,7 +25,7 @@ Groq is shared across Groups for supported tasks. Local Brain is shared as an of
 2. **Perception:** text, voice, audio, image/document input and screen observation.
 3. **Context and memory:** conversation context, encrypted personal memory, project knowledge and local RAG.
 4. **Master Brain:** deterministic fast path, intent classification, Group assignment, online-first routing and response.
-5. **Provider pool:** five Gemini adapters, shared Groq adapter, Local Brain adapter, health telemetry, latency-aware routing and same-request sibling-key quota protection.
+5. **Provider pool:** five Gemini adapters, shared Groq adapter, optional OpenRouter adapter, Local Brain adapter, health telemetry, latency-aware routing and same-request sibling-key quota protection.
 6. **Planning and workers:** workflow planner, dependency graph, parallel provider coordinator, bounded specialist workers and result aggregation.
 7. **Capability and Skill Registry:** existing native Skills, dynamic Skill manifests, Agent roles, connectors, MCP, browser, Git, device and media engines.
 8. **Sentinel and secret broker:** permissions, risk, action-specific owner approval, data sensitivity metadata and API credential access.
@@ -58,7 +58,7 @@ Source presence is not device acceptance. Readiness labels such as integrated-no
 
 See [Unified High-Performance Brain implementation v2.0](UNIFIED_HIGH_PERFORMANCE_BRAIN_IMPLEMENTATION_BN_v2.md) for provider mapping, routing policy, streaming, parallelism, local model budget, Dynamic Skill lifecycle and known gaps.
 
-CI run #72 on commit `7abb1ce60d95deb8a40df7b7350aabc1a6fae286` completed SDK/toolchain setup, pinned native source fetch, Python/model preparation and production Kotlin compilation. Debug APK packaging also completed. JVM test-source compilation then stopped on one missing `DataSensitivity` import in `OwnerScheduleOutcomePolicyTest.kt`; that import is corrected in the current follow-up commit and exact-head CI is being rerun. Android emulator instrumentation, SBOM generation, provider live-account/quota checks and Android 11+ physical-device acceptance remain outstanding. Phase 1–3 remain NOT ACCEPTED until their evidence gates are met.
+CI run #202 on the prior PR head completed Android SDK/NDK/CMake setup, pinned llama.cpp fetch, both Python/model helper suites, JVM unit tests and debug APK assembly. It was then cancelled while `:app:connectedDebugAndroidTest` was running: the emulator initially reported ADB `device offline`, later booted, and Gradle started the connected instrumentation task, but no instrumentation XML report or completed test case was produced. SBOM generation, checksums and APK artifact upload were skipped. Run #203 was started on the next PR commit (`f2a1371335c0f7075937bd20a384022a96e65269`); its outcome must be read from Actions and must not be inferred from #202. The 203-run history and category breakdown are in the current repository completeness audit. Phase 1–3 remain NOT ACCEPTED until exact-head CI, independent review and target-device evidence are recorded.
 
 
 ## Owner-authorized data flow and file sizing

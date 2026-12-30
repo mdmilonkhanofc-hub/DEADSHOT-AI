@@ -1,9 +1,11 @@
+> **Latest repository re-audit — 30 December 2026:** The current consolidated candidate is PR #12, branch `integration/all-features-2026-12-30`, source head at audit time `f2a1371335c0f7075937bd20a384022a96e65269`. CI run #202 passed Android SDK/NDK/CMake, Python/model helpers, JVM unit tests and debug APK assembly, but was cancelled during connected Android instrumentation before any test result XML was produced; SBOM/checksum/APK upload steps were skipped. Run #203 is the next exact-head run. The complete run history, source inventory, incomplete function/integration map and release blockers are in `docs/REPOSITORY_COMPLETENESS_AUDIT_2026-12-30.md`. The older worklog entries below are historical snapshots. Accepted phases remain **0/3**.
+
 > **Current verification note — 30 December 2026:** This document retains earlier phase worklog entries for traceability. The latest exact-head CI run (`#72`, commit `7abb1ce60d95deb8a40df7b7350aabc1a6fae286`) completed environment/model/helper setup, production Kotlin compilation and debug APK packaging, then failed while compiling one test source because `DataSensitivity` was not imported by `OwnerScheduleOutcomePolicyTest.kt`. The missing import is corrected in the current follow-up commit; rerun results are pending. Older “Validation not executed”/“CI not dispatched” notes below are historical snapshots, not the current source state. Phase acceptance remains **0/3** until independent review and physical Android 11+ acceptance are recorded.
 
 # DEADSHOT AI — Implementation Status
 
 **Application source baseline:** `422d8f7af0002b56312ee3d3de46e873797318a8`  
-**Current working branch:** `release/deadshot-finalization`  
+**Current working branch:** `integration/all-features-2026-12-30` (PR #12)  
 **Canonical integration target:** `main`  
 **Accepted phases:** 0/3
 

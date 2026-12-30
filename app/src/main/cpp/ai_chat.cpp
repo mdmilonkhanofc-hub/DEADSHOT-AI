@@ -350,12 +350,11 @@ static void reset_long_term_states(const bool clear_kv_cache = true) {
 }
 
 /**
- * TODO-hyin: implement sliding-window version as a better alternative
+ * Compact the KV cache while preserving the original system-prompt prefix.
  *
- * Context shifting by discarding the older half of the tokens appended after system prompt:
- * - take the [system_prompt_position] first tokens from the original prompt
- * - take half of the last (system_prompt_position - system_prompt_position) tokens
- * - recompute the logits in batches
+ * The current mobile policy discards the oldest half of the post-system dialogue and
+ * rebases the remaining sequence positions. Full sliding-window replay with explicit
+ * retained-token re-evaluation is a future optimization, not the behavior implemented here.
  */
 static void shift_context() {
     const int n_discard = (current_position - system_prompt_position) / 2;

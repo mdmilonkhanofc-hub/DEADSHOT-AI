@@ -1,3 +1,5 @@
+> **Historical worklog with current-audit pointer:** Entries below preserve their original branch/commit context. The latest exact-tree completeness audit, current Actions history, missing backend mappings and integration/release blockers are recorded in [`REPOSITORY_COMPLETENESS_AUDIT_2026-12-30.md`](REPOSITORY_COMPLETENESS_AUDIT_2026-12-30.md). Do not use older CI notes below as current verification status.
+
 # Repository audit — 30 December 2026
 
 ## Consolidated integration recheck — 30 December 2026
