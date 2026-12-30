@@ -140,13 +140,25 @@ data class BrainTaskResult(
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }
 
-/** One owner-approved, bounded image attached to a single in-memory request. */
+/** Owner-provided JPEG image data held in memory for one provider request. */
 data class ModelImage(val mimeType: String, val bytes: ByteArray) {
     init {
         require(mimeType == "image/jpeg") { "Only compressed JPEG images are supported." }
-        require(bytes.isNotEmpty() && bytes.size <= MAX_BYTES) { "Image payload exceeds the mobile safety limit." }
+        require(bytes.isNotEmpty()) { "Image payload is empty." }
+        val runtime = Runtime.getRuntime()
+        val usedBytes = runtime.totalMemory() - runtime.freeMemory()
+        val heapHeadroom = (runtime.maxMemory() - usedBytes).coerceAtLeast(0L)
+        // Base64/JSON serialization temporarily duplicates image bytes. This is a
+        // runtime-derived memory-safety budget, not a fixed image/file-size ceiling.
+        val safeBufferedBytes = heapHeadroom / IMAGE_SERIALIZATION_RESERVE_DIVISOR
+        require(bytes.size.toLong() <= safeBufferedBytes) {
+            "Image exceeds the current Android memory budget. The provider/model may also enforce its own image limits."
+        }
     }
-    companion object { const val MAX_BYTES: Int = 2 * 1024 * 1024 }
+
+    companion object {
+        private const val IMAGE_SERIALIZATION_RESERVE_DIVISOR = 4L
+    }
 }
 
 enum class ProviderMode { AUTO, LOCAL_ONLY, CLOUD_ONLY }
