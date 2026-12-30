@@ -39,7 +39,7 @@ class ApiKeyVault(context: Context) {
     }
 
     suspend fun remove(providerId: String) = withContext(Dispatchers.IO) {
-        mutex.withLock {
+        fileMutex.withLock {
             validateId(providerId)
             val values = readValues()
             values.remove(providerId)
@@ -48,12 +48,12 @@ class ApiKeyVault(context: Context) {
     }
 
     suspend fun listProviderIds(): Set<String> = withContext(Dispatchers.IO) {
-        mutex.withLock { readValues().keys().asSequence().toSet() }
+        fileMutex.withLock { readValues().keys().asSequence().toSet() }
     }
 
     /** Only provider adapters should call this method; never log the returned secret. */
     suspend fun getForAdapter(providerId: String): String? = withContext(Dispatchers.IO) {
-        mutex.withLock {
+        fileMutex.withLock {
             validateId(providerId)
             readValues().optString(providerId).takeIf { it.isNotBlank() }
         }
