@@ -24,7 +24,6 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
     private val file = File(context.applicationContext.filesDir, "secure/board-meetings.v1")
-    private val lock = Any()
 
     override fun loadAll(): List<BoardMeetingSession> = synchronized(lock) {
         if (!file.exists()) return@synchronized emptyList()
@@ -57,7 +56,7 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
         val retained = sessions.takeLast(MAX_SESSIONS)
         val plaintext = encode(retained).toByteArray(StandardCharsets.UTF_8)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
+        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
         cipher.updateAAD(HEADER)
         val ciphertext = cipher.doFinal(plaintext)
         val encrypted = ByteBuffer.allocate(HEADER.size + 1 + cipher.iv.size + ciphertext.size)
@@ -71,16 +70,15 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
         }
         val parent = file.parentFile ?: error("Encrypted Board Meeting directory is unavailable.")
         if (!parent.exists() && !parent.mkdirs()) error("Could not create encrypted Board Meeting directory.")
-        val temporary = File(parent, file.name + ".tmp")
-        FileOutputStream(temporary).use { output ->
-            output.write(encrypted)
-            output.fd.sync()
-        }
+        val temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
         try {
+            FileOutputStream(temporary).use { output ->
+                output.write(encrypted)
+                output.fd.sync()
+            }
             Os.rename(temporary.absolutePath, file.absolutePath)
-        } catch (failure: Exception) {
-            temporary.delete()
-            throw failure
+        } finally {
+            if (temporary.exists()) temporary.delete()
         }
     }
 
@@ -308,6 +306,8 @@ class EncryptedBoardMeetingStore(context: Context) : BoardMeetingPersistence {
     }
 
     companion object {
+        // Synchronize read/modify/write across every store instance in this process.
+        private val lock = Any()
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "deadshot.board.meetings.v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
