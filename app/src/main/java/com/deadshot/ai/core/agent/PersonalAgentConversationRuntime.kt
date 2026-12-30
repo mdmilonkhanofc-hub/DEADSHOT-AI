@@ -125,11 +125,13 @@ class PersonalAgentConversationRuntime(
                 if (speakReply) {
                     voiceAttempted = true
                     try {
+                        // AndroidSpeechOutput owns the single device-wide playback mutex.
+                        // Mark the selected agent as speaking while its utterance is submitted.
+                        updatePresence(agentId, AgentPresenceState.SPEAKING)
                         val voice = speech.speak(
                             response,
                             languageTag = "bn-BD",
-                            characterId = profile.voiceCharacterId,
-                            onPlaybackStarted = { updatePresence(agentId, AgentPresenceState.SPEAKING) }
+                            characterId = profile.voiceCharacterId
                         )
                         voiceCompleted = voice.started
                         voiceReason = voice.reason
