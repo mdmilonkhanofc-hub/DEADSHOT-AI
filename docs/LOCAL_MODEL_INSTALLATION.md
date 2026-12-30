@@ -17,4 +17,4 @@ The local inference engine uses a pinned llama.cpp Android NDK build for ARM64. 
 
 ## Device constraints
 
-The runtime targets ARM64/API 30+ and uses CPU inference. The text context is deliberately capped to a conservative 2K mobile profile. GGUF file length is not treated as resident RAM. The RAM estimate is a preflight only; native allocation and actual device performance remain the final authority.
+The runtime targets ARM64/API 30+ and uses CPU inference. The default text context is a conservative 2K mobile profile. A hard 4K ceiling is available only when the full RAM preflight admits it. The estimate includes a conservative 64 KiB per-token KV-cache reserve, model working-set allowance, native/runtime headroom, foreground UI reserve and concurrent audio workers. GGUF file length is not treated as resident RAM. The RAM estimate is a preflight only; native allocation and actual device performance remain the final authority.
