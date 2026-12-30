@@ -96,6 +96,10 @@ Gemini/Groq native stream interface আছে। Command planner visible prose s
 
 Dynamic Skill-এর `groupAffinity`, capabilities, permission IDs, sensitivity, offline behavior, dependencies, resource budget ও verification contract থাকে। `TaskOrchestrator` manifest-এর minimum sensitivity অনুযায়ী BrainTask-এর sensitivity upgrade করে; downstream model-backed adapter-কে সেই effective sensitivity মানতে হবে। Group affinity manifest-এ সংরক্ষিত; সব future adapter-এ affinity routing বাধ্যতামূলকভাবে propagate করা এখনো end-to-end acceptance-এর বিষয়।
 
+### Future Skill families
+
+বর্তমান 26 profile কোনো hard limit নয়। নতুন Skill একই manifest/lifecycle contract ব্যবহার করে যুক্ত হবে। ভবিষ্যৎ family-গুলোর মধ্যে Personal Assistant, Communication, Research, Office, Coding, Device/Android, Browser, Audio, Image, Video, Creator, Publishing, Knowledge/RAG, Security, Workflow/Automation এবং External Integration/MCP থাকবে। এগুলো ভবিষ্যৎ scope; বর্তমান source বা device acceptance হিসেবে গণ্য নয়।
+
 ### Existing Skills and Specialists
 
 বর্তমান catalog-এর 26 Professional Skill Profile ও 22 Specialist Role সংরক্ষিত। Profile/adapter থাকা মানেই target device-এ verified নয়। তিনটি text-only model-assisted profile কোনো media rendering, publishing, live retrieval বা device operation করতে পারে না।
