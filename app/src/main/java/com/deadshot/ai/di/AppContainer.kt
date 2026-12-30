@@ -45,6 +45,7 @@ import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.data.AtomicArtifactWriter
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.ParallelProviderCoordinator
@@ -205,6 +206,12 @@ class AppContainer(context: Context) {
     }
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
     val youtubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
+    // Single atomic commit boundary for ordinary app-owned generated artifacts.
+    // Room, Keystore-backed stores, Creator projects and Board/Debate stores keep their own
+    // purpose-built transactional persistence.
+    val atomicArtifactWriter = AtomicArtifactWriter(
+        File(context.applicationContext.filesDir, "generated-artifacts")
+    )
     val localLlamaRuntime = LocalLlamaRuntime.getInstance(context.applicationContext)
     val localLlamaProvider = LocalLlamaProvider(localLlamaRuntime)
     val encryptedMemoryStore = EncryptedMemoryStore(context.applicationContext)
