@@ -157,27 +157,31 @@ class EncryptedOwnerScheduleStore(context: Context) {
             error("Owner schedule storage directory could not be created.")
         }
         val temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
-        var ciphertext: ByteArray? = null
-        var encoded: ByteArray? = null
         try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
             cipher.updateAAD(AAD)
-            ciphertext = cipher.doFinal(plaintext)
-            encoded = ByteBuffer.allocate(2 + cipher.iv.size + ciphertext.size)
-                .put(FORMAT_VERSION.toByte()).put(cipher.iv.size.toByte()).put(cipher.iv).put(ciphertext).array()
-            require(encoded.size <= MAX_STORE_BYTES) {
-                "Encrypted owner schedule store exceeded its size limit."
+            val ciphertext = cipher.doFinal(plaintext)
+            try {
+                val encoded = ByteBuffer.allocate(2 + cipher.iv.size + ciphertext.size)
+                    .put(FORMAT_VERSION.toByte()).put(cipher.iv.size.toByte()).put(cipher.iv).put(ciphertext).array()
+                try {
+                    require(encoded.size <= MAX_STORE_BYTES) {
+                        "Encrypted owner schedule store exceeded its size limit."
+                    }
+                    FileOutputStream(temporary).use { output ->
+                        output.write(encoded)
+                        output.fd.sync()
+                    }
+                    Os.rename(temporary.absolutePath, file.absolutePath)
+                } finally {
+                    encoded.fill(0)
+                }
+            } finally {
+                ciphertext.fill(0)
             }
-            FileOutputStream(temporary).use { output ->
-                output.write(encoded)
-                output.fd.sync()
-            }
-            Os.rename(temporary.absolutePath, file.absolutePath)
         } finally {
             plaintext.fill(0)
-            ciphertext?.fill(0)
-            encoded?.fill(0)
             if (temporary.exists()) temporary.delete()
         }
     }
