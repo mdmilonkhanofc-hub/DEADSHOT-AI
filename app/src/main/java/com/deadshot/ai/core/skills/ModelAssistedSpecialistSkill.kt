@@ -44,7 +44,7 @@ class ModelAssistedSpecialistSkill(
                 appendLine()
                 append("Produce a structured text artefact for the next workflow stage, and identify exactly which real engine is required after text-only work ends.")
             }.take(MAX_PROMPT_CHARS)
-            val response = generate(ModelRequest(prompt, task.sensitivity)).getOrThrow()
+            val response = generate(ModelRequest(prompt, task.sensitivity, group = task.group)).getOrThrow()
             require(response.text.isNotBlank()) { "Specialist model returned an empty response." }
             require(response.text.length <= MAX_OUTPUT_CHARS) { "Specialist output exceeded the safe size limit." }
             val outputText = if (id == "documentary_scriptwriter") {
