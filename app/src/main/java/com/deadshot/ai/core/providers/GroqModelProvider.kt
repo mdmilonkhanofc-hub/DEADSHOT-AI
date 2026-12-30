@@ -123,7 +123,7 @@ class GroqModelProvider(
         onText: suspend (String) -> Unit
     ): ModelResponse {
         require(isReady) {
-            "Groq is disabled, lacks owner spend-policy acknowledgement, or has no valid model ID."
+            "Groq is disabled, has no stored key, or has no valid model ID."
         }
         require(request.image == null) { "This Groq adapter is text-only; use a verified multimodal provider." }
         val secret = apiKey()?.trim().orEmpty()
