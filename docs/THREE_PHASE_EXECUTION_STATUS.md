@@ -156,3 +156,54 @@ Implementation work for Phases 1 and 2 is being carried on a separate working br
 - Android 11+ physical-device acceptance has **NOT RUN**.
 - GitHub Actions remains locked and has **NOT DISPATCHED**.
 - Phase 1 and Phase 2 remain NOT ACCEPTED; accepted phases remain 0/3.
+
+
+## Phase 3 hardening expansion — 30 Dec 2026
+
+**Implementation branch:** `work/phase-3-hardening`  
+**Source/workflow baseline before this status update:** `832e02767bbde7765d3f5bcc7c8f7fd5c0b1bee8`
+
+### Encrypted-state concurrency and key-loss protection
+
+The source review expanded beyond the original Creator history and API-key vault fixes. These Android Keystore-backed stores now serialize same-process access across independently constructed instances, use unique temporary files for atomic replacement where applicable, and refuse to create a replacement encryption key when an existing encrypted record is being rewritten:
+
+- `EncryptedMemoryStore.kt`: class-wide coroutine mutex; unique temporary file; existing-file key preservation.
+- `EncryptedBoardMeetingStore.kt`: class-wide monitor; unique temporary file; fail-closed key creation on overwrite.
+- `EncryptedDebateSessionStore.kt`: class-wide monitor; unique temporary file; fail-closed key creation on overwrite.
+- `EncryptedWorkflowApprovalStore.kt`: class-wide coroutine mutex; unique temporary file; fail-closed key creation on overwrite.
+- `EncryptedOwnerScheduleStore.kt`: class-wide coroutine mutex; unique temporary file; fail-closed key creation on overwrite.
+- `EncryptedMcpServerConfigurationStore.kt`: a shared lock across AtomicFile wrappers and authenticated decryption preflight before replacing an existing encrypted configuration.
+- `OwnerAutonomyGrantStore.kt`: class-wide monitor and no replacement key when previously encrypted authority state already exists.
+- `ApiKeyVault.kt`: previously added shared coroutine mutex and unique temporary file remain in force.
+- `CreatorProjectDataProtector.kt`: decryption continues to require the original key and never generates a replacement key.
+
+The process-wide locks prevent races between app-process instances; they are not cross-process file locks. Multi-process writers remain unsupported and must not be introduced without a dedicated inter-process locking strategy. Hardware-backed Keystore status and restore after real process/device failure still require Android hardware evidence.
+
+### Regression and dependency wiring
+
+- Added `EncryptedStoreConcurrencyInstrumentedTest.kt`: eight independently constructed memory-store instances and eight independently constructed schedule-store instances concurrently write to an isolated test directory; the test asserts that all records remain present. The test is committed but has **NOT RUN**.
+- Added `com.google.android.gms:play-services-auth:22.0.0` for the existing Google Identity `AuthorizationClient` use in `GoogleYouTubeOAuthSession.kt`. This fixes a missing declared direct dependency; compile resolution has **NOT RUN**.
+- Confirmed source-level HTTPS endpoint validation and redirect disabling in MCP, GitHub and YouTube HTTP clients. This review does not replace runtime network testing.
+
+### Release preparation and supply-chain evidence
+
+- `app/build.gradle.kts` now has an environment-variable-only release signing configuration. `validateSigningRelease`, `assembleRelease` and `bundleRelease` reject missing signing variables or a missing external keystore file. No signing values or keystore are committed. Release minification remains disabled pending keep-rule review.
+- Root Gradle build pins CycloneDX Gradle plugin `3.6.1`; the final manual-only Android workflow now generates aggregate JSON/XML SBOMs plus the app direct SBOM and includes their SHA-256 values alongside the debug APK checksum.
+- Added `docs/THIRD_PARTY_COMPONENTS_AND_RELEASE_GATES.md` to record direct dependency versions, notice files, model/voice provenance requirements, SBOM outputs, signing inputs, and migration/rollback acceptance blockers.
+- SBOM generation and review, licence resolution for all direct/transitive artifacts, release signing, APK signature verification and rollback remain **NOT EXECUTED / NOT ACCEPTED**.
+
+### Exact validation boundary
+
+| Item | Current result |
+|---|---|
+| Source read-back for new hardening | COMPLETED |
+| JVM tests | NOT RUN |
+| Gradle compile / dependency resolution | NOT RUN |
+| Debug APK assembly | NOT RUN |
+| Android instrumentation (including new encrypted-store concurrency test) | NOT RUN |
+| CycloneDX SBOM generation / licence review | NOT RUN |
+| Android 11/API 30 owner-phone acceptance | NOT RUN |
+| GitHub Actions | NOT DISPATCHED — final consolidated gate remains locked |
+| Phase 1 / Phase 2 / Phase 3 acceptance | 0/3 — all remain NOT ACCEPTED |
+
+Phase 3 source implementation has expanded, but no runtime, build, test, SBOM or device pass is claimed. Phase 1 and Phase 2 remain independently NOT ACCEPTED. The owner-approved sequencing amendment authorizes this Phase 3 branch only; it does not waive those phase gates.
