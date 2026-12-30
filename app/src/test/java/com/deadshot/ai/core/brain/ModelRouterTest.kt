@@ -2,7 +2,6 @@ package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.providers.ProviderPurpose
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,7 +33,7 @@ class ModelRouterTest {
         override val routingPriority: Int = priority
     }
 
-        @Test fun ownerAuthorizedConfidentialCloudRequestCanUseCloudProvider() {
+    @Test fun ownerAuthorizedConfidentialCloudRequestCanUseCloudProvider() {
         val router = ModelRouter(listOf(StubProvider("gemini-slot-01", isLocal = false)))
         val result = router.route(
             ModelRequest(
@@ -47,7 +46,7 @@ class ModelRouterTest {
         assertTrue(result is ModelRouteResult.Available)
     }
 
-        @Test fun personalCloudDataDoesNotRequireAnAdditionalAppConsentToggle() {
+    @Test fun personalCloudDataDoesNotRequireAnAdditionalAppConsentToggle() {
         val router = ModelRouter(listOf(StubProvider("gemini-slot-01", isLocal = false)))
         val result = router.route(
             ModelRequest(
@@ -55,11 +54,11 @@ class ModelRouterTest {
                 sensitivity = DataSensitivity.PERSONAL,
                 providerMode = ProviderMode.CLOUD_ONLY
             )
-        ) 
+        )
         assertTrue(result is ModelRouteResult.Available)
     }
 
-        @Test fun autoRoutePrefersCloudForOwnerAuthorizedPersonalData() {
+    @Test fun autoRoutePrefersCloudForOwnerAuthorizedPersonalData() {
         val local = StubProvider("local-qwen", isLocal = true, supportsPersonalData = true)
         val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = false)
         val candidates = ModelRouter(listOf(local, cloud)).candidates(
@@ -73,7 +72,7 @@ class ModelRouterTest {
         assertEquals(listOf("gemini-slot-01", "local-qwen"), candidates.map { it.id })
     }
 
-        @Test fun personalCloudRouteIsAvailableWithoutProviderPrivacyOptIn() {
+    @Test fun personalCloudRouteIsAvailableWithoutProviderPrivacyOptIn() {
         val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = false)
         val result = ModelRouter(listOf(cloud)).route(
             ModelRequest(
@@ -87,7 +86,7 @@ class ModelRouterTest {
         assertEquals("gemini-slot-01", (result as ModelRouteResult.Available).provider.id)
     }
 
-        @Test fun confidentialDataCanUseCloudUnderOwnerWideSharingPolicy() {
+    @Test fun confidentialDataCanUseCloudUnderOwnerWideSharingPolicy() {
         val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = false)
         val result = ModelRouter(listOf(cloud)).route(
             ModelRequest(
@@ -132,6 +131,13 @@ class ModelRouterTest {
         )
 
         assertEquals(listOf("gemini-slot-04", "groq-shared"), candidates.map { it.id })
+    }
+
+    @Test fun imagePayloadAboveFormerTwoMiBCapIsAdmittedWhenHeapAllows() {
+        val payload = ByteArray(2 * 1024 * 1024 + 1) { (it % 251).toByte() }
+        val image = ModelImage("image/jpeg", payload)
+
+        assertEquals(payload.size, image.bytes.size)
     }
 
     @Test fun independentReviewSlotIsNeverARegularPrimaryCandidate() {
