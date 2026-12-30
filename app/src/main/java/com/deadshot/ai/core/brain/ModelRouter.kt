@@ -26,6 +26,12 @@ class ModelRouter(
     private val globalProviderPermits = Semaphore(MAX_CONCURRENT_PROVIDER_REQUESTS)
     private val providerLocks = ConcurrentHashMap<String, Mutex>()
 
+    init {
+        require(this.providers.map { it.id }.distinct().size == this.providers.size) {
+            "Model provider IDs must be unique."
+        }
+    }
+
     suspend fun <T> withProviderPermit(providerId: String, block: suspend () -> T): T {
         globalProviderPermits.acquire()
         val lock = providerLocks.getOrPut(providerId) { Mutex() }
