@@ -1,0 +1,163 @@
+package com.deadshot.ai.core.providers
+
+import android.content.Context
+import com.deadshot.ai.core.brain.BrainGroup
+
+/**
+ * Non-secret provider metadata. API keys remain exclusively in ApiKeyVault.
+ * Google account/project labels are owner-entered labels, not verified identities.
+ */
+data class GeminiSlotDefinition(
+    val id: String,
+    val label: String,
+    val group: BrainGroup,
+    val purpose: String,
+    val defaultModel: String,
+    val supportsImagesByDefault: Boolean = false
+)
+
+data class ProviderSlotSnapshot(
+    val id: String,
+    val enabled: Boolean,
+    val modelId: String,
+    val accountLabel: String,
+    val projectLabel: String,
+    val allowPersonalData: Boolean,
+    val allowImageData: Boolean,
+    val spendPolicyAcknowledged: Boolean
+)
+
+class UnifiedProviderConfiguration(context: Context) {
+    private val preferences = context.applicationContext.getSharedPreferences(
+        "deadshot_unified_providers_v1", Context.MODE_PRIVATE
+    )
+
+    fun isEnabled(providerId: String): Boolean =
+        preferences.getBoolean(key(providerId, "enabled"), false)
+
+    fun setEnabled(providerId: String, enabled: Boolean) {
+        check(preferences.edit().putBoolean(key(providerId, "enabled"), enabled).commit()) {
+            "Could not save provider enabled state."
+        }
+    }
+
+    fun modelId(providerId: String): String {
+        val default = when (providerId) {
+            GROQ_ID -> ""
+            else -> GEMINI_SLOTS.firstOrNull { it.id == providerId }?.defaultModel.orEmpty()
+        }
+        return preferences.getString(key(providerId, "model"), default).orEmpty()
+    }
+
+    fun setModelId(providerId: String, modelId: String) {
+        require(isKnownProvider(providerId)) { "Unknown provider slot." }
+        val normalized = modelId.trim()
+        require(normalized.length in 1..160 && MODEL_ID.matches(normalized)) {
+            "Model ID contains unsupported characters or is too long."
+        }
+        check(preferences.edit().putString(key(providerId, "model"), normalized).commit()) {
+            "Could not save provider model."
+        }
+    }
+
+    fun accountLabel(providerId: String): String =
+        preferences.getString(key(providerId, "account"), "").orEmpty()
+
+    fun setAccountLabel(providerId: String, value: String) {
+        setBoundedLabel(providerId, "account", value)
+    }
+
+    fun projectLabel(providerId: String): String =
+        preferences.getString(key(providerId, "project"), "").orEmpty()
+
+    fun setProjectLabel(providerId: String, value: String) {
+        setBoundedLabel(providerId, "project", value)
+    }
+
+    fun allowsPersonalData(providerId: String): Boolean =
+        preferences.getBoolean(key(providerId, "personal"), false)
+
+    fun setAllowPersonalData(providerId: String, allowed: Boolean) {
+        setBoolean(providerId, "personal", allowed)
+    }
+
+    fun allowsImageData(providerId: String): Boolean =
+        preferences.getBoolean(
+            key(providerId, "images"),
+            providerId == GEMINI_SLOTS.last().id
+        )
+
+    fun setAllowImageData(providerId: String, allowed: Boolean) {
+        setBoolean(providerId, "images", allowed)
+    }
+
+    /**
+     * The app cannot inspect a Google/Groq account's external billing attachment or prove
+     * that a request will remain inside a provider's free quota. This acknowledgement is
+     * required before enabling an API slot; it is not a spend cap or a billing guarantee.
+     */
+    fun hasSpendPolicyAcknowledgement(providerId: String): Boolean =
+        preferences.getBoolean(key(providerId, "spend_ack"), false)
+
+    fun setSpendPolicyAcknowledgement(providerId: String, acknowledged: Boolean) {
+        setBoolean(providerId, "spend_ack", acknowledged)
+    }
+
+    fun snapshot(providerId: String): ProviderSlotSnapshot = ProviderSlotSnapshot(
+        id = providerId,
+        enabled = isEnabled(providerId),
+        modelId = modelId(providerId),
+        accountLabel = accountLabel(providerId),
+        projectLabel = projectLabel(providerId),
+        allowPersonalData = allowsPersonalData(providerId),
+        allowImageData = allowsImageData(providerId),
+        spendPolicyAcknowledged = hasSpendPolicyAcknowledgement(providerId)
+    )
+
+    fun allSnapshots(): List<ProviderSlotSnapshot> =
+        (GEMINI_SLOTS.map { it.id } + GROQ_ID).map(::snapshot)
+
+    private fun setBoolean(providerId: String, field: String, value: Boolean) {
+        require(isKnownProvider(providerId)) { "Unknown provider slot." }
+        check(preferences.edit().putBoolean(key(providerId, field), value).commit()) {
+            "Could not save provider policy."
+        }
+    }
+
+    private fun setBoundedLabel(providerId: String, field: String, value: String) {
+        require(isKnownProvider(providerId)) { "Unknown provider slot." }
+        val normalized = value.trim()
+        require(normalized.length <= 120 && !normalized.contains(Regex("[\\r\\n\\u0000-\\u001f]"))) {
+            "Account/project label is invalid."
+        }
+        check(preferences.edit().putString(key(providerId, field), normalized).commit()) {
+            "Could not save provider label."
+        }
+    }
+
+    private fun key(providerId: String, field: String): String {
+        require(isKnownProvider(providerId)) { "Unknown provider slot." }
+        return "$providerId.$field"
+    }
+
+    private fun isKnownProvider(providerId: String): Boolean =
+        providerId == GROQ_ID || GEMINI_SLOTS.any { it.id == providerId }
+
+    companion object {
+        const val GROQ_ID = "groq-shared"
+        val GEMINI_SLOTS = listOf(
+            GeminiSlotDefinition("gemini-slot-01", "Gemini 1", BrainGroup.GENERAL,
+                "General conversation, intent and planning", "gemini-2.5-flash"),
+            GeminiSlotDefinition("gemini-slot-02", "Gemini 2", BrainGroup.REASONING_RESEARCH,
+                "Primary deep reasoning and research", "gemini-2.5-pro"),
+            GeminiSlotDefinition("gemini-slot-03", "Gemini 3", BrainGroup.REASONING_RESEARCH,
+                "Independent review and cross-check", "gemini-2.5-flash"),
+            GeminiSlotDefinition("gemini-slot-04", "Gemini 4", BrainGroup.ENGINEERING,
+                "Coding, debugging and engineering", "gemini-2.5-pro"),
+            GeminiSlotDefinition("gemini-slot-05", "Gemini 5", BrainGroup.MULTIMODAL_CREATIVE,
+                "Multimodal and creative tasks", "gemini-2.5-flash", supportsImagesByDefault = true)
+        )
+        private const val MODEL_ID_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._/-]{0,159}$"
+        private val MODEL_ID = Regex(MODEL_ID_PATTERN)
+    }
+}
