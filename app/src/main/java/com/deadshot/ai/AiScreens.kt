@@ -1766,7 +1766,11 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         Text("The APK keeps large GGUF weights out of the installer. Qwen is downloaded once on owner request, verified, and stored privately. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
-        Text("Engine:@Composable
+        Text("Engine: $engineStateName", color = AiMuted, fontSize = 9.sp)
+    }
+}
+
+@Composable
 fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val configuration = runtime.configuration
@@ -1787,11 +1791,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("GEMINI API SETTINGS", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Text("Five encrypted key slots · Free Tier only", color = AiMuted, fontSize = 11.sp)
@@ -1799,7 +1799,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     TextButton(onClick = onBack) { Text("BACK") }
                 }
                 Text(
-                    "Local Qwen3.5-2B remains the primary Master Brain. Gemini is optional and is used only through one owner-activated, recently tested slot.",
+                    "Local Qwen3.5-2B remains the primary Master Brain. Gemini is optional and used only through one owner-activated, tested slot.",
                     color = AiMuted, fontSize = 11.sp, lineHeight = 16.sp
                 )
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
@@ -1812,25 +1812,29 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                                         runtime.selectGeminiModel(GeminiConfigurationStore.MODEL_GEMINI_35_FLASH_LITE)
                                         modelId = GeminiConfigurationStore.MODEL_GEMINI_35_FLASH_LITE
                                         refresh++
-                                        status = "Model changed. Existing slot tests were invalidated; test a slot again."
+                                        status = "Model changed. Retest a slot before activation."
                                     }
                                 },
                                 enabled = busySlot == null
-                            ) { Text(if (modelId == GeminiConfigurationStore.MODEL_GEMINI_35_FLASH_LITE) "✓ 3.5 FLASH-LITE" else "3.5 FLASH-LITE", fontSize = 9.sp) }
+                            ) {
+                                Text(if (modelId == GeminiConfigurationStore.MODEL_GEMINI_35_FLASH_LITE) "✓ 3.5 FLASH-LITE" else "3.5 FLASH-LITE", fontSize = 9.sp)
+                            }
                             OutlinedButton(
                                 onClick = {
                                     if (modelId != GeminiConfigurationStore.MODEL_GEMINI_31_FLASH_LITE) {
                                         runtime.selectGeminiModel(GeminiConfigurationStore.MODEL_GEMINI_31_FLASH_LITE)
                                         modelId = GeminiConfigurationStore.MODEL_GEMINI_31_FLASH_LITE
                                         refresh++
-                                        status = "Model changed. Existing slot tests were invalidated; test a slot again."
+                                        status = "Model changed. Retest a slot before activation."
                                     }
                                 },
                                 enabled = busySlot == null
-                            ) { Text(if (modelId == GeminiConfigurationStore.MODEL_GEMINI_31_FLASH_LITE) "✓ 3.1 FLASH-LITE" else "3.1 FLASH-LITE", fontSize = 9.sp) }
+                            ) {
+                                Text(if (modelId == GeminiConfigurationStore.MODEL_GEMINI_31_FLASH_LITE) "✓ 3.1 FLASH-LITE" else "3.1 FLASH-LITE", fontSize = 9.sp)
+                            }
                         }
                         Text(
-                            "Free Tier allowlist only. Arbitrary model IDs, paid models, paid tools and paid grounding add-ons are blocked by the provider adapter.",
+                            "Only reviewed Free Tier models are selectable. Paid models, arbitrary IDs, paid tools and paid grounding add-ons are blocked by the provider adapter.",
                             color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp
                         )
                     }
@@ -1839,7 +1843,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("GOOGLE FREE-TIER DATA NOTICE", color = Color(0xFFFFD18A), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            "Google's Gemini API Free Tier may use submitted content to improve Google products. Keep confidential information on-device. Personal prompts are blocked unless you separately enable the option below. Test Connection sends one fixed, non-sensitive prompt and consumes the selected project's API quota.",
+                            "Google's Gemini API Free Tier may use submitted content to improve Google products. Keep confidential information on-device. Personal prompts are blocked unless you enable the option below. Test Connection sends one fixed, non-sensitive prompt and consumes the project's quota.",
                             color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1864,57 +1868,37 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
 
         items(GeminiConfigurationStore.SLOT_COUNT) { index ->
             val slot = slots[index]
-            val testedAt = slot.lastTestAtEpochMs?.let {
-                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(it))
-            }
             Card(
                 colors = CardDefaults.cardColors(containerColor = AiPanel),
                 shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp, if (slot.isActive) Color(0xFF397B59) else Color(0xFF28313E)
-                )
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (slot.isActive) Color(0xFF397B59) else Color(0xFF28313E))
             ) {
                 Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(slot.label.uppercase(), color = AiText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                when {
-                                    slot.isActive -> "ACTIVE · MASTER BRAIN ROUTE"
-                                    !slot.hasKey -> "EMPTY · ADD A KEY"
-                                    slot.lastTestCode == "TESTING" -> "TEST IN PROGRESS"
-                                    slot.lastTestSucceeded && slot.lastTestModel == modelId -> "TESTED · READY TO ACTIVATE"
-                                    slot.lastTestCode != null && slot.lastTestCode != "OK" -> "TEST FAILED · " + slot.lastTestCode
-                                    else -> "SAVED · NOT CONNECTED"
-                                },
-                                color = if (slot.isActive) Color(0xFF8ED6B1) else AiMuted,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            val slotText = when {
+                                slot.isActive -> "ACTIVE · MASTER BRAIN ROUTE"
+                                !slot.hasKey -> "EMPTY · ADD A KEY"
+                                slot.lastTestCode == "TESTING" -> "TEST IN PROGRESS"
+                                slot.lastTestSucceeded && slot.lastTestModel == modelId -> "TESTED · READY TO ACTIVATE"
+                                slot.lastTestCode != null && slot.lastTestCode != "OK" -> "TEST FAILED · " + slot.lastTestCode
+                                else -> "SAVED · NOT CONNECTED"
+                            }
+                            Text(slotText, color = if (slot.isActive) Color(0xFF8ED6B1) else AiMuted, fontSize = 9.sp)
                         }
-                        if (slot.isActive) {
-                            Text("ACTIVE", color = Color(0xFF8ED6B1), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        }
+                        if (slot.isActive) Text("ACTIVE", color = Color(0xFF8ED6B1), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
-
                     OutlinedTextField(
                         value = projectLabels[index],
-                        onValueChange = { value ->
-                            projectLabels = projectLabels.toMutableList().also { it[index] = value.take(64) }
-                        },
+                        onValueChange = { value -> projectLabels = projectLabels.toMutableList().also { it[index] = value.take(64) } },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Google Cloud project label (optional)") },
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = keyInputs[index],
-                        onValueChange = { value ->
-                            keyInputs = keyInputs.toMutableList().also { it[index] = value }
-                        },
+                        onValueChange = { value -> keyInputs = keyInputs.toMutableList().also { it[index] = value } },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(if (slot.hasKey) "Replace saved API key" else "Paste Gemini API key") },
                         visualTransformation = PasswordVisualTransformation(),
@@ -1925,7 +1909,6 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                         ),
                         singleLine = true
                     )
-
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         Button(
                             onClick = {
@@ -1933,7 +1916,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                                     runtime.saveGeminiKey(index, keyInputs[index], projectLabels[index])
                                     keyInputs = keyInputs.toMutableList().also { it[index] = "" }
                                     refresh++
-                                    "Slot " + (index + 1) + ": key encrypted and saved. Confirm the Free Tier project and test the connection."
+                                    "Slot " + (index + 1) + ": key encrypted and saved. Confirm Free Tier, then test."
                                 }.getOrElse { it.message ?: "Could not save this Gemini key." }
                             },
                             enabled = keyInputs[index].isNotBlank() && busySlot == null,
@@ -1944,14 +1927,13 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                                 status = runCatching {
                                     runtime.saveGeminiProjectLabel(index, projectLabels[index])
                                     refresh++
-                                    "Slot " + (index + 1) + ": project label saved. If it changed, confirm Free Tier and test again."
+                                    "Slot " + (index + 1) + ": project label saved. A changed label requires new confirmation and test."
                                 }.getOrElse { it.message ?: "Could not save project label." }
                             },
                             enabled = slot.hasKey && busySlot == null,
                             modifier = Modifier.weight(1f)
                         ) { Text("SAVE LABEL", fontSize = 9.sp) }
                     }
-
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = slot.freeTierAttested,
@@ -1959,22 +1941,18 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                                 status = runCatching {
                                     runtime.setGeminiFreeTierAttestation(index, confirmed)
                                     refresh++
-                                    if (confirmed) "Slot " + (index + 1) + ": Free Tier confirmation saved. Run Test Connection before activation."
-                                    else "Slot " + (index + 1) + ": Free Tier confirmation removed; this key is blocked."
+                                    if (confirmed) "Slot " + (index + 1) + ": Free Tier confirmation saved. Test before activation."
+                                    else "Slot " + (index + 1) + ": Free Tier confirmation removed; the key is blocked."
                                 }.getOrElse { it.message ?: "Could not update Free Tier confirmation." }
                             },
                             enabled = slot.hasKey && busySlot == null
                         )
-                        Text(
-                            "I checked this Google AI Studio project: it is Free Tier eligible and I am not authorizing paid usage.",
-                            color = AiText, fontSize = 10.sp, lineHeight = 14.sp
-                        )
+                        Text("I checked this AI Studio project: it is Free Tier eligible and I do not authorize paid usage.", color = AiText, fontSize = 10.sp, lineHeight = 14.sp)
                     }
                     Text(
-                        "The app cannot inspect a project's billing tier from an API key. This is an owner confirmation, not automatic Google billing verification.",
+                        "The app cannot inspect project billing tier from an API key. This is an owner confirmation, not automatic Google billing verification.",
                         color = AiMuted, fontSize = 9.sp, lineHeight = 13.sp
                     )
-
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         Button(
                             onClick = {
@@ -1983,14 +1961,11 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                                 scope.launch {
                                     try {
                                         val result = runtime.testGeminiSlot(index)
-                                        status = "Slot " + (index + 1) + " connected. " + modelId +
-                                            " returned text in " + result.latencyMs +
-                                            " ms. Activate the slot to route eligible requests through it."
+                                        status = "Slot " + (index + 1) + " connected. " + modelId + " returned text in " + result.latencyMs + " ms. Activate to route requests."
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
                                     } catch (error: Exception) {
-                                        status = "Slot " + (index + 1) + " test failed: " +
-                                            (error.message ?: "connection error")
+                                        status = "Slot " + (index + 1) + " test failed: " + (error.message ?: "connection error")
                                     } finally {
                                         busySlot = null
                                         refresh++
@@ -2005,19 +1980,17 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                                 status = runCatching {
                                     runtime.activateGeminiSlot(index)
                                     refresh++
-                                    "Slot " + (index + 1) + " is active. Other keys will not be rotated automatically."
+                                    "Slot " + (index + 1) + " is active. Other keys are not rotated automatically."
                                 }.getOrElse { it.message ?: "This slot cannot be activated yet." }
                             },
-                            enabled = slot.hasKey && slot.freeTierAttested && slot.lastTestSucceeded &&
-                                slot.lastTestModel == modelId && !slot.isActive && busySlot == null,
+                            enabled = slot.hasKey && slot.freeTierAttested && slot.lastTestSucceeded && slot.lastTestModel == modelId && !slot.isActive && busySlot == null,
                             modifier = Modifier.weight(1f)
                         ) { Text("ACTIVATE SLOT", fontSize = 9.sp) }
                     }
-
-                    if (testedAt != null) {
+                    if (slot.lastTestAtEpochMs != null) {
                         Text(
-                            "Last test: " + testedAt + " · " + (slot.lastTestModel ?: "unknown model") +
-                                " · " + (slot.lastTestCode ?: "unknown status"),
+                            "Last test: " + Date(slot.lastTestAtEpochMs).toString() + " · " +
+                                (slot.lastTestModel ?: "unknown model") + " · " + (slot.lastTestCode ?: "unknown status"),
                             color = AiMuted, fontSize = 9.sp
                         )
                     }
@@ -2049,7 +2022,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     }
                 }
                 Text(
-                    "A key saved in the vault is not connected until its own Test Connection succeeds. Tests expire after 7 days; Free Tier confirmation expires after 30 days. Quota exhaustion never triggers another key or a paid provider.",
+                    "A saved key is not connected until its own Test Connection succeeds. Tests expire after 7 days; Free Tier confirmation expires after 30 days. Quota exhaustion never triggers another key or a paid provider.",
                     color = AiMuted, fontSize = 9.sp, lineHeight = 14.sp
                 )
                 Text("Google AI Studio: https://aistudio.google.com/apikey", color = AiMuted, fontSize = 10.sp)
