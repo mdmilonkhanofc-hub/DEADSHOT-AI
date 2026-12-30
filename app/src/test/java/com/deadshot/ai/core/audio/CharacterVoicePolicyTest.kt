@@ -1,5 +1,6 @@
 package com.deadshot.ai.core.audio
 
+import com.deadshot.ai.core.character.CharacterRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
