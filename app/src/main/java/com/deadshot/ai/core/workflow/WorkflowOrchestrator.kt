@@ -13,11 +13,6 @@ import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
-import java.util.concurrent.ConcurrentHashMap
 
 data class WorkflowStepSpec(
     val id: String,
@@ -98,8 +93,6 @@ class WorkflowOrchestrator(
     profiles: List<ProfessionalSkillProfile>
 ) {
     private val profileById = profiles.associateBy { it.id }
-    private val skillExecutionPermits = Semaphore(MAX_PARALLEL_SKILL_STEPS)
-    private val skillExecutionLocks = ConcurrentHashMap<String, Mutex>()
 
     fun knownSkillIds(): Set<String> =
         profileById.keys + skillRegistry.all().map { it.id }
@@ -325,15 +318,10 @@ class WorkflowOrchestrator(
             val taskResults = coroutineScope {
                 prepared.map { (step, task) ->
                     async {
-                        val skillLock = skillExecutionLocks.getOrPut(step.skillId) { Mutex() }
-                        skillLock.withLock {
-                            skillExecutionPermits.withPermit {
-                                taskOrchestrator.execute(
-                                    task,
-                                    ownerApproved = step.id in ownerApprovedStepIds
-                                )
-                            }
-                        }
+                        taskOrchestrator.execute(
+                            task,
+                            ownerApproved = step.id in ownerApprovedStepIds
+                        )
                     }
                 }.awaitAll()
             }
@@ -554,7 +542,6 @@ class WorkflowOrchestrator(
 
     private companion object {
         const val MAX_STEPS = 20
-        const val MAX_PARALLEL_SKILL_STEPS = 3
         const val MAX_DEPENDENCY_OUTPUT_CHARS = 4_000
         const val MAX_TASK_INSTRUCTION_CHARS = 16_000
         const val MAX_OWNER_COMMAND_CONTEXT_CHARS = 8_000
