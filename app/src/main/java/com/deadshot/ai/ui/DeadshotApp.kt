@@ -1715,7 +1715,7 @@ class ProviderSettingsViewModel(
         val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         val memory = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
         mutableState.value = mutableState.value.copy(
-            localModelInstalled = localRuntime.isQwen35Installed,
+            localModelInstalled = localRuntime.isQwen25Installed,
             localModelLoaded = localRuntime.isModelLoaded,
             localModelName = localRuntime.selectedModelDisplayName,
             localAvailableRamBytes = memory.availMem
@@ -1727,12 +1727,12 @@ class ProviderSettingsViewModel(
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(
                 localModelBusy = true,
-                message = "Qwen3.5-2B text model downloading; no model is bundled in the APK."
+                message = "Qwen2.5-1.5B text model downloading; no model is bundled in the APK."
             )
             try {
-                runCatchingCancellable { localRuntime.downloadQwen35MasterBrainBundle() }
+                runCatchingCancellable { localRuntime.downloadQwen25MasterBrainBundle() }
                     .onSuccess {
-                        mutableState.value = mutableState.value.copy(message = "Qwen3.5-2B GGUF downloaded and SHA-256 verified in app-private storage.")
+                        mutableState.value = mutableState.value.copy(message = "Qwen2.5-1.5B GGUF downloaded and SHA-256 verified in app-private storage.")
                         refreshLocalModel()
                     }
                     .onFailure {
@@ -4719,7 +4719,7 @@ private fun SettingsScreen(
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         item {
             MotionEntrance(key = "settings-panel-09", durationMillis = 460L) {
-            Text("Local Master Brain · Qwen3.5-2B", style = MaterialTheme.typography.titleLarge)
+            Text("Local Master Brain · Qwen2.5-1.5B", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -4727,7 +4727,7 @@ private fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        if (state.localModelInstalled) "Installed · " + state.localModelName else "Qwen3.5-2B text model not installed",
+                        if (state.localModelInstalled) "Installed · " + state.localModelName else "Qwen2.5-1.5B text model not installed",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (state.localModelInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )

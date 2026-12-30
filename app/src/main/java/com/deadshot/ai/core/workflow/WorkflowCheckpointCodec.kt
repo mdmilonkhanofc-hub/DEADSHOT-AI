@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.workflow
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.BrainTaskResult
 import com.deadshot.ai.core.brain.SkillVerificationReceipt
 import com.deadshot.ai.core.brain.TaskStatus
@@ -307,12 +308,12 @@ object WorkflowCheckpointCodec {
             instruction = spec.instruction,
             skillId = spec.skillId,
             actionKind = spec.actionKind,
+            sensitivity = receipt.sensitivity,
             executionNonce = receipt.executionNonce
         )
         require(receipt.matches(
             task,
             output,
-            sensitivity = DataSensitivity.CONFIDENTIAL,
             nowEpochMillis = receipt.verifiedAtEpochMillis
         )) {
             "Verifier receipt does not match the exact workflow input or output."
@@ -323,6 +324,7 @@ object WorkflowCheckpointCodec {
         JSONObject()
             .put("task_id", receipt.taskId)
             .put("skill_id", receipt.skillId)
+            .put("sensitivity", receipt.sensitivity.name)
             .put("execution_nonce", receipt.executionNonce)
             .put("verifier_id", receipt.verifierId)
             .put("verifier_version", receipt.verifierVersion)
@@ -336,6 +338,7 @@ object WorkflowCheckpointCodec {
     private fun decodeReceipt(json: JSONObject) = SkillVerificationReceipt(
         taskId = json.getString("task_id"),
         skillId = json.getString("skill_id"),
+        sensitivity = DataSensitivity.valueOf(json.getString("sensitivity")),
         executionNonce = json.getString("execution_nonce"),
         verifierId = json.getString("verifier_id"),
         verifierVersion = json.getString("verifier_version"),
