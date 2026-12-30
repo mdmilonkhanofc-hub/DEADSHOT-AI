@@ -149,7 +149,7 @@ Implementation work for Phases 1 and 2 is being carried on a separate working br
 - This closes a key-lifecycle defect found during Phase 3 source review. It does not establish Android Keystore hardware-backed status or physical-device recovery behaviour.
 
 ### Validation boundary
-- Source change and test source have been committed and are pending exact-head execution.
+- Source changes and regression-test source have been committed and read back from the branch.
 - JVM tests, Gradle compile, debug APK assembly and instrumentation have **NOT RUN**.
 - Android 11+ physical-device acceptance has **NOT RUN**.
 - GitHub Actions remains locked and has **NOT DISPATCHED**.
