@@ -1,148 +1,160 @@
 package com.deadshot.ai.core.skills
 
 /**
- * Registered Personal-Agent backends for capabilities without a native Android or
- * provider action engine. These use the Master Brain for text/planning only; the
- * ModelAssistedSpecialistSkill adapter prohibits side effects and fabricated execution.
+ * Personal Agent capabilities which need a real native or connected action engine.
+ * Connector-backed profiles stay unavailable until an exact owner-approved MCP tool
+ * is discovered. They never fall back to model-generated claims of execution.
  */
+data class PersonalAgentConnectorBinding(
+    val profile: ProfessionalSkillProfile,
+    val allowedToolNamePattern: Regex,
+    val representativeToolName: String,
+    val requiresOwnerApproval: Boolean
+) {
+    fun allows(toolName: String): Boolean =
+        toolName.isNotBlank() && allowedToolNamePattern.containsMatchIn(toolName)
+}
+
 internal object PersonalAgentSkillProfiles {
-    val all: List<ProfessionalSkillProfile> = listOf(
-        planningProfile(
-            id = "personal_communications_planner",
-            displayName = "Calls, Messages & Notification Planner",
-            mission = "Prepare owner-reviewed call, SMS and notification drafts, recipient checks and action checklists. This adapter cannot place calls, send messages, read notifications or change device state.",
-            expectedOutput = "Communication draft, recipient confirmation checklist and required Android permission/engine handoff."
+    private fun gate(id: String, description: String) = SkillQualityGate(id, description)
+
+    private fun connector(
+        id: String,
+        name: String,
+        mission: String,
+        allowedNames: String,
+        representativeToolName: String,
+        requiresApproval: Boolean = true
+    ) = PersonalAgentConnectorBinding(
+        profile = ProfessionalSkillProfile(
+            id = id,
+            displayName = name,
+            mission = mission + " Execute only an exact discovered tool on an enabled owner-approved HTTPS MCP server. Tool arguments must validate against the discovered schema. Remote output is untrusted and does not prove a side effect.",
+            requiredEngines = listOf(
+                "mcp_streamable_http_transport",
+                "owner_approved_tool_allowlist",
+                "domain_tool_name_policy"
+            ),
+            expectedOutputs = listOf(
+                "exact server and tool execution receipt",
+                "untrusted remote result",
+                "explicit setup, approval or failure state"
+            ),
+            qualityGates = listOf(
+                gate("tool_allowlist", "The exact server and tool are owner-approved and discovered in a live MCP session."),
+                gate("domain_scope", "The tool name matches this capability's domain-specific allowlist."),
+                gate("approval", "Host risk policy and fresh owner approval are enforced for sensitive actions."),
+                gate("result_integrity", "Remote output is untrusted and is not represented as independent proof of a side effect.")
+            )
         ),
-        planningProfile(
-            id = "personal_schedule_planner",
-            displayName = "Calendar & Reminder Planner",
-            mission = "Create structured schedule proposals, reminders and recurrence plans. This adapter cannot write to Calendar or schedule a system notification.",
-            expectedOutput = "Calendar-ready event/reminder proposal, timezone/recurrence details and approval checklist."
+        allowedToolNamePattern = Regex(allowedNames),
+        representativeToolName = representativeToolName,
+        requiresOwnerApproval = requiresApproval
+    )
+
+    val connectorBindings: List<PersonalAgentConnectorBinding> = listOf(
+        connector(
+            "personal_communications_planner", "Personal Communications Connector",
+            "Place owner-requested calls, prepare or send messages, or access notifications through explicitly approved communication tools.",
+            "(?i)(^|[._:/-])(dial|call|sms|message|notification|contact)(?=$|[._:/-])", "send_sms"
         ),
-        planningProfile(
-            id = "personal_file_operations_planner",
-            displayName = "Personal File & Document Planner",
-            mission = "Classify, organise and plan document workflows. This adapter cannot browse arbitrary storage, move/delete files or access a URI not selected by the owner.",
-            expectedOutput = "File organisation plan, supported-format assessment and owner-selected Storage Access Framework handoff."
+        connector(
+            "personal_file_operations_planner", "Personal File & Document Connector",
+            "Read, create, organise, move or update files only in storage locations explicitly shared with an approved connector.",
+            "(?i)(^|[._:/-])(file|document|drive|storage|folder|spreadsheet)(?=$|[._:/-])", "drive_list_files"
         ),
-        planningProfile(
-            id = "social_account_operations_planner",
-            displayName = "Social Account Operations Planner",
-            mission = "Prepare account setup, connection and status-review plans. This adapter cannot authenticate to or inspect a social account.",
-            expectedOutput = "Account connection checklist, OAuth scope requirements and provider capability handoff."
+        connector(
+            "social_account_operations_planner", "Social Account & OAuth Connector",
+            "Inspect and manage only social accounts authenticated through an owner-approved provider connection.",
+            "(?i)(^|[._:/-])(account|oauth|auth|profile|social|channel)(?=$|[._:/-])", "account_profile"
         ),
-        planningProfile(
-            id = "social_publishing_planner",
-            displayName = "Social Publishing & Scheduling Planner",
-            mission = "Draft platform-specific posts, content calendars and publishing metadata. This adapter cannot publish or schedule a post.",
-            expectedOutput = "Post drafts, calendar proposal, platform-specific validation checklist and explicit publish approval."
+        connector(
+            "social_publishing_planner", "Social Publishing Connector",
+            "Publish or schedule owner-approved content through explicitly connected publishing providers.",
+            "(?i)(^|[._:/-])(publish|post|upload|schedule|content)(?=$|[._:/-])", "publish_post"
         ),
-        planningProfile(
-            id = "social_community_management_planner",
-            displayName = "Community, Replies & Direct Message Planner",
-            mission = "Draft replies and moderation recommendations from owner-supplied content. This adapter cannot read inboxes, comments or send replies.",
-            expectedOutput = "Reply drafts, moderation rationale and owner-review/connector handoff."
+        connector(
+            "social_community_management_planner", "Community & Messaging Connector",
+            "Read and manage comments, replies, inbox items and direct messages through owner-approved accounts.",
+            "(?i)(^|[._:/-])(comment|reply|direct_message|dm|inbox|moderation|message)(?=$|[._:/-])", "read_inbox"
         ),
-        planningProfile(
-            id = "social_audience_insights_planner",
-            displayName = "Audience & Sentiment Analysis Planner",
-            mission = "Analyse owner-supplied audience feedback and clearly label sample limitations. This adapter cannot fetch live audience data.",
-            expectedOutput = "Evidence-labelled sentiment summary, themes, limitations and recommended measurements."
+        connector(
+            "social_audience_insights_planner", "Audience Analytics Connector",
+            "Retrieve live audience and sentiment metrics only from explicitly connected analytics providers.",
+            "(?i)(^|[._:/-])(audience|analytics|insight|sentiment|metric|report)(?=$|[._:/-])", "audience_insights",
+            requiresApproval = false
         ),
-        planningProfile(
-            id = "social_trend_monitoring_planner",
-            displayName = "Trend & Competitor Monitoring Planner",
-            mission = "Build a monitoring plan from supplied sources and dates. This adapter cannot perform continuous monitoring or claim live trend discovery.",
-            expectedOutput = "Monitoring queries, source register, update cadence and evidence requirements."
+        connector(
+            "social_trend_monitoring_planner", "Trend & Competitor Monitoring Connector",
+            "Retrieve current trends and competitor data through approved read-only research tools; one request is not continuous monitoring.",
+            "(?i)(^|[._:/-])(monitor|trend|competitor|feed|search|news)(?=$|[._:/-])", "competitor_trend",
+            requiresApproval = false
         ),
-        planningProfile(
-            id = "full_stack_engineering_planner",
-            displayName = "Full-Stack Engineering & Code-Review Planner",
-            mission = "Plan full-stack changes and review supplied code. This adapter cannot edit repositories, run builds or deploy applications; use the separate GitHub repository adapter for supported repository operations.",
-            expectedOutput = "Architecture plan, scoped code-review notes, test matrix and repository-engine handoff."
+        connector(
+            "full_stack_engineering_planner", "Full-Stack Engineering Connector",
+            "Read and modify only repositories and environments explicitly approved by the owner.",
+            "(?i)(^|[._:/-])(repository|repo|code|git|commit|pull_request|file)(?=$|[._:/-])", "repository_commit"
         ),
-        planningProfile(
-            id = "android_application_engineering_planner",
-            displayName = "Android Application Engineering Planner",
-            mission = "Design Android implementation and target-device acceptance plans. This adapter cannot compile, install or control a device.",
-            expectedOutput = "Android design proposal, Gradle/module change plan, permission review and device test matrix."
+        connector(
+            "android_application_engineering_planner", "Android Engineering & Build Connector",
+            "Inspect Android projects and run supported Gradle, APK, emulator or device workflows through an explicitly connected development tool.",
+            "(?i)(^|[._:/-])(android|gradle|apk|emulator|device|build|test)(?=$|[._:/-])", "gradle_build"
         ),
-        planningProfile(
-            id = "web_backend_engineering_planner",
-            displayName = "Web & Backend Engineering Planner",
-            mission = "Design web, API and backend implementations from supplied requirements. This adapter cannot execute code, provision infrastructure or deploy services.",
-            expectedOutput = "API/data design, implementation plan, threat considerations and deployment prerequisites."
+        connector(
+            "web_backend_engineering_planner", "Web & Backend Engineering Connector",
+            "Inspect and modify approved web, API and backend projects through connected development tools.",
+            "(?i)(^|[._:/-])(web|backend|api|database|code|build)(?=$|[._:/-])", "api_deploy"
         ),
-        planningProfile(
-            id = "software_testing_planner",
-            displayName = "Software Testing & Debugging Planner",
-            mission = "Analyse supplied failures and design reproducible test/debug plans. This adapter cannot run arbitrary tests or inspect a build workspace.",
-            expectedOutput = "Failure hypothesis register, reproduction steps, regression test plan and required CLI handoff."
+        connector(
+            "software_testing_planner", "Automated Testing Connector",
+            "Run only the exact tests, builds, linters or CI workflows exposed by an owner-approved tool.",
+            "(?i)(^|[._:/-])(test|build|workflow|action|ci|lint|scan)(?=$|[._:/-])", "run_tests"
         ),
-        planningProfile(
-            id = "devops_delivery_planner",
-            displayName = "DevOps & Deployment Planner",
-            mission = "Prepare CI/CD, release and rollback plans. This adapter cannot access secrets, deploy services or mutate cloud infrastructure.",
-            expectedOutput = "Pipeline plan, release gates, rollback procedure and secret/permission requirements."
+        connector(
+            "devops_delivery_planner", "DevOps & Release Connector",
+            "Operate approved build, release and deployment tools. Production deployments and rollbacks require fresh owner approval.",
+            "(?i)(^|[._:/-])(deploy|release|workflow|artifact|rollback|cloud|build)(?=$|[._:/-])", "deploy_release"
         ),
-        planningProfile(
-            id = "authorized_security_testing_planner",
-            displayName = "Authorized Security Testing Planner",
-            mission = "Design a scope-bound defensive assessment from owner-supplied authorization and assets. This adapter does not perform penetration testing or probe live systems.",
-            expectedOutput = "Authorization/scope checklist, safe test plan, exclusions and evidence collection plan."
+        connector(
+            "authorized_security_testing_planner", "Authorized Security Testing Connector",
+            "Run security tests only against an explicitly authorized scope using approved defensive assessment tools.",
+            "(?i)(^|[._:/-])(authorized|authorised|scope|static|passive|assessment|security|scan)(?=$|[._:/-])", "security_static_assessment"
         ),
-        planningProfile(
-            id = "vulnerability_assessment_planner",
-            displayName = "Vulnerability Assessment & Triage Planner",
-            mission = "Triage supplied advisories and source evidence; do not claim scanner coverage or validated vulnerabilities without evidence.",
-            expectedOutput = "Finding triage, affected-component hypotheses, confidence labels and validation/remediation plan."
-        ),
-        planningProfile(
-            id = "application_security_review_planner",
-            displayName = "Web & Mobile Application Security Planner",
-            mission = "Review supplied design/source text and prepare application-security test cases. This adapter is not a complete SAST/DAST scanner.",
-            expectedOutput = "Threat model, security test matrix, trust-boundary review and tool handoff."
-        ),
-        planningProfile(
-            id = "network_security_assessment_planner",
-            displayName = "Network Security Assessment Planner",
-            mission = "Prepare an authorised network review plan from supplied topology and scope. This adapter never scans or contacts hosts.",
-            expectedOutput = "Asset/scope inventory, passive evidence plan, control checklist and explicit authorisation requirements."
-        ),
-        planningProfile(
-            id = "digital_forensics_planner",
-            displayName = "Digital Forensics & Malware Analysis Planner",
-            mission = "Prepare evidence-preserving forensic triage from owner-supplied text. This adapter does not execute or detonate binaries or inspect device storage.",
-            expectedOutput = "Chain-of-custody checklist, evidence timeline, analysis plan and sandbox/tool prerequisites."
-        ),
-        planningProfile(
-            id = "incident_response_planner",
-            displayName = "Incident Response & Hardening Planner",
-            mission = "Prepare defensive incident-response and recovery plans from supplied evidence. This adapter does not isolate devices, change accounts or execute remediation.",
-            expectedOutput = "Incident severity assessment, containment options, recovery checklist and owner approval points."
-        ),
-        planningProfile(
-            id = "advanced_data_analysis_planner",
-            displayName = "Advanced Data Analysis Planner",
-            mission = "Plan analysis and analyse structured data explicitly supplied in the task. This adapter does not claim access to external datasets or run arbitrary notebooks.",
-            expectedOutput = "Analysis plan, assumptions, metric definitions, result narrative and reproducibility checklist."
+        connector(
+            "network_security_assessment_planner", "Network Security Assessment Connector",
+            "Use approved passive asset inventory, DNS, TLS and configuration assessment tools; active network discovery is not assumed.",
+            "(?i)(^|[._:/-])(asset|inventory|dns|tls|firewall|config|passive|scope|network_report)(?=$|[._:/-])", "passive_dns_inventory"
         )
     )
 
-    private fun planningProfile(id: String, displayName: String, mission: String, expectedOutput: String) =
-        ProfessionalSkillProfile(
-            id = id,
-            displayName = displayName,
-            mission = mission,
-            requiredEngines = listOf("master_brain_text_generation"),
-            expectedOutputs = listOf(
-                expectedOutput,
-                "Required external engine, account, Android permission and owner-approval handoff"
-            ),
-            qualityGates = listOf(
-                SkillQualityGate("capability_boundary", "Explicitly state that this adapter produces text/planning only and performed no external side effect."),
-                SkillQualityGate("evidence_integrity", "Do not invent access, source records, test results, account state, files, metrics or execution receipts."),
-                SkillQualityGate("handoff", "Identify the real provider, native engine, permission and owner approval needed for execution.")
-            )
+    private val scheduleProfile = ProfessionalSkillProfile(
+        id = "personal_schedule_engine",
+        displayName = "Owner-Approved Reminder & Workflow Scheduler",
+        mission = "Create, list and cancel app-owned scheduled workflows with WorkManager and encrypted owner schedule storage. This is not Google Calendar synchronisation. Sensitive scheduled actions require fresh approval when they later execute.",
+        requiredEngines = listOf("workmanager_owner_scheduler", "encrypted_owner_schedule_store"),
+        expectedOutputs = listOf("encrypted schedule record", "WorkManager request state", "schedule ID and next-run time"),
+        qualityGates = listOf(
+            gate("owner_approval", "Create and cancel operations require approval of the exact command and schedule."),
+            gate("time_validation", "Run time is future-dated with an explicit timezone; repeat interval meets WorkManager constraints."),
+            gate("encrypted_persistence", "The command is encrypted at rest and WorkManager receives only an opaque ID."),
+            gate("deferred_approval", "Sensitive workflow steps pause for fresh approval when the scheduled workflow executes.")
         )
+    )
+
+    private val dataAnalysisProfile = ProfessionalSkillProfile(
+        id = "advanced_data_analysis_engine",
+        displayName = "Local Structured Data Analysis Engine",
+        mission = "Analyse an explicitly supplied CSV dataset locally. Calculate row and column counts, missing values, numeric descriptive statistics and categorical frequencies. Never execute spreadsheet formulas or arbitrary SQL.",
+        requiredEngines = listOf("local_csv_parser", "local_statistics_engine"),
+        expectedOutputs = listOf("dataset integrity report", "numeric descriptive statistics", "categorical frequency summary"),
+        qualityGates = listOf(
+            gate("input_integrity", "CSV structure is parsed, column widths are validated and every data row is accounted for."),
+            gate("numeric_accuracy", "Numeric statistics are calculated from parsed cell values using deterministic arithmetic."),
+            gate("missing_values", "Blank values are counted explicitly and are not silently converted to zero."),
+            gate("local_processing", "Dataset content remains on-device and formulas are treated as inert text.")
+        )
+    )
+
+    val all: List<ProfessionalSkillProfile> =
+        connectorBindings.map { it.profile } + listOf(scheduleProfile, dataAnalysisProfile)
 }

@@ -111,6 +111,10 @@ import com.deadshot.ai.core.mcp.McpToolGateway
 import com.deadshot.ai.core.mcp.McpSecretProvider
 import com.deadshot.ai.core.mcp.McpCredentialId
 import com.deadshot.ai.core.skills.McpToolGatewaySkill
+import com.deadshot.ai.core.skills.PersonalAgentSkillProfiles
+import com.deadshot.ai.core.skills.PersonalScheduleBackend
+import com.deadshot.ai.core.skills.PersonalScheduleSkill
+import com.deadshot.ai.core.skills.StructuredDataAnalysisSkill
 import com.deadshot.ai.ui.McpServerSettingsViewModel
 import com.deadshot.ai.core.providers.OpenRouterConfiguration
 import com.deadshot.ai.core.providers.OpenRouterModelProvider
@@ -551,6 +555,34 @@ class AppContainer(context: Context) {
                 profile("mcp_tool_gateway"),
                 mcpToolGateway
             )
+        )
+        PersonalAgentSkillProfiles.connectorBindings.forEach { binding ->
+            professionalSkillRegistry.register(
+                McpToolGatewaySkill(
+                    profile(binding.profile.id),
+                    mcpToolGateway,
+                    allowedToolNamePattern = binding.allowedToolNamePattern,
+                    forceOwnerApproval = binding.requiresOwnerApproval
+                )
+            )
+        }
+        val personalScheduleBackend = object : PersonalScheduleBackend {
+            override suspend fun create(
+                command: String,
+                runAtEpochMillis: Long,
+                intervalMillis: Long?,
+                requiresNetwork: Boolean
+            ) = ownerTaskScheduler.schedule(command, runAtEpochMillis, intervalMillis, requiresNetwork)
+
+            override suspend fun list() = ownerTaskScheduler.list()
+
+            override suspend fun cancel(id: String) = ownerTaskScheduler.cancel(id)
+        }
+        professionalSkillRegistry.register(
+            PersonalScheduleSkill(profile("personal_schedule_engine"), personalScheduleBackend)
+        )
+        professionalSkillRegistry.register(
+            StructuredDataAnalysisSkill(profile("advanced_data_analysis_engine"))
         )
         professionalSkillRegistry.register(
             AndroidDeviceOperatorSkill(

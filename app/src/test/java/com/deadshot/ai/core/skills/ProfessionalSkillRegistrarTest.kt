@@ -17,7 +17,7 @@ class ProfessionalSkillRegistrarTest {
             generate = { Result.success(ModelResponse("draft", "test-provider")) }
         )
         val expected = ProfessionalSkillReadinessPolicy.modelAssistedTextOnlyIds
-        assertEquals(23, expected.size)
+        assertEquals(3, expected.size)
         expected.forEach { id -> assertNotNull("Unregistered text-only skill: " + id, registry.find(id)) }
         assertEquals(expected, registry.all().map { it.id }.toSet())
     }

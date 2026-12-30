@@ -86,7 +86,7 @@ class PersonalAgentCatalogTest {
         assertFalse(directory.availableBackendSkillIds(phantom).contains("documentary_scriptwriter"))
     }
 
-    @Test fun textOnlyBackendsAreNeverLabelledAsNativeEngineIntegrations() {
+    @Test fun connectorBackendsAreNotReportedAsReadyWithoutAnApprovedLiveTool() {
         val nexa = PersonalAgentCatalog.find("nexa")!!
         val allNexaSkills = nexa.skillGroups.flatMap { it.skills }
         val registeredIds = allNexaSkills.mapNotNull { it.backendSkillId }.toSet()
@@ -101,13 +101,14 @@ class PersonalAgentCatalogTest {
         val directory = PersonalAgentCatalog.Directory(registry)
         val communication = allNexaSkills.first { it.id == "calls-messages" }
         val android = allNexaSkills.first { it.id == "android-control" }
+        val schedule = allNexaSkills.first { it.id == "schedule" }
 
         assertEquals(
-            PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY,
+            PersonalAgentSkillBackendType.ENGINE_REQUIRES_CONNECTOR_SETUP,
             directory.backendType(communication)
         )
         assertEquals(
-            "TEXT ONLY · NO ACTION ENGINE",
+            "MCP ENGINE · CONNECTOR SETUP REQUIRED",
             directory.backendLabel(communication)
         )
         assertEquals(
@@ -115,9 +116,22 @@ class PersonalAgentCatalogTest {
             directory.backendType(android)
         )
         assertEquals(
-            PersonalAgentAvailability.MIXED_CAPABILITIES,
+            PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED,
+            directory.backendType(schedule)
+        )
+        assertEquals(
+            PersonalAgentAvailability.PARTIALLY_CONNECTED,
             directory.availability(nexa)
         )
+    }
+
+    @Test fun securitySkillsMapToBoundedNativeStaticAndEvidenceEngines() {
+        val phantom = PersonalAgentCatalog.find("phantom")!!
+        val skills = phantom.skillGroups.flatMap { it.skills }.associateBy { it.id }
+        assertEquals("defensive_static_security_review", skills.getValue("vulnerability").backendSkillId)
+        assertEquals("defensive_static_security_review", skills.getValue("web-mobile-security").backendSkillId)
+        assertEquals("defensive_incident_evidence_triage", skills.getValue("forensics").backendSkillId)
+        assertEquals("defensive_incident_evidence_triage", skills.getValue("incident").backendSkillId)
     }
 
     @Test fun darkAndNormalModesHaveDifferentDomainsAndVisualIdentities() {

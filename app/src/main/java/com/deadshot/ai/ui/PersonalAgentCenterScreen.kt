@@ -294,7 +294,7 @@ fun PersonalAgentCenterScreen(
             }
             OutlinedTextField(
                 value = draft,
-                onValueChange = { draft = it.take(4_000) },
+                onValueChange = { draft = it },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !busy,
                 label = { Text("Message or task for ${agent.displayName}") },
@@ -302,11 +302,18 @@ fun PersonalAgentCenterScreen(
                 minLines = 2,
                 maxLines = 4
             )
+            Text(
+                text = "Message length: " + draft.length + " / 4,000 characters" +
+                    if (draft.length > 4_000) " — shorten the message before sending." else "",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (draft.length > 4_000) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Button(
                 onClick = {
                     val message = draft.trim()
                     val agentId = agent.id
-                    if (message.isNotBlank() && !busy) {
+                    if (message.isNotBlank() && message.length <= 4_000 && !busy) {
                         draft = ""
                         errorMessage = ""
                         statusMessage = "Agent is processing your request…"
@@ -325,7 +332,7 @@ fun PersonalAgentCenterScreen(
                         }
                     }
                 },
-                enabled = !busy && draft.isNotBlank(),
+                enabled = !busy && draft.isNotBlank() && draft.length <= 4_000,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(if (busy) "WORKING…" else "SEND TO ${agent.displayName}")

@@ -6,8 +6,9 @@ package com.deadshot.ai.core.skills
  * neither status implies a complete production media engine.
  */
 enum class SkillReadiness {
-    SPECIFIED_ONLY, MODEL_ASSISTED_TEXT_ONLY, ENGINE_INTEGRATION_IN_PROGRESS,
-    INTEGRATED_NOT_DEVICE_VERIFIED, VERIFIED_ON_TARGET_DEVICE, DISABLED
+    SPECIFIED_ONLY, MODEL_ASSISTED_TEXT_ONLY, ENGINE_REQUIRES_CONNECTOR_SETUP,
+    ENGINE_INTEGRATION_IN_PROGRESS, INTEGRATED_NOT_DEVICE_VERIFIED,
+    VERIFIED_ON_TARGET_DEVICE, DISABLED
 }
 
 data class SkillQualityGate(val id: String, val description: String, val required: Boolean = true)
@@ -488,70 +489,45 @@ object ProfessionalSkillCatalog {
  */
 object ProfessionalSkillReadinessPolicy {
     val engineIntegratedIds: Set<String> = setOf(
-        "research_verification",
-        "voice_director",
-        "sound_designer",
-        "creator_timeline_materializer",
-        "creator_timeline_editor",
-        "professional_video_editor",
-        "youtube_channel_analyst",
-        "debate_session",
-        "motion_graphics_typography",
-        "copyright_licensing_auditor",
-        "documentary_quality_controller",
-        "project_memory_archivist",
-        "thumbnail_metadata_strategist",
-        "workflow_orchestrator",
-        "android_device_operator",
-        "mcp_tool_gateway",
-        "browser_automation",
-        "github_repository",
-        "dark_advanced_coding",
-        "defensive_threat_intelligence",
-        "defensive_static_security_review",
-        "dark_security_modules",
-        "defensive_incident_evidence_triage"
+        "research_verification", "voice_director", "sound_designer",
+        "creator_timeline_materializer", "creator_timeline_editor", "professional_video_editor",
+        "youtube_channel_analyst", "debate_session", "motion_graphics_typography",
+        "copyright_licensing_auditor", "documentary_quality_controller", "project_memory_archivist",
+        "thumbnail_metadata_strategist", "workflow_orchestrator", "android_device_operator",
+        "mcp_tool_gateway", "browser_automation", "github_repository", "dark_advanced_coding",
+        "defensive_threat_intelligence", "defensive_static_security_review",
+        "dark_security_modules", "defensive_incident_evidence_triage",
+        "personal_schedule_engine", "advanced_data_analysis_engine"
+    )
+
+    val connectorRequiredIds: Set<String> = setOf(
+        "personal_communications_planner", "personal_file_operations_planner",
+        "social_account_operations_planner", "social_publishing_planner",
+        "social_community_management_planner", "social_audience_insights_planner",
+        "social_trend_monitoring_planner", "full_stack_engineering_planner",
+        "android_application_engineering_planner", "web_backend_engineering_planner",
+        "software_testing_planner", "devops_delivery_planner",
+        "authorized_security_testing_planner", "network_security_assessment_planner"
     )
 
     val modelAssistedTextOnlyIds: Set<String> = setOf(
-        "documentary_story_architect",
-        "documentary_scriptwriter",
-        "cinematic_storyboard_director",
-        "personal_communications_planner",
-        "personal_schedule_planner",
-        "personal_file_operations_planner",
-        "social_account_operations_planner",
-        "social_publishing_planner",
-        "social_community_management_planner",
-        "social_audience_insights_planner",
-        "social_trend_monitoring_planner",
-        "full_stack_engineering_planner",
-        "android_application_engineering_planner",
-        "web_backend_engineering_planner",
-        "software_testing_planner",
-        "devops_delivery_planner",
-        "authorized_security_testing_planner",
-        "vulnerability_assessment_planner",
-        "application_security_review_planner",
-        "network_security_assessment_planner",
-        "digital_forensics_planner",
-        "incident_response_planner",
-        "advanced_data_analysis_planner"
+        "documentary_story_architect", "documentary_scriptwriter", "cinematic_storyboard_director"
     )
 
     init {
-        require(engineIntegratedIds.intersect(modelAssistedTextOnlyIds).isEmpty()) {
-            "A skill cannot be both engine-integrated and model-assisted text-only."
-        }
+        require(engineIntegratedIds.intersect(connectorRequiredIds).isEmpty())
+        require(engineIntegratedIds.intersect(modelAssistedTextOnlyIds).isEmpty())
+        require(connectorRequiredIds.intersect(modelAssistedTextOnlyIds).isEmpty())
         val knownIds = ProfessionalSkillCatalog.ids().toSet()
-        require((engineIntegratedIds + modelAssistedTextOnlyIds).all { it in knownIds }) {
-            "Skill readiness policy references an unknown professional skill."
+        require(engineIntegratedIds + connectorRequiredIds + modelAssistedTextOnlyIds == knownIds) {
+            "Every professional skill must have exactly one explicit runtime readiness classification."
         }
     }
 
     fun apply(profile: ProfessionalSkillProfile): ProfessionalSkillProfile = profile.copy(
         readiness = when (profile.id) {
             in engineIntegratedIds -> SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED
+            in connectorRequiredIds -> SkillReadiness.ENGINE_REQUIRES_CONNECTOR_SETUP
             in modelAssistedTextOnlyIds -> SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
             else -> SkillReadiness.SPECIFIED_ONLY
         }

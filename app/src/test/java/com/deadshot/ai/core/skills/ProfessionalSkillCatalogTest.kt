@@ -13,7 +13,7 @@ class ProfessionalSkillCatalogTest {
 
     @Test fun profilesAreUniqueAndNotMisreportedAsLiveSkills() {
         val profiles = ProfessionalSkillCatalog.all()
-        assertEquals(46, profiles.size)
+        assertEquals(42, profiles.size)
         assertEquals(profiles.size, profiles.map { it.id }.toSet().size)
         assertTrue(profiles.any { it.id == "creator_timeline_editor" })
         assertTrue(profiles.all { it.readiness == SkillReadiness.SPECIFIED_ONLY })
@@ -24,17 +24,20 @@ class ProfessionalSkillCatalogTest {
 
     @Test fun everyProfileHasAnExplicitNonOverlappingReadinessClassification() {
         val integrated = ProfessionalSkillReadinessPolicy.engineIntegratedIds
+        val connector = ProfessionalSkillReadinessPolicy.connectorRequiredIds
         val textOnly = ProfessionalSkillReadinessPolicy.modelAssistedTextOnlyIds
-        assertEquals(23, integrated.size)
-        assertEquals(23, textOnly.size)
+        assertEquals(25, integrated.size)
+        assertEquals(14, connector.size)
+        assertEquals(3, textOnly.size)
+        assertTrue(integrated.intersect(connector).isEmpty())
         assertTrue(integrated.intersect(textOnly).isEmpty())
-        assertEquals(46, (integrated + textOnly).size)
-        assertTrue((integrated + textOnly).all { id ->
-            ProfessionalSkillCatalog.find(id) != null
-        })
+        assertTrue(connector.intersect(textOnly).isEmpty())
+        assertEquals(42, (integrated + connector + textOnly).size)
+        assertEquals(ProfessionalSkillCatalog.ids().toSet(), integrated + connector + textOnly)
         val runtime = ProfessionalSkillReadinessPolicy.applyAll()
-        assertEquals(23, runtime.count { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED })
-        assertEquals(23, runtime.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertEquals(25, runtime.count { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED })
+        assertEquals(14, runtime.count { it.readiness == SkillReadiness.ENGINE_REQUIRES_CONNECTOR_SETUP })
+        assertEquals(3, runtime.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
 
     @Test fun allPersonalAgentCardsHaveProfessionalBackendContracts() {
@@ -45,9 +48,21 @@ class ProfessionalSkillCatalogTest {
         cards.mapNotNull { it.backendSkillId }.forEach { id ->
             assertNotNull("Missing professional profile: " + id, ProfessionalSkillCatalog.find(id))
         }
-        assertEquals(20, PersonalAgentSkillProfiles.all.size)
-        assertTrue(PersonalAgentSkillProfiles.all.all {
-            ProfessionalSkillReadinessPolicy.apply(it).readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
+        assertEquals(16, PersonalAgentSkillProfiles.all.size)
+        assertEquals(14, PersonalAgentSkillProfiles.connectorBindings.size)
+        assertTrue(PersonalAgentSkillProfiles.connectorBindings.all {
+            ProfessionalSkillReadinessPolicy.apply(it.profile).readiness ==
+                SkillReadiness.ENGINE_REQUIRES_CONNECTOR_SETUP
+        })
+        assertTrue(PersonalAgentSkillProfiles.all.any {
+            it.id == "personal_schedule_engine" &&
+                ProfessionalSkillReadinessPolicy.apply(it).readiness ==
+                    SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED
+        })
+        assertTrue(PersonalAgentSkillProfiles.all.any {
+            it.id == "advanced_data_analysis_engine" &&
+                ProfessionalSkillReadinessPolicy.apply(it).readiness ==
+                    SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED
         })
     }
 

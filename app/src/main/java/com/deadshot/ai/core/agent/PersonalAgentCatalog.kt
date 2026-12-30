@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.agent
 
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.McpToolGatewaySkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.ProfessionalSkillReadinessPolicy
 import com.deadshot.ai.core.skills.SkillReadiness
@@ -60,6 +61,7 @@ data class PersonalAgentProfile(
 enum class PersonalAgentSkillBackendType {
     NOT_CONNECTED,
     TEXT_PLANNING_ONLY,
+    ENGINE_REQUIRES_CONNECTOR_SETUP,
     ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED,
     VERIFIED_ON_TARGET_DEVICE,
     REGISTERED_UNCLASSIFIED
@@ -70,6 +72,7 @@ enum class PersonalAgentAvailability {
     VERIFIED_ON_TARGET_DEVICE,
     MIXED_CAPABILITIES,
     TEXT_PLANNING_ONLY,
+    NEEDS_CONNECTOR_SETUP,
     PARTIALLY_CONNECTED,
     NEEDS_ENGINE_SETUP
 }
@@ -110,7 +113,7 @@ object PersonalAgentCatalog {
                     skill("calls-messages", "Calls, SMS & Notifications", "Text-only call/message drafts and permission planning; no calls, SMS or notification access is performed.", "personal_communications_planner")
                 ),
                 group("personal", "Personal Productivity", "Tasks, reminders, schedules and daily routines.",
-                    skill("schedule", "Calendar & Reminders", "Text-only calendar and reminder proposals; no Calendar write or system notification is performed.", "personal_schedule_planner"),
+                    skill("schedule", "App Reminders & Scheduled Workflows", "Owner-approved app reminders and scheduled workflows through encrypted WorkManager storage; no Google Calendar sync.", "personal_schedule_engine"),
                     skill("routine", "Daily Routine Automation", "Owner-controlled repeatable personal routines.", "workflow_orchestrator"),
                     skill("task", "Personal Task Management", "Break personal goals into bounded tasks.", "workflow_orchestrator")
                 ),
@@ -237,13 +240,13 @@ object PersonalAgentCatalog {
             skillGroups = listOf(
                 group("assessment", "Authorized Security Assessment", "Security testing is restricted to owned or explicitly authorized targets.",
                     skill("ethical-testing", "Ethical Hacking & Penetration Testing", "Authorised-scope planning only; no penetration test, probing or exploit execution.", "authorized_security_testing_planner"),
-                    skill("vulnerability", "Vulnerability Assessment", "Text-only advisory/source triage; no scanner execution or validated live finding is claimed.", "vulnerability_assessment_planner"),
-                    skill("web-mobile-security", "Web & Mobile App Security", "Text-only threat modelling and test-case planning; not a full SAST/DAST scan.", "application_security_review_planner")
+                    skill("vulnerability", "Vulnerability Assessment", "Offline static source/configuration review only; no live network probing or validated exploitability claim.", "defensive_static_security_review"),
+                    skill("web-mobile-security", "Web & Mobile App Security", "Offline static source/configuration review only; not a complete SAST/DAST or live app scan.", "defensive_static_security_review")
                 ),
                 group("defense", "Threat Intelligence & Defense", "Detection, incident handling and hardening.",
                     skill("network", "Network Security", "Authorised network assessment planning only; no host discovery or network scanning.", "network_security_assessment_planner"),
-                    skill("forensics", "Digital Forensics & Malware Analysis", "Evidence-preserving forensic planning from supplied text only; no binary execution or sandboxing.", "digital_forensics_planner"),
-                    skill("incident", "Incident Response & Hardening", "Text-only incident response planning; no device isolation, account changes or remediation execution.", "incident_response_planner")
+                    skill("forensics", "Incident Log & Evidence Triage", "Triage owner-supplied logs and evidence manifests; no binary execution, disk imaging or malware sandbox.", "defensive_incident_evidence_triage"),
+                    skill("incident", "Incident Response & Hardening", "Evidence triage and recovery guidance from supplied artefacts; no automatic device isolation or cloud remediation.", "defensive_incident_evidence_triage")
                 )
             )
         ),
@@ -281,7 +284,7 @@ object PersonalAgentCatalog {
                 group("intelligence", "Advanced Research & Analysis", "Technical research and evidence-aware decision support.",
                     skill("research", "Technical Research", "Source-grounded scholarly retrieval.", "research_verification"),
                     skill("browser", "Browser & Web Inspection", "Read-only HTTPS page inspection.", "browser_automation"),
-                    skill("data", "Advanced Data Analysis", "Analysis of data explicitly supplied in the task; no external dataset or notebook access.", "advanced_data_analysis_planner")
+                    skill("data", "Advanced Data Analysis", "On-device CSV statistics and quality checks on owner-supplied data; no external transfer or arbitrary SQL execution.", "advanced_data_analysis_engine")
                 )
             )
         )
@@ -358,6 +361,14 @@ object PersonalAgentCatalog {
             return when (ProfessionalSkillReadinessPolicy.apply(profile).readiness) {
                 SkillReadiness.MODEL_ASSISTED_TEXT_ONLY ->
                     PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY
+                SkillReadiness.ENGINE_REQUIRES_CONNECTOR_SETUP -> {
+                    val adapter = skills.find(id) as? McpToolGatewaySkill
+                    if (adapter?.availableTools().isNullOrEmpty()) {
+                        PersonalAgentSkillBackendType.ENGINE_REQUIRES_CONNECTOR_SETUP
+                    } else {
+                        PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED
+                    }
+                }
                 SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ->
                     PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED
                 SkillReadiness.VERIFIED_ON_TARGET_DEVICE ->
@@ -372,6 +383,7 @@ object PersonalAgentCatalog {
         fun backendLabel(skill: PersonalAgentSkill): String = when (backendType(skill)) {
             PersonalAgentSkillBackendType.NOT_CONNECTED -> "SETUP REQUIRED"
             PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY -> "TEXT ONLY · NO ACTION ENGINE"
+            PersonalAgentSkillBackendType.ENGINE_REQUIRES_CONNECTOR_SETUP -> "MCP ENGINE · CONNECTOR SETUP REQUIRED"
             PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED -> "ENGINE INTEGRATED · DEVICE UNVERIFIED"
             PersonalAgentSkillBackendType.VERIFIED_ON_TARGET_DEVICE -> "DEVICE VERIFIED"
             PersonalAgentSkillBackendType.REGISTERED_UNCLASSIFIED -> "REGISTERED · READINESS REVIEW"
@@ -382,10 +394,18 @@ object PersonalAgentCatalog {
 
         fun availability(profile: PersonalAgentProfile): PersonalAgentAvailability {
             val states = resolveSkills(profile, linkedSetOf()).map(::backendType)
-            val connected = states.filter { it != PersonalAgentSkillBackendType.NOT_CONNECTED }
+            val operational = states.filter {
+                it != PersonalAgentSkillBackendType.NOT_CONNECTED &&
+                    it != PersonalAgentSkillBackendType.ENGINE_REQUIRES_CONNECTOR_SETUP
+            }
+            val connectorSetupRequired = states.any {
+                it == PersonalAgentSkillBackendType.ENGINE_REQUIRES_CONNECTOR_SETUP
+            }
             return when {
-                connected.isEmpty() -> PersonalAgentAvailability.NEEDS_ENGINE_SETUP
-                connected.size < states.size -> PersonalAgentAvailability.PARTIALLY_CONNECTED
+                operational.isEmpty() && connectorSetupRequired ->
+                    PersonalAgentAvailability.NEEDS_CONNECTOR_SETUP
+                operational.isEmpty() -> PersonalAgentAvailability.NEEDS_ENGINE_SETUP
+                operational.size < states.size -> PersonalAgentAvailability.PARTIALLY_CONNECTED
                 states.all { it == PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY } ->
                     PersonalAgentAvailability.TEXT_PLANNING_ONLY
                 states.all { it == PersonalAgentSkillBackendType.VERIFIED_ON_TARGET_DEVICE } ->
@@ -397,7 +417,8 @@ object PersonalAgentCatalog {
         }
 
         fun isSkillConnected(skill: PersonalAgentSkill): Boolean =
-            backendType(skill) != PersonalAgentSkillBackendType.NOT_CONNECTED
+            backendType(skill) != PersonalAgentSkillBackendType.NOT_CONNECTED &&
+                backendType(skill) != PersonalAgentSkillBackendType.ENGINE_REQUIRES_CONNECTOR_SETUP
 
         private fun resolve(profile: PersonalAgentProfile, visited: MutableSet<String>): List<String> =
             resolveSkills(profile, visited).mapNotNull { it.backendSkillId }.distinct()

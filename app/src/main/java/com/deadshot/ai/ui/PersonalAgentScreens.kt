@@ -112,7 +112,8 @@ fun PersonalAgentWorkspaceScreen(
                     PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED, 0
                 ) + backendCounts.getOrDefault(PersonalAgentSkillBackendType.VERIFIED_ON_TARGET_DEVICE, 0)
                 val textOnlyCount = backendCounts.getOrDefault(PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY, 0)
-                val setupCount = backendCounts.getOrDefault(PersonalAgentSkillBackendType.NOT_CONNECTED, 0)
+                val setupCount = backendCounts.getOrDefault(PersonalAgentSkillBackendType.NOT_CONNECTED, 0) +
+                    backendCounts.getOrDefault(PersonalAgentSkillBackendType.ENGINE_REQUIRES_CONNECTOR_SETUP, 0)
                 val status = directory.availability(agent)
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable {
@@ -173,7 +174,8 @@ fun PersonalAgentWorkspaceScreen(
                                 group.skills.forEach { skill ->
                                     val backendType = directory.backendType(skill)
                                     val labelColor = when (backendType) {
-                                        PersonalAgentSkillBackendType.NOT_CONNECTED -> Color(0xFFD69A3A)
+                                        PersonalAgentSkillBackendType.NOT_CONNECTED,
+                                        PersonalAgentSkillBackendType.ENGINE_REQUIRES_CONNECTOR_SETUP -> Color(0xFFD69A3A)
                                         PersonalAgentSkillBackendType.TEXT_PLANNING_ONLY -> Color(0xFF3B82F6)
                                         PersonalAgentSkillBackendType.ENGINE_INTEGRATED_NOT_DEVICE_VERIFIED -> Color(0xFFD69A3A)
                                         PersonalAgentSkillBackendType.VERIFIED_ON_TARGET_DEVICE -> Color(0xFF22A06B)
@@ -785,6 +787,7 @@ private fun AgentAvailabilityLabel(availability: PersonalAgentAvailability) {
         PersonalAgentAvailability.TEXT_PLANNING_ONLY -> "TEXT ONLY"
         PersonalAgentAvailability.PARTIALLY_CONNECTED -> "PARTIAL"
         PersonalAgentAvailability.NEEDS_ENGINE_SETUP -> "SETUP"
+        PersonalAgentAvailability.NEEDS_CONNECTOR_SETUP -> "CONNECTOR SETUP"
     }
     val tint = when (availability) {
         PersonalAgentAvailability.READY_WITH_LIMITS -> Color(0xFFD69A3A)
@@ -792,7 +795,8 @@ private fun AgentAvailabilityLabel(availability: PersonalAgentAvailability) {
         PersonalAgentAvailability.MIXED_CAPABILITIES -> Color(0xFFD69A3A)
         PersonalAgentAvailability.TEXT_PLANNING_ONLY -> Color(0xFF3B82F6)
         PersonalAgentAvailability.PARTIALLY_CONNECTED -> Color(0xFFD69A3A)
-        PersonalAgentAvailability.NEEDS_ENGINE_SETUP -> MaterialTheme.colorScheme.error
+        PersonalAgentAvailability.NEEDS_ENGINE_SETUP,
+        PersonalAgentAvailability.NEEDS_CONNECTOR_SETUP -> MaterialTheme.colorScheme.error
     }
     AssistChip(onClick = {}, enabled = false, label = { Text(text, color = tint) })
 }
