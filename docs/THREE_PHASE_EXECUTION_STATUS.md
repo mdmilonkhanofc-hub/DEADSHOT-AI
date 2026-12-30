@@ -18,7 +18,7 @@ Owner authorization allows Phase 1 closure work and Phase 2 implementation to pr
 
 ## Unified Brain v2 implementation delta — 30 Dec 2026
 
-The active branch now includes the five-Gemini + Groq + Local provider topology, four functional Groups, online-first Group-aware routing, provider health and EWMA, bounded six-request cloud concurrency, quota-family-aware failover, Gemini/Groq streaming, planner JSON stream filtering, distinct Gemini slot labels, model-aware image routing, Dynamic Skill activation race protection and atomic artifact writer DI.
+The active branch now includes the five-Gemini + Groq + Local provider topology, four functional Groups, online-first Group-aware routing, provider health and EWMA, bounded six-request cloud concurrency, same-request sibling-key quota protection, Gemini/Groq streaming, planner JSON stream filtering, distinct Gemini slot labels, model-aware image routing, Dynamic Skill activation race protection and atomic artifact writer DI.
 
 This is source implementation only. No provider credentials were supplied/configured, no hard USD spend cap is enforced, and no exact-head tests/build/device acceptance has been run. Existing Dual Character and Board Meeting code is preserved and remains subject to its original Phase 1/2 acceptance gates. Detailed mapping and known gaps: `docs/UNIFIED_HIGH_PERFORMANCE_BRAIN_IMPLEMENTATION_BN_v2.md`.
 
