@@ -83,13 +83,14 @@ The CI workflow is triggered by every qualifying PR update. Its concurrency grou
 
 ### 3.1 Personal Agent backend mapping
 
-The Personal Agent catalogue has 50 skill cards:
+The current Personal Agent catalogue has 51 skill cards. `PersonalAgentBackendCoverageTest` asserts that every card has a non-empty canonical Professional Skill backend ID and that the ID resolves in the Professional Skill catalog.
 
-- 30 cards declare a backend skill ID.
-- 20 cards have a null backend mapping and are not executable yet.
-- The 30 mapped cards resolve to 18 distinct backend IDs.
-- All 18 distinct mapped IDs exist in the Professional Skill catalogue; no mapped-to-missing-catalogue ID was found.
+- 51 cards resolve to 43 distinct Professional Skill profiles.
+- 14 profiles are connector-required and use the owner-approved MCP tool gateway; they remain unavailable until a real server, exact tool and any required permissions are configured.
+- Cards may map to shared backend IDs; profile count and card count are not expected to match.
+- No card should be described as a native device/action executor merely because a text-planning adapter exists.
 
+The backend-coverage test is the evidence for catalogue mapping, not evidence that every external account, provider or MCP server is configured.
 The 20 not-yet-executable entries are:
 
 | Skill ID | Capability |
@@ -119,12 +120,12 @@ These are catalogue-only entries, not backend bugs hidden by the UI. The current
 
 ### 3.2 Professional Skills and specialist roles
 
-- 26 Professional Skill profiles exist.
-- 23 are integrated in source but not yet verified on the target Android device.
-- 3 are model-assisted text-only profiles; they are not media-rendering, device-control or publishing engines.
+- 43 Professional Skill profiles exist in the current catalog.
+- 26 are engine-integrated in source but not yet verified on the target Android device.
+- 14 require an owner-configured MCP connector and exact tool allowlist before they become operational.
+- 3 are model-assisted creative authoring/text-only profiles; they are not media-rendering, device-control or publishing engines.
 - 22 specialist role-to-skill-to-engine bindings are present.
-- A catalogue or profile record does not prove a real provider, account, device or permission path works end to end.
-
+- A catalogue or profile record does not prove that a real provider, account, device or permission path works end to end.
 ### 3.3 Brain/workflow integration gaps
 
 1. \`MasterBrain.generateParallel()\` exists as a batch API, but no production call site was found in the reviewed product source. Automatic planner-to-provider DAG execution is not yet wired through this function.
@@ -184,7 +185,7 @@ There were zero open non-PR GitHub issues at the last open-issues query. That do
 1. Allow the next exact-head CI run to finish. Review actual JVM test results, API 30 instrumentation XML, SBOMs, checksum files and uploaded APK; do not equate a cancelled run with a pass.
 2. Wire/test Brain parallel DAG execution and independent-review invocation. Dynamic Skill group-affinity routing has been implemented on the 31 December repair branch; the exact-head CI run must validate it before acceptance.
 3. Implement real backend adapters for the 20 missing Personal Agent cards with correct permissions, owner approvals, provider contracts and independently verified postconditions.
-4. Wire the Creator YouTube screen to the approval-bound coordinator, including private upload, reconciliation of uncertain results, and a distinct second approval for visibility changes.
+4. Add an in-studio YouTube publishing entry point only if Creator Studio is intended to own that workflow, and automate reconciliation for ambiguous upload/visibility outcomes. The Settings connector already implements OAuth, final MP4 import, hash-bound PRIVATE upload approval and separate visibility approval.
 5. Complete Shorts/thumbnail generation and delivery automation if required by the product scope.
 6. Decide whether general image generation/editing is required and implement a real supported provider path; local Qwen is text-only.
 7. Populate and verify the knowledge corpus, or explicitly present knowledge retrieval as unavailable.
@@ -193,10 +194,13 @@ There were zero open non-PR GitHub issues at the last open-issues query. That do
 10. Run target-device Android 11+ acceptance: install/update, Bangla voices, accessibility/TalkBack, Keystore recovery, process-death recovery, RAM pressure, thermal behaviour, offline inference and large media workflows.
 11. Complete independent review and explicit owner sign-off for each phase. Do not merge PR #12 or claim production readiness before these gates are evidenced.
 
-**Bottom line:** Historical build/test failures have largely been corrected. Run #202 proved JVM unit tests and debug APK assembly on its exact candidate, but emulator instrumentation and supply-chain gates did not finish. #203/#204 were cancelled before full JVM evidence; #205 was still running during this audit. The repository still has 20 Personal Agent cards without executable backends, unwired Brain integrations, an unconnected YouTube UI path and unaccepted device/security/release gates. These are real remaining issues, not cosmetic TODOs.
+**Bottom line:** The current catalog contains 51 Personal Agent cards mapped to 43 Professional Skill profiles (26 source-integrated, 14 connector-required and 3 text-only). Dynamic Skill group affinity and task-scoped cloud-provider egress have been implemented on the repair branch. The separate Settings YouTube workflow supports private upload and separately approved visibility changes, but ambiguous remote outcomes still require reconciliation. The current repair branch builds an APK, but its first full JVM run found one IPv6 documentation-range regression; that range was fixed after the run and the newer exact-source CI run is still in progress. Browser/MCP connection-level DNS pinning, production call-sites for parallel Brain DAG/independent review, automated SAST, target-device acceptance and release gates remain open. Do not merge PR #12 or claim production readiness before those gates are evidenced.
 
 
 ## Follow-up remediation — 31 December 2026
+Current repair-branch source inventory (tree at `b5f66a8b5956c275588fa540f7c9ca7e34c55a62`): 395 blobs — 221 production Kotlin files, 109 JVM test Kotlin files, 11 Android instrumentation Kotlin files, 21 Markdown documents under `docs/`, four Python helper scripts, one native C++ file and one native header.
+CI history on the repair branch: run #260 (commit `3530904c218ead2e2395dbd03b9424f6848e05d1`) assembled the Debug APK successfully and ran 516 JVM tests, with one failure: `BrowserUrlPolicyTest` did not yet reject `2001:db8::/32`. The IPv6 documentation range was then added to the shared network policy and regression tests. Run #265 targets source commit `ea0f01b88e2cdccdc147cf3bd0e22d65f0aa6fff`; at this documentation update it has passed setup, native/model/audio helper stages and is still in Debug APK assembly. Its JVM, emulator and SBOM outcomes are not yet known.
+Corrected catalogue counts: 51 Personal Agent skill cards resolve to 43 unique Professional Skill profiles. The 43 profiles are explicitly partitioned into 26 source-integrated, 14 connector-required and three model-assisted text-only profiles.
 
 This section records changes on \`fix/comprehensive-remediation-2026-12-31\`; it does not supersede the open integration PR or constitute release acceptance.
 
