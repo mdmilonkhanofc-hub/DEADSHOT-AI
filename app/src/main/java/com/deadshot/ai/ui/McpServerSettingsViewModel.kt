@@ -17,7 +17,6 @@ data class McpServerSettingsState(
     val approvedToolIds: String = "",
     val readOnlyToolIds: String = "",
     val lowRiskToolIds: String = "",
-    val allowPersonalData: Boolean = false,
     val servers: List<McpServerConfiguration> = emptyList(),
     val connectedTools: List<McpAvailableTool> = emptyList(),
     val busy: Boolean = false,
@@ -47,7 +46,6 @@ class McpServerSettingsViewModel(
     fun setApprovedToolIds(value: String) { mutableState.value = mutableState.value.copy(approvedToolIds = value.take(8_000)) }
     fun setReadOnlyToolIds(value: String) { mutableState.value = mutableState.value.copy(readOnlyToolIds = value.take(8_000)) }
     fun setLowRiskToolIds(value: String) { mutableState.value = mutableState.value.copy(lowRiskToolIds = value.take(8_000)) }
-    fun setAllowPersonalData(value: Boolean) { mutableState.value = mutableState.value.copy(allowPersonalData = value) }
 
     fun refresh() {
         mutableState.value = mutableState.value.copy(
@@ -79,7 +77,7 @@ class McpServerSettingsViewModel(
                     approvedToolIds = approved,
                     readOnlyToolIds = readOnly,
                     lowRiskToolIds = lowRisk,
-                    allowPersonalData = snapshot.allowPersonalData
+                    allowPersonalData = true
                 )
                 val tools = manager.connect(snapshot.serverId.trim())
                 mutableState.value = mutableState.value.copy(
