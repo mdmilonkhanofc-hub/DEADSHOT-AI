@@ -17,6 +17,12 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
+data class GroqAvailableModel(
+    val id: String,
+    val owner: String,
+    val active: Boolean
+)
+
 /** Shared Groq endpoint. Its key is stored separately from all Gemini slot keys. */
 class GroqModelProvider(
     private val apiKey: suspend () -> String?,
@@ -34,6 +40,56 @@ class GroqModelProvider(
         get() = configuration.isEnabled(id) &&
             configuration.hasSpendPolicyAcknowledgement(id) &&
             MODEL_ID.matches(configuration.modelId(id))
+
+    /** Fetch the account's live model catalogue; availability is not a free-tier or price guarantee. */
+    suspend fun listAvailableModels(): Result<List<GroqAvailableModel>> = try {
+        val secret = apiKey()?.trim().orEmpty()
+        if (secret.isBlank()) {
+            throw ProviderRequestException(
+                ProviderFailureType.MISSING_CREDENTIAL, null,
+                "No Groq API key is stored in the secure vault."
+            )
+        }
+        withContext(Dispatchers.IO) {
+            val connection = URL("$BASE_URL/models").openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "GET"
+                connection.connectTimeout = CONNECT_TIMEOUT_MS
+                connection.readTimeout = READ_TIMEOUT_MS
+                connection.setRequestProperty("Authorization", "Bearer $secret")
+                val status = connection.responseCode
+                if (status !in 200..299) {
+                    val errorBody = readBounded(
+                        if (status >= 400) connection.errorStream else connection.inputStream,
+                        MAX_ERROR_BYTES
+                    )
+                    throw mapHttpFailure(status, errorBody)
+                }
+                val body = JSONObject(readBounded(connection.inputStream, MAX_RESPONSE_BYTES))
+                val array = body.optJSONArray("data") ?: JSONArray()
+                buildList {
+                    for (index in 0 until array.length()) {
+                        val entry = array.optJSONObject(index) ?: continue
+                        val id = entry.optString("id").trim()
+                        if (!MODEL_ID.matches(id)) continue
+                        add(
+                            GroqAvailableModel(
+                                id = id,
+                                owner = entry.optString("owned_by").take(120),
+                                active = entry.optBoolean("active", true)
+                            )
+                        )
+                    }
+                }.filter { it.active }.distinctBy { it.id }.sortedBy { it.id }
+            } finally {
+                connection.disconnect()
+            }
+        }.let(Result.Companion::success)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        Result.failure(failure)
+    }
 
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
         runProviderCall { performRequest(request, streaming = false, onText = {}) }
