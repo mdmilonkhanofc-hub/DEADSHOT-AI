@@ -90,6 +90,7 @@ data class SkillVerificationReceipt(
         ) = SkillVerificationReceipt(
             taskId = task.id,
             skillId = task.skillId,
+            sensitivity = task.sensitivity,
             executionNonce = task.executionNonce,
             verifierId = verifierId,
             verifierVersion = verifierVersion,
