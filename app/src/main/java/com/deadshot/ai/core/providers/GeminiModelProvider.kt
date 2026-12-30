@@ -173,7 +173,7 @@ class GeminiModelProvider(
                     .put("mime_type", image.mimeType)
             )
         }
-        return JSONObject()
+        val payload = JSONObject()
             .put("model", model)
             .put("store", false)
             .put("input", JSONArray().put(
@@ -182,6 +182,15 @@ class GeminiModelProvider(
                     .put("content", content)
             ))
             .put("stream", streaming)
+        // Keep the slot's tuned thinking budget only while its documented default model
+        // is selected. Custom model IDs use the provider's own default to avoid invalid levels.
+        if (model == definition.defaultModel) {
+            payload.put(
+                "generation_config",
+                JSONObject().put("thinking_level", definition.defaultThinkingLevel)
+            )
+        }
+        return payload
     }
 
     private suspend fun readSse(
