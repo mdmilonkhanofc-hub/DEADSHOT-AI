@@ -35,11 +35,11 @@ class ModelAssistedSpecialistWorkerAdapter(
         val permittedProviderOrigins = task.scope.allowedOrigins
             .mapNotNull(::normalizeHttpsOriginHost)
             .toSet()
+        val requiresTransferApproval =
+            sensitivity != DataSensitivity.PUBLIC && !task.scope.ownerApprovedDataTransfer
         val providerMode = when {
-            sensitivity == DataSensitivity.CONFIDENTIAL -> ProviderMode.LOCAL_ONLY
             !task.scope.allowNetwork -> ProviderMode.LOCAL_ONLY
-            sensitivity == DataSensitivity.PERSONAL && !task.scope.ownerApprovedDataTransfer ->
-                ProviderMode.LOCAL_ONLY
+            requiresTransferApproval -> ProviderMode.LOCAL_ONLY
             permittedProviderOrigins.isEmpty() -> ProviderMode.LOCAL_ONLY
             else -> ProviderMode.AUTO
         }
