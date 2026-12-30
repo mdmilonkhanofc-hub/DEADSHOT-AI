@@ -4,6 +4,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.FileOutputStream
+import java.io.OutputStreamWriter
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -53,7 +54,8 @@ class CreatorDeliveryPackager {
         val temp = File.createTempFile(".${destination.name}.", ".part", parent)
         val names = mutableListOf<String>()
         try {
-            ZipOutputStream(FileOutputStream(temp)).use { zip ->
+            FileOutputStream(temp).use { fileOutput ->
+                ZipOutputStream(fileOutput).use { zip ->
                 fun add(file: File, entryName: String) {
                     require(entryName !in names) { "Duplicate package entry." }
                     zip.putNextEntry(ZipEntry(entryName).apply { time = 0L })
@@ -71,11 +73,18 @@ class CreatorDeliveryPackager {
                 add(request.finalDocumentary, "documentary/final-documentary.mp4")
                 request.shorts.forEachIndexed { index, file -> add(file, "shorts/short-${index + 1}.mp4") }
                 zip.putNextEntry(ZipEntry("metadata-and-references.txt").apply { time = 0L })
-                zip.write(request.metadataText.toByteArray(Charsets.UTF_8))
+                OutputStreamWriter(zip, Charsets.UTF_8).use { writer ->
+                    writer.write(request.metadataText)
+                    writer.flush()
+                }
                 zip.closeEntry(); names += "metadata-and-references.txt"
+                zip.finish()
+                zip.flush()
+                fileOutput.fd.sync()
                 request.thumbnailOptions.forEachIndexed { index, file ->
                     val ext = file.extension.lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "img"
                     add(file, "thumbnails/thumbnail-${index + 1}.$ext")
+                }
                 }
             }
             require(temp.isFile && temp.length() > 0L) { "Delivery archive is empty or incomplete." }
