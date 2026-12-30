@@ -245,3 +245,26 @@ This increment closes source-level defects and wires deferred release evidence g
 **Explicit remaining size/resource scope:** Office Open XML import remains a separate ByteArray-based document parser with 12 MB compressed-input and 10 MB expanded-input bounds; arbitrary-size Office document import requires a separate streaming XML/parser redesign. Control-plane timeline/history/encrypted metadata limits remain metadata retention/schema constraints, not media-file caps. Provider/Skill concurrency back-pressure remains in place to protect Android resources. The Creator registry supports JPEG/PNG/WebP/MP4/M4V/WebM/WAV; this change removes byte-size caps, not format or encoder specifications.
 
 **Integration and acceptance:** PR #3 is the Phase 1–2 closeout draft (`work/phase-1-2-closeout-fixes`, current HEAD `86266f1dac07ba092ef2dac2acdc875f131170cf`, base `execution/three-phase-plan`). PR #4 and PR #5 remain separate and have not been consolidated; the Brain/provider and Phase 3 branches modify overlapping files. Do not treat their separate source commits as one integrated build. Current Actions active-run count is 0; no CI was dispatched. JVM tests, Gradle compile, APK assembly, instrumentation, independent review and Android 11+ target-device acceptance remain NOT RUN. Accepted phases remain **0/3**.
+
+
+## Current consolidated implementation update — 30 Dec 2026
+
+**Active branch:** `integration/phase-1-3-unified` (draft PR #6). This entry supersedes earlier notes saying the source drafts had not yet been reconciled.
+
+### Owner-directed online-provider behaviour
+- Added the OpenRouter :free adapter to AppContainer's Unified Brain provider pool; startup no longer forcibly disables it.
+- Removed OpenRouter local personal/image opt-in switches, prompt/output constants and local RPM throttle. Enabled owner-authorized conversation/project context and supported image input may be routed when the provider is configured and its live zero-cost model/quota contract passes.
+- Generic Gemini/Groq slots no longer require app-side privacy or spend acknowledgements; account billing, provider policy, permissions and usage quotas remain provider-controlled. API/Keystore credentials remain in the local vault.
+- This is not a paid OpenRouter adapter. It intentionally uses exact verified :free model IDs and refuses paid fallback; it does not rotate keys to evade quota/billing rejection.
+
+### Creator storage and delivery
+- `CreatorTrustedAssetLibrary`: removed the configurable media-byte maximum; streaming import retains storage preflight, source consistency, SHA-256 and atomic manifest/file finalization.
+- `CreatorTextArtifactSkill`: removed 48,000-character task, 22,000-character prompt and 50,000-character output limits/truncation; routes via AUTO / MULTIMODAL_CREATIVE.
+- `CreatorProjectHistoryStore` and AES-GCM protector: removed the former 60,000-character content and 250,000-byte ciphertext ceilings. Added actual free-storage preflight and regression source for large text and >250KB encryption payloads. JSON/ByteArray in-memory processing remains constrained by Android heap and runtime limits.
+- Added `CreatorVerifiedDeliveryCoordinator`: validates an existing encrypted owner-approved preview receipt, exports and independently inspects the final documentary, persists the immutable final export, independently checks three Shorts and composes the package ZIP. AppContainer exposes the coordinator.
+- Outstanding Creator blockers: no live UI call currently saves the required owner-preview approval receipt; shorts/thumbnail staging and final ZIP export/retrieval are not connected to a complete owner-facing screen. Office DOCX/XLSX import remains a separate 12 MiB compressed / 10 MiB expanded ByteArray parser and requires a file-backed streaming redesign. The 2K output profile is an encoder/export specification, not an input file-size cap.
+
+### Tests and acceptance
+- Added regression-test source for >3 MiB streaming asset import, >60,000-character Creator project history, >250KB AES-GCM payloads and >50,000-character Creator text prompt/output. The existing ZIP packaging test covers expected archive entries and receipt integrity.
+- These tests were **not executed** on the new head. Gradle compile, APK assembly, instrumentation, SBOM/licence review, independent source review and Android 11+ physical-device validation remain **NOT RUN**.
+- Phase 1: NOT ACCEPTED. Phase 2: NOT ACCEPTED. Phase 3: IMPLEMENTATION IN PROGRESS / NOT ACCEPTED. Accepted phases remain **0/3**. GitHub Actions remains manual-only and has not been dispatched for this increment.
