@@ -48,7 +48,7 @@ class NavigationAccessibilitySmokeTest {
         compose.waitUntil(timeoutMillis = 5_000L) {
             compose.onAllNodesWithText(text, substring = false).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onAllNodesWithText(text, substring = false).onFirst().assertIsDisplayed()
+        compose.onAllNodesWithText(text, substring = false)[0].assertIsDisplayed()
     }
 
     private fun waitForTag(tag: String) {
@@ -59,7 +59,7 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun drawerNavigatesBetweenChatHistoryAndSettings() {
-        compose.onAllNodesWithText("Chat").onFirst().assertIsDisplayed()
+        waitForText("Chat")
 
         compose.onNodeWithContentDescription("Open navigation")
             .assertHasClickAction()
