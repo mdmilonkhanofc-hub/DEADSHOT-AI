@@ -149,7 +149,7 @@ object ActionRiskPolicy {
         """\b(do not|don't|dont|never|without|not to|avoid)\s+(?:[a-z]+\s+){0,3}(?:pay(?:ment)?|purchase|buy|transfer|withdraw|deposit|donate|checkout|refund|send money)\b"""
     )
     private val MCP_PAYMENT_TOOL_NAME = Regex(
-        """(?i)\b(pay|payment|purchase|checkout|charge|payout|refund|withdraw|deposit|banktransfer|wallettransfer|createpaymentintent)\b"""
+        """(?i)\b(pay|payment|purchase|checkout|charge|payout|refund|withdraw|deposit|banktransfer|wallettransfer|createpaymentintent|adjustbalance|setbalance|updatebalance|creditbalance|debitbalance)\b"""
     )
     private val MCP_FINANCIAL_FIELD_TRANSFER = Regex(
         """(?i)\b(transfer|send|move|withdraw|deposit|charge|purchase|pay)\b.{0,120}\b(amount|currency|wallet|bank|balance|account balance|payment|invoice|price)\b|\b(amount|currency|wallet|bank|balance|account balance|payment|invoice|price)\b.{0,120}\b(transfer|send|move|withdraw|deposit|charge|purchase|pay)\b|(?:৳|\b(?:bdt|usd|taka)\b|টাকা|বিকাশ|নগদ|রকেট)"""
