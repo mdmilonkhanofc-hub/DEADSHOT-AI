@@ -23,7 +23,7 @@ data class CreatorTrustedAssetRecord(
 )
 
 /**
- * App-private, bounded import and integrity-checked asset registry.
+ * App-private, streaming import and integrity-checked asset registry.
  * Model output can request an ID, but cannot supply a filesystem path or self-clear rights.
  */
 class CreatorTrustedAssetLibrary(
@@ -186,10 +186,26 @@ class CreatorTrustedAssetLibrary(
             setProperty("byteCount", record.byteCount.toString()); setProperty("sourceReference", record.sourceReference)
             setProperty("rights", record.rights.name); setProperty("licenseEvidence", record.licenseEvidence.orEmpty())
         }
-        val temp = File(directory, "manifest.part")
-        FileOutputStream(temp).use { props.store(it, "DEADSHOT trusted asset record"); it.fd.sync() }
+        val temp = File.createTempFile(".manifest-", ".part", directory)
         val manifest = File(directory, "manifest.properties")
-        if (!temp.renameTo(manifest)) { temp.delete(); throw IllegalStateException("Could not commit asset manifest.") }
+        try {
+            FileOutputStream(temp).use { output ->
+                props.store(output, "DEADSHOT trusted asset record")
+                output.flush()
+                output.fd.sync()
+            }
+            try {
+                Files.move(
+                    temp.toPath(), manifest.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (unsupported: java.nio.file.AtomicMoveNotSupportedException) {
+                throw IOException("Asset manifest storage does not support atomic replacement.", unsupported)
+            }
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
     }
 
     private fun readManifest(directory: File): CreatorTrustedAssetRecord {
