@@ -112,6 +112,7 @@ Normal/Dark lead, পৃথক persona/context, ছয় Board member (N1–N3,
 
 - AI Provider শুধু output প্রস্তাব করে; authoritative data write করে না।
 - Skill handler permission ও risk gate পেরিয়ে host-side কাজ করে।
+- Verification receipt Task ID, Skill, action, owner approval, execution nonce, sensitivity, input digest ও output digest একসঙ্গে bind করে। Workflow dependency-তে sensitivity inherit হয়; resume-এর সময় stored execution proof পুনরায় যাচাই হয়।
 - Room, encrypted memory, mission, Board/Debate ও provider credential store তাদের dedicated persistence boundary বজায় রাখে।
 - `AtomicArtifactWriter` app-owned ordinary generated artifact-এর জন্য DI-তে expose করা হয়েছে। এটি create-only/update-with-expected-SHA, idempotency receipt, process lock, same-directory temp file, fsync, atomic rename ও read-back digest ব্যবহার করে।
 - Creator timeline, Board/Debate, Room ও Keystore store-কে AtomicArtifactWriter দিয়ে প্রতিস্থাপন করা হয় না।
