@@ -1282,14 +1282,14 @@ class ProviderSettingsViewModel(
             try {
                 runCatchingCancellable { vault.put(id, key) }
                     .onSuccess {
-                        modelRouter.resetProviderHealth(id)
+                        modelRouter.resetProviderSlotHealth(id)
                         mutableState.value = mutableState.value.copy(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
                             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
                             message = if (id == "openrouter") {
-                                "API key encrypted local vault-এ রাখা হয়েছে। OpenRouter-এর live free quota check ছাড়া inference চালু হবে না।"
+                                "API key encrypted local vault-এ রাখা হয়েছে। OpenRouter active Brain routing-এ নেই।"
                             } else {
-                                "API key encrypted local vault-এ রাখা হয়েছে। Provider slot আলাদাভাবে enable এবং external billing/quota review acknowledge না করা পর্যন্ত inference বন্ধ থাকবে।"
+                                "API key encrypted local vault-এ রাখা হয়েছে। Slot enable ও possible paid usage authorization না করা পর্যন্ত inference বন্ধ থাকবে।"
                             }
                         )
                         if (id == "openrouter" && openRouterConfig.isEnabled()) {
@@ -1314,7 +1314,7 @@ class ProviderSettingsViewModel(
             try {
                 runCatchingCancellable { vault.remove(id) }
                     .onSuccess {
-                        modelRouter.resetProviderHealth(id)
+                        modelRouter.resetProviderSlotHealth(id)
                         if (id == "openrouter") {
                             openRouterConfig.setEnabled(false)
                             openRouterConfig.setAllowPersonalData(false)
@@ -1356,7 +1356,7 @@ class ProviderSettingsViewModel(
         modelRouter.resetProviderHealth(id)
         refreshProviderHealth()
         mutableState.value = mutableState.value.copy(
-            message = "$id provider health/cooldown reset. The next request will validate the current credentials and permissions."
+            message = "$id slot and its provider-family quota/billing block were reset. Only do this after checking the provider console; the next request will validate the current credentials and permissions."
         )
     }
 
@@ -1558,7 +1558,7 @@ class ProviderSettingsViewModel(
                 }
             }
             unifiedProviderConfiguration.setEnabled(id, enabled)
-            if (enabled) modelRouter.resetProviderHealth(id)
+            if (enabled) modelRouter.resetProviderSlotHealth(id)
             refreshUnifiedProviderSnapshots(
                 if (enabled) "$id enabled. A successful live request is still needed to verify provider connectivity."
                 else "$id disabled."
