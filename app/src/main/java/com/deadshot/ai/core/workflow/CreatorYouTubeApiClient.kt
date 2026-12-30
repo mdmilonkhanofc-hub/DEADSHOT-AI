@@ -28,6 +28,17 @@ data class CreatorYouTubeAnalyticsSnapshot(
     val fetchedAtEpochMillis: Long
 )
 
+internal object YouTubeThumbnailUploadPolicy {
+    const val MIN_BYTES = 4L
+    const val MAX_BYTES = 50L * 1024L * 1024L
+
+    fun requireValidSize(sizeBytes: Long) {
+        require(sizeBytes in MIN_BYTES..MAX_BYTES) {
+            "YouTube thumbnails must be at least 4 bytes and no larger than the 50 MiB API upload limit. Movies-category videos have a separate 2 MiB provider limit."
+        }
+    }
+}
+
 /**
  * YouTube's resumable session URL is server-provided. Validate it before sending the
  * bearer token or video bytes so a malformed/redirected URL cannot exfiltrate credentials.
@@ -251,11 +262,8 @@ class CreatorYouTubeApiClient(
 
     override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(MANAGE)
-        require(file.isFile && file.canRead() &&
-            file.length() in MIN_THUMBNAIL_BYTES..MAX_THUMBNAIL_BYTES
-        ) {
-            "YouTube custom thumbnails must be at least 4 bytes and no larger than the current 50 MiB API upload limit. Movies-category videos have a separate 2 MiB provider limit."
-        }
+        require(file.isFile && file.canRead()) { "Thumbnail must be a readable file." }
+        YouTubeThumbnailUploadPolicy.requireValidSize(file.length())
         approve(approval, CreatorYouTubeActionKind.UPLOAD_THUMBNAIL, videoId, sha("thumbnail:$videoId:${fileSha(file)}"))
         require(videoId.isNotBlank())
         val c = URL("$UPLOAD_URL/thumbnails/set?videoId=${enc(videoId)}").openConnection() as HttpURLConnection
@@ -327,8 +335,6 @@ class CreatorYouTubeApiClient(
     private fun CreatorYouTubeVisibility.api() = when (this) { CreatorYouTubeVisibility.PRIVATE -> "private"; CreatorYouTubeVisibility.UNLISTED -> "unlisted"; CreatorYouTubeVisibility.PUBLIC -> "public" }
 
     private companion object {
-        const val MIN_THUMBNAIL_BYTES = 4L
-        const val MAX_THUMBNAIL_BYTES = 50L * 1024L * 1024L
         const val THUMBNAIL_COPY_BUFFER_BYTES = 256 * 1024
         const val DATA = "https://www.googleapis.com/youtube/v3"
         const val UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3"
