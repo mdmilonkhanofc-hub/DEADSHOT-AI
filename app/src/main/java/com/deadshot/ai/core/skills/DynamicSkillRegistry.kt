@@ -147,11 +147,13 @@ class DynamicSkillRegistry(
     }
 
     suspend fun activate(skillId: String, ownerApproved: Boolean): DynamicSkillRecord {
+        val startingRecord: DynamicSkillRecord
         val manifest: DynamicSkillManifest
         val adapter: DynamicSkillHandler
         synchronized(this) {
             val current = records[skillId] ?: error("Dynamic Skill manifest was not found.")
             check(current.state != DynamicSkillState.RETIRED) { "A retired Skill cannot be activated." }
+            startingRecord = current
             manifest = current.manifest
             adapter = handlers.find(skillId) as? DynamicSkillHandler
                 ?: run {
@@ -195,30 +197,25 @@ class DynamicSkillRegistry(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            return synchronized(this) {
-                updateLocked(
-                    requireNotNull(records[skillId]),
-                    DynamicSkillState.NEEDS_SETUP,
-                    "Host adapter health check failed: " + (failure.message ?: failure.javaClass.simpleName)
-                )
-            }
+            return updateIfUnchanged(
+                startingRecord,
+                DynamicSkillState.NEEDS_SETUP,
+                "Host adapter health check failed: " + (failure.message ?: failure.javaClass.simpleName)
+            )
         }
 
-        return synchronized(this) {
-            val current = requireNotNull(records[skillId])
-            if (health.availability != SkillAvailability.READY) {
-                updateLocked(
-                    current,
-                    DynamicSkillState.NEEDS_SETUP,
-                    health.reason ?: "Host adapter is not ready."
-                )
-            } else {
-                updateLocked(
-                    current,
-                    DynamicSkillState.ACTIVE,
-                    "Owner policy, dependency, adapter health and manifest verification contract passed."
-                )
-            }
+        return if (health.availability != SkillAvailability.READY) {
+            updateIfUnchanged(
+                startingRecord,
+                DynamicSkillState.NEEDS_SETUP,
+                health.reason ?: "Host adapter is not ready."
+            )
+        } else {
+            updateIfUnchanged(
+                startingRecord,
+                DynamicSkillState.ACTIVE,
+                "Owner policy, dependency, adapter health and manifest verification contract passed."
+            )
         }
     }
 
@@ -273,6 +270,27 @@ class DynamicSkillRegistry(
         return manifest.requiresOwnerApprovalPerExecution ||
             manifest.riskClass.equals("HIGH", ignoreCase = true) ||
             manifest.riskClass.equals("CRITICAL", ignoreCase = true)
+    }
+
+    /**
+     * A health check may suspend while an owner suspends or retires the Skill.
+     * Never let a stale activation result overwrite that newer lifecycle decision.
+     */
+    private fun updateIfUnchanged(
+        expected: DynamicSkillRecord,
+        nextState: DynamicSkillState,
+        reason: String
+    ): DynamicSkillRecord = synchronized(this) {
+        val latest = records[expected.manifest.id]
+            ?: error("Dynamic Skill was removed while activation was in progress.")
+        check(
+            latest.updatedAtEpochMillis == expected.updatedAtEpochMillis &&
+                latest.state == expected.state &&
+                latest.state != DynamicSkillState.RETIRED
+        ) {
+            "Dynamic Skill state changed during health check. Activation was cancelled; review the latest state."
+        }
+        updateLocked(latest, nextState, reason)
     }
 
     private fun updateLocked(
