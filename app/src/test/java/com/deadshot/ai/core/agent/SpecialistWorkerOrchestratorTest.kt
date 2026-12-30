@@ -57,6 +57,59 @@ class SpecialistWorkerOrchestratorTest {
         assertEquals(AgentExecutionStatus.FAILED, result.status)
     }
 
+    @Test fun nonPublicWorkerEgressRequiresOwnerApprovalAndExplicitOrigins() = runBlocking {
+        listOf(AgentDataClass.PERSONAL, AgentDataClass.CONFIDENTIAL, AgentDataClass.HIGHLY_CONFIDENTIAL)
+            .forEach { dataClass ->
+                var executions = 0
+                val registry = SpecialistWorkerRegistry()
+                registry.register(object : SpecialistWorkerAdapter {
+                    override val roleId = "research_evidence"
+                    override val adapterId = "test.scoped-egress"
+                    override val version = "1.0"
+                    override val requiredEngineId = "source-retrieval"
+                    override suspend fun execute(task: AgentTask): AgentWorkerResult {
+                        executions++
+                        return AgentWorkerResult(
+                            taskId = task.id,
+                            roleId = task.roleId,
+                            status = AgentExecutionStatus.SUCCEEDED_UNVERIFIED,
+                            output = "Scoped provider output.",
+                            adapterId = adapterId,
+                            adapterVersion = version
+                        )
+                    }
+                })
+                val orchestrator = SpecialistWorkerOrchestrator(registry)
+                val baseScope = AgentTaskScope(
+                    allowedEngineIds = setOf("source-retrieval"),
+                    dataClass = dataClass,
+                    maxOutputChars = 1_000,
+                    allowNetwork = true,
+                    allowedOrigins = setOf("api.groq.com"),
+                    ownerApprovedDataTransfer = false
+                )
+
+                val unapproved = orchestrator.execute(listOf(task().copy(scope = baseScope))).single()
+                assertEquals("$dataClass transfer without owner approval must be blocked",
+                    AgentExecutionStatus.BLOCKED, unapproved.status)
+                assertEquals(0, executions)
+
+                val emptyOrigins = orchestrator.execute(
+                    listOf(task().copy(scope = baseScope.copy(ownerApprovedDataTransfer = true, allowedOrigins = emptySet())))
+                ).single()
+                assertEquals("$dataClass transfer without an origin allowlist must be blocked",
+                    AgentExecutionStatus.BLOCKED, emptyOrigins.status)
+                assertEquals(0, executions)
+
+                val approved = orchestrator.execute(
+                    listOf(task().copy(scope = baseScope.copy(ownerApprovedDataTransfer = true)))
+                ).single()
+                assertEquals("$dataClass transfer with explicit owner approval and origin scope may execute",
+                    AgentExecutionStatus.SUCCEEDED_UNVERIFIED, approved.status)
+                assertEquals(1, executions)
+            }
+    }
+
     @Test fun verifiedReceiptCannotBeReplayedWithDifferentTaskScope() = runBlocking {
         val registry = SpecialistWorkerRegistry()
         registry.register(object : SpecialistWorkerAdapter {
