@@ -1314,8 +1314,10 @@ class ProviderSettingsViewModel(
                             refreshOpenRouterStatusNow()
                         }
                     }
-                    .onFailure {
-                        mutableState.value = mutableState.value.copy(message = "API key secure storage-এ রাখা যায়নি।")
+                    .onFailure { failure ->
+                        mutableState.value = mutableState.value.copy(
+                            message = failure.message ?: "API key secure storage-এ রাখা যায়নি।"
+                        )
                     }
             } catch (cancelled: CancellationException) {
                 mutableState.value = mutableState.value.copy(message = "Provider key save cancelled.")
