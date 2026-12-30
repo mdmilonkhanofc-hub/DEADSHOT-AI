@@ -28,7 +28,7 @@ data class CreatorTrustedAssetRecord(
  */
 class CreatorTrustedAssetLibrary(
     private val root: File,
-    private val maxAssetBytes: Long = Long.MAX_VALUE
+    private val maxAssetBytes: Long = DEFAULT_MAX_ASSET_BYTES
 ) {
     init { require(maxAssetBytes > 0L) }
 
@@ -227,8 +227,9 @@ class CreatorTrustedAssetLibrary(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private companion object {
-        const val COPY_BUFFER_BYTES = 64 * 1024
+    companion object {
+        const val DEFAULT_MAX_ASSET_BYTES = Long.MAX_VALUE
+        private const val COPY_BUFFER_BYTES = 64 * 1024
         val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
     }
 }
