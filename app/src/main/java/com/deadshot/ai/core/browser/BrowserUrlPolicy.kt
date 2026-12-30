@@ -1,8 +1,9 @@
 package com.deadshot.ai.core.browser
 
+import com.deadshot.ai.core.network.PublicInternetHostPolicy
 import java.net.URI
 
-/** Strict HTTPS-only address policy shared by browser navigation and redirects. */
+/** Strict public-internet HTTPS address policy shared by navigation and redirects. */
 object BrowserUrlPolicy {
     fun normalizeAddress(raw: String, maxLength: Int = 2_048): String? {
         val input = raw.trim()
@@ -14,10 +15,6 @@ object BrowserUrlPolicy {
         return uri.toASCIIString()
     }
 
-    fun isAllowedHttpsUrl(raw: String): Boolean {
-        val uri = runCatching { URI(raw) }.getOrNull() ?: return false
-        return uri.scheme.equals("https", ignoreCase = true) &&
-            !uri.host.isNullOrBlank() &&
-            uri.userInfo == null
-    }
+    fun isAllowedHttpsUrl(raw: String): Boolean =
+        PublicInternetHostPolicy.isAllowedHttpsUrl(raw)
 }
