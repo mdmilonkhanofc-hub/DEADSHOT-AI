@@ -211,7 +211,7 @@ private enum class Destination(val title: String) {
 
 
 private enum class ContextualSurface(val title: String) {
-    NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio")
+    NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio"), CREATOR_STUDIO("Creator Studio")
 }
 
 class ChatViewModel(
@@ -2042,6 +2042,7 @@ fun DeadshotApp(container: AppContainer) {
                             mcpVm = mcpSettings,
                             onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
                             onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO },
+                            onOpenCreatorStudio = { contextualSurface = ContextualSurface.CREATOR_STUDIO }, 
                             dashboard = dashboard,
                             onRefreshDashboard = {
                                 dashboardRefresh += 1
@@ -2057,6 +2058,7 @@ fun DeadshotApp(container: AppContainer) {
                             Modifier.padding(padding)
                         )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
+                        ContextualSurface.CREATOR_STUDIO -> CreatorStudioScreen(container, Modifier.padding(padding))
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
@@ -2849,6 +2851,7 @@ private fun ChatScreen(
     mcpVm: McpServerSettingsViewModel,
     onOpenBrowser: () -> Unit,
     onOpenStudio: () -> Unit,
+    onOpenCreatorStudio: () -> Unit,
     dashboard: DashboardReadiness,
     onRefreshDashboard: () -> Unit
 ) {
@@ -3054,6 +3057,9 @@ private fun ChatScreen(
                     Icon(Icons.Default.Description, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text("Open Document Studio")
+                }
+                TextButton(onClick = onOpenCreatorStudio, modifier = Modifier.testTag("open-creator-studio")) {
+                    Text("Creator Studio")
                 }
             }
             if (motion != MotionState.IDLE) {
