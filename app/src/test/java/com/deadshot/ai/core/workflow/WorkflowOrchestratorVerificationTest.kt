@@ -158,14 +158,14 @@ class WorkflowOrchestratorVerificationTest {
         assertFalse(result.independentlyVerified)
     }
 
-    @Test fun oversizedOwnerContextBlocksBeforeAnySkillDispatch() = runBlocking {
-        var dispatched = false
+    @Test fun ownerContextAboveFormerEightThousandCharacterLimitReachesTheSkill() = runBlocking {
+        var dispatchedInstruction = ""
         val skill = object : DeadshotSkill {
             override val id = "test.skill"
-            override val displayName = "No-dispatch test skill"
+            override val displayName = "Large owner-context test skill"
             override suspend fun execute(task: BrainTask): Result<String> {
-                dispatched = true
-                return Result.success("unexpected")
+                dispatchedInstruction = task.instruction
+                return Result.success("received")
             }
         }
         val registry = SkillRegistry().apply { register(skill) }
@@ -174,25 +174,25 @@ class WorkflowOrchestratorVerificationTest {
             skillRegistry = registry,
             profiles = emptyList()
         )
+        val ownerContext = "owner-context-".repeat(700)
 
-        val result = workflow.execute(
-            plan(),
-            ownerCommandContext = "x".repeat(8_001)
-        )
+        val result = workflow.execute(plan(), ownerCommandContext = ownerContext)
 
-        assertEquals(WorkflowStatus.BLOCKED, result.status)
-        assertEquals("owner-context-validation", result.steps.single().stepId)
-        assertFalse(dispatched)
+        assertEquals(WorkflowStatus.COMPLETED_WITH_UNVERIFIED_STEPS, result.status)
+        assertTrue(dispatchedInstruction.contains(ownerContext))
     }
 
-    @Test fun oversizedRenderedDependencyContextBlocksStepWithoutTruncation() = runBlocking {
+    @Test fun workflowDependencyOutputsAboveFormerLimitsReachTheDependentSkill() = runBlocking {
         var dispatchCount = 0
+        var reviewInstruction = ""
+        val largeSource = "source-output-".repeat(800)
         val skill = object : DeadshotSkill {
             override val id = "test.skill"
-            override val displayName = "Bounded dependency test skill"
+            override val displayName = "Large dependency test skill"
             override suspend fun execute(task: BrainTask): Result<String> {
                 dispatchCount += 1
-                return Result.success("x".repeat(4_000))
+                if (task.id.endsWith(".review")) reviewInstruction = task.instruction
+                return Result.success(largeSource)
             }
         }
         val registry = SkillRegistry().apply { register(skill) }
@@ -202,8 +202,8 @@ class WorkflowOrchestratorVerificationTest {
             profiles = emptyList()
         )
         val oversizedPlan = WorkflowPlan(
-            id = "workflow-context-limit",
-            title = "Bounded dependency context",
+            id = "workflow-context-large",
+            title = "Unbounded dependency context",
             steps = listOf(
                 WorkflowStepSpec("first", "test.skill", "Produce first source."),
                 WorkflowStepSpec("second", "test.skill", "Produce second source."),
@@ -214,9 +214,9 @@ class WorkflowOrchestratorVerificationTest {
 
         val result = workflow.execute(oversizedPlan)
 
-        assertEquals(3, dispatchCount)
-        assertEquals(WorkflowStepStatus.BLOCKED, result.steps.last().status)
-        assertTrue(result.steps.last().message.contains("12000-character limit"))
+        assertEquals(4, dispatchCount)
+        assertEquals(WorkflowStepStatus.EXECUTED_UNVERIFIED, result.steps.last().status)
+        assertTrue(reviewInstruction.contains(largeSource))
     }
 
     private fun plan() = WorkflowPlan(
