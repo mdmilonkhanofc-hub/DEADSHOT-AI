@@ -12,7 +12,7 @@ The local inference engine uses a pinned llama.cpp Android NDK build for ARM64. 
 
 ## Pinned upstream source material
 
-- Qwen text model: repository `gguf/Qwen3.5-2B-GGUF`, revision `19bb3a8fe3d2976d563e3c61e69c75e61806f2bc`, Apache-2.0, SHA-256 `9a3d0aa6c920f096441139b6a254542da855223fdad06855ea00c6c087fd713d`.
+- Qwen text model: repository `Qwen/Qwen2.5-1.5B-Instruct-GGUF`, file `qwen2.5-1.5b-instruct-q5_k_m.gguf`, upstream download ref `main`, SHA-256 `b46661073c18e5b56a41fa320975f866a00def1ff08feef4718e013258896f8c`. The runtime verifies the exact file bytes; the URL itself follows the upstream `main` ref, not an immutable commit.
 - llama.cpp native engine commit: `2d69dd657e5ef863759e435e42feed3bcbf01dff`. CI prepares this exact source into `.ci/llama.cpp`; source is not copied as a floating Git submodule.
 
 ## Device constraints
