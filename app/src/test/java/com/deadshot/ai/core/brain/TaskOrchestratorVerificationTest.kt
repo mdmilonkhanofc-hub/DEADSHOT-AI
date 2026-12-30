@@ -61,6 +61,32 @@ class TaskOrchestratorVerificationTest {
         assertTrue(orchestrator.isParallelExecutionSafe("parallel.dynamic.skill"))
     }
 
+    @Test fun dynamicManifestGroupAffinityOverridesCallerGroup() = runBlocking {
+        val registry = SkillRegistry()
+        var observedGroup: BrainGroup? = null
+        registry.register(object : DeadshotSkill {
+            override val id = "test.skill"
+            override val displayName = "Group affinity test skill"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                observedGroup = task.group
+                return Result.success("group-aware output")
+            }
+        })
+        val gate = object : DynamicSkillExecutionGate {
+            override fun isManaged(skillId: String) = true
+            override fun isActive(skillId: String) = true
+            override fun requiresOwnerApprovalPerExecution(skillId: String) = false
+            override fun groupFor(skillId: String) = BrainGroup.ENGINEERING
+        }
+
+        val result = TaskOrchestrator(registry, dynamicSkillGate = gate)
+            .execute(task().copy(group = BrainGroup.GENERAL))
+
+        // A Dynamic Skill also needs an independent verifier before VERIFIED success.
+        assertEquals(TaskStatus.FAILED, result.status)
+        assertEquals(BrainGroup.ENGINEERING, observedGroup)
+    }
+
     @Test fun successfulExecutionWithoutVerifierIsNotVerified() = runBlocking {
         val registry = SkillRegistry()
         registry.register(fakeSkill(verifier = null))
@@ -68,6 +94,22 @@ class TaskOrchestratorVerificationTest {
 
         assertEquals(TaskStatus.SUCCEEDED_UNVERIFIED, result.status)
         assertNull(result.verificationReceipt)
+    }
+
+    @Test fun verificationReceiptCannotBeReusedAcrossProviderGroups() {
+        val generalTask = task().copy(group = BrainGroup.GENERAL)
+        val engineeringTask = generalTask.copy(group = BrainGroup.ENGINEERING)
+        val receipt = SkillVerificationReceipt.create(
+            task = generalTask,
+            output = "same output",
+            verifierId = "test.readback",
+            verifierVersion = "1.0.0",
+            artifactId = "group-bound-artifact",
+            artifactSha256 = "d".repeat(64),
+            evidenceReference = "db-readback:group-bound-artifact"
+        )
+
+        assertFalse(receipt.matches(engineeringTask, "same output"))
     }
 
     @Test fun exactTaskAndOutputBoundReceiptIsRequiredForVerifiedSuccess() = runBlocking {
