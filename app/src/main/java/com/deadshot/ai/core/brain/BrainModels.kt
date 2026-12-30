@@ -28,6 +28,7 @@ data class BrainTask(
 data class SkillVerificationReceipt(
     val taskId: String,
     val skillId: String,
+    val sensitivity: DataSensitivity,
     val executionNonce: String,
     val verifierId: String,
     val verifierVersion: String,
@@ -43,6 +44,7 @@ data class SkillVerificationReceipt(
             taskId = task.id,
             skillId = task.skillId,
             executionNonce = task.executionNonce,
+            sensitivity = task.sensitivity,
             inputSha256 = taskInputSha256(task),
             output = output,
             nowEpochMillis = nowEpochMillis
@@ -52,6 +54,7 @@ data class SkillVerificationReceipt(
         taskId: String,
         skillId: String,
         executionNonce: String,
+        sensitivity: DataSensitivity,
         inputSha256: String,
         output: String,
         nowEpochMillis: Long = System.currentTimeMillis()
@@ -59,6 +62,7 @@ data class SkillVerificationReceipt(
         this.taskId == taskId &&
             this.skillId == skillId &&
             this.executionNonce == executionNonce &&
+            this.sensitivity == sensitivity &&
             verifierId.isNotBlank() &&
             verifierVersion.isNotBlank() &&
             artifactId.isNotBlank() &&
