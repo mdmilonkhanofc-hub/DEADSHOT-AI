@@ -188,6 +188,7 @@ class WorkflowOrchestratorVerificationTest {
             registry.register(object : DeadshotSkill {
                 override val id = skillId
                 override val displayName = skillId
+                override val supportsConcurrentExecution = true
                 override suspend fun execute(task: BrainTask): Result<String> {
                     val current = active.incrementAndGet()
                     maximumActive.updateAndGet { previous -> maxOf(previous, current) }
