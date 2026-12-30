@@ -77,6 +77,17 @@ class WorkflowOrchestratorVerificationTest {
         assertEquals(DataSensitivity.CONFIDENTIAL, observed["confidential.skill"])
         assertEquals(DataSensitivity.CONFIDENTIAL, observed["public.skill"])
         assertEquals(DataSensitivity.CONFIDENTIAL, result.steps[1].taskResult?.sensitivity)
+
+        val firstResult = result.steps[0]
+        val downgradedFirst = firstResult.copy(
+            taskResult = requireNotNull(firstResult.taskResult).copy(sensitivity = DataSensitivity.PUBLIC)
+        )
+        val resumed = workflow.execute(
+            plan,
+            sensitivity = DataSensitivity.PUBLIC,
+            resumeResults = listOf(downgradedFirst, result.steps[1])
+        )
+        assertEquals(WorkflowStatus.BLOCKED, resumed.status)
     }
 
     @Test fun workflowDoesNotFinishAsVerifiedWithoutIndependentReceipts() = runBlocking {
