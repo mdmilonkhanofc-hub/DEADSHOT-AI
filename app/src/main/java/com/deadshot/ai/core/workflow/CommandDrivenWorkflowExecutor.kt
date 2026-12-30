@@ -195,8 +195,14 @@ class CommandDrivenWorkflowExecutor(
             }
         }
 
-        val connectedMcpTools = runCatching { mcpGateway?.availableTools().orEmpty() }
-            .getOrDefault(emptyList())
+        // Personal Agents enter with a host-owned skill allowlist. Do not expose the
+        // global raw MCP catalogue to those scoped planners: connector access must remain
+        // inside the exact registered skill adapters included in their allowlist.
+        val connectedMcpTools = if (ownerAllowlist == null) {
+            runCatching { mcpGateway?.availableTools().orEmpty() }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
         val mcpCatalog = connectedMcpTools.joinToString("\n") { tool ->
             buildString {
                 append("- server=").append(tool.serverId)
