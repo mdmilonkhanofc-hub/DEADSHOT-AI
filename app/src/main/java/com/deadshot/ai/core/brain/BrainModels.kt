@@ -180,7 +180,9 @@ data class ModelRequest(
     /** Skill manifests may set this explicitly; free-form chat uses the bilingual classifier. */
     val group: BrainGroup? = null,
     /** Explicit lane for primary generation or a dedicated independent-review provider. */
-    val purpose: ProviderPurpose = ProviderPurpose.PRIMARY
+    val purpose: ProviderPurpose = ProviderPurpose.PRIMARY,
+    /** Optional host-approved cloud provider host allowlist; empty leaves general chat routing unchanged. */
+    val allowedProviderOrigins: Set<String> = emptySet()
 )
 
 data class PendingSkillApproval(
@@ -216,6 +218,9 @@ sealed class ModelRouteResult {
 
 interface ModelProvider {
     val id: String
+
+    /** Canonical HTTPS API hostname; null for on-device providers or unknown endpoints. */
+    val endpointOrigin: String? get() = null
     val family: ProviderFamily get() = ProviderFamily.OTHER
     val supportsPersonalData: Boolean
 
