@@ -280,7 +280,8 @@ class GroqModelProvider(
         const val BASE_URL = "https://api.groq.com/openai/v1"
         const val CONNECT_TIMEOUT_MS = 12_000
         const val CATALOG_READ_TIMEOUT_MS = 90_000
-        const val INFERENCE_READ_TIMEOUT_MS = 0
+        // Per-read idle timeout, not a total generation or output-length cap.
+        const val INFERENCE_READ_TIMEOUT_MS = 5 * 60 * 1000
         const val MAX_ERROR_BYTES = 16_384
         val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{0,159}$")
     }
