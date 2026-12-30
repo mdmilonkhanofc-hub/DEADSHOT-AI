@@ -118,10 +118,10 @@ Implementation work for Phases 1 and 2 is being carried on a separate working br
 ## Follow-up source closeout — 30 Dec 2026
 
 **Current working branch:** `work/phase-1-2-closeout-fixes`  
-**Application/source commit:** `8d2429e028331233ca66283287316fdd05c1e4ca`
+**Application/source commit:** `3736a52332ed33bda09e7f2936077b3afd0ddab1`
 
 ### Phase 1 corrections
-- Motion intensity is now recalculated when Android's animator-duration setting changes, Power Saver broadcasts arrive, thermal status changes, or the application resumes. Observers/listeners are removed with the Compose lifecycle.
+- Motion intensity is now recalculated when Android's animator-duration setting changes, Power Saver broadcasts arrive, thermal status changes, or the application resumes. The root UI and frame clock share one monitor subscription; observers/listeners are removed with the Compose lifecycle.
 - Motion scaling is extracted into a pure policy with explicit NORMAL/LIGHT/MODERATE/SEVERE/CRITICAL thermal levels and the required 12% minimum identity-motion floor.
 - Corrected the reduced-motion oscillation test: at 250 ms in a 1,000 ms cycle, phase 0 produces the intended 0.56 value at 12% intensity; the previous phase offset mathematically produced exactly 0.50 and contradicted the assertion.
 - Added `MotionIntensityPolicyTest` coverage for normal, Power Saver, thermal pressure, zero animator scale, combined pressure and non-finite settings.
