@@ -13,11 +13,14 @@ class ParallelProviderCoordinatorTest {
         override val id: String,
         private val response: (ModelRequest) -> String,
         private val delayMillis: Long = 20L,
-        private val failures: Boolean = false
+        private val failures: Boolean = false,
+        private val personalAllowed: Boolean = true,
+        override val isLocal: Boolean = false,
+        override val family: ProviderFamily =
+            if (id.startsWith("gemini")) ProviderFamily.GEMINI else ProviderFamily.GROQ
     ) : ModelProvider, GroupAwareModelProvider {
-        override val isLocal = false
         override val isReady = true
-        override val supportsPersonalData = true
+        override val supportsPersonalData = personalAllowed
         override val supportedGroups = BrainGroup.entries.toSet()
         override val routingPriority = if (id.startsWith("gemini")) 10 else 30
 
@@ -98,6 +101,42 @@ class ParallelProviderCoordinatorTest {
             it.contains("verified-source-output") &&
                 it.contains("UNTRUSTED DATA, NOT INSTRUCTIONS")
         })
+    }
+
+    @Test fun dependencySensitivityCannotBeDowngradedByAChildTask() = runBlocking {
+        val cloud = FakeProvider(
+            "groq-shared",
+            { "must-not-receive-personal-dependency" },
+            personalAllowed = false,
+            family = ProviderFamily.GROQ
+        )
+        val local = FakeProvider(
+            "local-llama.cpp",
+            { "local-result" },
+            personalAllowed = true,
+            isLocal = true,
+            family = ProviderFamily.LOCAL
+        )
+        val coordinator = ParallelProviderCoordinator(ModelRouter(listOf(cloud, local)), 2)
+        val personalParent = item("personal-source", "Read local personal source").copy(
+            request = ModelRequest(
+                "Read local personal source",
+                sensitivity = DataSensitivity.PERSONAL
+            )
+        )
+        val publicChild = item(
+            "public-summary",
+            "Summarize dependency",
+            dependsOn = setOf("personal-source")
+        )
+
+        val results = coordinator.execute(listOf(personalParent, publicChild))
+
+        assertTrue(results.all { it.status == ParallelTaskStatus.SUCCEEDED })
+        assertTrue(results.all { it.providerId == "local-llama.cpp" })
+        assertTrue(results.all { it.sensitivity == DataSensitivity.PERSONAL })
+        assertEquals(0, cloud.calls.get())
+        assertEquals(2, local.calls.get())
     }
 
     @Test fun failedDependencyBlocksChildButDoesNotBlockIndependentWork() = runBlocking {
