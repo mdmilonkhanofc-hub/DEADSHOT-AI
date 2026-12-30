@@ -202,6 +202,8 @@ private enum class Destination(val title: String) {
     CHAT("Chat"), HISTORY("History"), SETTINGS("Settings")
 }
 
+private const val MAX_STREAMING_PREVIEW_CHARS = 12_000
+
 private enum class ContextualSurface(val title: String) {
     NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio")
 }
@@ -235,6 +237,8 @@ class ChatViewModel(
     val characterMode = characterModeStore.mode
     val boardMeetings = boardMeetingController.sessionSnapshots
     private val mutableBusy = MutableStateFlow(false)
+    private val mutableStreamingText = MutableStateFlow("")
+    val streamingText = mutableStreamingText.asStateFlow()
     private val mutableRecoveryReady = MutableStateFlow(false)
     private val mutableRecoveryError = MutableStateFlow<String?>(null)
     val recoveryReady = mutableRecoveryReady.asStateFlow()
@@ -984,6 +988,8 @@ class ChatViewModel(
         }
         activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             mutableBusy.value = true
+            mutableStreamingText.value = ""
+            val streamedResponse = StringBuilder()
             val taskId = UUID.randomUUID().toString()
             activeTaskId = taskId
             try {
@@ -1128,13 +1134,21 @@ class ChatViewModel(
                         ownerCommand = input,
                         screenContext = screenContext,
                         sensitivity = DataSensitivity.PERSONAL,
-                        characterDirective = characterModeStore.personaDirective()
+                        characterDirective = characterModeStore.personaDirective(),
+                        onStream = { chunk ->
+                            if (streamedResponse.length < MAX_STREAMING_PREVIEW_CHARS) {
+                                val remaining = MAX_STREAMING_PREVIEW_CHARS - streamedResponse.length
+                                streamedResponse.append(chunk.take(remaining))
+                                mutableStreamingText.value = streamedResponse.toString()
+                            }
+                        }
                     ).text
                 } else reply.text
                 chats.add(
                     "assistant", answer,
                     if (reply.verified) "verified-local-execution" else "assistant-response"
                 )
+                mutableStreamingText.value = ""
                 if (reply.verified) {
                     motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.VERIFICATION_STARTED))
                     motionRuntime.dispatch(MotionEvent(taskId, 4, MotionEventType.VERIFICATION_PASSED))
@@ -1158,6 +1172,7 @@ class ChatViewModel(
                 }
                 motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.FAILED))
             } finally {
+                mutableStreamingText.value = ""
                 mutableBusy.value = false
                 if (activeTaskId == taskId) activeTaskId = null
                 activeSendJob = null
