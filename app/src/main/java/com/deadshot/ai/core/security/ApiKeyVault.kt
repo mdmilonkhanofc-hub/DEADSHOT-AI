@@ -33,6 +33,9 @@ class ApiKeyVault(context: Context) {
             val value = apiKey.trim()
             require(value.length in 8..8192) { "API key length is invalid." }
             val values = readValues()
+            require(values.has(providerId) || values.length() < MAX_PROVIDER_KEYS) {
+                "Provider vault has reached the configured credential limit."
+            }
             values.put(providerId, value)
             writeValues(values)
         }
@@ -65,8 +68,11 @@ class ApiKeyVault(context: Context) {
 
     private fun readValues(): JSONObject {
         if (!file.exists()) return JSONObject()
+        require(file.length() in MIN_VAULT_BYTES.toLong()..MAX_VAULT_BYTES.toLong()) {
+            "Encrypted provider vault size is invalid."
+        }
         val bytes = file.readBytes()
-        require(bytes.size > 30 && bytes[0].toInt() == FORMAT_VERSION) {
+        require(bytes.size in MIN_VAULT_BYTES..MAX_VAULT_BYTES && bytes[0].toInt() == FORMAT_VERSION) {
             "Encrypted provider vault has an unsupported format."
         }
         val buffer = ByteBuffer.wrap(bytes)
@@ -77,28 +83,70 @@ class ApiKeyVault(context: Context) {
         }
         val iv = ByteArray(ivLength).also(buffer::get)
         val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
-        return JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
+            val plaintext = try {
+                cipher.doFinal(ciphertext)
+            } finally {
+                ciphertext.fill(0)
+                bytes.fill(0)
+            }
+            try {
+                val values = JSONObject(String(plaintext, Charsets.UTF_8))
+                require(values.length() <= MAX_PROVIDER_KEYS) {
+                    "Provider vault contains too many credentials."
+                }
+                val ids = values.keys()
+                while (ids.hasNext()) {
+                    val id = ids.next()
+                    validateId(id)
+                    val secret = values.optString(id)
+                    require(secret.length in 8..MAX_API_KEY_CHARS) {
+                        "Provider vault contains an invalid credential value."
+                    }
+                }
+                values
+            } finally {
+                plaintext.fill(0)
+            }
+        } catch (failure: Exception) {
+            bytes.fill(0)
+            ciphertext.fill(0)
+            throw failure
+        }
     }
 
     private fun writeValues(values: JSONObject) {
+        require(values.length() <= MAX_PROVIDER_KEYS) {
+            "Provider vault has reached the configured credential limit."
+        }
+        val plaintext = values.toString().toByteArray(Charsets.UTF_8)
+        require(plaintext.size <= MAX_VAULT_BYTES - 64) {
+            "Provider vault data exceeds the encrypted storage limit."
+        }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
+        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
         val iv = cipher.iv
-        val ciphertext = cipher.doFinal(values.toString().toByteArray(Charsets.UTF_8))
+        val ciphertext = cipher.doFinal(plaintext)
         val encoded = ByteBuffer.allocate(2 + iv.size + ciphertext.size)
             .put(FORMAT_VERSION.toByte()).put(iv.size.toByte()).put(iv).put(ciphertext).array()
         val parent = file.parentFile ?: error("Vault directory is unavailable.")
         if (!parent.exists() && !parent.mkdirs()) error("Vault directory could not be created.")
         val temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
         try {
+            require(encoded.size <= MAX_VAULT_BYTES) {
+                "Encrypted provider vault exceeds the storage limit."
+            }
             FileOutputStream(temporary).use {
                 it.write(encoded)
                 it.fd.sync()
             }
             Os.rename(temporary.absolutePath, file.absolutePath)
         } finally {
+            plaintext.fill(0)
+            ciphertext.fill(0)
+            encoded.fill(0)
             if (temporary.exists()) temporary.delete()
         }
     }
@@ -128,6 +176,10 @@ class ApiKeyVault(context: Context) {
     companion object {
         private val fileMutex = Mutex()
         private const val FORMAT_VERSION = 1
+        private const val MIN_VAULT_BYTES = 30
+        private const val MAX_VAULT_BYTES = 1024 * 1024
+        private const val MAX_PROVIDER_KEYS = 64
+        private const val MAX_API_KEY_CHARS = 8_192
         private const val KEYSTORE = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
