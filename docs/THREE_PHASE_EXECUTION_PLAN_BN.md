@@ -93,7 +93,7 @@ Group membership logical routing affinity; প্রতিটি request সব 
 - Native streaming ব্যবহার হবে; workflow JSON marker UI-তে প্রকাশ করা যাবে না।
 - Chat, Specialist Worker ও Parallel DAG—সব provider call একটি shared six-request global limiter ব্যবহার করবে। Per-provider lock একই slot-এ concurrent HTTP call serialize করবে।
 - Parallel DAG সর্বোচ্চ 12 task; Specialist Worker-এর device/Skill concurrency cap সর্বোচ্চ 3 থাকবে। দুই concurrency budget আলাদা।
-- HTTP 429 বা billing/quota failure একই provider family-এর sibling key/project-এ retry করবে না। অন্য independently enabled provider family বা Local fallback eligible হলে ব্যবহার করা যেতে পারে।
+- HTTP 429 বা billing/quota failure-এর পর একই request sibling Gemini key/project-এ retry হবে না; ব্যর্থ slot নিজস্ব cooldown/hard-block পাবে। আলাদা Group-এর নিজস্ব Gemini project স্বাধীন task চালাতে পারবে। Groq/Local একই request-এর অনুমোদিত বিকল্প হলে তবেই ব্যবহার হবে।
 - Groq এবং Gemini slot-গুলো পৃথক account authorization পাবে; no silent paid fallback।
 
 ### Privacy, data integrity and future expansion
