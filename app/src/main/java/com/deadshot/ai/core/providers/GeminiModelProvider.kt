@@ -39,6 +39,7 @@ class GeminiModelProvider(
     private val configuration: UnifiedProviderConfiguration
 ) : ModelProvider, GroupAwareModelProvider, StreamingModelProvider {
     override val family: ProviderFamily = ProviderFamily.GEMINI
+    override val endpointOrigin: String = "generativelanguage.googleapis.com"
     private val definition = UnifiedProviderConfiguration.GEMINI_SLOTS.firstOrNull { it.id == id }
         ?: error("Unknown Gemini slot ID.")
 
