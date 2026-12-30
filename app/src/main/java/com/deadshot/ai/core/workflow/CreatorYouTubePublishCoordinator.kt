@@ -65,7 +65,7 @@ class CreatorYouTubePublishCoordinator(
                         val count = source.read(buffer)
                         if (count < 0) break
                         copied += count
-                        require(copied <= MAX_VIDEO_BYTES && copied <= usableBytes) {
+                        require(copied <= usableBytes) {
                             "The MP4 exceeds the available private staging storage limit."
                         }
                         digest.update(buffer, 0, count)
@@ -334,7 +334,6 @@ class CreatorYouTubePublishCoordinator(
         const val COPY_BUFFER_BYTES = 256 * 1024
         const val MINIMUM_VIDEO_BYTES = 16L * 1024L
         const val MINIMUM_USABLE_VIDEO_BYTES = 16L * 1024L
-        const val MAX_VIDEO_BYTES = 1_500L * 1024L * 1024L
         const val MINIMUM_REMAINING_FREE_BYTES = 512L * 1024L * 1024L
         const val OWNER_APPROVAL_TTL_MS = 5L * 60L * 1000L
     }
