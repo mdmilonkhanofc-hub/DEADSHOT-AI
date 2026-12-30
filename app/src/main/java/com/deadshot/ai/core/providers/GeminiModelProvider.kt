@@ -20,8 +20,11 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * One adapter instance per Gemini key. Each instance has its own stable ID, model, group,
- * health identity and request mutex. Key bytes are resolved from ApiKeyVault only at call time.
+ * One stateless Interactions API adapter per Gemini key.
+ *
+ * Each slot owns its routing identity and request lock. Credentials are resolved from the
+ * Android Keystore vault at call time and are never copied into preferences or logs.
+ * No provider-side conversation history is retained: store=false is always sent.
  */
 class GeminiModelProvider(
     override val id: String,
@@ -93,8 +96,7 @@ class GeminiModelProvider(
         }
         val model = configuration.modelId(id)
         return withContext(Dispatchers.IO) {
-            val suffix = if (streaming) ":streamGenerateContent?alt=sse" else ":generateContent"
-            val connection = (URL("$BASE_URL/models/$model$suffix").openConnection() as HttpURLConnection)
+            val connection = URL("$BASE_URL/interactions").openConnection() as HttpURLConnection
             try {
                 connection.requestMethod = "POST"
                 connection.connectTimeout = CONNECT_TIMEOUT_MS
@@ -102,9 +104,14 @@ class GeminiModelProvider(
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setRequestProperty("x-goog-api-key", secret)
-                val payload = buildRequestBody(request).toString().toByteArray(Charsets.UTF_8)
+                connection.setRequestProperty("Api-Revision", API_REVISION)
+
+                val payload = buildRequestBody(request, model, streaming)
+                    .toString()
+                    .toByteArray(Charsets.UTF_8)
                 connection.setFixedLengthStreamingMode(payload.size)
                 connection.outputStream.use { it.write(payload) }
+
                 val status = connection.responseCode
                 if (status !in 200..299) {
                     val errorBody = readBounded(
@@ -113,45 +120,50 @@ class GeminiModelProvider(
                     )
                     throw mapHttpFailure(status, errorBody)
                 }
-                if (streaming) {
+
+                val text = if (streaming) {
                     readSse(connection, onText)
                 } else {
-                    val responseBody = readBounded(connection.inputStream, MAX_RESPONSE_BYTES)
-                    val json = JSONObject(responseBody)
-                    extractText(json).also {
-                        if (it.isBlank()) throw ProviderRequestException(
-                            ProviderFailureType.INVALID_RESPONSE, status,
-                            "Gemini returned no text candidate."
-                        )
-                    }
-                }.let { text ->
-                    ModelResponse(text, id)
+                    val body = JSONObject(readBounded(connection.inputStream, MAX_RESPONSE_BYTES))
+                    extractOutputText(body)
                 }
+                if (text.isBlank()) {
+                    throw ProviderRequestException(
+                        ProviderFailureType.INVALID_RESPONSE, status,
+                        "Gemini Interactions API returned no text output."
+                    )
+                }
+                ModelResponse(text, id)
             } finally {
                 connection.disconnect()
             }
         }
     }
 
-    private fun buildRequestBody(request: ModelRequest): JSONObject {
-        val parts = JSONArray().put(JSONObject().put("text", request.prompt))
+    private fun buildRequestBody(
+        request: ModelRequest,
+        model: String,
+        streaming: Boolean
+    ): JSONObject {
+        val content = JSONArray()
+            .put(JSONObject().put("type", "text").put("text", request.prompt))
         request.image?.let { image ->
-            parts.put(
-                JSONObject().put(
-                    "inline_data",
-                    JSONObject()
-                        .put("mime_type", image.mimeType)
-                        .put("data", Base64.encodeToString(image.bytes, Base64.NO_WRAP))
-                )
+            content.put(
+                JSONObject()
+                    .put("type", "image")
+                    .put("data", Base64.encodeToString(image.bytes, Base64.NO_WRAP))
+                    .put("mime_type", image.mimeType)
             )
         }
-        return JSONObject().put(
-            "contents",
-            JSONArray().put(JSONObject().put("role", "user").put("parts", parts))
-        ).put(
-            "generationConfig",
-            JSONObject().put("maxOutputTokens", MAX_OUTPUT_TOKENS)
-        )
+        return JSONObject()
+            .put("model", model)
+            .put("store", false)
+            .put("input", JSONArray().put(
+                JSONObject()
+                    .put("type", "user_input")
+                    .put("content", content)
+            ))
+            .put("stream", streaming)
     }
 
     private suspend fun readSse(
@@ -170,33 +182,47 @@ class GeminiModelProvider(
                 } catch (failure: Exception) {
                     throw ProviderRequestException(
                         ProviderFailureType.INVALID_RESPONSE, connection.responseCode,
-                        "Gemini stream contained invalid JSON."
+                        "Gemini interaction stream contained invalid JSON."
                     )
                 }
-                val chunk = extractText(json)
-                if (chunk.isNotEmpty()) {
-                    accumulated.append(chunk)
-                    if (accumulated.length > MAX_RESPONSE_CHARS) {
-                        throw ProviderRequestException(
-                            ProviderFailureType.INVALID_RESPONSE, connection.responseCode,
-                            "Gemini response exceeded the configured output limit."
-                        )
-                    }
-                    onText(chunk)
+                if (json.optString("event_type") != "step.delta") continue
+                val delta = json.optJSONObject("delta") ?: continue
+                if (delta.optString("type") != "text") continue
+                val chunk = delta.optString("text")
+                if (chunk.isBlank()) continue
+                accumulated.append(chunk)
+                if (accumulated.length > MAX_RESPONSE_CHARS) {
+                    throw ProviderRequestException(
+                        ProviderFailureType.INVALID_RESPONSE, connection.responseCode,
+                        "Gemini response exceeded the configured output limit."
+                    )
                 }
+                onText(chunk)
             }
         }
         return accumulated.toString()
     }
 
-    private fun extractText(json: JSONObject): String {
-        val candidates = json.optJSONArray("candidates") ?: return ""
-        val content = candidates.optJSONObject(0)?.optJSONObject("content") ?: return ""
-        val parts = content.optJSONArray("parts") ?: return ""
+    private fun extractOutputText(interaction: JSONObject): String {
+        val steps = interaction.optJSONArray("steps") ?: return ""
         return buildString {
-            for (index in 0 until parts.length()) {
-                val part = parts.optJSONObject(index) ?: continue
-                append(part.optString("text").takeIf { it != "null" }.orEmpty())
+            for (index in 0 until steps.length()) {
+                val step = steps.optJSONObject(index) ?: continue
+                if (step.optString("type") != "model_output") continue
+                val blocks = step.optJSONArray("content") ?: continue
+                for (blockIndex in 0 until blocks.length()) {
+                    val block = blocks.optJSONObject(blockIndex) ?: continue
+                    if (block.optString("type") == "text") {
+                        append(block.optString("text").takeIf { it != "null" }.orEmpty())
+                    }
+                }
+            }
+        }.also {
+            if (it.length > MAX_RESPONSE_CHARS) {
+                throw ProviderRequestException(
+                    ProviderFailureType.INVALID_RESPONSE, null,
+                    "Gemini response exceeded the configured output limit."
+                )
             }
         }
     }
@@ -205,7 +231,7 @@ class GeminiModelProvider(
         val message = runCatching {
             JSONObject(body).optJSONObject("error")?.optString("message")
         }.getOrNull()?.takeIf { it.isNotBlank() && it != "null" }
-            ?.take(240) ?: "Gemini request failed with HTTP $status."
+            ?.take(240) ?: "Gemini Interactions request failed with HTTP $status."
         val type = when (status) {
             400 -> ProviderFailureType.INVALID_REQUEST
             401 -> ProviderFailureType.INVALID_CREDENTIAL
@@ -242,9 +268,9 @@ class GeminiModelProvider(
 
     private companion object {
         const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+        const val API_REVISION = "2026-05-20"
         const val CONNECT_TIMEOUT_MS = 12_000
         const val READ_TIMEOUT_MS = 90_000
-        const val MAX_OUTPUT_TOKENS = 4_096
         const val MAX_RESPONSE_CHARS = 100_000
         const val MAX_RESPONSE_BYTES = 1_500_000
         const val MAX_ERROR_BYTES = 16_384
