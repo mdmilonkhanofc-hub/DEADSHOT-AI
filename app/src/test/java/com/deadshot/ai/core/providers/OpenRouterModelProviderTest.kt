@@ -64,6 +64,7 @@ class OpenRouterModelProviderTest {
         assertEquals(modelId, payload.optString("model"))
         assertFalse(payload.optBoolean("stream", true))
         assertFalse(payload.optBoolean("store", true))
+        assertNull("The app must not override model image detail.", payload.optJSONObject("detail"))
         assertNull("The app must not force provider fallback off.", payload.optJSONObject("provider"))
         assertNotNull(payload.optJSONArray("input"))
     }
