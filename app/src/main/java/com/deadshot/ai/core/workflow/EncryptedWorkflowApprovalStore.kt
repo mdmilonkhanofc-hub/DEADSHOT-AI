@@ -202,7 +202,7 @@ class EncryptedWorkflowApprovalStore(context: Context) {
             "Encrypted workflow approval file is empty or exceeds the storage limit."
         }
         val bytes = file.readBytes()
-        try {
+        return try {
             require(bytes.size > MIN_ENCRYPTED_BYTES && bytes.size <= MAX_ENCRYPTED_FILE_BYTES &&
                 bytes[0].toInt() == FORMAT_VERSION
             ) {

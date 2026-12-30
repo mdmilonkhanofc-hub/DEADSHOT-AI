@@ -312,6 +312,7 @@ object WorkflowCheckpointCodec {
         require(receipt.matches(
             task,
             output,
+            sensitivity = DataSensitivity.CONFIDENTIAL,
             nowEpochMillis = receipt.verifiedAtEpochMillis
         )) {
             "Verifier receipt does not match the exact workflow input or output."

@@ -300,7 +300,7 @@ class CreatorYouTubePublishCoordinator(
         }
         // If local persistence fails after YouTube confirmed success, keep the job
         // pending; never rewrite the local journal to claim the remote state is still private.
-        jobs.markPublished(jobId)
+        return jobs.markPublished(jobId)
     }
 
     fun pendingReconciliation(): List<CreatorYouTubePublishJob> =
