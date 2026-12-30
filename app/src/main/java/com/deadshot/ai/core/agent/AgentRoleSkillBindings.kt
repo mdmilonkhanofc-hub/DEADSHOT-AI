@@ -19,7 +19,7 @@ data class AgentRoleSkillBinding(
  * role cannot silently exist in the catalogue without an explicit skill route.
  */
 object AgentRoleSkillBindings {
-    val all: List<AgentRoleSkillBinding> = listOf(
+    private val coreBindings: List<AgentRoleSkillBinding> = listOf(
         AgentRoleSkillBinding("research_evidence", "research_verification"),
         AgentRoleSkillBinding("documentary_architect", "documentary_story_architect"),
         AgentRoleSkillBinding("documentary_scriptwriter", "documentary_scriptwriter"),
@@ -44,15 +44,44 @@ object AgentRoleSkillBindings {
         AgentRoleSkillBinding("forensics_defense", "defensive_incident_evidence_triage")
     )
 
-    private val byRole = all.associateBy { it.roleId }
+    private val dynamicBindings = LinkedHashMap<String, AgentRoleSkillBinding>()
+
+    val all: List<AgentRoleSkillBinding>
+        @Synchronized get() = coreBindings + dynamicBindings.values
 
     init {
-        require(byRole.size == all.size) { "Specialist role-to-skill bindings must be unique." }
-        require(all.map { it.roleId }.toSet() == AgentRoleCatalog.all.map { it.id }.toSet()) {
-            "Every catalogued specialist role must have exactly one explicit skill binding."
+        require(coreBindings.map { it.roleId }.distinct().size == coreBindings.size) {
+            "Core specialist role-to-skill bindings must be unique."
         }
-        require(all.all { it.skillId.isNotBlank() }) { "Specialist skill IDs cannot be blank." }
+        require(coreBindings.map { it.roleId }.toSet() == AgentRoleCatalog.core.map { it.id }.toSet()) {
+            "Every core specialist role must have exactly one explicit skill binding."
+        }
+        require(coreBindings.all { it.skillId.isNotBlank() }) { "Specialist skill IDs cannot be blank." }
     }
 
-    fun find(roleId: String): AgentRoleSkillBinding? = byRole[roleId]
+    @Synchronized
+    fun registerDynamic(binding: AgentRoleSkillBinding) {
+        require(AgentRoleCatalog.isDynamicRole(binding.roleId)) {
+            "Only an already registered dynamic role can receive a dynamic Skill binding."
+        }
+        require(binding.skillId.matches(Regex("[a-z][a-z0-9._-]{1,79}"))) {
+            "Dynamic Skill ID is invalid."
+        }
+        require(coreBindings.none { it.roleId == binding.roleId } && !dynamicBindings.containsKey(binding.roleId)) {
+            "A role-to-skill binding already exists."
+        }
+        require(AgentRoleCatalog.find(binding.roleId)?.requiredEngines?.isNotEmpty() == true) {
+            "The dynamic role has no concrete required execution engine."
+        }
+        dynamicBindings[binding.roleId] = binding
+    }
+
+    @Synchronized
+    fun unregisterDynamic(roleId: String) {
+        require(dynamicBindings.remove(roleId) != null) { "Dynamic role binding is not registered." }
+    }
+
+    @Synchronized
+    fun find(roleId: String): AgentRoleSkillBinding? =
+        dynamicBindings[roleId] ?: coreBindings.firstOrNull { it.roleId == roleId }
 }
