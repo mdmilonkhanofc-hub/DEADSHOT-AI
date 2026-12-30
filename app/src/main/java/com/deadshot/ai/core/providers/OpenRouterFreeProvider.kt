@@ -235,7 +235,7 @@ class OpenRouterFreeProvider(
             }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readBounded(MAX_ERROR_RESPONSE_CHARS) }.orEmpty()
+            val body = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readBounded(responseCharacterBudget()) }.orEmpty()
             if (code !in 200..299) throw IllegalStateException("OpenRouter inference HTTP " + code + ": " + body.take(300))
             return JSONObject(body)
         } finally {
