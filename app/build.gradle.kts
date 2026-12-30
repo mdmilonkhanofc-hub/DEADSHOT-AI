@@ -1,13 +1,13 @@
-val releaseKeystorePath = providers.environmentVariable("DEADSHOT_RELEASE_KEYSTORE_FILE").orNull
-val releaseStorePassword = providers.environmentVariable("DEADSHOT_RELEASE_STORE_PASSWORD").orNull
-val releaseKeyAlias = providers.environmentVariable("DEADSHOT_RELEASE_KEY_ALIAS").orNull
-val releaseKeyPassword = providers.environmentVariable("DEADSHOT_RELEASE_KEY_PASSWORD").orNull
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+
+val releaseKeystorePath = providers.environmentVariable("DEADSHOT_RELEASE_KEYSTORE_FILE").orNull
+val releaseStorePassword = providers.environmentVariable("DEADSHOT_RELEASE_STORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("DEADSHOT_RELEASE_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("DEADSHOT_RELEASE_KEY_PASSWORD").orNull
 
 android {
     namespace = "com.deadshot.ai"
@@ -118,7 +118,7 @@ dependencies {
 
  
 tasks.configureEach {
-    if (name == "assembleRelease" || name == "bundleRelease") {
+    if (name == "validateSigningRelease" || name == "assembleRelease" || name == "bundleRelease") {
         doFirst {
             val missing = listOf(
                 "DEADSHOT_RELEASE_KEYSTORE_FILE" to releaseKeystorePath,
