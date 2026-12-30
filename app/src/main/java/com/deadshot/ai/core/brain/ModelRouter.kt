@@ -29,11 +29,13 @@ class ModelRouter(
     suspend fun <T> withProviderPermit(providerId: String, block: suspend () -> T): T {
         globalProviderPermits.acquire()
         val lock = providerLocks.getOrPut(providerId) { Mutex() }
-        lock.lock()
-        return try {
+        var lockAcquired = false
+        try {
+            lock.lock()
+            lockAcquired = true
             block()
         } finally {
-            lock.unlock()
+            if (lockAcquired) lock.unlock()
             globalProviderPermits.release()
         }
     }
