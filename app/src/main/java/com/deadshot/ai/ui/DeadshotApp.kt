@@ -2661,7 +2661,7 @@ private fun SystemDashboardCard(
                             "Local model: ${if (providers.localModelInstalled) "installed" else "not installed"} / ${if (providers.localModelLoaded) "loaded" else "not loaded"} · OpenRouter: ${if (providers.openRouterEnabled) "enabled" else "disabled"} · API key: ${if ("openrouter" in providers.saved) "saved in encrypted vault" else "not saved"} · available account models: ${providers.openRouterStatus?.models?.size?.toString() ?: "not checked"} · selected model: ${providers.openRouterStatus?.selectedModel ?: "not selected"} · network: ${network.name}",
                             when {
                                 readiness.localModelReady -> "Local inference available"
-                                providers.openRouterStatus?.ready == true -> "Free-only cloud route available"
+                                providers.openRouterStatus?.ready == true -> "OpenRouter account model route available"
                                 providers.openRouterChecking -> "Checking account models"
                                 else -> "No eligible model route"
                             },
@@ -4704,7 +4704,7 @@ private fun SettingsScreen(
                             else status.reason ?: "OpenRouter model route not ready.",
                             style = MaterialTheme.typography.bodySmall
                         )
-                        status.models.take(16).forEach { model ->
+                        status.models.forEach { model ->
                             TextButton(
                                 onClick = { vm.selectOpenRouterModel(model.id) },
                                 enabled = state.openRouterEnabled
