@@ -13,7 +13,6 @@ on:
       - "*.gradle.kts"
       - "app/**"
       - "tools/**"
-      - ".github/workflows/**"
   pull_request:
     branches:
       - main
