@@ -33,16 +33,20 @@ class ModelRouter(
     }
 
     suspend fun <T> withProviderPermit(providerId: String, block: suspend () -> T): T {
-        globalProviderPermits.acquire()
         val lock = providerLocks.getOrPut(providerId) { Mutex() }
         var lockAcquired = false
+        var permitAcquired = false
         try {
+            // Lock the individual slot before taking a global permit so queued requests
+            // for one slow provider cannot occupy all global permits and starve other slots.
             lock.lock()
             lockAcquired = true
+            globalProviderPermits.acquire()
+            permitAcquired = true
             block()
         } finally {
+            if (permitAcquired) globalProviderPermits.release()
             if (lockAcquired) lock.unlock()
-            globalProviderPermits.release()
         }
     }
 
