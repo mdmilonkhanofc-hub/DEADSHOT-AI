@@ -103,7 +103,10 @@ class TaskOrchestrator(
         // the caller requested. Never allow a task to downgrade that manifest policy.
         val requiredSensitivity = dynamicSkillGate?.requiredSensitivity(task.skillId)
         val effectiveTask = task.copy(
-            sensitivity = mostRestrictiveSensitivity(task.sensitivity, requiredSensitivity)
+            sensitivity = mostRestrictiveSensitivity(task.sensitivity, requiredSensitivity),
+            // An owner-approved manifest outranks a caller hint. Unmanaged tasks
+            // retain an explicitly host-authored group or the Brain classifier.
+            group = dynamicSkillGate?.groupFor(task.skillId) ?: task.group
         )
 
         // Only the encrypted owner-controlled grant can delegate non-payment
