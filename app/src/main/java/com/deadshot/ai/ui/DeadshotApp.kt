@@ -84,6 +84,7 @@ import com.deadshot.ai.core.audio.AudioMonitoringPreferences
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.audio.VoiceModeCommand
 import com.deadshot.ai.core.audio.VoiceModeStore
+import com.deadshot.ai.core.audio.CharacterVoicePolicy
 import com.deadshot.ai.core.character.CharacterRegistry
 import com.deadshot.ai.core.data.ChatMessage
 import com.deadshot.ai.core.data.ChatRepository
@@ -2703,8 +2704,8 @@ private fun SystemDashboardCard(
                         )
                         DashboardPhaseRow(
                             "03 · Bengali voice and perception",
-                            "Whisper ASR: ${if (audio.asrInstalled) "installed" else "missing"} · Wake-word: ${if (audio.wakeWordInstalled) "installed" else "missing"} · Silero VAD: ${if (audio.sileroInstalled) "installed" else "not installed"} · bn-BD offline voices: ${audio.banglaOfflineVoices.size} · microphone: ${if (listening) "active" else "stopped"}",
-                            if (audio.asrInstalled && audio.wakeWordInstalled && audio.sileroInstalled && audio.banglaOfflineVoices.isNotEmpty()) "Voice prerequisites ready" else "Voice setup incomplete",
+                            "Whisper ASR: ${if (audio.asrInstalled) "installed" else "missing"} · Wake-word: ${if (audio.wakeWordInstalled) "installed" else "missing"} · Silero VAD: ${if (audio.sileroInstalled) "installed" else "not installed"} · bn-BD offline voices: ${audio.banglaOfflineVoices.size}/${CharacterVoicePolicy.requiredVoiceSlots().size} unique character slots · microphone: ${if (listening) "active" else "stopped"}",
+                            if (audio.asrInstalled && audio.wakeWordInstalled && audio.sileroInstalled && audio.banglaOfflineVoices.size >= CharacterVoicePolicy.requiredVoiceSlots().size) "Voice prerequisites ready" else "Voice setup incomplete",
                             DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
@@ -4890,13 +4891,17 @@ private fun SettingsScreen(
                         color = if (audioState.sileroInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        if (audioState.banglaOfflineVoices.isNotEmpty()) {
-                            "Offline Bengali TTS voices: " + audioState.banglaOfflineVoices.joinToString()
-                        } else {
-                            "Offline Bengali TTS voice পাওয়া যায়নি। Android Text-to-Speech settings-এ Bengali offline voice install করুন।"
+                        when {
+                            audioState.banglaOfflineVoices.size >= CharacterVoicePolicy.requiredVoiceSlots().size ->
+                                "Offline Bengali TTS voices: " + audioState.banglaOfflineVoices.joinToString()
+                            audioState.banglaOfflineVoices.isNotEmpty() ->
+                                "Offline Bengali TTS voices: " + audioState.banglaOfflineVoices.joinToString() +
+                                    ". ১৮টি built-in character-এর স্বতন্ত্র timbre নিশ্চিত করতে ১৮টি আলাদা offline Bengali voice দরকার। কম থাকলে voice slot না-পাওয়া character-কে অন্যের voice দেওয়া হবে না।"
+                            else ->
+                                "Offline Bengali TTS voice পাওয়া যায়নি। Android Text-to-Speech settings-এ Bengali offline voice install করুন।"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (audioState.banglaOfflineVoices.isNotEmpty()) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (audioState.banglaOfflineVoices.size >= CharacterVoicePolicy.requiredVoiceSlots().size) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
                         onClick = { audioVm.installRequiredModels() },
