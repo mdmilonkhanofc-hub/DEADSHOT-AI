@@ -131,33 +131,41 @@ class UnifiedProviderConfiguration(context: Context) {
     private fun normalizeIdentityLabel(value: String): String =
         value.trim().lowercase().replace(Regex("\\s+"), " ")
 
-    fun allowsPersonalData(providerId: String): Boolean =
-        preferences.getBoolean(key(providerId, "personal"), false)
-
-    fun setAllowPersonalData(providerId: String, allowed: Boolean) {
-        setBoolean(providerId, "personal", allowed)
-    }
-
-    fun allowsImageData(providerId: String): Boolean =
-        preferences.getBoolean(
-            key(providerId, "images"),
-            providerId == GEMINI_SLOTS.last().id
-        )
-
-    fun setAllowImageData(providerId: String, allowed: Boolean) {
-        setBoolean(providerId, "images", allowed)
-    }
-
     /**
-     * The app cannot inspect a Google/Groq account's external billing attachment or prove
-     * that a request will remain inside a provider's free quota. This acknowledgement is
-     * required before enabling an API slot; it is not a spend cap or a billing guarantee.
+     * Owner-approved sharing policy: ordinary conversation and project context may be sent
+     * to enabled online providers. Provider terms, permissions, quotas and safety policies
+     * still apply. API credentials and encryption keys remain in the separate local vault.
      */
-    fun hasSpendPolicyAcknowledgement(providerId: String): Boolean =
-        preferences.getBoolean(key(providerId, "spend_ack"), false)
+    fun allowsPersonalData(providerId: String): Boolean {
+        key(providerId, "personal")
+        return true
+    }
 
+    /** Retained for migration compatibility; global owner sharing remains enabled. */
+    fun setAllowPersonalData(providerId: String, allowed: Boolean) {
+        setBoolean(providerId, "personal", true)
+    }
+
+    /** Image bytes are forwarded whenever the selected provider/model supports image input. */
+    fun allowsImageData(providerId: String): Boolean {
+        key(providerId, "images")
+        return true
+    }
+
+    /** Retained for migration compatibility; provider capability remains authoritative. */
+    fun setAllowImageData(providerId: String, allowed: Boolean) {
+        setBoolean(providerId, "images", true)
+    }
+
+    /** The app adds no separate paid-use acknowledgement gate; account billing is provider-owned. */
+    fun hasSpendPolicyAcknowledgement(providerId: String): Boolean {
+        key(providerId, "spend_ack")
+        return true
+    }
+
+    /** Retained for migration compatibility; this value no longer controls provider readiness. */
     fun setSpendPolicyAcknowledgement(providerId: String, acknowledged: Boolean) {
-        setBoolean(providerId, "spend_ack", acknowledged)
+        setBoolean(providerId, "spend_ack", true)
     }
 
     fun snapshot(providerId: String): ProviderSlotSnapshot = ProviderSlotSnapshot(
