@@ -732,9 +732,9 @@ private fun SecurityScreen(
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
     val providerStatus = when {
-        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + QWEN CLOUD ONLINE READY"
-        health.optionalOnlineModelReady -> "QWEN CLOUD ONLINE READY"
-        health.localModelReady -> "QWEN LOCAL READY · QWEN CLOUD NOT CONNECTED"
+        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + GEMINI FREE-TIER ONLINE READY"
+        health.optionalOnlineModelReady -> "GEMINI FREE-TIER ONLINE READY"
+        health.localModelReady -> "QWEN LOCAL READY · GEMINI OPTIONAL"
         else -> "NO MODEL READY · CONFIGURE OR LOAD A MODEL"
     }
     val localModel = runtime.localModel
@@ -763,7 +763,7 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "ONLINE PROVIDER",
             providerStatus,
-            "Manage optional Qwen Cloud credentials and data-routing preferences.",
+            "Manage five encrypted Gemini API key slots, Free Tier model selection, and per-slot connection tests.",
             onProviderSettings
         )
         Card(

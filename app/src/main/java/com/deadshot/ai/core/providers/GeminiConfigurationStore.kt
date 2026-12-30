@@ -62,7 +62,6 @@ class GeminiConfigurationStore(context: Context) {
         val secret = apiKeyInput.trim()
         require(secret.length in 8..4096) { "Enter a valid Gemini API key." }
         val projectLabel = projectLabelInput.trim().take(MAX_PROJECT_LABEL_CHARS)
-        val previousProjectLabel = preferences.getString(projectLabelKey(index), "").orEmpty()
         val encrypted = protector.encrypt(secret.toByteArray(StandardCharsets.UTF_8))
         val encoded = Base64.encodeToString(encrypted, Base64.NO_WRAP)
         val editor = preferences.edit()
@@ -72,9 +71,8 @@ class GeminiConfigurationStore(context: Context) {
             .remove(lastTestAtKey(index))
             .remove(lastTestModelKey(index))
             .remove(lastTestCodeKey(index))
-        if (previousProjectLabel != projectLabel) {
-            editor.putBoolean(freeTierAttestedKey(index), false).remove(attestedAtKey(index))
-        }
+            .putBoolean(freeTierAttestedKey(index), false)
+            .remove(attestedAtKey(index))
         if (activeSlotIndex() == index) editor.putInt(KEY_ACTIVE_SLOT, NO_ACTIVE_SLOT)
         check(editor.commit()) { "Could not save the encrypted Gemini key." }
     }

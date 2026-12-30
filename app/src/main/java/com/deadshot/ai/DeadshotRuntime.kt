@@ -203,7 +203,10 @@ class DeadshotRuntime(context: Context) {
                     error.message?.contains("(429)") == true -> "HTTP_429"
                     error.message?.contains("HTTP 5") == true -> "HTTP_5XX"
                     error is java.net.UnknownHostException || error is java.net.SocketTimeoutException ||
-                        error is java.io.IOException -> "NETWORK"
+                        error is java.io.IOException ||
+                        error.message?.contains("resolve the Gemini API host", ignoreCase = true) == true ||
+                        error.message?.contains("timed out", ignoreCase = true) == true ||
+                        error.message?.contains("network request failed", ignoreCase = true) == true -> "NETWORK"
                     else -> "TEST_FAILED"
                 }
                 configuration.markTestFailed(slotIndex, selectedModel, code)
