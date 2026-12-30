@@ -133,7 +133,10 @@ data class PendingSkillApproval(
 data class ModelResponse(
     val text: String,
     val providerId: String,
-    val pendingApprovals: List<PendingSkillApproval> = emptyList()
+    val pendingApprovals: List<PendingSkillApproval> = emptyList(),
+    /** Provider-reported usage only. Null means that the API did not expose this field. */
+    val inputTokens: Long? = null,
+    val outputTokens: Long? = null
 )
 
 sealed class ModelRouteResult {
