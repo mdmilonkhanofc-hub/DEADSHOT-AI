@@ -2,13 +2,18 @@ package com.deadshot.ai.core.providers
 
 import android.app.ActivityManager
 import android.content.ContentResolver
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.content.Context
 import android.net.Uri
 import android.os.StatFs
 import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
 import com.arm.aichat.isModelLoaded
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -43,12 +48,29 @@ class LocalLlamaRuntime private constructor(context: Context) {
     // load, unload, inference and the final model-file replacement.
     private val modelFileMutex = Mutex()
     private val engineMutex = Mutex()
+    private val resourceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val memoryCallbacks = object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) {
+            if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+                // Defer cleanup behind any active inference; the runtime mutex prevents
+                // unloading a model while native generation is using it.
+                resourceScope.launch { runCatching { unloadModel() } }
+            }
+        }
+
+        override fun onLowMemory() {
+            resourceScope.launch { runCatching { unloadModel() } }
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+    }
 
     private val engine: InferenceEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AiChat.getInferenceEngine(appContext)
     }
 
     init {
+        appContext.registerComponentCallbacks(memoryCallbacks)
         // Retire a previously selected LFM3 model without deleting any private user files.
         if (preferences.getString(KEY_MODEL_ID, null) == LEGACY_LFM3_MODEL_ID) {
             check(
