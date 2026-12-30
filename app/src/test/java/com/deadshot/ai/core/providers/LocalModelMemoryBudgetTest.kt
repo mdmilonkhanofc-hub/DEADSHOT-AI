@@ -70,6 +70,22 @@ class LocalModelMemoryBudgetTest {
     }
 
     @Test
+    fun importedModelCacheEstimateIsMoreConservativeThanPinnedQwen() {
+        val modelBytes = 1_200L * 1024L * 1024L
+        val qwen = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = 4_096,
+            contextBytesPerToken = LocalModelMemoryBudget.QWEN_Q8_CONTEXT_BYTES_PER_TOKEN
+        )
+        val imported = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = 4_096,
+            contextBytesPerToken = LocalModelMemoryBudget.IMPORTED_CONTEXT_BYTES_PER_TOKEN
+        )
+        assertEquals(192L * 1024L * 1024L, imported - qwen)
+    }
+
+    @Test
     fun canAdmitUsesExactBoundary() {
         val modelBytes = 1_200L * 1024L * 1024L
         val required = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(

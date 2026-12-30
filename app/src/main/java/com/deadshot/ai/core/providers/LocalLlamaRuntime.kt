@@ -402,18 +402,31 @@ class LocalLlamaRuntime private constructor(context: Context) {
                     availableRamBytes = memoryInfo.availMem,
                     modelBytes = model.length(),
                     contextTokens = importedContext,
-                    concurrentAudioWorkers = activeAudioWorkers
+                    concurrentAudioWorkers = activeAudioWorkers,
+                    contextBytesPerToken = LocalModelMemoryBudget.IMPORTED_CONTEXT_BYTES_PER_TOKEN
                 )
             ) importedContext else 0
         }
         if (selectedContextTokens == 0) {
+            val minimumContext = if (isPinnedQwen) {
+                LocalModelMemoryBudget.MIN_CONTEXT_TOKENS
+            } else {
+                LocalModelMemoryBudget.MAX_IMPORTED_CONTEXT_TOKENS
+            }
+            val contextEstimate = if (isPinnedQwen) {
+                LocalModelMemoryBudget.QWEN_Q8_CONTEXT_BYTES_PER_TOKEN
+            } else {
+                LocalModelMemoryBudget.IMPORTED_CONTEXT_BYTES_PER_TOKEN
+            }
             val minimumRequiredRam = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
                 modelBytes = model.length(),
-                contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
-                concurrentAudioWorkers = activeAudioWorkers
+                contextTokens = minimumContext,
+                concurrentAudioWorkers = activeAudioWorkers,
+                contextBytesPerToken = contextEstimate
             )
+            val profileLabel = if (isPinnedQwen) "2K Qwen" else "4K imported-model"
             throw IllegalStateException(
-                "Not enough free RAM for even the 2K local text profile. Android reports " +
+                "Not enough free RAM for the $profileLabel profile. Android reports " +
                     "${memoryInfo.availMem / (1024L * 1024L)} MB available; about " +
                     "${minimumRequiredRam / (1024L * 1024L)} MB is required while preserving UI and skill reserves."
             )

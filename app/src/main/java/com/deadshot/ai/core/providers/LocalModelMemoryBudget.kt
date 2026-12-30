@@ -12,7 +12,8 @@ internal object LocalModelMemoryBudget {
     private const val MINIMUM_AVAILABLE_RAM_BYTES = 512L * MIB
     private const val RUNTIME_HEADROOM_BYTES = 192L * MIB
     private const val WEIGHT_WORKING_SET_DIVISOR = 16L
-    private const val Q8_KV_BYTES_PER_TOKEN = 16L * 1024L
+    const val QWEN_Q8_CONTEXT_BYTES_PER_TOKEN = 16L * 1024L
+    const val IMPORTED_CONTEXT_BYTES_PER_TOKEN = 64L * 1024L
     private const val DEFAULT_UI_RESERVE_BYTES = 96L * MIB
     private const val SKILL_RUNTIME_RESERVE_BYTES = 384L * MIB
     private const val AUDIO_WORKER_RESERVE_BYTES = 24L * MIB
@@ -26,7 +27,8 @@ internal object LocalModelMemoryBudget {
         modelBytes: Long,
         contextTokens: Int = MIN_CONTEXT_TOKENS,
         concurrentAudioWorkers: Int = 0,
-        uiReserveBytes: Long = DEFAULT_UI_RESERVE_BYTES
+        uiReserveBytes: Long = DEFAULT_UI_RESERVE_BYTES,
+        contextBytesPerToken: Long = QWEN_Q8_CONTEXT_BYTES_PER_TOKEN
     ): Long {
         require(modelBytes > 0L) { "Model file size must be positive." }
         require(contextTokens in MIN_CONTEXT_TOKENS..MAX_CONTEXT_TOKENS) {
@@ -36,9 +38,10 @@ internal object LocalModelMemoryBudget {
             "Audio worker count must be between zero and four."
         }
         require(uiReserveBytes >= 0L) { "UI reserve cannot be negative." }
+        require(contextBytesPerToken > 0L) { "Context memory estimate must be positive." }
 
         val weightWorkingSet = modelBytes / WEIGHT_WORKING_SET_DIVISOR
-        val contextReserve = Math.multiplyExact(contextTokens.toLong(), Q8_KV_BYTES_PER_TOKEN)
+        val contextReserve = Math.multiplyExact(contextTokens.toLong(), contextBytesPerToken)
         val audioReserve = Math.multiplyExact(concurrentAudioWorkers.toLong(), AUDIO_WORKER_RESERVE_BYTES)
         val base = Math.addExact(
             Math.addExact(
@@ -75,11 +78,12 @@ internal object LocalModelMemoryBudget {
         modelBytes: Long,
         contextTokens: Int = MIN_CONTEXT_TOKENS,
         concurrentAudioWorkers: Int = 0,
-        uiReserveBytes: Long = DEFAULT_UI_RESERVE_BYTES
+        uiReserveBytes: Long = DEFAULT_UI_RESERVE_BYTES,
+        contextBytesPerToken: Long = QWEN_Q8_CONTEXT_BYTES_PER_TOKEN
     ): Boolean {
         require(availableRamBytes >= 0L) { "Available RAM cannot be negative." }
         return availableRamBytes >= requiredRamBytesWithRuntimePressure(
-            modelBytes, contextTokens, concurrentAudioWorkers, uiReserveBytes
+            modelBytes, contextTokens, concurrentAudioWorkers, uiReserveBytes, contextBytesPerToken
         )
     }
 
