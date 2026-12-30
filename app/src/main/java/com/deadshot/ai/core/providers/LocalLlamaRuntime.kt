@@ -342,7 +342,12 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
     suspend fun loadSelectedModel() =
         modelFileMutex.withLock { engineMutex.withLock { withContext(Dispatchers.IO) {
-        val model = selectedModel ?: throw IllegalStateException("Choose a GGUF file before loading a local model.")
+            loadSelectedModelLocked()
+        } } }
+
+    private suspend fun loadSelectedModelLocked() {
+        val model = selectedModel
+            ?: throw IllegalStateException("Choose a GGUF file before loading a local model.")
         if (selectedModelId == MODEL_ID_QWEN35) {
             require(model.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
                 "The installed Qwen model has an unexpected file size. Download it again from Security."
@@ -353,13 +358,8 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
         }
 
-        // Release any previously loaded model before measuring free RAM; otherwise
-        // switching models can be blocked by RAM still held by the model being replaced.
-        if (engine.state.value.isModelLoaded) {
-            engine.cleanUp()
-        }
+        if (engine.state.value.isModelLoaded) engine.cleanUp()
 
-        // This runtime loads only the text model; no separate image model is installed.
         val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memoryInfo = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
         val activeAudioWorkers = if (AudioCaptureController.isActive) 1 else 0
@@ -394,14 +394,28 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 "This local model is text-only; never claim to interpret image pixels. " +
                 "Keep output bounded and concise unless the user requests detail."
         engine.setSystemPrompt(systemPrompt)
-        } } }
+    }
 
     suspend fun unloadModel() = engineMutex.withLock { withContext(Dispatchers.IO) {
         if (engine.state.value.isModelLoaded) engine.cleanUp()
     } }
 
+    /**
+     * Keeps load and generation under the same engine lock so a memory-trim callback
+     * cannot unload the model between lazy-load completion and the inference call.
+     */
+    suspend fun generateWithLazyLoad(
+        prompt: String,
+        maxTokens: Int = DEFAULT_OUTPUT_TOKENS
+    ): String = modelFileMutex.withLock { engineMutex.withLock { withContext(Dispatchers.IO) {
+        if (!engine.state.value.isModelLoaded) loadSelectedModelLocked()
+        generateLocked(prompt, maxTokens)
+    } } }
+
     suspend fun generate(prompt: String, maxTokens: Int = DEFAULT_OUTPUT_TOKENS): String =
-        engineMutex.withLock { withContext(Dispatchers.IO) {
+        engineMutex.withLock { withContext(Dispatchers.IO) { generateLocked(prompt, maxTokens) } }
+
+    private suspend fun generateLocked(prompt: String, maxTokens: Int): String {
         require(prompt.isNotBlank()) { "Local prompt cannot be blank." }
         require(prompt.length <= MAX_PROMPT_CHARACTERS) {
             "This prompt is too long for the current mobile context profile. Shorten it or reduce saved context."
@@ -412,8 +426,8 @@ class LocalLlamaRuntime private constructor(context: Context) {
             engine.sendUserPrompt(prompt, maxTokens.coerceIn(32, DEFAULT_OUTPUT_TOKENS))
                 .collect { token -> output.append(token) }
         }
-        output.toString().trim()
-    } }
+        return output.toString().trim()
+    }
 
     fun modelName(): String = selectedModelDisplayName
 
