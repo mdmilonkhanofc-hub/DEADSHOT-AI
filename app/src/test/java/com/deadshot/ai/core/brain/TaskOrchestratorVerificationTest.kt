@@ -6,6 +6,7 @@ import com.deadshot.ai.core.skills.DynamicSkillExecutionGate
 import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -63,6 +64,22 @@ class TaskOrchestratorVerificationTest {
         val result = TaskOrchestrator(registry).execute(request)
         assertEquals(TaskStatus.SUCCEEDED, result.status)
         assertNotNull(result.verificationReceipt)
+    }
+
+    @Test fun verificationReceiptCannotBeReusedAcrossSensitivityScopes() {
+        val publicTask = task().copy(sensitivity = DataSensitivity.PUBLIC)
+        val personalTask = publicTask.copy(sensitivity = DataSensitivity.PERSONAL)
+        val receipt = SkillVerificationReceipt.create(
+            task = publicTask,
+            output = "same output",
+            verifierId = "test.readback",
+            verifierVersion = "1.0.0",
+            artifactId = "artifact-scope",
+            artifactSha256 = "a".repeat(64),
+            evidenceReference = "db-readback:artifact-scope"
+        )
+
+        assertFalse(receipt.matches(personalTask, "same output"))
     }
 
     @Test fun receiptForDifferentInputCannotVerifyCurrentExecution() = runBlocking {
