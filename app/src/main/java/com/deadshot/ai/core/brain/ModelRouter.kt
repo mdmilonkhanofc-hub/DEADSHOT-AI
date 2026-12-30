@@ -102,10 +102,7 @@ class ModelRouter(
         provider: ModelProvider,
         purpose: ProviderPurpose
     ): Boolean {
-        if (!provider.isReady ||
-            !performanceMetrics.isEligible(provider.id) ||
-            !performanceMetrics.isFamilyEligible(provider.family)
-        ) return false
+        if (!provider.isReady || !performanceMetrics.isEligible(provider.id)) return false
         if (request.image != null && !provider.supportsImages) return false
         if (provider is GroupAwareModelProvider) {
             if (request.group != null && request.group !in provider.supportedGroups) return false
@@ -151,22 +148,14 @@ class ModelRouter(
             reason = failure.message ?: failure.javaClass.simpleName,
             retryAfterMillis = typed?.retryAfterMillis
         )
-        val family = providers.firstOrNull { it.id == providerId }?.family ?: ProviderFamily.OTHER
-        performanceMetrics.recordFamilyFailure(family, type, typed?.retryAfterMillis)
     }
 
     fun providerHealthSnapshots(): List<ProviderHealthSnapshot> =
-        providers.map { performanceMetrics.snapshot(it.id, it.family) }
+        performanceMetrics.snapshots(configuredProviderIds())
 
-    /** Reset only one slot after its credential changes; preserve any family quota block. */
+    /** Reset the affected provider slot after its credential or external policy changes. */
     fun resetProviderSlotHealth(providerId: String) = performanceMetrics.reset(providerId)
-
-    /** Called only after the owner reviews quota/billing for the whole provider family. */
-    fun resetProviderHealth(providerId: String) {
-        val family = providers.firstOrNull { it.id == providerId }?.family
-        if (family == null) performanceMetrics.reset(providerId)
-        else performanceMetrics.reset(providerId, family)
-    }
+    fun resetProviderHealth(providerId: String) = performanceMetrics.reset(providerId)
 
     fun route(request: ModelRequest): ModelRouteResult =
         candidates(request).firstOrNull()?.let { ModelRouteResult.Available(it) }
@@ -198,16 +187,12 @@ class ModelRouter(
     }
 
     fun configuredProviderIds(): List<String> = providers.map { it.id }
-    fun hasReadyProvider(): Boolean = providers.any {
-        it.isReady && performanceMetrics.isEligible(it.id) && performanceMetrics.isFamilyEligible(it.family)
-    }
+    fun hasReadyProvider(): Boolean = providers.any { it.isReady && performanceMetrics.isEligible(it.id) }
     fun hasReadyLocalProvider(): Boolean = providers.any {
-        it.isLocal && it.isReady &&
-            performanceMetrics.isEligible(it.id) && performanceMetrics.isFamilyEligible(it.family)
+        it.isLocal && it.isReady && performanceMetrics.isEligible(it.id)
     }
     fun hasReadyOnlineProvider(): Boolean = providers.any {
-        !it.isLocal && it.isReady &&
-            performanceMetrics.isEligible(it.id) && performanceMetrics.isFamilyEligible(it.family)
+        !it.isLocal && it.isReady && performanceMetrics.isEligible(it.id)
     }
 
     companion object {
