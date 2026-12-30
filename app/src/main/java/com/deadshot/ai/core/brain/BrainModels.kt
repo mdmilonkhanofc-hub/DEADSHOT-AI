@@ -17,7 +17,9 @@ data class BrainTask(
     /** Set only by the host after the owner approves the exact task payload. */
     val ownerApproved: Boolean = false,
     /** One execution attempt; prevents receipts from an earlier identical task being replayed. */
-    val executionNonce: String = UUID.randomUUID().toString()
+    val executionNonce: String = UUID.randomUUID().toString(),
+    /** Host-resolved Dynamic Skill affinity; never supplied by model output. */
+    val group: BrainGroup? = null
 )
 
 /**
@@ -112,6 +114,7 @@ data class SkillVerificationReceipt(
                 task.sensitivity.name,
                 task.ownerApproved.toString(),
                 task.executionNonce,
+                task.group?.id.orEmpty(),
                 task.instruction
             ).joinToString("") { field -> "${field.length}:$field" }
             return sha256(canonicalInput)
