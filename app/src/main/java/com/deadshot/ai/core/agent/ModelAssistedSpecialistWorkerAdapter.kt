@@ -6,6 +6,7 @@ import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.ModelResponse
 import kotlinx.coroutines.CancellationException
+import java.net.URI
 
 /**
  * Bounded specialist adapter for roles whose concrete production engine is not present yet.
@@ -31,14 +32,15 @@ class ModelAssistedSpecialistWorkerAdapter(
             AgentDataClass.PERSONAL -> DataSensitivity.PERSONAL
             AgentDataClass.CONFIDENTIAL, AgentDataClass.HIGHLY_CONFIDENTIAL -> DataSensitivity.CONFIDENTIAL
         }
+        val permittedProviderOrigins = task.scope.allowedOrigins
+            .mapNotNull(::normalizeHttpsOriginHost)
+            .toSet()
         val providerMode = when {
             sensitivity == DataSensitivity.CONFIDENTIAL -> ProviderMode.LOCAL_ONLY
             !task.scope.allowNetwork -> ProviderMode.LOCAL_ONLY
             sensitivity == DataSensitivity.PERSONAL && !task.scope.ownerApprovedDataTransfer ->
                 ProviderMode.LOCAL_ONLY
-            task.scope.allowedOrigins.none {
-                it.equals("openrouter.ai", true) || it.equals("api.openrouter.ai", true)
-            } -> ProviderMode.LOCAL_ONLY
+            permittedProviderOrigins.isEmpty() -> ProviderMode.LOCAL_ONLY
             else -> ProviderMode.AUTO
         }
         val request = ModelRequest(
@@ -49,7 +51,8 @@ class ModelAssistedSpecialistWorkerAdapter(
                 append(task.instruction)
             },
             sensitivity = sensitivity,
-            providerMode = providerMode
+            providerMode = providerMode,
+            allowedProviderOrigins = permittedProviderOrigins
         )
         val response: ModelResponse = brain.generate(request).getOrElse { failure ->
             if (failure is CancellationException) throw failure
@@ -73,4 +76,17 @@ class ModelAssistedSpecialistWorkerAdapter(
             provenance = listOf("model-provider:" + response.providerId, "adapter:" + adapterId)
         )
     }
+
+    private fun normalizeHttpsOriginHost(raw: String): String? = runCatching {
+        val value = raw.trim()
+        require(value.isNotBlank())
+        val candidate = if (value.contains("://")) value else "https://$value"
+        val uri = URI(candidate)
+        require(uri.scheme.equals("https", ignoreCase = true))
+        require(!uri.host.isNullOrBlank() && uri.userInfo == null)
+        require(uri.port == -1 || uri.port == 443)
+        require(uri.rawPath.isNullOrEmpty() || uri.rawPath == "/")
+        require(uri.query == null && uri.fragment == null)
+        uri.host.lowercase().trimEnd('.')
+    }.getOrNull()
 }
