@@ -62,8 +62,8 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
     ): Boolean {
         if (!provider.isReady) return false
         if (request.image != null && !provider.supportsImages) return false
-        if (request.group != null && provider is GroupAwareModelProvider) {
-            if (request.group !in provider.supportedGroups) return false
+        if (provider is GroupAwareModelProvider) {
+            if (request.group != null && request.group !in provider.supportedGroups) return false
             if (provider.purpose != purpose) return false
         }
         val modeAllowed = when (request.providerMode) {
