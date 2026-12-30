@@ -115,6 +115,7 @@ import com.deadshot.ai.core.skills.MotionIntensity
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.ProfessionalSkillReadinessPolicy
 import com.deadshot.ai.core.skills.ExecutableSkillRegistry
+import com.deadshot.ai.core.skills.DynamicSkillRegistry
 import com.deadshot.ai.core.skills.LocalNoteSkill
 import com.deadshot.ai.core.skills.DebateExecutionSkill
 import com.deadshot.ai.core.skills.MotionProfileCatalog
@@ -303,7 +304,12 @@ class AppContainer(context: Context) {
         creatorProjectsRoot, youtubePublishJobStore, youtubeApiClient
     )
     val professionalSkillRegistry = SkillRegistry()
-    val taskOrchestrator = TaskOrchestrator(professionalSkillRegistry, ownerAutonomyGrantStore)
+    val dynamicSkillRegistry = DynamicSkillRegistry(context.applicationContext, professionalSkillRegistry)
+    val taskOrchestrator = TaskOrchestrator(
+        professionalSkillRegistry,
+        ownerAutonomyGrantStore,
+        dynamicSkillRegistry
+    )
     val workflowOrchestrator = WorkflowOrchestrator(
         taskOrchestrator, professionalSkillRegistry, professionalSkillProfiles
     )
