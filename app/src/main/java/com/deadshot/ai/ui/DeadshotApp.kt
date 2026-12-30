@@ -3043,10 +3043,9 @@ private fun ChatScreen(
             )
             BoardRoomPanel(vm = vm, sessions = boardSessions, characterMode = characterMode)
 
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 TextButton(onClick = onOpenBrowser) {
                     Icon(Icons.Default.Language, contentDescription = null)
