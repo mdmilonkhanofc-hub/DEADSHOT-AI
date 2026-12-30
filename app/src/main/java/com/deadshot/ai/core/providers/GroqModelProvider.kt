@@ -1,0 +1,206 @@
+package com.deadshot.ai.core.providers
+
+import com.deadshot.ai.core.brain.BrainGroup
+import com.deadshot.ai.core.brain.GroupAwareModelProvider
+import com.deadshot.ai.core.brain.ModelProvider
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ModelResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Shared Groq endpoint. Its key is stored separately from all Gemini slot keys. */
+class GroqModelProvider(
+    private val apiKey: suspend () -> String?,
+    private val configuration: UnifiedProviderConfiguration
+) : ModelProvider, GroupAwareModelProvider, StreamingModelProvider {
+    private val requestLock = Mutex()
+    override val id: String = UnifiedProviderConfiguration.GROQ_ID
+    override val supportedGroups: Set<BrainGroup> = BrainGroup.entries.toSet()
+    override val routingPriority: Int = 30
+    override val supportsPersonalData: Boolean
+        get() = configuration.allowsPersonalData(id)
+    override val supportsImages: Boolean = false
+    override val isLocal: Boolean = false
+    override val isReady: Boolean
+        get() = configuration.isEnabled(id) &&
+            configuration.hasSpendPolicyAcknowledgement(id) &&
+            MODEL_ID.matches(configuration.modelId(id))
+
+    override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
+        runProviderCall { performRequest(request, streaming = false, onText = {}) }
+
+    override suspend fun generateStream(
+        request: ModelRequest,
+        onText: suspend (String) -> Unit
+    ): Result<ModelResponse> = runProviderCall {
+        performRequest(request, streaming = true, onText = onText)
+    }
+
+    private suspend fun runProviderCall(block: suspend () -> ModelResponse): Result<ModelResponse> =
+        try {
+            requestLock.withLock { block() }.let(Result.Companion::success)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
+
+    private suspend fun performRequest(
+        request: ModelRequest,
+        streaming: Boolean,
+        onText: suspend (String) -> Unit
+    ): ModelResponse {
+        require(isReady) {
+            "Groq is disabled, lacks owner spend-policy acknowledgement, or has no valid model ID."
+        }
+        require(request.image == null) { "This Groq adapter is text-only; use a verified multimodal provider." }
+        val secret = apiKey()?.trim().orEmpty()
+        if (secret.isBlank()) {
+            throw ProviderRequestException(
+                ProviderFailureType.MISSING_CREDENTIAL, null,
+                "No Groq API key is stored in the secure vault."
+            )
+        }
+        val model = configuration.modelId(id)
+        return withContext(Dispatchers.IO) {
+            val connection = (URL("$BASE_URL/chat/completions").openConnection() as HttpURLConnection)
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = CONNECT_TIMEOUT_MS
+                connection.readTimeout = READ_TIMEOUT_MS
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("Authorization", "Bearer $secret")
+                val payload = JSONObject()
+                    .put("model", model)
+                    .put("messages", JSONArray().put(
+                        JSONObject().put("role", "user").put("content", request.prompt)
+                    ))
+                    .put("stream", streaming)
+                    .toString()
+                    .toByteArray(Charsets.UTF_8)
+                connection.setFixedLengthStreamingMode(payload.size)
+                connection.outputStream.use { it.write(payload) }
+                val status = connection.responseCode
+                if (status !in 200..299) {
+                    val errorBody = readBounded(
+                        if (status >= 400) connection.errorStream else connection.inputStream,
+                        MAX_ERROR_BYTES
+                    )
+                    throw mapHttpFailure(status, errorBody)
+                }
+                val responseText = if (streaming) {
+                    readSse(connection, onText)
+                } else {
+                    val body = JSONObject(readBounded(connection.inputStream, MAX_RESPONSE_BYTES))
+                    body.optJSONArray("choices")?.optJSONObject(0)
+                        ?.optJSONObject("message")?.optString("content").orEmpty()
+                }
+                if (responseText.isBlank()) {
+                    throw ProviderRequestException(
+                        ProviderFailureType.INVALID_RESPONSE, status,
+                        "Groq returned an empty completion."
+                    )
+                }
+                ModelResponse(responseText, id)
+            } finally {
+                connection.disconnect()
+            }
+        }
+    }
+
+    private suspend fun readSse(
+        connection: HttpURLConnection,
+        onText: suspend (String) -> Unit
+    ): String {
+        val accumulated = StringBuilder()
+        BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (!line.startsWith("data:")) continue
+                val data = line.substringAfter("data:").trim()
+                if (data.isBlank() || data == "[DONE]") continue
+                val json = try {
+                    JSONObject(data)
+                } catch (failure: Exception) {
+                    throw ProviderRequestException(
+                        ProviderFailureType.INVALID_RESPONSE, connection.responseCode,
+                        "Groq stream contained invalid JSON."
+                    )
+                }
+                val delta = json.optJSONArray("choices")?.optJSONObject(0)
+                    ?.optJSONObject("delta")?.optString("content").orEmpty()
+                if (delta.isNotEmpty()) {
+                    accumulated.append(delta)
+                    if (accumulated.length > MAX_RESPONSE_CHARS) {
+                        throw ProviderRequestException(
+                            ProviderFailureType.INVALID_RESPONSE, connection.responseCode,
+                            "Groq response exceeded the configured output limit."
+                        )
+                    }
+                    onText(delta)
+                }
+            }
+        }
+        return accumulated.toString()
+    }
+
+    private fun mapHttpFailure(status: Int, body: String): ProviderRequestException {
+        val message = runCatching {
+            JSONObject(body).optJSONObject("error")?.optString("message")
+                ?: JSONObject(body).optString("message")
+        }.getOrNull()?.takeIf { it.isNotBlank() && it != "null" }
+            ?.take(240) ?: "Groq request failed with HTTP $status."
+        val type = when (status) {
+            400 -> ProviderFailureType.INVALID_REQUEST
+            401 -> ProviderFailureType.INVALID_CREDENTIAL
+            403 -> ProviderFailureType.PERMISSION_DENIED
+            402 -> ProviderFailureType.BILLING_OR_QUOTA
+            429 -> ProviderFailureType.RATE_LIMITED
+            in 500..599 -> ProviderFailureType.SERVER_ERROR
+            else -> ProviderFailureType.UNKNOWN
+        }
+        return ProviderRequestException(type, status, message)
+    }
+
+    private fun readBounded(stream: java.io.InputStream?, limit: Int): String {
+        if (stream == null) return ""
+        return stream.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8_192)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > limit) {
+                    throw ProviderRequestException(
+                        ProviderFailureType.INVALID_RESPONSE, null,
+                        "Provider response exceeded the configured size limit."
+                    )
+                }
+                output.write(buffer, 0, count)
+            }
+            output.toString(Charsets.UTF_8.name())
+        }
+    }
+
+    private companion object {
+        const val BASE_URL = "https://api.groq.com/openai/v1"
+        const val CONNECT_TIMEOUT_MS = 12_000
+        const val READ_TIMEOUT_MS = 90_000
+        const val MAX_RESPONSE_CHARS = 100_000
+        const val MAX_RESPONSE_BYTES = 1_500_000
+        const val MAX_ERROR_BYTES = 16_384
+        val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{0,159}$")
+    }
+}
