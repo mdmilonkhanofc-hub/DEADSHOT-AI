@@ -27,6 +27,7 @@ class WorkflowOrchestratorVerificationTest {
         registry.register(object : DeadshotSkill {
             override val id = "shared.skill"
             override val displayName = "Shared skill adapter"
+            override val supportsConcurrentExecution = true
             override suspend fun execute(task: BrainTask): Result<String> {
                 val current = active.incrementAndGet()
                 maximumActive.updateAndGet { previous -> maxOf(previous, current) }
@@ -80,6 +81,7 @@ class WorkflowOrchestratorVerificationTest {
             registry.register(object : DeadshotSkill {
                 override val id = skillId
                 override val displayName = skillId
+                override val supportsConcurrentExecution = true
                 override suspend fun execute(task: BrainTask): Result<String> {
                     val current = active.incrementAndGet()
                     maximumActive.updateAndGet { previous -> maxOf(previous, current) }
@@ -137,6 +139,7 @@ class WorkflowOrchestratorVerificationTest {
         registry.register(object : DeadshotSkill {
             override val id = "safe.skill"
             override val displayName = "Independent safe skill"
+            override val supportsConcurrentExecution = true
             override suspend fun execute(task: BrainTask): Result<String> {
                 safeExecutions.incrementAndGet()
                 return Result.success("safe output")
