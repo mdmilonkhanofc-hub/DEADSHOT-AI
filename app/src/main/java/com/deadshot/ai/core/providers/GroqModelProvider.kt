@@ -72,7 +72,7 @@ class GroqModelProvider(
                     )
                     throw mapHttpFailure(status, errorBody, connection.getHeaderField("Retry-After"))
                 }
-                val body = JSONObject(readBounded(connection.inputStream, MAX_RESPONSE_BYTES))
+                val body = JSONObject(readBounded(connection.inputStream, ProviderResponseMemoryBudget.maximumBufferedResponseBytes().toInt()))
                 val array = body.optJSONArray("data") ?: JSONArray()
                 buildList {
                     for (index in 0 until array.length()) {
@@ -166,7 +166,7 @@ class GroqModelProvider(
                 val completion = if (streaming) {
                     readSse(connection, onText)
                 } else {
-                    val body = JSONObject(readBounded(connection.inputStream, MAX_RESPONSE_BYTES))
+                    val body = JSONObject(readBounded(connection.inputStream, ProviderResponseMemoryBudget.maximumBufferedResponseBytes().toInt()))
                     GroqCompletion(
                         text = body.optJSONArray("choices")?.optJSONObject(0)
                             ?.optJSONObject("message")?.optString("content").orEmpty(),
@@ -198,6 +198,7 @@ class GroqModelProvider(
         connection: HttpURLConnection,
         onText: suspend (String) -> Unit
     ): GroqCompletion {
+        val maxResponseChars = ProviderResponseMemoryBudget.maximumBufferedResponseBytes() / 2L
         val accumulated = StringBuilder()
         var inputTokens: Long? = null
         var outputTokens: Long? = null
@@ -221,13 +222,13 @@ class GroqModelProvider(
                 val delta = json.optJSONArray("choices")?.optJSONObject(0)
                     ?.optJSONObject("delta")?.optString("content").orEmpty()
                 if (delta.isNotEmpty()) {
-                    accumulated.append(delta)
-                    if (accumulated.length > MAX_RESPONSE_CHARS) {
+                    if (accumulated.length.toLong() + delta.length > maxResponseChars) {
                         throw ProviderRequestException(
                             ProviderFailureType.INVALID_RESPONSE, connection.responseCode,
-                            "Groq response exceeded the configured output limit."
+                            "Groq response exceeded the current Android heap budget."
                         )
                     }
+                    accumulated.append(delta)
                     onText(delta)
                 }
             }
@@ -266,7 +267,7 @@ class GroqModelProvider(
                 if (total > limit) {
                     throw ProviderRequestException(
                         ProviderFailureType.INVALID_RESPONSE, null,
-                        "Provider response exceeded the configured size limit."
+                        "Provider response exceeded the current Android heap budget."
                     )
                 }
                 output.write(buffer, 0, count)
@@ -279,8 +280,6 @@ class GroqModelProvider(
         const val BASE_URL = "https://api.groq.com/openai/v1"
         const val CONNECT_TIMEOUT_MS = 12_000
         const val READ_TIMEOUT_MS = 90_000
-        const val MAX_RESPONSE_CHARS = 100_000
-        const val MAX_RESPONSE_BYTES = 1_500_000
         const val MAX_ERROR_BYTES = 16_384
         val MODEL_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{0,159}$")
     }
