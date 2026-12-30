@@ -300,6 +300,10 @@ class LocalLlamaRuntime private constructor(context: Context) {
     /** Installs only the local text Master Brain. */
     suspend fun downloadQwen25MasterBrainBundle(): File = downloadQwen25()
 
+    /** Backward-compatible entry point for callers compiled against the previous model pin. */
+    @Deprecated("Use downloadQwen25MasterBrainBundle(); Local Brain is pinned to Qwen2.5-1.5B-Instruct.")
+    suspend fun downloadQwen35MasterBrainBundle(): File = downloadQwen25MasterBrainBundle()
+
     private suspend fun replaceQwenFile(partial: File, destination: File) {
         engineMutex.withLock {
             if (engine.state.value.isModelLoaded) engine.cleanUp()
@@ -340,6 +344,11 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
     val isQwen25Installed: Boolean
         get() = selectedModel != null && selectedModelId == MODEL_ID_QWEN25
+
+    /** Backward-compatible readiness alias; the accepted model is now Qwen2.5-1.5B. */
+    @Deprecated("Use isQwen25Installed.")
+    val isQwen35Installed: Boolean
+        get() = isQwen25Installed
 
     suspend fun loadSelectedModel() =
         modelFileMutex.withLock { engineMutex.withLock { withContext(Dispatchers.IO) {
