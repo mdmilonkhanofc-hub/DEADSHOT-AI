@@ -19,6 +19,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,6 +29,18 @@ class NavigationAccessibilitySmokeTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
+    @Before
+    fun pauseContinuousProductMotionForDeterministicUiTests() {
+        // The production app intentionally publishes a perpetual frame clock.
+        // Pause Compose test time so Espresso can become idle between actions.
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(1_000L)
+    }
+
+    private fun settleMotionTransitions() {
+        compose.mainClock.advanceTimeBy(800L)
+    }
+
     @Test
     fun drawerNavigatesBetweenChatHistoryAndSettings() {
         compose.onNodeWithText("Chat").assertIsDisplayed()
@@ -35,6 +48,7 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithContentDescription("Open navigation")
             .assertHasClickAction()
             .performClick()
+        settleMotionTransitions()
 
         compose.onNodeWithText("Browser").assertDoesNotExist()
         compose.onNodeWithText("Studio").assertDoesNotExist()
@@ -58,20 +72,24 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithText("Open browser")
             .assertHasClickAction()
             .performClick()
+        settleMotionTransitions()
         compose.onNodeWithText("HTTPS address").assertIsDisplayed()
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
+        settleMotionTransitions()
         compose.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
 
         compose.onNodeWithText("Open Document Studio")
             .assertHasClickAction()
             .performClick()
+        settleMotionTransitions()
         compose.onNodeWithText("Output format").assertIsDisplayed()
         compose.onNodeWithText("Import DOCX, XLSX, CSV or TXT").assertIsDisplayed()
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
+        settleMotionTransitions()
         compose.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
     }
 
@@ -80,10 +98,12 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithText("Creator Studio")
             .assertHasClickAction()
             .performClick()
+        settleMotionTransitions()
         compose.onNodeWithText("CREATOR STUDIO").assertIsDisplayed()
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
+        settleMotionTransitions()
         compose.onNodeWithText("Open browser").assertIsDisplayed()
     }
 
