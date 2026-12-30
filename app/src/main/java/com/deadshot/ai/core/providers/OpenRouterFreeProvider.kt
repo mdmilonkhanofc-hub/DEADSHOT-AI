@@ -255,7 +255,8 @@ class OpenRouterModelProvider(
     }
 
     companion object {
-        private const val MODELS_ENDPOINT = "https://openrouter.ai/api/v1/models"
+        // Authenticated account-scoped catalogue: only models accessible to this API key/workspace.
+        private const val MODELS_ENDPOINT = "https://openrouter.ai/api/v1/models/user"
         private const val CHAT_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
         private const val RESPONSES_ENDPOINT = "https://openrouter.ai/api/v1/responses"
         private const val CONNECT_TIMEOUT_MS = 10_000
