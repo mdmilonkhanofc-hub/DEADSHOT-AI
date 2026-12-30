@@ -110,6 +110,8 @@ import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.providers.UnifiedProviderConfiguration
+import com.deadshot.ai.core.providers.GeminiFreeModelCatalog
+import com.deadshot.ai.core.providers.GeminiModelProvider
 import com.deadshot.ai.core.providers.ProviderSlotSnapshot
 import com.deadshot.ai.core.providers.GroqAvailableModel
 import com.deadshot.ai.core.brain.ProviderHealthSnapshot
@@ -1371,8 +1373,8 @@ class ProviderSettingsViewModel(
     }
 
     fun testProvider(id: String) {
-        val slot = UnifiedProviderConfiguration.GEMINI_SLOTS.firstOrNull { it.id == id }
-        val group = slot?.group ?: BrainGroup.GENERAL
+        val geminiSlot = UnifiedProviderConfiguration.GEMINI_SLOTS.firstOrNull { it.id == id }
+        val group = geminiSlot?.group ?: BrainGroup.GENERAL
         val purpose = if (id == "gemini-slot-03") {
             ProviderPurpose.INDEPENDENT_REVIEW
         } else {
@@ -1384,23 +1386,43 @@ class ProviderSettingsViewModel(
             providerMode = ProviderMode.CLOUD_ONLY,
             group = group
         )
-        val provider = modelRouter.providerFor(request, id, purpose)
-        if (provider == null) {
+
+        // Gemini can be tested before it is enabled: testConnection() makes one direct,
+        // public, free-tier request without changing router eligibility or slot settings.
+        val routedProvider = if (geminiSlot == null) {
+            modelRouter.providerFor(request, id, purpose)
+        } else {
+            null
+        }
+        if (geminiSlot == null && routedProvider == null) {
             mutableState.value = mutableState.value.copy(
                 providerHealth = modelRouter.providerHealthSnapshots(),
-                message = "$id is not currently eligible. Check its key, enabled state, model ID and account/project labels."
+                message = "$id is not currently eligible. Check its key, enabled state and model ID."
             )
             return
         }
+        if (mutableState.value.busyId != null) return
+
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(
                 busyId = id,
-                message = "Testing $id with a minimal public prompt…"
+                message = "Testing $id with a minimal public request…"
             )
             val started = System.nanoTime()
             try {
-                val response = modelRouter.withProviderPermit(id) {
-                    runCatchingCancellable { provider.generate(request) }.getOrThrow().getOrThrow()
+                val response = if (geminiSlot != null) {
+                    val tester = GeminiModelProvider(
+                        id = id,
+                        apiKey = { vault.getForAdapter(id) },
+                        configuration = unifiedProviderConfiguration
+                    )
+                    runCatchingCancellable { tester.testConnection() }.getOrThrow().getOrThrow()
+                } else {
+                    modelRouter.withProviderPermit(id) {
+                        runCatchingCancellable {
+                            requireNotNull(routedProvider).generate(request)
+                        }.getOrThrow().getOrThrow()
+                    }
                 }
                 check(
                     response.providerId == id &&
@@ -1416,7 +1438,7 @@ class ProviderSettingsViewModel(
                 )
                 mutableState.value = mutableState.value.copy(
                     providerHealth = modelRouter.providerHealthSnapshots(),
-                    message = "$id returned a valid response. Latency and success were recorded; this test may use provider quota."
+                    message = "$id connection test succeeded with ${if (geminiSlot != null) unifiedProviderConfiguration.modelId(id) else "the selected model"}. A valid reply was received; this test may use provider quota."
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -4598,6 +4620,7 @@ private fun SettingsScreen(
                     UnifiedProviderControls(
                         slot = slot,
                         keySaved = state.saved.contains(provider.id),
+                        busy = state.busyId == provider.id,
                         onModelSave = { model, account, project ->
                             vm.setUnifiedProviderModel(provider.id, model)
                             vm.setUnifiedProviderLabels(provider.id, account, project)
@@ -5059,6 +5082,7 @@ private fun MotionProgressTrack(
 private fun UnifiedProviderControls(
     slot: ProviderSlotSnapshot,
     keySaved: Boolean,
+    busy: Boolean = false,
     onModelSave: (String, String, String) -> Unit,
     onEnabled: (Boolean) -> Unit,
     health: ProviderHealthSnapshot? = null,
@@ -5072,16 +5096,55 @@ private fun UnifiedProviderControls(
     var modelId by remember(slot.id) { mutableStateOf(slot.modelId) }
     var accountLabel by remember(slot.id) { mutableStateOf(slot.accountLabel) }
     var projectLabel by remember(slot.id) { mutableStateOf(slot.projectLabel) }
+    var modelMenuExpanded by remember(slot.id) { mutableStateOf(false) }
+    val isGeminiSlot = UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == slot.id }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Provider configuration", style = MaterialTheme.typography.titleSmall)
-            OutlinedTextField(
-                value = modelId,
-                onValueChange = { modelId = it.take(160) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("Model ID") }
-            )
+            if (isGeminiSlot) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Gemini free-tier model", style = MaterialTheme.typography.labelMedium)
+                    Box {
+                        OutlinedButton(
+                            onClick = { modelMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                GeminiFreeModelCatalog.optionFor(modelId)?.let {
+                                    "${it.displayName} · ${it.id}"
+                                } ?: "Choose a free Gemini model"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = modelMenuExpanded,
+                            onDismissRequest = { modelMenuExpanded = false }
+                        ) {
+                            GeminiFreeModelCatalog.options.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text("${option.displayName} · Free tier") },
+                                    onClick = {
+                                        modelId = option.id
+                                        modelMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "Only models on the verified free-tier allowlist can be saved. Paid and custom Gemini model IDs are blocked.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                OutlinedTextField(
+                    value = modelId,
+                    onValueChange = { modelId = it.take(160) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Model ID") }
+                )
+            }
             OutlinedTextField(
                 value = accountLabel,
                 onValueChange = { accountLabel = it.take(120) },
@@ -5178,9 +5241,9 @@ private fun UnifiedProviderControls(
             ) {
                 OutlinedButton(
                     onClick = onTestProvider,
-                    enabled = keySaved && slot.enabled,
+                    enabled = keySaved && (slot.enabled || isGeminiSlot) && !busy,
                     modifier = Modifier.weight(1f)
-                ) { Text("Test connection") }
+                ) { Text(if (busy) "Testing…" else "Test connection") }
                 Text("This test sends a small public request and may consume provider quota.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
