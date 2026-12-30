@@ -1,0 +1,22 @@
+# Gradle and Android build output
+/.gradle/
+/local.properties
+**/build/
+/.ci/
+
+# IDE and OS files
+/.idea/
+*.iml
+.DS_Store
+
+# Generated local inference, voice, and media assets (downloaded/created by CI)
+/app/src/main/assets/tts/
+/app/src/main/assets/offline-voice/
+/app/src/main/assets/photo-restoration/
+/app/src/main/assets/screen-ocr/
+
+# Private signing material must never be committed
+*.jks
+*.keystore
+*.p12
+*.pfx
