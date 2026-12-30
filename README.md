@@ -2,8 +2,8 @@
 
 Single-owner, Bengali-first Android personal assistant.
 
-- **Active Phase 3 implementation branch:** `work/phase-3-hardening`
-- **Phase 1/2 closeout branch:** `work/phase-1-2-closeout-fixes`
+- **Consolidated integration branch:** `integration/phase-1-3-unified`
+- **Source review:** Draft PR #6 targets `execution/three-phase-plan`
 - **Canonical integration target:** `execution/three-phase-plan`
 - **Three-phase plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`
 - **Execution status:** `docs/THREE_PHASE_EXECUTION_STATUS.md`
@@ -24,9 +24,19 @@ Single-owner, Bengali-first Android personal assistant.
 
 - 22 registered specialist roles and 22 canonical role→skill→engine bindings.
 - 26 professional skill profiles: 23 engine-integrated but not device-verified, and 3 model-assisted text-only; target-device verified profiles remain zero.
-- Shared worker limits: maximum 3 concurrent workers and 12 tasks per dispatch. A Board member bundle is capped at 8 assigned skills; per-skill results/statuses/receipts remain separate.
+- Shared Skill execution uses a three-worker runtime back-pressure budget; provider DAG planning has no fixed task-count ceiling. A Board member bundle is capped at 8 assigned skills; per-skill results/statuses/receipts remain separate.
 - Six Board members: Normal N1/N2/N3 and Dark D1/D2/D3, with distinct character, persona, speaker and voice-profile identifiers.
 - Eight preferred offline TTS slots are configured. Installed Bangla voice availability and distinct audible timbres depend on the target phone and remain unverified.
+
+## Unified Brain and online provider integration
+
+The consolidated draft includes five separately configured Gemini slots, one shared Groq slot and the on-device Local Brain. Four provider Groups route tasks online-first when an enabled provider supports the required modality; Local remains available when requested or when cloud is unavailable. Owner-authorized conversation, PERSONAL/CONFIDENTIAL task context, project memory and supported image inputs may be sent to enabled online providers without separate app-side per-provider privacy or paid-use acknowledgement gates.
+
+Provider-owned safety policies, terms, account permissions, rate limits, quotas, billing and model context/modality limits remain effective. DEADSHOT AI does not evade a quota or billing rejection by rotating sibling Gemini keys. API keys, Keystore keys and authentication material remain in secure local storage and are never inserted into model prompts.
+
+The Brain removes fixed app-side prompt/output, dependency text, provider DAG task-count and workflow context-size ceilings. Response and image buffering use current Android heap headroom. Concurrent provider/Skill execution retains runtime back-pressure to protect the device; this is not a file-size limit.
+
+Creator trusted-media import streams media through fixed-size buffers and uses available storage, integrity checks and atomic finalization instead of fixed byte caps. The delivery archive helper is hardened but production callsite wiring has not yet been verified. Office document parsing and structured timeline metadata remain separately bounded.
 
 ## Phase 1 source foundation
 
@@ -38,7 +48,7 @@ Phase 1 is **NOT ACCEPTED**. Exact-head test/build, independent review, Android 
 
 The contextual Board Room is wired through Chat and AppContainer. Source includes conservative bilingual task-fit selection, canonical owner-chaired turn scheduling, explicit member targeting and cross-team fail-closed behavior; persisted agenda checkpoints; bounded per-member multi-skill execution; owner interruption and safe Pause/Stop cancellation/join; AES-GCM encrypted schema-v4 persistence with v2/v3 migration; and owner decision, dissent and unresolved-item controls.
 
-Failed/blocked/timed-out or missing skill results keep the agenda checkpoint open and create unresolved/disagreement records. Oversized worker prompts are rejected rather than silently truncated. Active agenda restore consistency is validated without dropping terminal legacy sessions.
+Failed/blocked/timed-out or missing skill results keep the agenda checkpoint open and create unresolved/disagreement records. Owner context and workflow dependency output are passed without fixed character truncation; device memory and provider context windows remain authoritative. Active agenda restore consistency is validated without dropping terminal legacy sessions.
 
 Board evidence is re-resolved from the Creator Research ledger. Only unambiguous owner-VERIFIED claims with valid reviewer identity and review timestamp are accepted; provenance is included in the evidence digest. Visible source excerpts are partial previews, not full external documents. Their stored-content hash does not prove the source is factually true.
 
@@ -57,12 +67,12 @@ The owner explicitly authorized Phase 3 implementation to begin before Phase 1 a
 - Creator project decryption fails closed when its existing Keystore key is missing; it does not generate a replacement key while reading old ciphertext.
 - API-key vault operations are serialized across instances and use unique temporary files plus atomic replacement.
 - Encrypted memory, Board, Debate, workflow-approval, scheduled-task, MCP configuration and owner-authority persistence now share process-wide locks across instances. Existing encrypted records are not overwritten by a replacement Keystore key after key loss; temporary files are unique and cleaned up.
-- Owner instructions above 8,000 characters and rendered workflow prompts above 12,000 characters are rejected instead of silently truncated.
+- Owner context, task instructions and workflow dependency output no longer use fixed character caps; full context is passed to the selected Skill/provider subject to Android runtime memory and provider context-window limits.
 - Google Identity Services OAuth dependency is declared for the existing YouTube authorization client; tokens remain memory-only.
 - Release signing reads owner-supplied environment variables and refuses release signing without an external keystore and all required values. No signing secret is stored in source control.
 - Final manual-only CI is configured to generate a CycloneDX aggregate dependency SBOM and checksum it with the build artifact.
 
-Phase 3 is **IN PROGRESS — NOT ACCEPTED**. These are source changes and configured checks, not proof of a successful build, executed test, resolved SBOM review or device acceptance.
+Phase 3 source hardening is **INTEGRATED IN DRAFT — NOT ACCEPTED**. These are source changes and configured checks, not proof of a successful build, executed test, resolved SBOM review or device acceptance.
 
 ## Phase state
 
@@ -85,3 +95,8 @@ Phase 3 is **IN PROGRESS — NOT ACCEPTED**. These are source changes and config
 - GitHub Actions remains intentionally locked until all three phases and pre-CI reviews are complete and frozen. The final workflow is manual-only; no Actions run is claimed.
 
 Phase 1 and Phase 2 remain independently unaccepted. Phase 3 implementation does not waive their acceptance gates. See `docs/THREE_PHASE_EXECUTION_STATUS.md`, `docs/PHASE_EXECUTION_LEDGER.md` and `docs/THIRD_PARTY_COMPONENTS_AND_RELEASE_GATES.md` for current blockers.
+
+
+## Consolidated validation status
+
+Draft PR #6 targets `execution/three-phase-plan`. Phase 1/2 motion and theme corrections, Phase 3 hardening and Unified Brain/provider changes are consolidated for review. No exact-head JVM tests, Gradle compile, APK assembly, instrumentation or Android 11+ physical-device acceptance have run. Accepted phases remain **0/3**. Do not merge until those checks and independent review pass.

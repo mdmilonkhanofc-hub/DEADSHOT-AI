@@ -1,45 +1,68 @@
 # DEADSHOT AI Architecture
 
+**Current implementation:** `implementation/high-performance-unified-brain`  
+**Integration base:** `execution/three-phase-plan`  
+**Architecture status:** Source implementation in progress; phases accepted 0/3.
+
 ## Operating model
 
-DEADSHOT is online-capable by default, with capability-based local execution when internet is unavailable. It is not offline-first. Every capability declares \`FULL_LOCAL\`, \`DEGRADED_LOCAL\`, \`QUEUE_ONLY\`, or \`NETWORK_REQUIRED\`. Local capability claims require no-network acceptance with cloud model adapters disabled. Network-dependent tasks must never be simulated or completed from stale cache.
+DEADSHOT AI is **online-first and offline-capable**. With validated connectivity, enabled and eligible cloud providers are preferred. The owner has authorized ordinary conversation, PERSONAL/CONFIDENTIAL task context, selected project memory and supported creative inputs to be shared with enabled online providers without separate app-side privacy toggles. When the network is unavailable/degraded, cloud requests are skipped and only genuinely local-capable Skills/Local Brain may run.
+
+## Provider topology
+
+The active Unified Brain pool is five separate Gemini API slots, one shared Groq slot and one on-device Local Brain. Gemini slots are logically assigned to four functional Groups:
+
+1. Group 1 — General Intelligence: Gemini 1.
+2. Group 2 — Deep Reasoning & Research: Gemini 2; Gemini 3 reserved for independent review.
+3. Group 3 — Coding & Engineering: Gemini 4.
+4. Group 4 — Multimodal & Creative: Gemini 5.
+
+Groq is shared across Groups for supported tasks. Local Brain is shared as an offline/local-only fallback and is currently text-only. Provider readiness depends on credentials, owner enablement, model ID, Gemini account/project labels, modality/capability and live health. No separate app-level privacy or paid-use acknowledgement gate is imposed. OpenRouter credentials may be retained for migration but are not in the active routing pool.
 
 ## Logical layers
 
-1. **Experience and presentation:** Chat, History, Settings, contextual task surfaces, Bengali design system and accessible frontend.
-2. **Perception:** text, voice, files, images, screen frames, Share Sheet input and realtime audio.
-3. **Context and memory:** conversation, encrypted personal memory, project notes, RAG, knowledge graph, decisions and artifacts.
-4. **Master Brain:** deterministic fast decision, intent, model/provider routing, context compilation and response.
-5. **Planning and workers:** goal compiler, dependency graph, specialist workers, safe parallelism and result aggregation.
-6. **Capability and skill registry:** real native skills, model adapters, connectors, MCP, browser, Git, device and media engines; planned entries remain disabled.
-7. **Sentinel and secret broker:** independent policy, risk, permissions, data scope, cost and credential access.
-8. **Mission runtime:** durable missions, DAG checkpoints, idempotency, pause, cancellation, recovery and replanning.
-9. **Adapters:** native Android, network, provider, browser, Git, MCP, documents and media.
-10. **Evidence:** postcondition checks, source/artifact provenance, approval records and receipts.
-11. **Data:** Room database, encrypted memory/mission files, provider vault and artifact storage.
-12. **Motion:** shared typed event stream/reducer, manifest compiler, Orb and task/feature renderers.
-13. **Resource governance:** RAM, thermal, battery, storage, network, background-work and diagnostics.
+1. **Experience:** Chat, History, Settings, Voice, Screen, Files, Dual Character and Board Room surfaces.
+2. **Perception:** text, voice, audio, image/document input and screen observation.
+3. **Context and memory:** conversation context, encrypted personal memory, project knowledge and local RAG.
+4. **Master Brain:** deterministic fast path, intent classification, Group assignment, online-first routing and response.
+5. **Provider pool:** five Gemini adapters, shared Groq adapter, Local Brain adapter, health telemetry, latency-aware routing and same-request sibling-key quota protection.
+6. **Planning and workers:** workflow planner, dependency graph, parallel provider coordinator, bounded specialist workers and result aggregation.
+7. **Capability and Skill Registry:** existing native Skills, dynamic Skill manifests, Agent roles, connectors, MCP, browser, Git, device and media engines.
+8. **Sentinel and secret broker:** permissions, risk, action-specific owner approval, data sensitivity metadata and API credential access.
+9. **Mission runtime:** durable missions, checkpoints, idempotency, pause, cancellation, recovery and replanning.
+10. **Adapters:** Android, network, provider, browser, Git, MCP, documents and media.
+11. **Evidence and verification:** source/artifact provenance, independent postconditions, approval records and execution receipts.
+12. **Data:** Room, encrypted memory/mission/Board stores, Keystore-backed provider vault and atomic app-owned artifact writer.
+13. **Resource governance:** RAM, CPU, thermal, battery, storage, network, background-work and diagnostics.
+14. **Motion and presentation runtime:** shared typed event stream, character themes, Board member state and accessible motion.
 
-These are logical boundaries, not a requirement to create one Gradle module per layer. Start as a modular monolith and split only when a tested boundary requires it.
+These are logical boundaries, not a requirement to create one Gradle module per layer. Keep the modular monolith unless a measured boundary justifies module extraction.
 
 ## Dependency direction
 
-Compose UI -> ViewModel -> Use Case / Domain -> Repository or capability interface -> adapter
+Compose UI → ViewModel → Use Case / Domain → Repository or capability interface → adapter.
 
-UI must not call provider SDKs, Room DAOs, Android system services or external tools directly.
+UI must not call provider HTTP clients, Room DAOs, Android system services or external tools directly.
 
-## Verified source foundations at the start of the v4.0 ten-phase plan
+## Data integrity boundary
 
-- Kotlin/Compose project, Chat/History/Settings shell and theme.
-- Room-backed chat and notes; deterministic Bengali/English local-note parser.
-- A local note handler with Room read-back verification and task receipt.
-- Connectivity classification and Android Keystore AES-GCM provider-key vault.
-- Shared motion reducer/runtime; a declarative skill-motion compiler/catalog with one local-note registration.
-- Encrypted mission journal and an initial note mission path.
-- Fifteen specialist role blueprints and sixteen professional skill profiles; all specialist profiles remain not executable.
-- Normal/Dark character profiles and a Debate domain model; no rendered TTS/avatar/Boardroom session.
-- Unit-test sources exist but are not a test-pass result.
+AI providers return proposals/results; they never directly mutate authoritative app data. The host Skill handler checks permission and risk, performs the operation, commits through the owning data boundary and verifies the postcondition. Room, Keystore-backed stores, Creator timeline, Board/Debate and mission persistence retain their dedicated transactional/encrypted implementations. `AtomicArtifactWriter` is reserved for ordinary app-owned generated artifacts; it does not replace those stores.
 
-## Explicitly incomplete
+## Existing subsystems to preserve
 
-Cloud inference/provider routing, voice engines, full ASR/TTS/wake, encrypted personal memory/RAG/knowledge graph, complete skill adapters, specialist worker adapters, real owner approval UI/verification, mission scheduler/background recovery, feature-specific animation packages, OAuth/MCP, Git, browser, Android phone-control matrix, screen intelligence, research/documents, productivity routines, Creator/media, physical-device validation and signed release.
+The current implementation branch contains source for the 26-skill profile catalog, 22 specialist roles, Normal/Dark character system, six Board members (N1–N3 and D1–D3), Board Meeting controller, encrypted meeting state, evidence resolution, local-only verifier and contextual Board UI. These systems are reused by the new Brain; they are not replaced with duplicate registries or controllers.
+
+Source presence is not device acceptance. Readiness labels such as integrated-not-device-verified and model-assisted-text-only must remain distinct from verified-on-target-device.
+
+## Implementation detail and outstanding gates
+
+See [Unified High-Performance Brain implementation v2.0](UNIFIED_HIGH_PERFORMANCE_BRAIN_IMPLEMENTATION_BN_v2.md) for provider mapping, routing policy, streaming, parallelism, local model budget, Dynamic Skill lifecycle and known gaps.
+
+Current exact-head JVM tests, Gradle compile, APK assembly, Android instrumentation, provider credential validation, real quota/billing checks and Android 11+ physical-device acceptance have not been completed. Phase 1–3 source is consolidated in draft PR #6; all phases remain NOT ACCEPTED pending exact-head validation.
+
+
+## Owner-authorized data flow and file sizing
+
+Conversation, PERSONAL/CONFIDENTIAL task data, selected project context and supported creative assets may flow to enabled online providers when their API/model capability supports the requested modality. Provider policy, terms, permissions, context windows, quotas, rate limits and billing remain authoritative. API keys, Keystore encryption keys and authentication secrets remain local and are never prompt content. App-level external-write/irreversible-action approval remains a distinct authority boundary.
+
+Creator trusted-asset import and delivery packaging use streaming file I/O, free-storage checks, checksums and atomic finalization with no fixed default media-byte cap. Device storage, filesystem, supported media formats, encoder capability and Android runtime resources still apply. Office XML parser and structured timeline metadata limits are separate control-plane constraints.

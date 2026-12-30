@@ -7,6 +7,9 @@ interface DeadshotSkill {
     val id: String
     val displayName: String
 
+    /** Opt-in only for adapters proven safe to run beside other independent Skills. */
+    val supportsConcurrentExecution: Boolean get() = false
+
     /** Host-side dynamic gate for skills whose risk depends on a selected connector/tool. */
     fun requiresOwnerApproval(task: BrainTask): Boolean = false
 

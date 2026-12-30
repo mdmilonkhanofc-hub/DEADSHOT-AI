@@ -17,8 +17,9 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 - Android 11 / API 30 minimum এবং ARM64-first compatibility বজায় থাকবে। প্রকৃত ফোনে সক্ষমতা যাচাই না করে device-ready দাবি করা যাবে না।
 - Normal এবং Dark আলাদা communication persona ও voice identity হবে। Dark কখনোই অতিরিক্ত permission, network access বা tool authority পাবে না।
 - Board Meeting-এ কেবল বাস্তব registry-তে থাকা agent role ও executable adapter অংশ নেবে। কৃত্রিম agent, বানানো ফলাফল বা যাচাইহীন consensus দেখানো যাবে না।
-- Personal/confidential তথ্যের network transfer, external write, irreversible action এবং account connection-এ বিদ্যমান owner-approval ও security gate অক্ষুণ্ণ থাকবে।
-- Free-only বা user-approved provider policy বজায় থাকবে; নীরবে paid fallback নয়।
+- Owner-authorized conversation, PERSONAL/CONFIDENTIAL task context, selected project/workflow data এবং supported creative assets enabled online providers-এ পাঠানো যেতে পারে; আলাদা app-level per-provider privacy opt-in বা paid-use acknowledgement gate থাকবে না।
+- Provider-এর নিজস্ব safety policy, terms, permissions, rate limits, quotas, billing এবং applicable law প্রযোজ্য থাকবে; একই request quota/billing failure এড়াতে sibling key/project rotation করা যাবে না। API credentials/Keystore secrets prompt-এ যাবে না।
+- External write, irreversible action, publication এবং account connection-এ action-specific permission/approval gate অক্ষুণ্ণ থাকবে; data-sharing authorization action authority নয়।
 - কোনো কাজ সফল হয়েছে বলার আগে বাস্তব postcondition বা যাচাইযোগ্য artifact receipt থাকতে হবে।
 
 ## বর্তমান source inventory — Phase 1/2 source snapshot
@@ -280,3 +281,8 @@ On this Phase 3 branch, Creator trusted-media import no longer has a 512 MiB def
 Office Open XML document import remains a separate parser with 12 MB compressed and 10 MB expanded limits; it requires a streaming parser redesign before those limits can be removed safely. Timeline/history/encrypted metadata limits are control-plane constraints, not media file-size caps.
 
 **Current gate:** accepted phases remain 0/3. The Phase 1–2 closeout, Phase 3 hardening and online Brain/provider work are still in separate draft PRs. No exact-head JVM test, Gradle build, APK assembly, instrumentation, independent review or Android 11+ physical-device acceptance has been completed. GitHub Actions remains manual-only and locked; no run was dispatched.
+
+
+## Consolidated source candidate — 30 Dec 2026
+
+Phase 1/2 closeout, Phase 3 hardening and Unified Brain/provider changes are consolidated in `integration/phase-1-3-unified` for draft review under PR #6. This does not constitute test/build/physical-device validation or waive any phase acceptance gate. Exact-head JVM tests, Gradle compile, APK assembly, instrumentation, independent review and Android 11+ device evidence remain required. Accepted phases remain 0/3.

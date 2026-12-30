@@ -25,7 +25,7 @@ Supported trusted-media input types remain JPEG, PNG, WebP, MP4/M4V, WebM and WA
 
 ## 4. Prompt, response and execution sizing
 
-The application no longer rejects Master Brain prompts at a fixed 24,000-character limit, specialist outputs at 20,000 characters, Skill instructions at 16,000 characters, provider DAGs at 12 tasks, or dependency results at 16,000/48,000 characters. Provider HTTP response buffering and in-memory image admission use current Android heap headroom rather than fixed 1.5 MB/100,000-character and 2 MB constants.
+The application no longer rejects Master Brain prompts at a fixed 24,000-character limit, specialist outputs at 20,000 characters, TaskOrchestrator instructions at 16,000 characters, WorkflowOrchestrator owner context at 8,000 characters, workflow instructions at 16,000 characters, workflow DAGs at 20 steps, or dependency output at 4,000 characters. The provider DAG also has no fixed task-count or dependency-character ceiling. Provider HTTP response buffering and in-memory image admission use current Android heap headroom rather than fixed 1.5 MB/100,000-character and 2 MB constants.
 
 Runtime back-pressure remains intentional: the shared provider limiter and Skill execution semaphore protect the Android process from unbounded concurrent work. They do not truncate a file or impose an account-level provider quota. A selected provider's own model context window and image/file capabilities remain authoritative.
 
@@ -38,3 +38,8 @@ Timeline JSON, history records, encrypted metadata and small preview manifests a
 ## 6. Acceptance status
 
 The source-level changes described here are not evidence of a passing build or physical-device test. Phase acceptance still requires exact-head JVM tests, Gradle compile/APK assembly, independent source review, Android 11+ physical-device storage/RAM/thermal tests and a consolidated CI run after implementation freeze. Until those results exist, phases remain NOT ACCEPTED.
+
+
+## Consolidated integration status
+
+Phase 1/2 motion/theme fixes, Phase 3 security/workflow/media hardening and Unified Brain/provider changes are combined in draft PR #6. The consolidated source is not yet built or tested; this document does not constitute phase acceptance.

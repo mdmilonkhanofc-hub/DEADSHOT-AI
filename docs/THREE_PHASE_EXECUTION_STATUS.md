@@ -108,7 +108,7 @@ Implementation work for Phases 1 and 2 is being carried on a separate working br
 ## Previous source boundary — `422d8f7af0002b56312ee3d3de46e873797318a8`
 
 - Failed/blocked/timed-out member tasks keep agenda incomplete; unresolved evidence and conflicting claims are preserved.
-- Oversized owner/worker prompts are rejected rather than silently truncated (8,000-character owner instruction and 12,000-character rendered prompt bounds).
+- At the earlier source baseline, owner/worker prompts were rejected at 8,000/12,000 characters. The consolidated integration removes those owner/workflow prompt caps and passes complete context to the selected Skill/provider, subject to Android memory and provider context limits.
 - Non-terminal session restore enforces active agenda consistency; terminal legacy sessions remain supported.
 - Minutes have a shared 4,000-character full-review cap; limit+1 regression test exists but has not run.
 - Evidence reviewer identity/timestamp are mandatory and hashed; excerpt is a 250-character preview, not the full external source. The hash does not certify factual truth.
@@ -228,4 +228,13 @@ Phase 3 source implementation has expanded, but no runtime, build, test, SBOM or
 
 **Explicit remaining size/resource scope:** Office Open XML import remains a separate ByteArray-based document parser with 12 MB compressed-input and 10 MB expanded-input bounds; arbitrary-size Office document import requires a separate streaming XML/parser redesign. Control-plane timeline/history/encrypted metadata limits remain metadata retention/schema constraints, not media-file caps. Provider/Skill concurrency back-pressure remains in place to protect Android resources. The Creator registry supports JPEG/PNG/WebP/MP4/M4V/WebM/WAV; this change removes byte-size caps, not format or encoder specifications.
 
-**Integration and acceptance:** PR #3 is the Phase 1–2 closeout draft (`work/phase-1-2-closeout-fixes`, current HEAD `86266f1dac07ba092ef2dac2acdc875f131170cf`, base `execution/three-phase-plan`). PR #4 and PR #5 remain separate and have not been consolidated; the Brain/provider and Phase 3 branches modify overlapping files. Do not treat their separate source commits as one integrated build. Current Actions active-run count is 0; no CI was dispatched. JVM tests, Gradle compile, APK assembly, instrumentation, independent review and Android 11+ target-device acceptance remain NOT RUN. Accepted phases remain **0/3**.
+**Integration and acceptance:** consolidated source candidate is PR #6, branch `integration/phase-1-3-unified`, base `execution/three-phase-plan`. PR #3/#4/#5 are retained as source drafts for traceability; overlapping changes are reconciled in the integration branch. This is not a passing build. Current Actions active-run count is 0; no CI was dispatched. JVM tests, Gradle compile, APK assembly, instrumentation, independent review and Android 11+ target-device acceptance remain NOT RUN. Accepted phases remain **0/3**.
+
+
+## Latest integration reconciliation — 30 Dec 2026
+
+The consolidated branch preserves Phase 1/2 semantic theme and live motion updates alongside provider settings; uses Phase 3 cross-instance API-key vault locks and atomic writes; and uses Unified Brain bounded-parallel workflow waves, approval preflight, dependency sensitivity and resume checks while removing fixed workflow prompt, owner-context, instruction, dependency-output and step-count caps. Large owner-context/dependency regression tests are present in source.
+
+Creator media trusted-asset import and delivery-archive source removes the fixed default 512 MiB / 8 GiB caps and streams to storage with integrity/atomic finalization. The delivery packager's production callsite remains unverified; Office XML and timeline metadata bounds remain separate.
+
+No exact-head tests, Gradle build, APK, instrumentation, SBOM/licence review, provider live test or Android 11+ physical-device acceptance have run. GitHub Actions remains undispatched. Accepted phases remain **0/3**.

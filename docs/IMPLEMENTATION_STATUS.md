@@ -12,7 +12,7 @@
 | MasterBrain / ModelRouter | One shared brain with local and optional provider routes | Target-device inference, resource/thermal, failover and long-session tests |
 | Specialist roles | 22 registered roles, 22 canonical role→skill→engine bindings, DI registration | Exact-head tests and real per-role execution receipts |
 | Skill catalog | 26 profiles: 23 integrated-not-device-verified; 3 model-assisted text-only | Review every handler/readiness state; 0 target-device verified |
-| Worker runtime | Max 3 concurrent, max 12 tasks/dispatch; timeout/cancel/nonce/scope/receipt checks | Execute concurrency/failure/cancellation tests |
+| Worker runtime | Three-worker Skill resource back-pressure; timeout/cancel/nonce/scope/receipt checks. Provider DAG has no fixed task-count ceiling | Execute concurrency/failure/cancellation tests |
 | Normal/Dark leads | Persisted mode, bilingual voice/text command path, distinct persona/voice identity and theme/Orb transition | Audible Bangla distinction and target-phone accessibility/voice checks |
 | Six Board identities | Six distinct persona styles, character IDs, speaker IDs, voice-profile IDs; source uniqueness assertion | Run test and verify real installed offline Bangla timbres |
 | Multi-skill execution | Up to 8 assigned skills/member bundle; individual results/status/receipts | Mixed-status, timeout, cancellation and duplicate-dispatch test execution |
@@ -21,7 +21,7 @@
 | Cross-team routing | Wrong-team or mixed-team target blocks the whole round, no silent fallback | Run regression suite |
 | Failed worker handling | Failed/blocked/timed-out/result-count mismatch keeps agenda open; records unresolved items/conflicts | Execute failure-path tests |
 | Cancellation | Cancelled member batch returns to LISTENING; Pause/Stop join work and stop playback before persisting state | Execute race/concurrency and process-death tests |
-| Prompt limits | Owner request capped at 8,000 chars; complete rendered worker prompt capped at 12,000 and rejected if oversized (no silent truncation) | Run size-boundary tests |
+| Prompt and workflow sizing | Fixed Brain, TaskOrchestrator, workflow owner-context, task-instruction and dependency-output character caps removed; provider response/image buffers use Android heap headroom | Run large-input regression tests on exact integration HEAD |
 | Evidence trust | Creator Research host resolver; unique owner-VERIFIED claims; reviewer/time required and hashed; unknown/unattached/ambiguous claims rejected | Execute valid/invalid provenance and ledger recovery/freshness tests |
 | Evidence preview | Explicit 250-character untrusted preview plus full stored excerpt hash and reviewer provenance; insufficient preview remains unresolved | Verify evidence sufficiency policy; hash is not proof of external truth |
 | Independent verifier | Non-participant local-only semantic review of transcript, evidence, agenda, dissent, unresolved items and exact minutes | Adversarial tests; semantic model review is not cryptographic truth proof |
@@ -85,3 +85,17 @@ On this Phase 3 branch, Creator trusted-media import no longer has a 512 MiB def
 Office Open XML document import remains a separate parser with 12 MB compressed and 10 MB expanded limits; it requires a streaming parser redesign before those limits can be removed safely. Timeline/history/encrypted metadata limits are control-plane constraints, not media file-size caps.
 
 **Current gate:** accepted phases remain 0/3. The Phase 1–2 closeout, Phase 3 hardening and online Brain/provider work are still in separate draft PRs. No exact-head JVM test, Gradle build, APK assembly, instrumentation, independent review or Android 11+ physical-device acceptance has been completed. GitHub Actions remains manual-only and locked; no run was dispatched.
+
+
+## Consolidated integration candidate — 30 Dec 2026
+
+**Branch:** `integration/phase-1-3-unified`  
+**Base source:** Phase 3 hardening atop Phase 1/2 closeout. Unified Brain/provider changes were overlaid and the overlapping UI, vault, workflow and status files reconciled.
+
+- Preserves Phase 1/2 motion/theme corrections with provider UI.
+- Uses the Phase 3 process-wide API-key vault lock and atomic file replacement.
+- Combines Unified Brain's parallel workflow waves, action-approval preflight, dependency sensitivity and resume checks with removal of fixed workflow prompt, owner-context, dependency output, step-count and instruction-size caps.
+- Preserves provider quota/terms, secure credential separation and sibling-key quota non-evasion.
+- Creator media import/packaging source has no fixed default byte-size ceiling; storage, format and device/runtime limits still apply.
+
+**Validation:** source consolidation only. Exact-head JVM tests, Gradle compile, APK assembly, instrumentation, independent review and Android 11+ physical-device acceptance are **NOT RUN**. GitHub Actions has not been dispatched. All phases remain **NOT ACCEPTED (0/3)**.
