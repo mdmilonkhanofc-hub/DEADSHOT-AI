@@ -29,7 +29,7 @@ class GeminiFreeTierPolicyTest {
     @Test
     fun quotaErrorDoesNotSuggestKeyRotation() {
         val message = GeminiFreeTierPolicy.errorMessage(429)
-        assertTrue(message.contains("per Google Cloud project"))
+        assertTrue(message.contains("shared by the Google Cloud project"))
         assertTrue(message.contains("will not rotate keys"))
     }
 
