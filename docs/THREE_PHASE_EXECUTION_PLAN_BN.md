@@ -201,7 +201,7 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 6. বাস্তব target থাকবে এই repository-র execution/three-phase-plan branch। Legacy/reference repository read-only; সেখানে কোনো নতুন কাজ বা commit নয়।
 7. প্রতিটি phase শেষে ledger-এ commit SHA, changed files, implemented behaviour, local checks, failures, unresolved dependencies এবং acceptance evidence লিখতে হবে।
 
-8. বর্তমান implementation lane: Phase 1/2 closeout `work/phase-1-2-closeout-fixes`; Phase 3 hardening `work/phase-3-hardening`; canonical integration target `execution/three-phase-plan`। Legacy/reference repository-তে নতুন কাজ বা commit নয়.
+8. Current integrated review lane: `integration/phase-1-3-unified` (draft PR #6, base `execution/three-phase-plan`). Historical Phase 1/2 and Phase 3 source branches remain reference-only unless a documented follow-up explicitly reopens them. Legacy/reference repository-তে নতুন কাজ বা commit নয়.
 
 **বর্তমান অবস্থা:** Phase 1 ও Phase 2 source closeout branch-এ আছে, কিন্তু দুটিই NOT ACCEPTED। Owner-approved amendment অনুযায়ী Phase 3 hardening চলছে; এটি Phase 1/2 acceptance-এর বিকল্প নয়। exact-head tests/build, independent review ও target-device evidence এখনও বাধ্যতামূলক.
 
