@@ -37,6 +37,7 @@ class GroqModelProvider(
 ) : ModelProvider, GroupAwareModelProvider, StreamingModelProvider {
     private val requestLock = Mutex()
     override val family: ProviderFamily = ProviderFamily.GROQ
+    override val endpointOrigin: String = "api.groq.com"
     override val id: String = UnifiedProviderConfiguration.GROQ_ID
     override val supportedGroups: Set<BrainGroup> = BrainGroup.entries.toSet()
     override val routingPriority: Int = 30
