@@ -36,7 +36,8 @@ class PersonalAgentIntelligenceTest {
         )
         assertTrue(prompt.contains("FORGE"))
         assertTrue(prompt.contains("github_repository"))
-        assertTrue(prompt.contains("NO_REGISTERED_BACKEND"))
+        assertTrue(prompt.contains("NOT_CONNECTED:"))
+        assertFalse(prompt.contains("NO_REGISTERED_BACKEND"))
         assertTrue(prompt.contains("Sentinel"))
         assertTrue(prompt.contains("owner approval"))
         assertFalse(prompt.contains("NO_REGISTERED_BACKEND:EXECUTABLE"))
@@ -79,7 +80,8 @@ class PersonalAgentIntelligenceTest {
             ownerMessage = "Review this authorized security scope"
         )
         assertTrue(prompt.contains("research_verification"))
-        assertTrue(prompt.contains("NO_REGISTERED_BACKEND"))
+        assertTrue(prompt.contains("NOT_CONNECTED:"))
+        assertFalse(prompt.contains("NO_REGISTERED_BACKEND"))
         assertTrue(prompt.contains("never invoke an unregistered tool"))
         assertTrue(prompt.contains("owner approval"))
     }
