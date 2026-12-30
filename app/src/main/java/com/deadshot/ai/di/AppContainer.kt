@@ -59,6 +59,8 @@ import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.SpeechOutputState
 import com.deadshot.ai.core.audio.AudioModelPackInstaller
+import com.deadshot.ai.core.audio.VoiceModeCommand
+import com.deadshot.ai.core.audio.VoiceModeStore
 import com.deadshot.ai.core.audio.DeadshotAudioSessionFactory
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.capability.CapabilityRegistry
@@ -149,6 +151,7 @@ class AppContainer(context: Context) {
         context.applicationContext, DeadshotDatabase::class.java, "deadshot-local.db"
     ).build()
     val connectivityMonitor = ConnectivityMonitor(context.applicationContext)
+    val voiceModeStore = VoiceModeStore(context.applicationContext)
     val offlineAsrRuntime = OfflineAsrRuntime(context.applicationContext)
     val audioModelPackInstaller = AudioModelPackInstaller(context.applicationContext)
     val narrationEngine = AndroidPlatformNarrationEngine(context.applicationContext)
@@ -628,7 +631,9 @@ class AppContainer(context: Context) {
                 boardMeetingWorkerCoordinator = boardMeetingWorkerCoordinator,
                 boardRosterResolver = boardRosterResolver,
                 boardMeetingVerifier = boardMeetingVerifier,
-                speechOutput = speechOutput
+                speechOutput = speechOutput,
+                voiceModeStore = voiceModeStore,
+                characterRegistry = characterRegistry
 )
     }
     val settingsFactory = factory {
@@ -655,38 +660,68 @@ class AppContainer(context: Context) {
         asr = offlineAsrRuntime,
         onTranscript = { transcription ->
             chats.add("user", transcription.text, "voice")
-            val requestedMode = characterModeStore.applyOwnerCommand(transcription.text)
-            if (requestedMode != null) {
-                val confirmation = requestedMode.confirmationBn +
-                    " এটি শুধু communication style বদলায়; tool permission বা execution authority বদলায় না।"
-                chats.add("assistant", confirmation, "character-mode")
-                speechOutput.speak(
-                    confirmation,
-                    languageTag = "bn-BD",
-                    characterId = requestedMode.characterId,
-                    voiceProfileId = requireNotNull(characterRegistry.find(requestedMode.characterId)).voiceProfileId
-                )
+            val requestedVoiceMode = VoiceModeCommand.parse(transcription.text)
+            if (requestedVoiceMode != null) {
+                check(voiceModeStore.setEnabled(requestedVoiceMode)) {
+                    "Voice mode preference could not be saved."
+                }
+                val confirmation = if (requestedVoiceMode) {
+                    "ভয়েস মোড চালু হয়েছে। মাইক্রোফোন চালু রাখতে Android permission ও verified voice model প্রয়োজন।"
+                } else {
+                    "ভয়েস মোড বন্ধ হয়েছে। এখন থেকে টেক্সটে কথোপকথন চলবে।"
+                }
+                chats.add("assistant", confirmation, "voice-mode")
+                if (requestedVoiceMode) {
+                    val profile = requireNotNull(characterRegistry.find(characterModeStore.mode.value.characterId))
+                    speechOutput.speak(
+                        confirmation,
+                        languageTag = "bn-BD",
+                        characterId = profile.characterId,
+                        voiceProfileId = profile.voiceProfileId,
+                        speakerId = profile.speakerId
+                    )
+                } else {
+                    speechOutput.stopPlayback()
+                }
                 confirmation
             } else {
-                val activeMode = characterModeStore.mode.value
-                val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
-                val answer = if (reply.requiresModel) {
-                    val screenContext = LiveScreenShareSession.assistantContext()
-                    commandDrivenWorkflowExecutor.handle(
-                        ownerCommand = transcription.text,
-                        screenContext = screenContext,
-                        sensitivity = DataSensitivity.PERSONAL,
-                        characterDirective = characterModeStore.personaDirective()
-                    ).text
-                } else reply.text
-                chats.add("assistant", answer, "voice-response")
-                speechOutput.speak(
-                    answer,
-                    languageTag = "bn-BD",
-                    characterId = activeMode.characterId,
-                    voiceProfileId = requireNotNull(characterRegistry.find(activeMode.characterId)).voiceProfileId
-                )
-                answer
+                val requestedMode = characterModeStore.applyOwnerCommand(transcription.text)
+                if (requestedMode != null) {
+                    val confirmation = requestedMode.confirmationBn +
+                        " এটি শুধু communication style বদলায়; tool permission বা execution authority বদলায় না।"
+                    chats.add("assistant", confirmation, "character-mode")
+                    val profile = requireNotNull(characterRegistry.find(requestedMode.characterId))
+                    speechOutput.speak(
+                        confirmation,
+                        languageTag = "bn-BD",
+                        characterId = requestedMode.characterId,
+                        voiceProfileId = profile.voiceProfileId,
+                        speakerId = profile.speakerId
+                    )
+                    confirmation
+                } else {
+                    val activeMode = characterModeStore.mode.value
+                    val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
+                    val answer = if (reply.requiresModel) {
+                        val screenContext = LiveScreenShareSession.assistantContext()
+                        commandDrivenWorkflowExecutor.handle(
+                            ownerCommand = transcription.text,
+                            screenContext = screenContext,
+                            sensitivity = DataSensitivity.PERSONAL,
+                            characterDirective = characterModeStore.personaDirective()
+                        ).text
+                    } else reply.text
+                    chats.add("assistant", answer, "voice-response")
+                    val profile = requireNotNull(characterRegistry.find(activeMode.characterId))
+                    speechOutput.speak(
+                        answer,
+                        languageTag = "bn-BD",
+                        characterId = activeMode.characterId,
+                        voiceProfileId = profile.voiceProfileId,
+                        speakerId = profile.speakerId
+                    )
+                    answer
+                }
             }
         }
     )
