@@ -30,7 +30,7 @@ Single-owner, Bengali-first Android personal assistant.
 
 ## Unified High-Performance Brain v2 source implementation
 
-The current working branch adds an online-first, offline-capable provider pool: five separate Gemini API slots, shared Groq and one on-device Qwen3.5-2B text Brain. Four functional Groups route general intelligence, deep reasoning/research, coding/engineering and multimodal/creative work. Group-aware routing, provider health/EWMA, streaming, bounded six-request cloud concurrency, quota-family protection and encrypted API-key storage are present in source.
+The current working branch adds an online-first, offline-capable provider pool: five separate Gemini API slots, shared Groq and one on-device Qwen3.5-2B text Brain. Four functional Groups route general intelligence, deep reasoning/research, coding/engineering and multimodal/creative work. Group-aware routing, provider health/EWMA, streaming, bounded six-request cloud concurrency, same-request sibling-key quota protection and encrypted API-key storage are present in source.
 
 Normal/Dark characters, the six-member Board Meeting, the 26-skill catalog and existing specialist orchestration are preserved. Dynamic Skill manifests and lifecycle checks provide the extension point for future Skills; new model-generated scripts are not executable.
 
