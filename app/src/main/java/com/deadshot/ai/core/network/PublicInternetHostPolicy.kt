@@ -126,12 +126,9 @@ object PublicInternetHostPolicy {
         // Only global-unicast 2000::/3 is accepted. ULA, link-local,
         // loopback, IPv4-mapped and multicast ranges are outside this prefix.
         if ((first and 0xe0) != 0x20) return false
-        // IANA IETF special-use 2001::/23 (conservatively reject the whole block).
+        // IANA IETF special-use 2001::/23 (conservatively reject the whole block,
+        // including its more-specific assignments such as the 2001:2::/48 benchmarking range).
         if (first == 0x20 && second == 0x01 && third <= 0x01) return false
-        // IANA IPv6 benchmarking range 2001:2::/48 is not globally reachable.
-        if (first == 0x20 && second == 0x01 && third == 0x02 &&
-            (bytes[3].toInt() and 0xff) == 0x00
-        ) return false
         // Documentation-only 2001:db8::/32 is not a public destination.
         if (first == 0x20 && second == 0x01 && third == 0x0d &&
             (bytes[3].toInt() and 0xff) == 0xb8
