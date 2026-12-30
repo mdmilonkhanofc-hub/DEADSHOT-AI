@@ -1389,7 +1389,9 @@ class ProviderSettingsViewModel(
             )
             val started = System.nanoTime()
             try {
-                val response = runCatchingCancellable { provider.generate(request) }.getOrThrow().getOrThrow()
+                val response = modelRouter.withProviderPermit(id) {
+                    runCatchingCancellable { provider.generate(request) }.getOrThrow().getOrThrow()
+                }
                 check(
                     response.providerId == id &&
                         response.text.contains("DEADSHOT_PROVIDER_OK", ignoreCase = true)
