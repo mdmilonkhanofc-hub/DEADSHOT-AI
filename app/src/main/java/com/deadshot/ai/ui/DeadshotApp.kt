@@ -1466,9 +1466,13 @@ class ProviderSettingsViewModel(
 
     fun setUnifiedProviderLabels(id: String, account: String, project: String) {
         try {
-            unifiedProviderConfiguration.setAccountLabel(id, account)
-            unifiedProviderConfiguration.setProjectLabel(id, project)
-            refreshUnifiedProviderSnapshots("Account/project labels saved. These labels are not verified account identity.")
+            if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
+                unifiedProviderConfiguration.setGeminiIdentityLabels(id, account, project)
+            } else {
+                unifiedProviderConfiguration.setAccountLabel(id, account)
+                unifiedProviderConfiguration.setProjectLabel(id, project)
+            }
+            refreshUnifiedProviderSnapshots("Account/project labels saved. These are owner-entered labels, not verified Google account identity.")
         } catch (failure: Exception) {
             mutableState.value = mutableState.value.copy(
                 message = failure.message ?: "Provider labels could not be saved."
@@ -1530,6 +1534,9 @@ class ProviderSettingsViewModel(
                 }
                 check(unifiedProviderConfiguration.hasSpendPolicyAcknowledgement(id)) {
                     "Review the external account/project billing and quota settings before enabling this slot."
+                }
+                if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
+                    unifiedProviderConfiguration.validateGeminiIdentity(id)
                 }
                 check(unifiedProviderConfiguration.modelId(id).isNotBlank()) {
                     "Choose a valid model ID before enabling this slot."
@@ -5181,14 +5188,14 @@ private fun UnifiedProviderControls(
                 onValueChange = { accountLabel = it.take(120) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Google/Groq account label (optional)") }
+                label = { Text("Google/Groq account label") }
             )
             OutlinedTextField(
                 value = projectLabel,
                 onValueChange = { projectLabel = it.take(120) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Google Cloud project label (optional)") }
+                label = { Text("Google Cloud project label") }
             )
             OutlinedButton(
                 onClick = { onModelSave(modelId, accountLabel, projectLabel) },
