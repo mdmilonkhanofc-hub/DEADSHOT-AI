@@ -7,6 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProviderRuntimeMetricsTest {
+    @Test fun emptySnapshotKeepsProviderUsageUnknown() {
+        val snapshot = ProviderRuntimeMetrics().snapshot("gemini-slot-01")
+        assertEquals(null, snapshot.totalInputTokens)
+        assertEquals(null, snapshot.totalOutputTokens)
+        assertEquals(0L, snapshot.successCount)
+        assertEquals(0L, snapshot.failureCount)
+    }
+
     @Test fun ewmaLatencyUpdatesFromRealSuccessSamples() {
         val metrics = ProviderRuntimeMetrics()
         metrics.recordSuccess("gemini-slot-01", 100, now = 1_000L)
