@@ -242,7 +242,7 @@ class DynamicSkillRegistry(
 
     /** Explicit manifest affinity lets future Skills bypass heuristic prompt classification. */
     @Synchronized
-    fun groupFor(skillId: String): BrainGroup? = records[skillId]?.manifest?.groupAffinity
+    override fun groupFor(skillId: String): BrainGroup? = records[skillId]?.manifest?.groupAffinity
 
     @Synchronized
     fun matchingCapabilities(capabilityTag: String): List<DynamicSkillRecord> {
@@ -443,4 +443,6 @@ interface DynamicSkillExecutionGate {
     fun requiredSensitivity(skillId: String): DataSensitivity? = null
     /** Dynamic Skills must explicitly declare parallel safety in their owner-approved manifest. */
     fun supportsConcurrentExecution(skillId: String): Boolean = false
+    /** Host-approved provider routing affinity, null for unmanaged/native Skills. */
+    fun groupFor(skillId: String): BrainGroup? = null
 }
