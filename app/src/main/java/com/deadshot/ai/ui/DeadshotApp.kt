@@ -3162,7 +3162,7 @@ private fun ChatScreen(
                     IconButton(
                         enabled = listening || !busy,
                         onClick = {
-                            if (listening) {
+                            if (voiceModeEnabled) {
                                 vm.setVoiceModeEnabled(false)
                                 audioVm.stopListening(context)
                             } else {
@@ -3171,7 +3171,11 @@ private fun ChatScreen(
                                     context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                                     PackageManager.PERMISSION_GRANTED
                                 ) {
-                                    audioVm.startListening(context)
+                                    if (audioRuntime.asrInstalled && audioRuntime.wakeWordInstalled) {
+                                        audioVm.startListening(context)
+                                    } else {
+                                        audioVm.setMessage("Voice Mode চালু আছে; listening চালু করতে Settings থেকে verified voice model install করুন।")
+                                    }
                                 } else {
                                     autoStartPermissionRequested = true
                                     val requested = buildList {
@@ -3184,8 +3188,8 @@ private fun ChatScreen(
                         }
                     ) {
                         Icon(
-                            if (listening) Icons.Default.MicOff else Icons.Default.Mic,
-                            contentDescription = if (listening) "Stop voice listening" else "Start voice listening"
+                            if (voiceModeEnabled) Icons.Default.MicOff else Icons.Default.Mic,
+                            contentDescription = if (voiceModeEnabled) "Turn voice mode off" else "Turn voice mode on"
                         )
                     }
                     OutlinedTextField(
