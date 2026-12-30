@@ -623,7 +623,8 @@ class AppContainer(context: Context) {
             openRouterConfig,
             localLlamaRuntime,
             unifiedProviderConfiguration,
-            groqProvider
+            groqProvider,
+            modelRouter
         )
     }
     val githubConnectorFactory = factory { GitHubConnectorViewModel(apiKeyVault, githubRestClient) }
