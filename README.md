@@ -2,12 +2,13 @@
 
 Single-owner, Bengali-first Android personal assistant.
 
-- **Working implementation branch:** `work/phase-1-2-gap-closure`
+- **Working implementation branch:** `implementation/high-performance-unified-brain`
 - **Canonical integration target:** `execution/three-phase-plan`
 - **Three-phase plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`
 - **Status:** `docs/THREE_PHASE_EXECUTION_STATUS.md`
 - **Execution ledger:** `docs/PHASE_EXECUTION_LEDGER.md`
 - **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`
+- **Unified Brain v2:** `docs/UNIFIED_HIGH_PERFORMANCE_BRAIN_IMPLEMENTATION_BN_v2.md`
 - **Application source baseline:** `422d8f7af0002b56312ee3d3de46e873797318a8` (29 Dec 2026; subsequent branch commits only update documents).
 
 ## Product invariants
@@ -26,6 +27,14 @@ Single-owner, Bengali-first Android personal assistant.
 - Shared worker limits: maximum 3 concurrent workers and 12 tasks per dispatch. A Board member bundle is capped at 8 assigned skills; per-skill results/statuses/receipts remain separate.
 - Six Board members: Normal N1/N2/N3 and Dark D1/D2/D3, with distinct character, persona, speaker and voice-profile identifiers.
 - Eight preferred offline TTS slots are configured. Installed Bangla voice availability and distinct audible timbres depend on the target phone and remain unverified.
+
+## Unified High-Performance Brain v2 source implementation
+
+The current working branch adds an online-first, offline-capable provider pool: five separate Gemini API slots, shared Groq and one on-device Qwen3.5-2B text Brain. Four functional Groups route general intelligence, deep reasoning/research, coding/engineering and multimodal/creative work. Group-aware routing, provider health/EWMA, streaming, bounded six-request cloud concurrency, quota-family protection and encrypted API-key storage are present in source.
+
+Normal/Dark characters, the six-member Board Meeting, the 26-skill catalog and existing specialist orchestration are preserved. Dynamic Skill manifests and lifecycle checks provide the extension point for future Skills; new model-generated scripts are not executable.
+
+This increment is **not accepted**. No owner API keys have been configured, no hard USD spend cap is enforced, and exact-head tests, Gradle build, APK, CI and Android device acceptance have not been run. Provider configuration and implementation gaps are documented in `docs/UNIFIED_HIGH_PERFORMANCE_BRAIN_IMPLEMENTATION_BN_v2.md`.
 
 ## Phase 1 source foundation
 
