@@ -2,21 +2,22 @@ name: DEADSHOT AI — Android CI, verification and supply-chain checks
 
 on:
   workflow_dispatch:
+  # One canonical CI path: the main-branch release PR is fully verified once.
+  # Feature/integration branches are exercised through that PR, not as duplicate runs.
   push:
     branches:
       - main
-      - integration/phase-1-3-unified
-      - release/deadshot-finalization
   pull_request:
     branches:
       - main
-      - integration/phase-1-3-unified
 
 permissions:
   contents: read
 
 concurrency:
-  group: deadshot-android-ci-${{ github.workflow }}-${{ github.ref }}
+  # PRs are grouped by their source commit, not synthetic refs/pull/<n>/merge refs.
+  # This prevents parallel duplicate emulator/build jobs for the same source SHA.
+  group: deadshot-android-ci-${{ github.workflow }}-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: true
 
 jobs:
