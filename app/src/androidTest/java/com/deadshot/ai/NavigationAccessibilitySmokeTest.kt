@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsDisplayed
@@ -32,20 +33,30 @@ class NavigationAccessibilitySmokeTest {
 
     @Before
     fun pauseContinuousProductMotionForDeterministicUiTests() {
-        // The production app intentionally publishes a perpetual frame clock.
-        // Pause Compose test time so Espresso can become idle between actions.
+        // Keep the perpetual product frame clock deterministic, but explicitly advance
+        // startup frames after the activity has composed so bounded entrances can finish.
         compose.mainClock.autoAdvance = false
-        compose.mainClock.advanceTimeBy(1_000L)
+        repeat(75) { compose.mainClock.advanceTimeByFrame() }
     }
 
     private fun settleMotionTransitions() {
-        // Root and nested screen entrances are both animated. Advance the manual test
-        // clock far enough for the full route + screen toolbar transitions to finish.
-        compose.mainClock.advanceTimeBy(1_400L)
+        // Step the frame clock rather than jumping the clock once. A destination's
+        // LaunchedEffect may only subscribe to its first frame after the click recomposes.
+        repeat(90) { compose.mainClock.advanceTimeByFrame() }
+    }
+
+    private fun openChatShortcut(text: String) {
+        compose.onNodeWithTag("chat-scroll")
+            .performScrollToNode(hasText(text))
+        compose.onNodeWithText(text, substring = false)
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
     }
 
     private fun waitForText(text: String) {
         compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.mainClock.advanceTimeByFrame()
             compose.onAllNodesWithText(text, substring = false).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onAllNodesWithText(text, substring = false)[0].assertIsDisplayed()
@@ -53,8 +64,17 @@ class NavigationAccessibilitySmokeTest {
 
     private fun waitForTag(tag: String) {
         compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.mainClock.advanceTimeByFrame()
             compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    private fun waitForContentDescription(description: String) {
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription(description).assertIsDisplayed()
     }
 
     @Test
@@ -70,11 +90,12 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithText("Browser").assertDoesNotExist()
         compose.onNodeWithText("Studio").assertDoesNotExist()
         compose.onNodeWithText("History").assertIsDisplayed().performClick()
-        compose.onNodeWithText("History").assertIsDisplayed()
-        compose.onNodeWithText("Search chat history").assertIsDisplayed()
+        settleMotionTransitions()
+        waitForText("Search chat history")
 
         compose.onNodeWithContentDescription("Open navigation").performClick()
         compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
+        settleMotionTransitions()
         compose.onNodeWithTag("settings-scroll")
             .performScrollToNode(hasText("AI model providers"))
         compose.onNodeWithText("AI model providers").assertIsDisplayed()
@@ -86,10 +107,7 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun browserAndDocumentStudioAreContextualSurfacesWithBackNavigation() {
-        compose.onNodeWithText("Open browser")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
+        openChatShortcut("Open browser")
         waitForText("HTTPS address")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
@@ -97,10 +115,7 @@ class NavigationAccessibilitySmokeTest {
         settleMotionTransitions()
         waitForText("DEADSHOT AI")
 
-        compose.onNodeWithText("Open Document Studio")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
+        openChatShortcut("Open Document Studio")
         waitForText("Output format")
         waitForText("Import DOCX, XLSX, CSV or TXT")
         compose.onNodeWithContentDescription("Return to Chat")
@@ -112,10 +127,7 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun personalAgentCenterOpensAndReturnsToChat() {
-        compose.onNodeWithText("Personal Agent Center")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
+        openChatShortcut("Personal Agent Center")
         waitForText("PERSONAL AGENT CENTER")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
@@ -148,10 +160,7 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun creatorStudioOpensSavedTimelineBrowserAndReturnsToChat() {
-        compose.onNodeWithText("Creator Studio")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
+        openChatShortcut("Creator Studio")
         waitForText("CREATOR STUDIO")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
@@ -219,14 +228,12 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun homeOrbAndNavigationControlExposeAccessibleNames() {
-        compose.onNodeWithContentDescription("DEADSHOT প্রস্তুত").assertIsDisplayed()
+        waitForContentDescription("DEADSHOT প্রস্তুত")
         compose.onNodeWithContentDescription("Open navigation")
             .assertIsDisplayed()
             .assertHasClickAction()
-        compose.onNodeWithContentDescription("Turn voice mode on")
-            .assertIsDisplayed()
-            .assertHasClickAction()
-        compose.onNodeWithContentDescription("Send message")
-            .assertIsDisplayed()
+        waitForContentDescription("Turn voice mode on")
+        compose.onNodeWithContentDescription("Turn voice mode on").assertHasClickAction()
+        waitForContentDescription("Send message")
     }
 }
