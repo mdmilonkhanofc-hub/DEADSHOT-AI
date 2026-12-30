@@ -9,7 +9,7 @@ Single-owner, Bengali-first Android personal assistant.
 - **Execution ledger:** `docs/PHASE_EXECUTION_LEDGER.md`
 - **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`
 - **Unified Brain v2:** `docs/UNIFIED_HIGH_PERFORMANCE_BRAIN_IMPLEMENTATION_BN_v2.md`
-- **Latest implementation source snapshot:** `123c9a0f7e5d3b2a1c8e6f4d9b0a7c2e5f1d8a6b` (30 Dec 2026; includes high-performance Brain/provider work on this branch; build/device acceptance remains pending).
+- **Latest implementation source snapshot:** `095d8d23bfca1fd97fd60dfd4362af024d9d8fe3` (30 Dec 2026; includes high-performance Brain/provider work on this branch; build/device acceptance remains pending).
 
 ## Product invariants
 
