@@ -75,7 +75,7 @@ class McpToolGatewaySkill(
 
     private companion object {
         val SERVER_ID = Regex("(?im)^MCP_SERVER_ID:\\s*([A-Za-z0-9._-]{3,80})\\s*$")
-        val TOOL_NAME = Regex("(?im)^MCP_TOOL_NAME:\\s*([A-Za-z0-9_.:-]{1,128})\\s*$")
+        val TOOL_NAME = Regex("(?im)^MCP_TOOL_NAME:\\s*([A-Za-z0-9_.:-]+)\\s*$")
         val ARGUMENTS_BLOCK = Regex("(?s)MCP_ARGUMENTS_JSON:\\s*(.*?)\\s*END_MCP_ARGUMENTS_JSON")
     }
 }
