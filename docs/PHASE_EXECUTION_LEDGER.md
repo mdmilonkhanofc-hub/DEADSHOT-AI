@@ -116,7 +116,7 @@ The Board Room minutes field previously clipped user input with `take(4,000)`, w
 ## Follow-up source closeout — 30 Dec 2026
 
 **Working branch:** `work/phase-1-2-closeout-fixes`  
-**Latest source commit:** `8d2429e028331233ca66283287316fdd05c1e4ca`
+**Latest source commit:** `3736a52332ed33bda09e7f2936077b3afd0ddab1`
 
 - Phase 1: Motion intensity now responds to live animator-scale changes, Power Saver broadcasts, thermal-status listener events and app resume. The intensity calculation is a pure tested policy with 12% identity-motion floor. Corrected a pre-existing reduced-motion test whose phase offset yielded 0.50 while asserting a value above 0.50.
 - Phase 2: Task-fit routes timeline materialization/create requests to the existing `timeline_materializer` role and editing/review requests to `timeline_editor`. Added English and Bangla routing regression tests.
