@@ -65,9 +65,10 @@ class LocalLlamaRuntime private constructor(context: Context) {
         override fun onConfigurationChanged(newConfig: Configuration) = Unit
     }
 
-    private val engine: InferenceEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    private val engineDelegate = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AiChat.getInferenceEngine(appContext)
     }
+    private val engine: InferenceEngine by engineDelegate
 
     init {
         appContext.registerComponentCallbacks(memoryCallbacks)
@@ -396,9 +397,14 @@ class LocalLlamaRuntime private constructor(context: Context) {
         engine.setSystemPrompt(systemPrompt)
     }
 
-    suspend fun unloadModel() = engineMutex.withLock { withContext(Dispatchers.IO) {
-        if (engine.state.value.isModelLoaded) engine.cleanUp()
-    } }
+    suspend fun unloadModel() {
+        // A trim callback must not initialize the native engine just to discover that
+        // no local model has ever been loaded.
+        if (!engineDelegate.isInitialized()) return
+        engineMutex.withLock { withContext(Dispatchers.IO) {
+            if (engineDelegate.isInitialized() && engine.state.value.isModelLoaded) engine.cleanUp()
+        } }
+    }
 
     /**
      * Keeps load and generation under the same engine lock so a memory-trim callback
