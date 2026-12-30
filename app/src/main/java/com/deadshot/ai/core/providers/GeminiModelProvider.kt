@@ -104,7 +104,6 @@ class GeminiModelProvider(
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setRequestProperty("x-goog-api-key", secret)
-                connection.setRequestProperty("Api-Revision", API_REVISION)
 
                 val payload = buildRequestBody(request, model, streaming)
                     .toString()
@@ -268,7 +267,6 @@ class GeminiModelProvider(
 
     private companion object {
         const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-        const val API_REVISION = "2026-05-20"
         const val CONNECT_TIMEOUT_MS = 12_000
         const val READ_TIMEOUT_MS = 90_000
         const val MAX_RESPONSE_CHARS = 100_000
