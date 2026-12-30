@@ -57,7 +57,7 @@ internal object OpenRouterFreeVisionPolicy {
         require(modelIdPattern.matches(model) && model.endsWith(":free")) {
             "Only an exact :free image model may be used."
         }
-        require(prompt.isNotBlank() && prompt.length <= 24_000) { "Image prompt is empty or too long." }
+        require(prompt.isNotBlank()) { "Image prompt is empty." }
         val dataUrl = "data:" + image.mimeType + ";base64," + Base64.getEncoder().encodeToString(image.bytes)
         val content = JSONArray()
             .put(JSONObject().put("type", "input_text").put("text", prompt))
@@ -70,10 +70,9 @@ internal object OpenRouterFreeVisionPolicy {
         return JSONObject()
             .put("model", model)
             .put("input", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
-            .put("max_output_tokens", 1_024)
             .put("stream", false)
             .put("store", false)
-            .put("provider", JSONObject().put("allow_fallbacks", false).put("data_collection", "deny"))
+            .put("provider", JSONObject().put("allow_fallbacks", false))
     }
 
     fun extractResponsesOutputText(root: JSONObject): String {
