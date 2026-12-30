@@ -1,7 +1,9 @@
 package com.deadshot.ai.core.brain
 
-import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.memory.LocalMemoryContextCompiler
+import com.deadshot.ai.core.network.ConnectivityState
+import com.deadshot.ai.core.providers.ProviderRequestException
+import com.deadshot.ai.core.providers.StreamingModelProvider
 import kotlinx.coroutines.CancellationException
 
 enum class FastDecisionRoute { DETERMINISTIC_ACTION, LOCAL_MODEL, ONLINE_MODEL, UNAVAILABLE }
@@ -21,15 +23,15 @@ class FastDecisionEngine {
     ): FastDecision = when {
         isActionRequest -> FastDecision(
             FastDecisionRoute.DETERMINISTIC_ACTION,
-            "Action requests are handled by the capability registry and Sentinel, never by model text."
-        )
-        hasLocalModel -> FastDecision(
-            FastDecisionRoute.LOCAL_MODEL,
-            "A ready local model is available and remains the first route."
+            "Actions are handled by registered host capabilities and Sentinel, never by model text."
         )
         connectivity == ConnectivityState.ONLINE_READY && hasOnlineModel -> FastDecision(
             FastDecisionRoute.ONLINE_MODEL,
-            "No local model is ready; an explicitly allowed online provider may handle the request."
+            "An explicitly permitted online provider is preferred while connectivity is healthy."
+        )
+        hasLocalModel -> FastDecision(
+            FastDecisionRoute.LOCAL_MODEL,
+            "No eligible online provider is ready; use the local model when available."
         )
         else -> FastDecision(
             FastDecisionRoute.UNAVAILABLE,
@@ -46,15 +48,17 @@ data class MasterBrainResult(
 )
 
 /**
- * One inference surface for chat/voice. It never executes actions from generated text.
- * Provider selection stays within ModelRouter's data-sensitivity and explicit opt-in rules.
+ * Single inference boundary shared by Chat, voice, Board and Specialist adapters.
+ * Routing is online-first for AUTO requests, but privacy, capability and spend gates remain
+ * authoritative. Personal memory is compiled only into local requests.
  */
 class MasterBrain(
     private val modelRouter: ModelRouter,
     private val connectivity: () -> ConnectivityState,
     private val registeredSkillCount: () -> Int = { 0 },
     private val memoryContextCompiler: LocalMemoryContextCompiler? = null,
-    private val fastDecisionEngine: FastDecisionEngine = FastDecisionEngine()
+    private val fastDecisionEngine: FastDecisionEngine = FastDecisionEngine(),
+    private val parallelCoordinator: ParallelProviderCoordinator? = null
 ) {
     fun health(): BrainHealth = BrainHealth(
         registeredSkills = registeredSkillCount(),
@@ -70,29 +74,23 @@ class MasterBrain(
         if (prompt.isBlank() || prompt.length > MAX_PROMPT_CHARS) {
             return Result.failure(IllegalArgumentException("Model request is empty or exceeds the safe limit."))
         }
-        val normalized = request.copy(
-            prompt = SYSTEM_INSTRUCTION + "\n\nSPECIALIST REQUEST:\n" + prompt
+        val groupedRequest = request.copy(
+            prompt = SYSTEM_INSTRUCTION + "\n\nSPECIALIST REQUEST:\n" + prompt,
+            group = request.group ?: ProviderGroupClassifier.classify(prompt)
         )
         val state = connectivity()
-        val candidates = modelRouter.candidates(normalized)
+        val candidates = modelRouter.candidates(groupedRequest)
         if (candidates.isEmpty()) {
-            val reason = (modelRouter.route(normalized) as? ModelRouteResult.Unavailable)?.reason
+            val reason = (modelRouter.route(groupedRequest) as? ModelRouteResult.Unavailable)?.reason
                 ?: "No model provider is permitted for this request."
             return Result.failure(IllegalStateException(reason))
         }
+
         var lastFailure: Exception? = null
         for (provider in candidates) {
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             try {
-                val providerRequest = if (provider.isLocal && memoryContextCompiler != null) {
-                    val context = memoryContextCompiler.compile(prompt)
-                    if (context.isBlank()) normalized else normalized.copy(
-                        prompt = SYSTEM_INSTRUCTION + "\n\n" + context + "\n\nSPECIALIST REQUEST:\n" + prompt
-                    )
-                } else {
-                    // Cloud providers never receive personal memory or local knowledge context.
-                    normalized
-                }
+                val providerRequest = requestForProvider(groupedRequest, prompt, provider.isLocal, "SPECIALIST REQUEST")
                 val response = provider.generate(providerRequest).getOrThrow()
                 require(response.providerId == provider.id) { "Provider identity mismatch." }
                 require(response.text.isNotBlank() && response.text.length <= MAX_SPECIALIST_RESPONSE_CHARS) {
@@ -103,15 +101,33 @@ class MasterBrain(
                 throw cancelled
             } catch (failure: Exception) {
                 lastFailure = failure
+                if (mustStopFailover(failure)) break
             }
         }
         return Result.failure(lastFailure ?: IllegalStateException("No eligible provider completed this request."))
     }
 
+    /**
+     * Dispatch independent planned subtasks concurrently. The planner must supply unique task
+     * IDs and real dependencies; this method deliberately does not broadcast one prompt to all APIs.
+     */
+    suspend fun generateParallel(items: List<ProviderWorkItem>): Result<List<ProviderWorkResult>> {
+        val coordinator = parallelCoordinator
+            ?: return Result.failure(IllegalStateException("Parallel provider coordinator is not configured."))
+        return try {
+            Result.success(coordinator.execute(items))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
+    }
+
     suspend fun respond(
         prompt: String,
         sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
-        providerMode: ProviderMode = ProviderMode.AUTO
+        providerMode: ProviderMode = ProviderMode.AUTO,
+        group: BrainGroup? = null
     ): MasterBrainResult {
         val requestText = prompt.trim()
         if (requestText.isBlank()) return MasterBrainResult(
@@ -126,7 +142,8 @@ class MasterBrain(
         val request = ModelRequest(
             prompt = SYSTEM_INSTRUCTION + "\n\nUSER REQUEST:\n" + requestText,
             sensitivity = sensitivity,
-            providerMode = providerMode
+            providerMode = providerMode,
+            group = group ?: ProviderGroupClassifier.classify(requestText)
         )
         val candidates = modelRouter.candidates(request)
         val hasLocal = candidates.any { it.isLocal }
@@ -151,15 +168,7 @@ class MasterBrain(
         for (provider in candidates) {
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             try {
-                val providerRequest = if (provider.isLocal && memoryContextCompiler != null) {
-                    val localContext = memoryContextCompiler.compile(requestText)
-                    if (localContext.isBlank()) request else request.copy(
-                        prompt = SYSTEM_INSTRUCTION + "\n\n" + localContext + "\n\nUSER REQUEST:\n" + requestText
-                    )
-                } else {
-                    // Personal memory is intentionally excluded from every cloud provider request.
-                    request
-                }
+                val providerRequest = requestForProvider(request, requestText, provider.isLocal, "USER REQUEST")
                 val response = provider.generate(providerRequest).getOrThrow()
                 require(response.providerId == provider.id) { "Provider identity mismatch." }
                 require(response.text.isNotBlank()) { "Provider returned an empty response." }
@@ -172,15 +181,84 @@ class MasterBrain(
                 throw cancelled
             } catch (failure: Exception) {
                 lastFailure = failure
-                // Fallback can only proceed to another candidate already admitted by ModelRouter.
-                // No provider mode or privacy scope is widened here.
+                if (mustStopFailover(failure)) break
             }
         }
         return MasterBrainResult(
-            "নির্বাচিত AI provider কাজটি সম্পন্ন করতে পারেনি। কোনো বিকল্প paid provider-এ পাঠানো হয়নি।",
+            "নির্বাচিত AI provider কাজটি সম্পন্ন করতে পারেনি। অনুমোদিত বিকল্প Provider ছাড়া অন্য কোথাও request পাঠানো হয়নি।",
             failureReason = lastFailure?.message ?: "ALL_ELIGIBLE_PROVIDERS_FAILED"
         )
     }
+
+    /** Emits native SSE chunks for Gemini/Groq; generate-only providers emit one final chunk. */
+    suspend fun respondStream(
+        prompt: String,
+        onText: suspend (String) -> Unit,
+        sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
+        providerMode: ProviderMode = ProviderMode.AUTO,
+        group: BrainGroup? = null
+    ): MasterBrainResult {
+        val requestText = prompt.trim()
+        if (requestText.isBlank()) return MasterBrainResult(
+            "আপনার অনুরোধটি ফাঁকা।", failureReason = "EMPTY_PROMPT"
+        )
+        if (requestText.length > MAX_PROMPT_CHARS) return MasterBrainResult(
+            "অনুরোধটি এই মোবাইল request limit-এর চেয়ে বড়।", failureReason = "PROMPT_TOO_LARGE"
+        )
+        val state = connectivity()
+        val request = ModelRequest(
+            prompt = SYSTEM_INSTRUCTION + "\n\nUSER REQUEST:\n" + requestText,
+            sensitivity = sensitivity,
+            providerMode = providerMode,
+            group = group ?: ProviderGroupClassifier.classify(requestText)
+        )
+        val candidates = modelRouter.candidates(request)
+        var lastFailure: Exception? = null
+        for (provider in candidates) {
+            if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
+            try {
+                val providerRequest = requestForProvider(request, requestText, provider.isLocal, "USER REQUEST")
+                val response = if (provider is StreamingModelProvider) {
+                    provider.generateStream(providerRequest, onText).getOrThrow()
+                } else {
+                    provider.generate(providerRequest).getOrThrow().also { onText(it.text) }
+                }
+                require(response.providerId == provider.id && response.text.isNotBlank()) {
+                    "Provider returned an invalid response."
+                }
+                return MasterBrainResult(response.text, provider.id, usedModel = true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                lastFailure = failure
+                if (mustStopFailover(failure)) break
+            }
+        }
+        return MasterBrainResult(
+            "নির্বাচিত AI provider stream সম্পন্ন করতে পারেনি।",
+            failureReason = lastFailure?.message ?: "ALL_ELIGIBLE_PROVIDERS_FAILED"
+        )
+    }
+
+    private suspend fun requestForProvider(
+        request: ModelRequest,
+        originalPrompt: String,
+        local: Boolean,
+        label: String
+    ): ModelRequest {
+        if (!local || memoryContextCompiler == null) {
+            // Cloud providers never receive personal memory or local knowledge context.
+            return request
+        }
+        val context = memoryContextCompiler.compile(originalPrompt)
+        if (context.isBlank()) return request
+        return request.copy(
+            prompt = SYSTEM_INSTRUCTION + "\n\n" + context + "\n\n$label:\n" + originalPrompt
+        )
+    }
+
+    private fun mustStopFailover(failure: Exception): Boolean =
+        failure is ProviderRequestException && failure.isCredentialOrPolicyFailure
 
     companion object {
         private const val MAX_PROMPT_CHARS = 24_000
