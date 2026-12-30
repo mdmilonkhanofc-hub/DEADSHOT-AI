@@ -264,12 +264,15 @@ class CreatorYouTubeApiClient(
         val t = auth(MANAGE)
         require(file.isFile && file.canRead()) { "Thumbnail must be a readable file." }
         YouTubeThumbnailUploadPolicy.requireValidSize(file.length())
-        approve(approval, CreatorYouTubeActionKind.UPLOAD_THUMBNAIL, videoId, sha("thumbnail:$videoId:${fileSha(file)}"))
         require(videoId.isNotBlank())
+        require(file.extension.lowercase() in setOf("jpg", "jpeg", "png")) { "Thumbnail must be JPG or PNG." }
+        approve(approval, CreatorYouTubeActionKind.UPLOAD_THUMBNAIL, videoId, sha("thumbnail:$videoId:${fileSha(file)}"))
         val c = URL("$UPLOAD_URL/thumbnails/set?videoId=${enc(videoId)}").openConnection() as HttpURLConnection
         c.requestMethod = "POST"; c.doOutput = true; c.instanceFollowRedirects = false
+        c.connectTimeout = 15_000
+        c.readTimeout = 60_000
         c.setRequestProperty("Authorization", "Bearer $t")
-        require(file.extension.lowercase() in setOf("jpg", "jpeg", "png")) { "Thumbnail must be JPG or PNG." }
+        c.setRequestProperty("Accept", "application/json")
         c.setRequestProperty("Content-Type", if (file.extension.equals("png", true)) "image/png" else "image/jpeg")
         c.setFixedLengthStreamingMode(file.length())
         try {
