@@ -30,12 +30,16 @@ class AesGcmCreatorProjectDataProtector(
         val iv = cipher.iv ?: throw IOException("AES-GCM did not provide a fresh initialization vector.")
         require(iv.size == GCM_IV_BYTES) { "Unexpected AES-GCM initialization vector length." }
         val encrypted = cipher.doFinal(plaintext)
-        return ByteBuffer.allocate(MAGIC.size + 1 + iv.size + encrypted.size)
-            .put(MAGIC)
-            .put(iv.size.toByte())
-            .put(iv)
-            .put(encrypted)
-            .array()
+        try {
+            ByteBuffer.allocate(MAGIC.size + 1 + iv.size + encrypted.size)
+                .put(MAGIC)
+                .put(iv.size.toByte())
+                .put(iv)
+                .put(encrypted)
+                .array()
+        } finally {
+            encrypted.fill(0)
+        }
     }
 
     override fun decrypt(ciphertext: ByteArray): ByteArray {
@@ -54,11 +58,16 @@ class AesGcmCreatorProjectDataProtector(
         buffer.get(iv)
         val encrypted = ByteArray(buffer.remaining())
         buffer.get(encrypted)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        // Decryption must never create a replacement key: a missing key means
-        // the existing ciphertext is unrecoverable and must remain untouched.
-        cipher.init(Cipher.DECRYPT_MODE, secretKey(false), GCMParameterSpec(GCM_TAG_BITS, iv))
-        return cipher.doFinal(encrypted)
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            // Decryption must never create a replacement key: a missing key means
+            // the existing ciphertext is unrecoverable and must remain untouched.
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(false), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.doFinal(encrypted)
+        } finally {
+            encrypted.fill(0)
+            iv.fill(0)
+        }
     }
 
     private companion object {
