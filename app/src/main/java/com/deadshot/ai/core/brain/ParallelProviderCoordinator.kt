@@ -217,7 +217,12 @@ class ParallelProviderCoordinator(
         val reservation = synchronized(providerSelectionLock) {
             candidates.withIndex()
                 .minWithOrNull(compareBy<IndexedValue<ModelProvider>>(
-                    { providerLoads[it.value.id]?.get() ?: 0 },
+                    {
+                        maxOf(
+                            providerLoads[it.value.id]?.get() ?: 0,
+                            router.inFlightCount(it.value.id)
+                        )
+                    },
                     { it.index }
                 ))?.value?.let { selected ->
                     val load = providerLoads.getOrPut(selected.id) { AtomicInteger(0) }
