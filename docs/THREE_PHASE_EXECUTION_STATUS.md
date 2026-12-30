@@ -2,6 +2,7 @@
 
 **Active implementation branch:** `implementation/high-performance-unified-brain`  
 **Base execution plan branch:** `execution/three-phase-plan`  
+**Current high-performance Brain integration:** [Draft PR #5](https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI/pull/5), open and not merged.  
 **Canonical plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`  
 **Phase 2 specification:** `docs/PHASE_2_CHARACTER_AND_BOARDROOM_SPEC_BN.md`  
 **Status updated:** 30 Dec 2026  
