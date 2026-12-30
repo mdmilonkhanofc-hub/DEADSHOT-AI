@@ -80,6 +80,12 @@ class UnifiedProviderConfiguration(context: Context) {
      */
     fun setGeminiIdentityLabels(providerId: String, account: String, project: String) {
         require(GEMINI_SLOTS.any { it.id == providerId }) { "Identity labels apply only to Gemini slots." }
+        require(account.trim().length in 1..120 && account.none { it.isISOControl() }) {
+            "Google account label must be 1–120 characters without control characters."
+        }
+        require(project.trim().length in 1..120 && project.none { it.isISOControl() }) {
+            "Google Cloud project label must be 1–120 characters without control characters."
+        }
         val normalizedAccount = normalizeIdentityLabel(account)
         val normalizedProject = normalizeIdentityLabel(project)
         require(normalizedAccount.isNotBlank() && normalizedProject.isNotBlank()) {
