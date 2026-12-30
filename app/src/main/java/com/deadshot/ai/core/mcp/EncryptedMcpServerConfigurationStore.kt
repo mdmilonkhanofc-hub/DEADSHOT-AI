@@ -21,8 +21,7 @@ class EncryptedMcpServerConfigurationStore(
     }
     private val file = AtomicFile(File(root, "mcp-servers.v1"))
 
-    @Synchronized
-    override fun load(): List<McpServerConfiguration> {
+    override fun load(): List<McpServerConfiguration> = synchronized(STORE_LOCK) {
         if (!file.baseFile.exists()) return emptyList()
         val encrypted = file.openRead().use { it.readBytes() }
         val plaintext = try {
@@ -62,8 +61,16 @@ class EncryptedMcpServerConfigurationStore(
         }
     }
 
-    @Synchronized
-    override fun save(configurations: List<McpServerConfiguration>) {
+    override fun save(configurations: List<McpServerConfiguration>) = synchronized(STORE_LOCK) {
+        // Refuse to replace an existing encrypted record if its Keystore key or authentication is broken.
+        if (file.baseFile.exists()) {
+            val existing = file.openRead().use { it.readBytes() }
+            try {
+                protector.decrypt(existing).fill(0)
+            } finally {
+                existing.fill(0)
+            }
+        }
         require(configurations.size <= MAX_SERVERS) { "MCP server count exceeds the mobile limit." }
         require(configurations.map { it.serverId }.distinct().size == configurations.size) {
             "MCP server IDs must be unique."
@@ -126,6 +133,8 @@ class EncryptedMcpServerConfigurationStore(
     }
 
     private companion object {
+        // AtomicFile wrappers are instance-local; serialize all wrappers for this path.
+        val STORE_LOCK = Any()
         const val SCHEMA_VERSION = 1
         const val MAX_SERVERS = 32
         const val MAX_TOOLS_PER_SERVER = 100
