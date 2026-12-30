@@ -11,8 +11,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * One provider admission and selection boundary. Online providers are preferred for AUTO
- * requests; Local is the final permitted fallback. Privacy and group boundaries are never
- * widened by fallback.
+ * requests; Local is the final permitted fallback. Owner-authorized conversation and
+ * project content may reach enabled online providers; provider policies and capabilities
+ * remain authoritative.
  */
 class ModelRouter(
     providers: List<ModelProvider> = emptyList(),
@@ -126,11 +127,10 @@ class ModelRouter(
             ProviderMode.AUTO -> true
         }
         if (!modeAllowed) return false
-        return when (request.sensitivity) {
-            DataSensitivity.PUBLIC -> true
-            DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
-            DataSensitivity.CONFIDENTIAL -> provider.isLocal
-        }
+        // The owner explicitly authorized online sharing for all conversation/project
+        // content. Sensitivity remains recorded for skill receipts, but is not an app-level
+        // provider block. Credentials are held separately by ApiKeyVault.
+        return true
     }
 
     fun recordSuccess(
@@ -179,12 +179,6 @@ class ModelRouter(
     private fun unavailableReason(request: ModelRequest, purpose: ProviderPurpose): String {
         val snapshot = providers
         return when {
-            request.sensitivity == DataSensitivity.CONFIDENTIAL &&
-                request.providerMode != ProviderMode.LOCAL_ONLY ->
-                "Confidential requests are device-only. Select a ready local model."
-            request.providerMode == ProviderMode.CLOUD_ONLY &&
-                request.sensitivity == DataSensitivity.PERSONAL ->
-                "Personal-data transfer is disabled for the configured cloud providers. Enable the per-provider privacy opt-in in Settings."
             request.image != null ->
                 "No ready image-capable provider is permitted for this group and data scope."
             request.providerMode == ProviderMode.LOCAL_ONLY &&
@@ -199,7 +193,7 @@ class ModelRouter(
             purpose == ProviderPurpose.INDEPENDENT_REVIEW ->
                 "No independently assigned review provider is ready and permitted for this request."
             else ->
-                "No configured provider is permitted for this request's group, modality, or data sensitivity."
+                "No configured provider is ready for this request's group, modality or selected routing mode."
         }
     }
 
