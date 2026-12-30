@@ -18,10 +18,10 @@ permissions:
   contents: read
 
 concurrency:
-  # One active CI run per PR; a newer commit supersedes the stale in-flight run.
+  # Do not terminate native compilation mid-build. Keep the newest pending PR run queued.
   # Manual/non-PR runs are grouped by ref.
   group: deadshot-android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -85,13 +85,14 @@ jobs:
         run: python3 -m unittest discover -s tools/ci -p 'test_*.py' -v
 
       - name: Assemble debug APK
+        id: assemble_debug_apk
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
 
       - name: Run JVM unit tests
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:testDebugUnitTest
 
       - name: Generate and validate debug APK checksum
-        if: always()
+        if: steps.assemble_debug_apk.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
