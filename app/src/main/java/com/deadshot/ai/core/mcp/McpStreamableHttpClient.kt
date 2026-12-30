@@ -168,7 +168,7 @@ class McpStreamableHttpClient(
         (0 until tools.length()).mapNotNull { index ->
             val tool = tools.optJSONObject(index) ?: return@mapNotNull null
             val name = tool.optString("name")
-            if (!name.matches(Regex("[A-Za-z0-9_.:-]{1,128}"))) return@mapNotNull null
+            if (!name.matches(Regex("[A-Za-z0-9_.:-]+"))) return@mapNotNull null
             McpToolDescriptor(
                 name = name,
                 description = tool.optString("description"),
