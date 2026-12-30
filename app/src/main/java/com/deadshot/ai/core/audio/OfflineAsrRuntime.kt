@@ -420,8 +420,8 @@ class OfflineAsrRuntime(context: Context) {
         val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(memory)
-        require(memory.availMem >= MINIMUM_AVAILABLE_RAM_BYTES) {
-            "Not enough free RAM for offline Whisper Tiny. Close other apps and retry."
+        require(!memory.low && memory.availMem >= MINIMUM_AVAILABLE_RAM_BYTES) {
+            "Android is under memory pressure or has insufficient free RAM for offline Whisper Tiny. Close other apps and retry."
         }
     }
 

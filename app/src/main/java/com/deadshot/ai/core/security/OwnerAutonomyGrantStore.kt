@@ -23,45 +23,80 @@ class OwnerAutonomyGrantStore(context: Context) {
     )
 
     /** True when the owner has previously chosen a setting, including disabled/corrupt state. */
-    @Synchronized
-    fun isConfigured(): Boolean =
+    fun isConfigured(): Boolean = synchronized(STORE_LOCK) {
         preferences.contains(KEY_IV) || preferences.contains(KEY_CIPHERTEXT)
+    }
 
-    @Synchronized
-    fun isEnabled(): Boolean {
-        val encodedIv = preferences.getString(KEY_IV, null) ?: return DEFAULT_ENABLED
-        val encodedCiphertext = preferences.getString(KEY_CIPHERTEXT, null) ?: return false
-        return runCatching {
+    fun isEnabled(): Boolean = synchronized(STORE_LOCK) {
+        val encodedIv = preferences.getString(KEY_IV, null) ?: return@synchronized DEFAULT_ENABLED
+        val encodedCiphertext = preferences.getString(KEY_CIPHERTEXT, null) ?: return@synchronized false
+        // Bound encoded values before Base64 decoding to avoid untrusted pref data allocating arbitrarily.
+        if (encodedIv.length > MAX_ENCODED_IV_CHARS ||
+            encodedCiphertext.length > MAX_ENCODED_CIPHERTEXT_CHARS
+        ) return@synchronized false
+        runCatching {
             val iv = Base64.decode(encodedIv, Base64.NO_WRAP)
-            val ciphertext = Base64.decode(encodedCiphertext, Base64.NO_WRAP)
-            require(iv.size in 12..16 && ciphertext.size > 16) {
-                "Stored owner authority record is invalid."
+            try {
+                val ciphertext = Base64.decode(encodedCiphertext, Base64.NO_WRAP)
+                try {
+                    require(iv.size in 12..16 && ciphertext.size in 17..MAX_CIPHERTEXT_BYTES) {
+                        "Stored owner authority record is invalid."
+                    }
+                    val cipher = Cipher.getInstance(TRANSFORMATION)
+                    cipher.init(
+                        Cipher.DECRYPT_MODE,
+                        key(createIfMissing = false),
+                        GCMParameterSpec(128, iv)
+                    )
+                    cipher.updateAAD(AUTHORITY_HEADER)
+                    val plaintext = cipher.doFinal(ciphertext)
+                    try {
+                        val payload = JSONObject(String(plaintext, StandardCharsets.UTF_8))
+                        payload.keys().asSequence().toSet() == EXPECTED_KEYS &&
+                            payload.optInt("version", 0) == FORMAT_VERSION &&
+                            payload.optLong("changedAtEpochMs", 0L) > 0L &&
+                            payload.opt("enabled") is Boolean &&
+                            payload.optBoolean("enabled", false)
+                    } finally {
+                        plaintext.fill(0)
+                    }
+                } finally {
+                    ciphertext.fill(0)
+                }
+            } finally {
+                iv.fill(0)
             }
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
-            cipher.updateAAD(AUTHORITY_HEADER)
-            val payload = JSONObject(String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8))
-            payload.optInt("version", 0) == FORMAT_VERSION &&
-                payload.optBoolean("enabled", false)
         }.getOrDefault(false)
     }
 
-    @Synchronized
-    fun setEnabled(enabled: Boolean) {
+    fun setEnabled(enabled: Boolean) = synchronized(STORE_LOCK) {
         val payload = JSONObject()
             .put("version", FORMAT_VERSION)
             .put("enabled", enabled)
             .put("changedAtEpochMs", System.currentTimeMillis())
             .toString()
             .toByteArray(StandardCharsets.UTF_8)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
-        cipher.updateAAD(AUTHORITY_HEADER)
-        val ciphertext = cipher.doFinal(payload)
-        val editor = preferences.edit()
-            .putString(KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .putString(KEY_CIPHERTEXT, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
-        check(editor.commit()) { "Could not persist the encrypted owner authority setting." }
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(
+                Cipher.ENCRYPT_MODE,
+                key(createIfMissing = preferences.getString(KEY_CIPHERTEXT, null) == null)
+            )
+            cipher.updateAAD(AUTHORITY_HEADER)
+            val ciphertext = cipher.doFinal(payload)
+            val iv = cipher.iv
+            try {
+                val editor = preferences.edit()
+                    .putString(KEY_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                    .putString(KEY_CIPHERTEXT, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+                check(editor.commit()) { "Could not persist the encrypted owner authority setting." }
+            } finally {
+                iv.fill(0)
+                ciphertext.fill(0)
+            }
+        } finally {
+            payload.fill(0)
+        }
     }
 
     private fun key(createIfMissing: Boolean): SecretKey {
@@ -89,6 +124,7 @@ class OwnerAutonomyGrantStore(context: Context) {
         /** An unconfigured installation has no standing delegation until the owner opts in. */
         const val DEFAULT_ENABLED = false
 
+        private val STORE_LOCK = Any()
         private const val PREFERENCES_NAME = "deadshot-owner-authority-v1"
         private const val KEY_IV = "authority_iv"
         private const val KEY_CIPHERTEXT = "authority_ciphertext"
@@ -96,6 +132,10 @@ class OwnerAutonomyGrantStore(context: Context) {
         private const val KEYSTORE = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val FORMAT_VERSION = 1
+        private const val MAX_CIPHERTEXT_BYTES = 256
+        private const val MAX_ENCODED_IV_CHARS = 24
+        private const val MAX_ENCODED_CIPHERTEXT_CHARS = 384
+        private val EXPECTED_KEYS = setOf("version", "enabled", "changedAtEpochMs")
         private val AUTHORITY_HEADER = "DEADSHOT_OWNER_AUTHORITY_V1".toByteArray(StandardCharsets.UTF_8)
     }
 }

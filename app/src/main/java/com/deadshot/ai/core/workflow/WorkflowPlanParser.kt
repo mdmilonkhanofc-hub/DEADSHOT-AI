@@ -14,8 +14,6 @@ data class ParsedWorkflowPlan(
 object WorkflowPlanParser {
     const val START = "<DEADSHOT_WORKFLOW_PLAN>"
     const val END = "</DEADSHOT_WORKFLOW_PLAN>"
-    private const val MAX_JSON_CHARS = 16_000
-    private const val MAX_STEPS = 20
 
     fun parse(raw: String, allowedSkillIds: Set<String>): ParsedWorkflowPlan {
         val startCount = raw.windowed(START.length).count { it == START }
@@ -36,9 +34,7 @@ object WorkflowPlanParser {
             return reject("Malformed or repeated workflow markers. No workflow was executed.")
         }
         val jsonText = raw.substring(start + START.length, end).trim()
-        if (jsonText.isBlank() || jsonText.length > MAX_JSON_CHARS) {
-            return reject("Workflow JSON is empty or exceeds its size limit. No workflow was executed.")
-        }
+        if (jsonText.isBlank()) return reject("Workflow JSON is empty. No workflow was executed.")
         val json = try { JSONObject(jsonText) } catch (_: Exception) {
             return reject("Workflow plan is not valid JSON. No workflow was executed.")
         }
@@ -48,9 +44,9 @@ object WorkflowPlanParser {
         val id = json.optString("workflow_id").trim()
         val title = json.optString("title").trim()
         if (!id.matches(Regex("[A-Za-z0-9._-]{4,64}"))) return reject("Workflow ID is invalid.")
-        if (title.isBlank() || title.length > 160) return reject("Workflow title is empty or too long.")
+        if (title.isBlank()) return reject("Workflow title is empty.")
         val array = json.optJSONArray("steps") ?: return reject("Workflow steps must be an array.")
-        if (array.length() !in 1..MAX_STEPS) return reject("Workflow step count is outside the allowed range.")
+        if (array.length() == 0) return reject("Workflow plan has no steps.")
         val steps = mutableListOf<WorkflowStepSpec>()
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: return reject("Workflow step $index is not an object.")
@@ -62,9 +58,8 @@ object WorkflowPlanParser {
             val instruction = item.optString("instruction").trim()
             if (!stepId.matches(Regex("[A-Za-z0-9._-]{1,64}"))) return reject("Workflow step $index has an invalid ID.")
             if (skillId !in allowedSkillIds) return reject("Workflow step $stepId selected an unknown specialist ID.")
-            if (instruction.isBlank() || instruction.length > 3_000) return reject("Workflow step $stepId has an invalid instruction.")
+            if (instruction.isBlank()) return reject("Workflow step $stepId has an empty instruction.")
             val dependencies = item.optJSONArray("depends_on") ?: return reject("Workflow step $stepId must declare depends_on.")
-            if (dependencies.length() > MAX_STEPS) return reject("Workflow step $stepId has too many dependencies.")
             val dependencyIds = parseStrings(dependencies) ?: return reject("Workflow step $stepId has invalid dependencies.")
             val actionName = item.optString("action_kind").trim()
             val actionKind = runCatching { ActionKind.valueOf(actionName) }.getOrNull()

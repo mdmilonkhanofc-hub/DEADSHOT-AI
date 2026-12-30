@@ -55,6 +55,24 @@ class WorkflowPlanParserTest {
     }
 
     @Test
+    fun acceptsLargeWorkflowPlansWithoutFormerJsonStepOrInstructionCaps() {
+        val instruction = "Create a substantial owner-requested output. ".repeat(100)
+        val title = "Expanded project plan ".repeat(20).trim()
+        val steps = (1..21).joinToString(",") { index ->
+            """{"id":"step-$index","skill_id":"notes.create","instruction":"$instruction","depends_on":[],"action_kind":"CREATE_LOCAL_DRAFT"}"""
+        }
+        val raw = wrapped(
+            """{"workflow_id":"large-workflow","title":"$title","steps":[$steps]}"""
+        )
+
+        val result = WorkflowPlanParser.parse(raw, setOf("notes.create"))
+
+        assertEquals(21, result.plan?.steps?.size)
+        assertTrue((result.plan?.steps?.first()?.instruction?.length ?: 0) > 3_000)
+        assertNull(result.warning)
+    }
+
+    @Test
     fun ordinaryConversationDoesNotStartAnExecutionPlan() {
         val result = WorkflowPlanParser.parse("এই প্রশ্নের উত্তর সাধারণ কথোপকথনেই দিতে হবে।", setOf("notes.create"))
         assertEquals("এই প্রশ্নের উত্তর সাধারণ কথোপকথনেই দিতে হবে।", result.visibleText)

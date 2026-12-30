@@ -84,7 +84,9 @@ class CreatorProjectHistoryStore(
         includeDeleted: Boolean = false
     ): List<CreatorProjectRecord> {
         return listFiles(projectsDirectory)
-            .mapNotNull(::readProject)
+            .map { file ->
+                readProject(file) ?: throw IOException("Creator project record disappeared during listing.")
+            }
             .filter { includeDeleted || it.deletedAtEpochMs == null }
             .filter { includeArchived || !it.archived }
             .sortedByDescending { it.updatedAtEpochMs }
@@ -125,7 +127,9 @@ class CreatorProjectHistoryStore(
     fun versionHistory(id: String): List<CreatorProjectVersion> {
         val directory = versionDirectory(id)
         return listFiles(directory)
-            .mapNotNull(::readVersion)
+            .map { file ->
+                readVersion(file) ?: throw IOException("Creator project version disappeared during listing.")
+            }
             .sortedByDescending { it.createdAtEpochMs }
             .take(MAX_VERSIONS)
     }
@@ -185,34 +189,78 @@ class CreatorProjectHistoryStore(
             .put("version_id", versionId)
             .put("created_at", System.currentTimeMillis())
             .put("snapshot", toJson(project))
-        atomicWrite(File(directory, versionId + ".json"), dataProtector.encrypt(wrapper.toString().toByteArray(Charsets.UTF_8)))
+        encryptAndWrite(File(directory, versionId + ".json"), wrapper.toString())
         listFiles(directory)
-            .mapNotNull(::readVersion)
+            .map { file ->
+                readVersion(file) ?: throw IOException("Creator project version disappeared during retention.")
+            }
             .sortedByDescending { it.createdAtEpochMs }
             .drop(MAX_VERSIONS)
             .forEach { version -> File(directory, version.id + ".json").delete() }
     }
 
     private fun writeProject(project: CreatorProjectRecord) {
-        atomicWrite(projectFile(project.id), dataProtector.encrypt(toJson(project).toString().toByteArray(Charsets.UTF_8)))
+        encryptAndWrite(projectFile(project.id), toJson(project).toString())
     }
 
-    private fun readProject(file: File): CreatorProjectRecord? = runCatching {
-        if (!file.isFile || file.length() > MAX_STORAGE_FILE_BYTES) return null
-        val plaintext = dataProtector.decrypt(file.readBytes())
-        fromJson(JSONObject(String(plaintext, Charsets.UTF_8)))
-    }.getOrNull()
+    private fun readProject(file: File): CreatorProjectRecord? {
+        if (!file.exists()) return null
+        if (!file.isFile || file.length() !in MIN_ENCRYPTED_FILE_BYTES.toLong()..MAX_ENCRYPTED_FILE_BYTES.toLong()) {
+            throw IOException("Existing Creator project record has an invalid file type or size. Its data was preserved.")
+        }
+        val encrypted = file.readBytes()
+        val plaintext = try {
+            dataProtector.decrypt(encrypted)
+        } catch (failure: Exception) {
+            throw IOException("Existing Creator project record could not be authenticated or decrypted. Its data was preserved.", failure)
+        } finally {
+            encrypted.fill(0)
+        }
+        try {
+            val project = fromJson(JSONObject(String(plaintext, Charsets.UTF_8)))
+            require(project.id == file.nameWithoutExtension) {
+                "Creator project record identity does not match its file name."
+            }
+            validate(project)
+            project
+        } catch (failure: Exception) {
+            throw IOException("Existing Creator project record is corrupt or violates its integrity constraints. Its data was preserved.", failure)
+        } finally {
+            plaintext.fill(0)
+        }
+    }
 
-    private fun readVersion(file: File): CreatorProjectVersion? = runCatching {
-        if (!file.isFile || file.length() > MAX_STORAGE_FILE_BYTES) return null
-        val plaintext = dataProtector.decrypt(file.readBytes())
-        val wrapper = JSONObject(String(plaintext, Charsets.UTF_8))
-        CreatorProjectVersion(
-            id = wrapper.getString("version_id"),
-            createdAtEpochMs = wrapper.getLong("created_at"),
-            snapshot = fromJson(wrapper.getJSONObject("snapshot"))
-        )
-    }.getOrNull()
+    private fun readVersion(file: File): CreatorProjectVersion? {
+        if (!file.exists()) return null
+        if (!file.isFile || file.length() !in MIN_ENCRYPTED_FILE_BYTES.toLong()..MAX_ENCRYPTED_FILE_BYTES.toLong()) {
+            throw IOException("Existing Creator project version has an invalid file type or size. Its data was preserved.")
+        }
+        val encrypted = file.readBytes()
+        val plaintext = try {
+            dataProtector.decrypt(encrypted)
+        } catch (failure: Exception) {
+            throw IOException("Existing Creator project version could not be authenticated or decrypted. Its data was preserved.", failure)
+        } finally {
+            encrypted.fill(0)
+        }
+        try {
+            val wrapper = JSONObject(String(plaintext, Charsets.UTF_8))
+            val version = CreatorProjectVersion(
+                id = wrapper.getString("version_id"),
+                createdAtEpochMs = wrapper.getLong("created_at"),
+                snapshot = fromJson(wrapper.getJSONObject("snapshot"))
+            )
+            require(version.id == file.nameWithoutExtension) {
+                "Creator project version identity does not match its file name."
+            }
+            validate(version.snapshot)
+            version
+        } catch (failure: Exception) {
+            throw IOException("Existing Creator project version is corrupt or violates its integrity constraints. Its data was preserved.", failure)
+        } finally {
+            plaintext.fill(0)
+        }
+    }
 
     private fun toJson(project: CreatorProjectRecord) = JSONObject()
         .put("id", project.id)
@@ -251,6 +299,26 @@ class CreatorProjectHistoryStore(
         return File(versionsDirectory, id)
     }
 
+    private fun encryptAndWrite(destination: File, value: String) {
+        val plaintext = value.toByteArray(Charsets.UTF_8)
+        require(plaintext.size <= MAX_PROJECT_PLAINTEXT_BYTES) {
+            "Creator project record exceeds the encrypted storage limit."
+        }
+        try {
+            val encrypted = dataProtector.encrypt(plaintext)
+            try {
+                require(encrypted.size <= MAX_ENCRYPTED_FILE_BYTES) {
+                    "Encrypted Creator project record exceeds the storage limit."
+                }
+                atomicWrite(destination, encrypted)
+            } finally {
+                encrypted.fill(0)
+            }
+        } finally {
+            plaintext.fill(0)
+        }
+    }
+
     private fun atomicWrite(destination: File, bytes: ByteArray) {
         val parent = destination.parentFile
             ?: throw IOException("Invalid project storage path.")
@@ -286,14 +354,19 @@ class CreatorProjectHistoryStore(
         if (!directory.isDirectory) throw IOException("Creator History storage path is not a directory.")
     }
 
-    private fun listFiles(directory: File): List<File> =
-        directory.listFiles()?.filter { it.isFile && it.name.endsWith(".json") } ?: emptyList()
+    private fun listFiles(directory: File): List<File> {
+        if (!directory.exists()) return emptyList()
+        return directory.listFiles()?.filter { it.isFile && it.name.endsWith(".json") }
+            ?: throw IOException("Could not enumerate Creator History storage safely.")
+    }
 
     private companion object {
         const val MAX_PROJECTS = 60
+        const val MIN_ENCRYPTED_FILE_BYTES = 34
         const val MAX_VERSIONS = 8
         const val MAX_CONTENT_CHARS = 60_000
         const val MAX_WORKFLOW_STATE_CHARS = 48_000
-        const val MAX_STORAGE_FILE_BYTES = (MAX_CONTENT_CHARS + MAX_WORKFLOW_STATE_CHARS) * 4L + 8_192L
+        const val MAX_PROJECT_PLAINTEXT_BYTES = (MAX_CONTENT_CHARS + MAX_WORKFLOW_STATE_CHARS) * 4 + 8_192
+        const val MAX_ENCRYPTED_FILE_BYTES = MAX_PROJECT_PLAINTEXT_BYTES + 64
     }
 }

@@ -158,6 +158,67 @@ class WorkflowOrchestratorVerificationTest {
         assertFalse(result.independentlyVerified)
     }
 
+    @Test fun ownerContextAboveFormerEightThousandCharacterLimitReachesTheSkill() = runBlocking {
+        var dispatchedInstruction = ""
+        val skill = object : DeadshotSkill {
+            override val id = "test.skill"
+            override val displayName = "Large owner-context test skill"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                dispatchedInstruction = task.instruction
+                return Result.success("received")
+            }
+        }
+        val registry = SkillRegistry().apply { register(skill) }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+        val ownerContext = "owner-context-".repeat(700)
+
+        val result = workflow.execute(plan(), ownerCommandContext = ownerContext)
+
+        assertEquals(WorkflowStatus.COMPLETED_WITH_UNVERIFIED_STEPS, result.status)
+        assertTrue(dispatchedInstruction.contains(ownerContext))
+    }
+
+    @Test fun workflowDependencyOutputsAboveFormerLimitsReachTheDependentSkill() = runBlocking {
+        var dispatchCount = 0
+        var reviewInstruction = ""
+        val largeSource = "source-output-".repeat(800)
+        val skill = object : DeadshotSkill {
+            override val id = "test.skill"
+            override val displayName = "Large dependency test skill"
+            override suspend fun execute(task: BrainTask): Result<String> {
+                dispatchCount += 1
+                if (task.id.endsWith(".review")) reviewInstruction = task.instruction
+                return Result.success(largeSource)
+            }
+        }
+        val registry = SkillRegistry().apply { register(skill) }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+        val oversizedPlan = WorkflowPlan(
+            id = "workflow-context-large",
+            title = "Unbounded dependency context",
+            steps = listOf(
+                WorkflowStepSpec("first", "test.skill", "Produce first source."),
+                WorkflowStepSpec("second", "test.skill", "Produce second source."),
+                WorkflowStepSpec("third", "test.skill", "Produce third source."),
+                WorkflowStepSpec("review", "test.skill", "Review all source outputs.", listOf("first", "second", "third"))
+            )
+        )
+
+        val result = workflow.execute(oversizedPlan)
+
+        assertEquals(4, dispatchCount)
+        assertEquals(WorkflowStepStatus.EXECUTED_UNVERIFIED, result.steps.last().status)
+        assertTrue(reviewInstruction.contains(largeSource))
+    }
+
     private fun plan() = WorkflowPlan(
         id = "workflow-verification",
         title = "Verifier contract",
