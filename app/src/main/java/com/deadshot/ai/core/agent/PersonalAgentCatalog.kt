@@ -345,10 +345,14 @@ object PersonalAgentCatalog {
                 "auto-assigned-${profile.id}", "Automatically Assigned Skills",
                 "Capability-matched registered skills.", additions))
         }
-        fun availableBackendSkillIds(profile: PersonalAgentProfile): Set<String> {
-            val registered = skills.all().map { it.id }.toSet()
-            return resolve(profile, linkedSetOf()).filter { it in registered }.toSet()
-        }
+        fun availableBackendSkillIds(profile: PersonalAgentProfile): Set<String> =
+            resolveSkills(profile, linkedSetOf())
+                .filter { skill ->
+                    backendType(skill) != PersonalAgentSkillBackendType.NOT_CONNECTED &&
+                        backendType(skill) != PersonalAgentSkillBackendType.ENGINE_REQUIRES_CONNECTOR_SETUP
+                }
+                .mapNotNull { it.backendSkillId }
+                .toSet()
 
         /**
          * Registry membership alone is not a claim that a Skill has a native action engine.

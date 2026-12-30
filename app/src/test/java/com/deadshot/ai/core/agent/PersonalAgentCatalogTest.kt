@@ -2,6 +2,7 @@ package com.deadshot.ai.core.agent
 
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
+import com.deadshot.ai.core.skills.ProfessionalSkillReadinessPolicy
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,13 +71,17 @@ class PersonalAgentCatalogTest {
         val forgeOwnIds = forge.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }.toSet()
         val phantomOwnIds = phantom.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }.toSet()
         val atlasOwnIds = atlas.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }.toSet()
+        val connectorRequiredIds = ProfessionalSkillReadinessPolicy.connectorRequiredIds
         assertEquals(
-            forgeOwnIds + forge.inheritedBackendSkillIds,
+            (forgeOwnIds + forge.inheritedBackendSkillIds) - connectorRequiredIds,
             directory.availableBackendSkillIds(forge)
         )
-        assertEquals(phantomOwnIds + phantom.inheritedBackendSkillIds, directory.availableBackendSkillIds(phantom))
         assertEquals(
-            atlasOwnIds + atlas.inheritedBackendSkillIds,
+            (phantomOwnIds + phantom.inheritedBackendSkillIds) - connectorRequiredIds,
+            directory.availableBackendSkillIds(phantom)
+        )
+        assertEquals(
+            (atlasOwnIds + atlas.inheritedBackendSkillIds) - connectorRequiredIds,
             directory.availableBackendSkillIds(atlas)
         )
         assertTrue(PersonalAgentCatalog.forMode(PersonalAgentMode.NORMAL).all {
@@ -123,6 +128,11 @@ class PersonalAgentCatalogTest {
             PersonalAgentAvailability.PARTIALLY_CONNECTED,
             directory.availability(nexa)
         )
+        val executableIds = directory.availableBackendSkillIds(nexa)
+        assertTrue(executableIds.contains("android_device_operator"))
+        assertTrue(executableIds.contains("personal_schedule_engine"))
+        assertFalse(executableIds.contains("personal_communications_planner"))
+        assertFalse(executableIds.contains("personal_file_operations_planner"))
     }
 
     @Test fun securitySkillsMapToBoundedNativeStaticAndEvidenceEngines() {
