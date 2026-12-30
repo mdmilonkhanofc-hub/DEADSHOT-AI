@@ -191,7 +191,7 @@ class McpStreamableHttpClient(
             "MCP tool arguments"
         )
         if (configuration.requiresOwnerApproval(name)) {
-            val payloadHash = actionPayloadHash(name, arguments)
+            val payloadHash = McpActionPayloadHasher.sha256(configuration.serverId, name, arguments)
             requireNotNull(ownerApproval) {
                 "This high-risk MCP tool requires an exact, short-lived owner approval."
             }
@@ -303,6 +303,13 @@ class McpStreamableHttpClient(
         }
     }
 
+    private fun requireReady() {
+        check(configuration.enabled) { "MCP server is disabled." }
+        check(!negotiatedVersion.isNullOrBlank() && serverIdentity != null) {
+            "MCP initialization handshake has not completed. Connect the server first."
+        }
+    }
+
     private fun connection(token: String?): HttpURLConnection {
         val endpoint = URL(configuration.endpoint)
         require(endpoint.protocol.equals("https", true)) { "MCP remote transport must use HTTPS." }
@@ -344,6 +351,16 @@ class McpStreamableHttpClient(
     companion object {
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 45_000
+    }
+}
+
+/** Shared canonical hash for the exact server/tool/arguments covered by owner approval. */
+internal object McpActionPayloadHasher {
+    fun sha256(serverId: String, toolName: String, arguments: JSONObject): String {
+        val canonical = serverId + "\n" + toolName + "\n" + arguments.toString()
+        return java.security.MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
     }
 }
 

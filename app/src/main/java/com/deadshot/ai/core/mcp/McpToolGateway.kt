@@ -4,7 +4,8 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
-import com.deadshot.ai.core.brain.DataSensitivityimport kotlinx.coroutines.CancellationException
+import com.deadshot.ai.core.brain.DataSensitivity
+import kotlinx.coroutines.CancellationException
 
 
 data class McpAvailableTool(
@@ -186,12 +187,8 @@ class McpToolGateway(
         )
     }
 
-    private fun payloadHash(serverId: String, toolName: String, arguments: JSONObject): String {
-        val canonical = serverId + "\\n" + toolName + "\\n" + arguments.toString()
-        return MessageDigest.getInstance("SHA-256")
-            .digest(canonical.toByteArray(StandardCharsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-    }
+    private fun payloadHash(serverId: String, toolName: String, arguments: JSONObject): String =
+        McpActionPayloadHasher.sha256(serverId, toolName, arguments)
 
     private companion object {
         const val OWNER_APPROVAL_TTL_MS = 5L * 60L * 1000L

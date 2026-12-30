@@ -15,8 +15,6 @@ enum class BrainGroup(val id: String, val displayName: String) {
     }
 }
 
-enum class ProviderPurpose { PRIMARY, INDEPENDENT_REVIEW }
-
 /** Providers can be shared across all groups or bound to a single operational lane. */
 interface GroupAwareModelProvider {
     val supportedGroups: Set<BrainGroup>

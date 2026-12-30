@@ -216,7 +216,7 @@ class DebateRuntime(
             speakingCharacterId = null,
             verifying = false
         )
-        speech.stopPlayback()
+        speech.stop()
         return updated
     }
 
@@ -235,7 +235,7 @@ class DebateRuntime(
             verifying = false,
             busy = false
         )
-        speech.stopPlayback()
+        speech.stop()
         return updated
     }
 
