@@ -40,7 +40,8 @@ class ProviderRuntimeMetrics {
         var lastFailureReason: String? = null,
         var inputTokens: Long = 0L,
         var outputTokens: Long = 0L,
-        var observedUsage = false
+        var inputUsageObserved = false,
+        var outputUsageObserved = false
     )
 
     private val stats = ConcurrentHashMap<String, MutableStats>()
@@ -61,11 +62,11 @@ class ProviderRuntimeMetrics {
             entry.lastSuccess = now
             if (inputTokens != null && inputTokens >= 0L) {
                 entry.inputTokens += inputTokens
-                entry.observedUsage = true
+                entry.inputUsageObserved = true
             }
             if (outputTokens != null && outputTokens >= 0L) {
                 entry.outputTokens += outputTokens
-                entry.observedUsage = true
+                entry.outputUsageObserved = true
             }
             entry.cooldownUntil = 0
             entry.lastFailureType = null
@@ -136,8 +137,8 @@ class ProviderRuntimeMetrics {
                 hardBlocked = entry.hardBlocked,
                 lastFailureType = entry.lastFailureType,
                 lastFailureReason = entry.lastFailureReason,
-                totalInputTokens = entry.inputTokens.takeIf { entry.observedUsage },
-                totalOutputTokens = entry.outputTokens.takeIf { entry.observedUsage }
+                totalInputTokens = entry.inputTokens.takeIf { entry.inputUsageObserved },
+                totalOutputTokens = entry.outputTokens.takeIf { entry.outputUsageObserved }
             )
         }
     }
