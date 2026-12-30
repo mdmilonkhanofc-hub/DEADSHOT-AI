@@ -94,6 +94,20 @@ class NavigationAccessibilitySmokeTest {
     }
 
     @Test
+    fun personalAgentCenterOpensAndReturnsToChat() {
+        compose.onNodeWithText("Personal Agent Center")
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
+        compose.onNodeWithText("PERSONAL AGENT CENTER").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Return to Chat")
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
+        compose.onNodeWithText("Open browser").assertIsDisplayed()
+    }
+
+    @Test
     fun creatorStudioOpensSavedTimelineBrowserAndReturnsToChat() {
         compose.onNodeWithText("Creator Studio")
             .assertHasClickAction()
