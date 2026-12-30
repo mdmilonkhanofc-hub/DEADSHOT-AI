@@ -95,7 +95,8 @@ class CommandDrivenWorkflowExecutor(
         screenContext: String = "",
         sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
         originatingScheduleId: String? = null,
-        characterDirective: String = ""
+        characterDirective: String = "",
+        onStream: (suspend (String) -> Unit)? = null
     ): CommandDrivenResponse {
         val command = ownerCommand.trim()
         require(command.isNotBlank() && command.length <= MAX_COMMAND_CHARS) {
@@ -245,23 +246,71 @@ class CommandDrivenWorkflowExecutor(
             }
         }.take(MAX_PROMPT_CHARS)
 
-        val generated = brain.generate(
-            ModelRequest(
-                prompt = prompt,
-                sensitivity = sensitivity,
-                providerMode = ProviderMode.AUTO
-            )
-        ).getOrElse { failure ->
+        var streamedVisibleText = false
+        var workflowMarkerSeen = false
+        val pendingVisiblePrefix = StringBuilder()
+        val modelRequest = ModelRequest(
+            prompt = prompt,
+            sensitivity = sensitivity,
+            providerMode = ProviderMode.AUTO
+        )
+        val generatedResult = if (onStream == null) {
+            brain.generate(modelRequest)
+        } else {
+            brain.generateStream(modelRequest) { chunk ->
+                if (!workflowMarkerSeen && chunk.isNotEmpty()) {
+                    pendingVisiblePrefix.append(chunk)
+                    val currentPrefix = pendingVisiblePrefix.toString()
+                    val markerIndex = currentPrefix.indexOf(WorkflowPlanParser.START)
+                    if (markerIndex >= 0) {
+                        val visible = currentPrefix.substring(0, markerIndex)
+                        if (visible.isNotEmpty()) {
+                            streamedVisibleText = true
+                            onStream(visible)
+                        }
+                        workflowMarkerSeen = true
+                        pendingVisiblePrefix.setLength(0)
+                    } else {
+                        // Hold only enough trailing characters to detect a marker split
+                        // across network chunks. Never render workflow JSON in the chat.
+                        val safeLength = (
+                            pendingVisiblePrefix.length - WorkflowPlanParser.START.length + 1
+                        ).coerceAtLeast(0)
+                        if (safeLength > 0) {
+                            val visible = pendingVisiblePrefix.substring(0, safeLength)
+                            pendingVisiblePrefix.delete(0, safeLength)
+                            streamedVisibleText = true
+                            onStream(visible)
+                        }
+                    }
+                }
+            }
+        }
+        val generated = generatedResult.getOrElse { failure ->
             val fallbackPrompt = if (characterDirective.isBlank()) {
                 command
             } else {
                 characterDirective.take(MAX_CHARACTER_DIRECTIVE_CHARS) + "\n\nOWNER REQUEST:\n" + command
             }
-            val fallback = brain.respond(fallbackPrompt, sensitivity, ProviderMode.AUTO)
+            val fallback = if (onStream != null && !streamedVisibleText && !workflowMarkerSeen) {
+                brain.respondStream(fallbackPrompt, onStream, sensitivity, ProviderMode.AUTO)
+            } else if (onStream == null) {
+                brain.respond(fallbackPrompt, sensitivity, ProviderMode.AUTO)
+            } else {
+                return CommandDrivenResponse(
+                    "উত্তরের stream মাঝপথে ব্যর্থ হয়েছে। আগের আংশিক লেখা সম্পূর্ণ উত্তর নয়। " +
+                        (failure.message ?: failure.javaClass.simpleName)
+                )
+            }
             return CommandDrivenResponse(
                 fallback.text + "\n\nExecution was not started: " +
                     (failure.message ?: failure.javaClass.simpleName)
             )
+        }
+        if (onStream != null && !workflowMarkerSeen && pendingVisiblePrefix.isNotEmpty()) {
+            onStream(pendingVisiblePrefix.toString())
+            streamedVisibleText = true
+            pendingVisiblePrefix.setLength(0)
         }
 
         val parsed = WorkflowPlanParser.parse(generated.text, availableIds)
