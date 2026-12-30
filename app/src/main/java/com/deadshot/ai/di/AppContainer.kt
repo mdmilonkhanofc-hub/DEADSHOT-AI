@@ -45,6 +45,7 @@ import com.deadshot.ai.core.agent.SkillBackedSpecialistWorkerAdapter
 import com.deadshot.ai.core.agent.PersonalAgentCatalog
 import com.deadshot.ai.core.agent.PersonalAgentCommandRouter
 import com.deadshot.ai.core.agent.PersonalAgentConversationRuntime
+import com.deadshot.ai.core.agent.PersonalAgentBoardroomRuntime
 import com.deadshot.ai.core.agent.EncryptedPersonalAgentMemoryStore
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.brain.MasterBrain
@@ -331,6 +332,10 @@ class AppContainer(context: Context) {
     )
     val professionalSkillRegistry = SkillRegistry()
     val personalAgentDirectory = PersonalAgentCatalog.Directory(professionalSkillRegistry)
+    val personalAgentBoardroomRuntime = PersonalAgentBoardroomRuntime(
+        brain = masterBrain,
+        speech = speechOutput
+    ) { personalAgentDirectory.allAgents() }
     val dynamicSkillRegistry = DynamicSkillRegistry(context.applicationContext, professionalSkillRegistry)
     val dynamicAgentRegistry = DynamicAgentRegistry(
         context.applicationContext,
