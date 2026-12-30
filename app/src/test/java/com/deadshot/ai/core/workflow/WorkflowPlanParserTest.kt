@@ -8,7 +8,7 @@ import org.junit.Test
 
 class WorkflowPlanParserTest {
     private fun wrapped(json: String, visible: String = "আমি কাজটি শুরু করছি।") =
-        "$visible\n\${WorkflowPlanParser.START}\n$json\n\${WorkflowPlanParser.END}"
+        "$visible\n${WorkflowPlanParser.START}\n$json\n${WorkflowPlanParser.END}"
 
     @Test
     fun acceptsACommandGeneratedPlanUsingOnlyRegisteredSkillIds() {
