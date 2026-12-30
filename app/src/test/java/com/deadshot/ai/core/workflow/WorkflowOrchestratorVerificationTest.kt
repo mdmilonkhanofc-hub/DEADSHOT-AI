@@ -604,4 +604,71 @@ class WorkflowOrchestratorVerificationTest {
             output: String
         ): SkillVerificationReceipt? = verifier?.invoke(task, output)
     }
+    @Test
+    fun workflowPreservesLargeOwnerContextInstructionsAndDependencyOutput() = runBlocking {
+        val registry = SkillRegistry()
+        val sourceOutput = "SOURCE-DEPENDENCY-".repeat(1_300)
+        val ownerContext = "OWNER-CONTEXT-".repeat(1_300)
+        val stepInstruction = "SPECIALIST-INSTRUCTION-".repeat(350)
+        var dependentInstruction: String? = null
+
+        registry.register(object : DeadshotSkill {
+            override val id = "large.workflow.skill"
+            override val displayName = "Large workflow test adapter"
+            override val supportsConcurrentExecution = true
+
+            override suspend fun execute(task: BrainTask): Result<String> {
+                return when {
+                    task.id.endsWith(".source") -> Result.success(sourceOutput)
+                    task.id.endsWith(".dependent") -> {
+                        dependentInstruction = task.instruction
+                        Result.success("dependent step completed")
+                    }
+                    else -> Result.success("step completed")
+                }
+            }
+
+            override suspend fun verifyExecution(
+                task: BrainTask,
+                output: String
+            ): SkillVerificationReceipt = SkillVerificationReceipt.create(
+                task = task,
+                output = output,
+                verifierId = "test.large-workflow.readback",
+                verifierVersion = "1.0.0",
+                artifactId = "large-${task.id}",
+                artifactSha256 = "f".repeat(64),
+                evidenceReference = "readback:large-${task.id}"
+            )
+        })
+
+        val steps = buildList {
+            add(WorkflowStepSpec("source", "large.workflow.skill", stepInstruction))
+            add(WorkflowStepSpec("dependent", "large.workflow.skill", stepInstruction, listOf("source")))
+            repeat(19) { index ->
+                add(WorkflowStepSpec("extra-${index + 1}", "large.workflow.skill", stepInstruction))
+            }
+        }
+        val workflow = WorkflowOrchestrator(
+            taskOrchestrator = TaskOrchestrator(registry),
+            skillRegistry = registry,
+            profiles = emptyList()
+        )
+
+        val result = workflow.execute(
+            plan = WorkflowPlan("workflow-large-context", "Large workflow context", steps),
+            sensitivity = DataSensitivity.PUBLIC,
+            ownerCommandContext = ownerContext
+        )
+
+        assertEquals(21, result.steps.size)
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertTrue(requireNotNull(result.steps.first { it.stepId == "source" }.taskResult?.output).length > 16_000)
+        val prompt = requireNotNull(dependentInstruction)
+        assertTrue(prompt.contains(ownerContext))
+        assertTrue(prompt.contains(sourceOutput))
+        assertTrue(prompt.contains(stepInstruction))
+        assertTrue(prompt.length > 40_000)
+    }
+
 }

@@ -75,13 +75,24 @@ object WorkflowPlanParser {
             if (step.dependsOn.distinct().size != step.dependsOn.size) return reject("Workflow step ${step.id} repeats a dependency.")
             if (step.dependsOn.any { it !in known || it == step.id }) return reject("Workflow step ${step.id} has an unknown or self dependency.")
         }
-        val ordered = mutableSetOf<String>()
-        val remaining = steps.toMutableList()
-        while (remaining.isNotEmpty()) {
-            val ready = remaining.filter { it.dependsOn.all { dep -> dep in ordered } }
-            if (ready.isEmpty()) return reject("Workflow dependency graph contains a cycle.")
-            ready.forEach { ordered += it.id; remaining.remove(it) }
+        val remainingDependencies = steps.associate { it.id to it.dependsOn.size }.toMutableMap()
+        val dependents = steps.associate { it.id to mutableListOf<String>() }
+        steps.forEach { step ->
+            step.dependsOn.forEach { dependency -> dependents.getValue(dependency).add(step.id) }
         }
+        val ready = java.util.ArrayDeque<String>()
+        steps.filter { remainingDependencies.getValue(it.id) == 0 }.forEach { ready.addLast(it.id) }
+        var orderedCount = 0
+        while (ready.isNotEmpty()) {
+            val completedId = ready.removeFirst()
+            orderedCount++
+            dependents.getValue(completedId).forEach { dependentId ->
+                val remaining = remainingDependencies.getValue(dependentId) - 1
+                remainingDependencies[dependentId] = remaining
+                if (remaining == 0) ready.addLast(dependentId)
+            }
+        }
+        if (orderedCount != steps.size) return reject("Workflow dependency graph contains a cycle.")
         return ParsedWorkflowPlan(visibleText = visible, plan = plan)
     }
 
