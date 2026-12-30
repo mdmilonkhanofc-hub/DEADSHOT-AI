@@ -1,11 +1,20 @@
 package com.deadshot.ai.core.brain
 
+import com.deadshot.ai.core.providers.ProviderFailureType
+import com.deadshot.ai.core.providers.ProviderRequestException
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+
 /**
  * One provider admission and selection boundary. Online providers are preferred for AUTO
  * requests; Local is the final permitted fallback. Privacy and group boundaries are never
  * widened by fallback.
  */
-class ModelRouter(providers: List<ModelProvider> = emptyList()) {
+class ModelRouter(
+    providers: List<ModelProvider> = emptyList(),
+    val performanceMetrics: ProviderRuntimeMetrics = ProviderRuntimeMetrics()
+) {
     @Volatile
     private var providers: List<ModelProvider> = providers.toList()
 
@@ -17,7 +26,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
         providers = next.toList()
     }
 
-    /** Returns the ready providers eligible for this exact group, modality and data scope. */
+    /** Returns ready providers ordered by Group affinity and observed runtime latency. */
     fun candidates(
         request: ModelRequest,
         purpose: ProviderPurpose = ProviderPurpose.PRIMARY
@@ -30,8 +39,6 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                     group in provider.supportedGroups)
         }
 
-        // A normal user request selects the primary provider assigned to its group.
-        // The review slot (Gemini 3) is reserved for explicit independent-review work.
         return eligible.sortedWith(
             compareBy<ModelProvider> {
                 when {
@@ -41,7 +48,10 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                     else -> 1
                 }
             }.thenBy {
-                (it as? GroupAwareModelProvider)?.routingPriority ?: 50
+                // Measured EWMA wins after a successful request. Unmeasured providers use
+                // their configured preference, so the assigned Gemini slot starts first.
+                performanceMetrics.latencyScore(it.id) ?: (1_000L +
+                    ((it as? GroupAwareModelProvider)?.routingPriority ?: 50) * 10L)
             }
         )
     }
@@ -60,7 +70,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
         provider: ModelProvider,
         purpose: ProviderPurpose
     ): Boolean {
-        if (!provider.isReady) return false
+        if (!provider.isReady || !performanceMetrics.isEligible(provider.id)) return false
         if (request.image != null && !provider.supportsImages) return false
         if (provider is GroupAwareModelProvider) {
             if (request.group != null && request.group !in provider.supportedGroups) return false
@@ -78,6 +88,31 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
             DataSensitivity.CONFIDENTIAL -> provider.isLocal
         }
     }
+
+    fun recordSuccess(providerId: String, elapsedMillis: Long) {
+        performanceMetrics.recordSuccess(providerId, elapsedMillis)
+    }
+
+    fun recordFailure(providerId: String, failure: Throwable) {
+        val typed = failure as? ProviderRequestException
+        val type = typed?.type ?: when (failure) {
+            is SocketTimeoutException, is UnknownHostException, is IOException ->
+                ProviderFailureType.TRANSIENT_NETWORK
+            else -> ProviderFailureType.UNKNOWN
+        }
+        performanceMetrics.recordFailure(
+            providerId = providerId,
+            type = type,
+            reason = failure.message ?: failure.javaClass.simpleName,
+            retryAfterMillis = typed?.retryAfterMillis
+        )
+    }
+
+    fun providerHealthSnapshots(): List<ProviderHealthSnapshot> =
+        performanceMetrics.snapshots(configuredProviderIds())
+
+    /** Called after the owner replaces credentials or fixes a provider's external policy. */
+    fun resetProviderHealth(providerId: String) = performanceMetrics.reset(providerId)
 
     fun route(request: ModelRequest): ModelRouteResult =
         candidates(request).firstOrNull()?.let { ModelRouteResult.Available(it) }
@@ -99,13 +134,19 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                 "No local model is loaded. Cloud inference is not used because Local-only mode was requested."
             snapshot.none { it.isReady } ->
                 "No AI provider is configured and ready. Add a provider key and explicitly enable its slot in Settings."
+            snapshot.filter { it.isReady }.all { !performanceMetrics.isEligible(it.id) } ->
+                "All otherwise-ready providers are in cooldown or blocked after a credential/policy failure."
             else ->
                 "No configured provider is permitted for this request's group, modality, or data sensitivity."
         }
     }
 
     fun configuredProviderIds(): List<String> = providers.map { it.id }
-    fun hasReadyProvider(): Boolean = providers.any { it.isReady }
-    fun hasReadyLocalProvider(): Boolean = providers.any { it.isLocal && it.isReady }
-    fun hasReadyOnlineProvider(): Boolean = providers.any { !it.isLocal && it.isReady }
+    fun hasReadyProvider(): Boolean = providers.any { it.isReady && performanceMetrics.isEligible(it.id) }
+    fun hasReadyLocalProvider(): Boolean = providers.any {
+        it.isLocal && it.isReady && performanceMetrics.isEligible(it.id)
+    }
+    fun hasReadyOnlineProvider(): Boolean = providers.any {
+        !it.isLocal && it.isReady && performanceMetrics.isEligible(it.id)
+    }
 }
