@@ -11,12 +11,14 @@ import java.security.MessageDigest
  * The reference is retained for later copyright review; it is not treated as legal clearance.
  */
 object CreatorSoundtrackManifestLoader {
+    internal fun hasConsistentStemLength(actualBytes: Long, declaredBytes: Long): Boolean =
+        actualBytes > 0L && actualBytes == declaredBytes
+
     private val SHA256 = Regex("^[a-fA-F0-9]{64}$")
     private val STEM_PATH = Regex("^generated/audio/audio-stems/[A-Za-z0-9._-]{1,100}\\.wav$")
     private val RIGHTS_REFERENCE = Regex("^(https?://\\S{8,450}|owner-created:[A-Za-z0-9._:/-]{3,450}|public-domain:[A-Za-z0-9._:/-]{3,450}|licensed-purchase:[A-Za-z0-9._:/-]{3,450})$")
     private const val MAX_MANIFEST_BYTES = 256 * 1024L
     private const val MAX_STEMS = 24
-    private const val MAX_STEM_BYTES = 1_073_741_824L
 
     fun loadOwnerApprovedStems(
         projectsRoot: File,
@@ -66,8 +68,8 @@ object CreatorSoundtrackManifestLoader {
             require(file.parentFile == stemDirectory && file.isFile && file.canRead()) {
                 "Soundtrack stem $id is missing or escaped the private stem directory."
             }
-            require(file.length() in 1..MAX_STEM_BYTES && file.length() == item.getLong("size_bytes")) {
-                "Soundtrack stem $id is empty, oversized or has changed size."
+            require(hasConsistentStemLength(file.length(), item.getLong("size_bytes"))) {
+                "Soundtrack stem $id is empty or has changed size."
             }
             val expectedHash = item.getString("sha256")
             require(SHA256.matches(expectedHash) && sha256(file).equals(expectedHash, ignoreCase = true)) {
