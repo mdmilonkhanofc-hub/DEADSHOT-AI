@@ -5294,6 +5294,12 @@ private fun UnifiedProviderControls(
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
             )
+            if (health?.totalInputTokens != null || health?.totalOutputTokens != null) {
+                Text(
+                    "Observed tokens · input ${health.totalInputTokens?.toString() ?: "unknown"} · output ${health.totalOutputTokens?.toString() ?: "unknown"}",
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
