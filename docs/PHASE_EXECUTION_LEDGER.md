@@ -142,6 +142,8 @@ The Board Room minutes field previously clipped user input with `take(4,000)`, w
 - Source read-back: completed against the Phase 3 working branch after the code/test commits.
 - `WorkflowOrchestrator.kt`: removed silent truncation of owner command context and rendered workflow prompts. Owner context over 8,000 characters now blocks before any dispatch; rendered prompts over 12,000 characters block the affected step rather than being truncated.
 - Expanded `WorkflowOrchestratorVerificationTest.kt` with no-dispatch coverage for oversized owner context and oversized dependency context.
+- `ApiKeyVault.kt`: serialized `put`, `remove`, `listProviderIds` and `getForAdapter` with a process-wide coroutine mutex, covering multiple vault instances. Replaced the shared predictable `.tmp` file with a unique temporary file and atomic rename cleanup.
+- Added `ApiKeyVaultInstrumentedTest.kt` to issue eight concurrent encrypted provider-key writes and verify that every key remains readable.
 - JVM tests: NOT RUN.
 - Gradle compile/debug APK: NOT RUN.
 - Android instrumentation/physical device: NOT RUN.
