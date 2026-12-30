@@ -97,7 +97,7 @@ class MasterBrain(
                 require(response.text.isNotBlank() && response.text.length <= MAX_SPECIALIST_RESPONSE_CHARS) {
                     "Provider response is empty or exceeds the safe output limit."
                 }
-                modelRouter.recordSuccess(provider.id, elapsedMillis(startedAt))
+                modelRouter.recordSuccess(provider.id, elapsedMillis(startedAt), response.inputTokens, response.outputTokens)
                 return Result.success(ModelResponse(response.text, provider.id))
             } catch (cancelled: CancellationException) {
                 throw cancelled
