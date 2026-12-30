@@ -16,8 +16,12 @@ class VoiceModeCommandTest {
     @Test
     fun parsesBanglaVoiceModeCommands() {
         assertEquals(false, VoiceModeCommand.parse("ভয়েস মোড বন্ধ করো"))
+        assertEquals(false, VoiceModeCommand.parse("ভয়েস মোড অফ"))
+        assertEquals(false, VoiceModeCommand.parse("ভয়েস মোড অফ করো"))
+        assertEquals(false, VoiceModeCommand.parse("টেক্সটে কনভারসেশন"))
         assertEquals(false, VoiceModeCommand.parse("শুধু টেক্সট"))
         assertEquals(true, VoiceModeCommand.parse("ভয়েস মোড চালু করো"))
+        assertEquals(true, VoiceModeCommand.parse("ভয়েস মোড অন"))
         assertEquals(true, VoiceModeCommand.parse("আবার ভয়েস চালু করো"))
     }
 
