@@ -150,7 +150,13 @@ class FrontendArchitectureContractTest(unittest.TestCase):
 
     def test_browser_webview_and_service_worker_use_dns_pinned_transport(self):
         self.assertIn("pinnedResourceLoader.intercept(request)", self.browser_controller)
-        self.assertIn("ServiceWorkerController.getInstance().setServiceWorkerClient", self.browser_controller)
+        self.assertIn("setServiceWorkerClient(object : ServiceWorkerClient()", self.browser_controller)
+        self.assertIn("serviceWorkerWebSettings.allowContentAccess = false", self.browser_controller)
+        self.assertIn("serviceWorkerWebSettings.allowFileAccess = false", self.browser_controller)
+        self.assertLess(
+            self.browser_controller.index("setServiceWorkerClient"),
+            self.browser_controller.index("fun attach(")
+        )
         self.assertNotIn("return if (allowed) null", self.browser_controller)
         self.assertIn("PinnedDnsSslSocketFactory(", self.browser_pinned_loader)
         self.assertIn("resolveAddresses(host)", self.browser_pinned_loader)
