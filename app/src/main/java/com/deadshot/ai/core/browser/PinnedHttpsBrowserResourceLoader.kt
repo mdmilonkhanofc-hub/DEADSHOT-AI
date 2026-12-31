@@ -104,7 +104,7 @@ internal class PinnedHttpsBrowserResourceLoader(
     private fun HttpsURLConnection.forwardSafeRequestHeaders(headers: Map<String, String>) {
         headers.forEach { (name, value) ->
             if (name.lowercase() in SAFE_REQUEST_HEADERS && value.length <= 4_096 &&
-                value.none { it == '\\r' || it == '\\n' }
+                value.none { it == '\r' || it == '\n' }
             ) {
                 setRequestProperty(name, value)
             }
@@ -127,7 +127,7 @@ internal class PinnedHttpsBrowserResourceLoader(
         connection.headerFields.forEach { (name, values) ->
             if (name != null && name.lowercase() in SAFE_RESPONSE_HEADERS && !values.isNullOrEmpty()) {
                 val value = values.joinToString(", ").take(8_192)
-                if (value.none { it == '\\r' || it == '\\n' }) headers[name] = value
+                if (value.none { it == '\r' || it == '\n' }) headers[name] = value
             }
         }
         headers["Cache-Control"] = "no-store"
@@ -234,7 +234,7 @@ internal object PinnedBrowserRequestPolicy {
 
     fun resolveRedirect(current: URI, location: String): URI {
         require(location.isNotBlank() && location.length <= 4_096 &&
-            location.none { it == '\\r' || it == '\\n' }
+            location.none { it == '\r' || it == '\n' }
         ) { "Redirect Location is invalid." }
         val resolved = current.resolve(location)
         require(resolved.scheme.equals("https", ignoreCase = true)) {
