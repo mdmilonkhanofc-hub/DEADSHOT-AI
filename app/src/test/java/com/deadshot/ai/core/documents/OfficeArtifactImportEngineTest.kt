@@ -176,7 +176,7 @@ class OfficeArtifactImportEngineTest {
         try {
             ZipOutputStream(FileOutputStream(archive)).use { zip ->
                 zip.putNextEntry(ZipEntry("word/document.xml"))
-                zip.write("<w:document xmlns:w=\\"urn:test\\"><w:body/></w:document>".toByteArray())
+                zip.write("""<w:document xmlns:w="urn:test"><w:body/></w:document>""".toByteArray())
                 zip.closeEntry()
             }
             assertThrows(java.io.InterruptedIOException::class.java) {
