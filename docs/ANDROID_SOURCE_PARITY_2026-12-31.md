@@ -7,6 +7,12 @@
 - Five-slot Gemini and reconstructed Android source additions: PR #18 head `335a337361a7b469aa3eb888c71a13bb8801661b`.
 - Their upstream source revisions and feature scope are recorded in `docs/FORWARD_EXT_MIGRATION.md` and `docs/GEMINI_FIVE_SLOT_FREE_TIER_SETUP_BN.md`.
 
+## Additional branch inventory
+
+PR #11, #12 and #9 were also compared by recursive Git tree. PR #12 and #9 introduce no additional tracked paths beyond the candidate tree; their differing blobs are older versions of files already present and are not allowed to replace the current main implementations.
+
+PR #11 has three additional paths. Its voice-assignment policy/test uses legacy character IDs (`agent.nexa`, etc.) that do not match the current catalog's reserved voice-profile IDs, while the active `CharacterVoicePolicy` and `AndroidSpeechOutput` already enforce stable per-profile voice locks and cross-profile uniqueness. Its `GeminiProviderConfiguration` only tracks a key-configured boolean in ordinary SharedPreferences; it does not store or encrypt the actual API key and is superseded by the current `GeminiConfigurationStore`, which uses Android Keystore authenticated encryption. Those unused legacy files are therefore not imported as active source.
+
 ## Reconciliation policy
 
 The integration is additive rather than a replacement of the current application. The source trees contain different implementations: 285 tracked files existed only on the target baseline, 372 files existed only on PR #17, and 81 shared paths contained different blobs. The integration retains every target-baseline file and keeps the target-baseline version of shared paths unless a specific change is explicitly reimplemented and verified. PR #18 contributes its unique paths not already present in either tree.
