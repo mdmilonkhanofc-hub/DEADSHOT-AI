@@ -75,6 +75,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.deadshot.ai.core.agent.OwnerAssistantCommandRouter
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiMode
@@ -230,7 +231,8 @@ class ChatViewModel(
     private val boardMeetingVerifier: BoardMeetingVerifier,
     private val speechOutput: AndroidSpeechOutput,
     private val voiceModeStore: VoiceModeStore? = null,
-    private val characterRegistry: CharacterRegistry? = null
+    private val characterRegistry: CharacterRegistry? = null,
+    private val ownerAssistantCommandRouter: OwnerAssistantCommandRouter? = null
 ) : ViewModel() {
     val messages: StateFlow<List<ChatMessage>> = chats.observeRecent().stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
@@ -1062,6 +1064,19 @@ class ChatViewModel(
                             " এটি শুধু communication style বদলায়; tool permission বা execution authority বদলায় না।",
                         "character-mode"
                     )
+                    motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
+                    return@launch
+                }
+
+                val ownerCommand = ownerAssistantCommandRouter?.handle(
+                    input = input,
+                    speakBoardTurns = voiceModeEnabled.value,
+                    speakAgentReplies = voiceModeEnabled.value
+                )
+                if (ownerCommand != null) {
+                    chats.add("assistant", ownerCommand.text, ownerCommand.source)
+                    if (!ownerCommand.voiceCompleted) speakIfVoiceEnabled(ownerCommand.text)
+                    mutableStreamingText.value = ""
                     motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
                     return@launch
                 }

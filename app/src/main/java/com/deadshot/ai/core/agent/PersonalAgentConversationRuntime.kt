@@ -27,7 +27,8 @@ data class PersonalAgentConversationReply(
 class PersonalAgentConversationRuntime(
     private val router: PersonalAgentCommandRouter,
     private val speech: AndroidSpeechOutput,
-    private val memory: EncryptedPersonalAgentMemoryStore
+    private val memory: EncryptedPersonalAgentMemoryStore,
+    private val directory: PersonalAgentCatalog.Directory? = null
 ) {
     private val mutexByAgent = java.util.concurrent.ConcurrentHashMap<String, Mutex>().apply {
         PersonalAgentCatalog.all.forEach { put(it.id, Mutex()) }
@@ -48,7 +49,7 @@ class PersonalAgentConversationRuntime(
     }
 
     fun setListening(agentId: String, listening: Boolean) {
-        if (PersonalAgentCatalog.find(agentId) == null) return
+        if ((directory?.findAgent(agentId) ?: PersonalAgentCatalog.find(agentId)) == null) return
         val next = if (listening) AgentPresenceState.LISTENING else AgentPresenceState.IDLE
         updatePresence(agentId, next)
     }
@@ -83,7 +84,7 @@ class PersonalAgentConversationRuntime(
         ownerText: String,
         speakReply: Boolean = true
     ): PersonalAgentConversationReply {
-        val profile = PersonalAgentCatalog.find(agentId)
+        val profile = directory?.findAgent(agentId) ?: PersonalAgentCatalog.find(agentId)
             ?: throw IllegalArgumentException("Unknown Personal Agent.")
         val clean = ownerText.trim()
         require(clean.isNotBlank() && clean.length <= MAX_TURN_CHARS) {

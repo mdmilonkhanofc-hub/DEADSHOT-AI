@@ -6,8 +6,14 @@ import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +23,11 @@ import kotlinx.coroutines.sync.withLock
 enum class AgentBoardroomStatus { IDLE, DISCUSSING, SUMMARIZING, COMPLETED, STOPPED, FAILED }
 
 enum class AgentBoardroomMode { NORMAL_ONLY, DARK_ONLY, MIXED }
+
+interface PersonalAgentBoardroomPersistence {
+    fun loadAll(): List<AgentBoardroomSession>
+    fun saveAll(sessions: List<AgentBoardroomSession>)
+}
 
 object AgentBoardroomRosterPolicy {
     fun defaultParticipantIds(mode: AgentBoardroomMode, profiles: List<PersonalAgentProfile> = PersonalAgentCatalog.all): List<String> =
@@ -99,17 +110,50 @@ data class AgentBoardroomSession(
 }
 
 /**
- * Six-seat, local-only Boardroom. Participants speak as their own Agent personas.
+ * Six-seat, owner-private Boardroom. Sessions and transcripts use encrypted local persistence.
  * A meeting is an advisory discussion; only an explicit owner command can start work.
  */
 class PersonalAgentBoardroomRuntime(
     private val brain: MasterBrain,
     private val speech: AndroidSpeechOutput,
+    private val persistence: PersonalAgentBoardroomPersistence? = null,
     private val registeredAgents: () -> List<PersonalAgentProfile> = { PersonalAgentCatalog.all }
 ) {
     private val mutex = Mutex()
-    private val mutableState = MutableStateFlow(AgentBoardroomSessionState())
+    private val historyLock = Any()
+    private val loadedSessions = persistence?.loadAll().orEmpty()
+    private val restoredSessions = loadedSessions.map { session ->
+        if (session.status == AgentBoardroomStatus.DISCUSSING ||
+            session.status == AgentBoardroomStatus.SUMMARIZING
+        ) {
+            session.copy(
+                status = AgentBoardroomStatus.STOPPED,
+                activeAgentId = null,
+                activeAgentState = null,
+                error = "Meeting was interrupted by process shutdown. It was not resumed automatically."
+            )
+        } else session
+    }
+    private val mutableHistory = MutableStateFlow(restoredSessions)
+    val sessionHistory: StateFlow<List<AgentBoardroomSession>> = mutableHistory.asStateFlow()
+    private val mutableState = MutableStateFlow(
+        AgentBoardroomSessionState(session = restoredSessions.lastOrNull())
+    )
     val state: StateFlow<AgentBoardroomSessionState> = mutableState.asStateFlow()
+
+    init {
+        if (restoredSessions != loadedSessions) persistence?.saveAll(restoredSessions)
+    }
+
+    private suspend fun persistSession(session: AgentBoardroomSession) {
+        withContext(NonCancellable + Dispatchers.IO) {
+            synchronized(historyLock) {
+                val updated = mutableHistory.value.filterNot { it.id == session.id } + session
+                persistence?.saveAll(updated)
+                mutableHistory.value = updated
+            }
+        }
+    }
     @Volatile private var stopRequested = false
     @Volatile private var activeMeetingJob: Job? = null
 
@@ -117,7 +161,8 @@ class PersonalAgentBoardroomRuntime(
         topic: String,
         participantIds: List<String>,
         mode: AgentBoardroomMode = AgentBoardroomMode.MIXED,
-        rounds: Int = 2
+        rounds: Int = 2,
+        speakTurns: Boolean = true
     ): AgentBoardroomSession = mutex.withLock {
         val cleanTopic = topic.trim()
         require(cleanTopic.isNotBlank() && cleanTopic.length <= 4_000) { "Boardroom topic is empty or too long." }
@@ -134,69 +179,87 @@ class PersonalAgentBoardroomRuntime(
         )
         mutableState.value = AgentBoardroomSessionState(session = session)
         try {
+            persistSession(session)
             for (round in 1..rounds) {
-                for (profile in participants) {
+                if (stopRequested) break
+                // Each member independently analyses the same previous-round context.
+                // Run at most three provider requests concurrently, then report in roster order.
+                val context = session.turns.takeLast(participants.size * 2).joinToString("\n\n") {
+                    it.agentName + ": " + it.statement
+                }
+                session = session.copy(activeAgentId = null, activeAgentState = AgentPresenceState.THINKING)
+                mutableState.value = AgentBoardroomSessionState(
+                    session = session,
+                    message = "Board members are analysing this round."
+                )
+                val generatedRound = coroutineScope {
+                    participants.chunked(3).flatMap { group ->
+                        group.map { profile ->
+                            async {
+                                val prompt = PersonalAgentPromptComposer.boardroom(
+                                    profile = profile,
+                                    topic = session.topic,
+                                    previousTurns = context,
+                                    round = round,
+                                    totalRounds = rounds
+                                )
+                                val generated = brain.generate(
+                                    ModelRequest(
+                                        prompt = prompt,
+                                        sensitivity = DataSensitivity.PERSONAL,
+                                        providerMode = ProviderMode.AUTO
+                                    )
+                                ).getOrThrow()
+                                profile to generated.text.trim()
+                            }
+                        }.awaitAll()
+                    }
+                }
+
+                for ((profile, statement) in generatedRound) {
                     if (stopRequested) break
+                    require(statement.isNotBlank()) {
+                        profile.displayName + " returned an empty Boardroom contribution."
+                    }
+                    val boundedStatement = statement.take(2_000)
                     session = session.copy(
                         activeAgentId = profile.id,
-                        activeAgentState = AgentPresenceState.THINKING
-                    )
-                    mutableState.value = AgentBoardroomSessionState(session = session)
-                    val context = session.turns.takeLast(participants.size * 2).joinToString("\n\n") {
-                        it.agentName + ": " + it.statement
-                    }
-                    val prompt = PersonalAgentPromptComposer.boardroom(
-                        profile = profile,
-                        topic = session.topic,
-                        previousTurns = context,
-                        round = round,
-                        totalRounds = rounds
-                    )
-                    val generated = brain.generate(
-                        ModelRequest(
-                            prompt = prompt,
-                            sensitivity = DataSensitivity.PERSONAL,
-                            providerMode = ProviderMode.AUTO
-                        )
-                    ).getOrThrow()
-                    if (stopRequested) break
-                    val statement = generated.text.trim().take(2_000)
-                    require(statement.isNotBlank()) { profile.displayName + " returned an empty Boardroom contribution." }
-                    session = session.copy(
+                        activeAgentState = AgentPresenceState.THINKING,
                         turns = session.turns + AgentBoardroomTurn(
                             index = session.turns.size + 1,
                             round = round,
                             agentId = profile.id,
                             agentName = profile.displayName,
-                            statement = statement,
+                            statement = boundedStatement,
                             voiceCharacterId = profile.voiceCharacterId,
                             voiceStarted = false
-                        ),
-                        activeAgentState = AgentPresenceState.THINKING
+                        )
                     )
                     mutableState.value = AgentBoardroomSessionState(session = session)
-                    // AndroidSpeechOutput exposes a single device-wide playback contract.
-                    // Update the meeting state before submitting the utterance; no unsupported callback.
-                    session = session.copy(activeAgentState = AgentPresenceState.SPEAKING)
-                    mutableState.value = AgentBoardroomSessionState(session = session)
-                    val voiceStarted = try {
-                        speech.speak(
-                            statement,
-                            languageTag = "bn-BD",
-                            characterId = profile.voiceCharacterId
-                        ).started
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        false
-                    }
-                    val completedTurns = session.turns.dropLast(1) + session.turns.last().copy(voiceStarted = voiceStarted)
+                    val voiceStarted = if (speakTurns) {
+                        session = session.copy(activeAgentState = AgentPresenceState.SPEAKING)
+                        mutableState.value = AgentBoardroomSessionState(session = session)
+                        try {
+                            speech.speak(
+                                boundedStatement,
+                                languageTag = "bn-BD",
+                                characterId = profile.voiceCharacterId
+                            ).started
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            false
+                        }
+                    } else false
+                    val completedTurns = session.turns.dropLast(1) +
+                        session.turns.last().copy(voiceStarted = voiceStarted)
                     session = session.copy(
                         turns = completedTurns,
                         activeAgentId = null,
                         activeAgentState = null
                     )
                     mutableState.value = AgentBoardroomSessionState(session = session)
+                    persistSession(session)
                 }
                 if (stopRequested) break
             }
@@ -235,6 +298,7 @@ class PersonalAgentBoardroomRuntime(
                     activeAgentState = null
                 )
             }
+            persistSession(session)
             mutableState.value = AgentBoardroomSessionState(session = session)
             session
         } catch (cancelled: CancellationException) {
@@ -245,6 +309,7 @@ class PersonalAgentBoardroomRuntime(
                 activeAgentState = null
             )
             mutableState.value = AgentBoardroomSessionState(session = session, message = "Boardroom stopped by cancellation.")
+            runCatching { persistSession(session) }
             throw cancelled
         } catch (failure: Exception) {
             speech.stop()
@@ -255,6 +320,7 @@ class PersonalAgentBoardroomRuntime(
                 activeAgentState = null
             )
             mutableState.value = AgentBoardroomSessionState(session = session, message = session.error)
+            runCatching { persistSession(session) }
             session
         } finally {
             if (activeMeetingJob === currentCoroutineContext()[Job]) activeMeetingJob = null

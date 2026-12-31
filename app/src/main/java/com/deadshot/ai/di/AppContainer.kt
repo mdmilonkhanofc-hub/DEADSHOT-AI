@@ -48,6 +48,8 @@ import com.deadshot.ai.core.agent.PersonalAgentCommandRouter
 import com.deadshot.ai.core.agent.PersonalAgentConversationRuntime
 import com.deadshot.ai.core.agent.PersonalAgentBoardroomRuntime
 import com.deadshot.ai.core.agent.EncryptedPersonalAgentMemoryStore
+import com.deadshot.ai.core.agent.EncryptedPersonalAgentBoardroomStore
+import com.deadshot.ai.core.agent.OwnerAssistantCommandRouter
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.DataSensitivity
@@ -305,6 +307,7 @@ class AppContainer(context: Context) {
     }
     private val chats = ChatRepository(database.messages())
     val personalAgentMemoryStore = EncryptedPersonalAgentMemoryStore(context.applicationContext)
+    val personalAgentBoardroomStore = EncryptedPersonalAgentBoardroomStore(context.applicationContext)
     private val notes = LocalNoteRepository(database.notes())
     val professionalSkillProfiles =
         ProfessionalSkillReadinessPolicy.applyAll(ProfessionalSkillCatalog.runtimeProfiles())
@@ -340,7 +343,8 @@ class AppContainer(context: Context) {
     val personalAgentDirectory = PersonalAgentCatalog.Directory(professionalSkillRegistry)
     val personalAgentBoardroomRuntime = PersonalAgentBoardroomRuntime(
         brain = masterBrain,
-        speech = speechOutput
+        speech = speechOutput,
+        persistence = personalAgentBoardroomStore
     ) { personalAgentDirectory.allAgents() }
     val dynamicSkillRegistry = DynamicSkillRegistry(context.applicationContext, professionalSkillRegistry)
     val dynamicAgentRegistry = DynamicAgentRegistry(
@@ -691,7 +695,14 @@ class AppContainer(context: Context) {
     val personalAgentConversationRuntime = PersonalAgentConversationRuntime(
         router = personalAgentCommandRouter,
         speech = speechOutput,
-        memory = personalAgentMemoryStore
+        memory = personalAgentMemoryStore,
+        directory = personalAgentDirectory
+    )
+    val ownerAssistantCommandRouter = OwnerAssistantCommandRouter(
+        directory = personalAgentDirectory,
+        conversations = personalAgentConversationRuntime,
+        boardroom = personalAgentBoardroomRuntime,
+        activeMode = { characterModeStore.mode.value }
     )
 
     private val execution = ExecutionController(
@@ -710,7 +721,8 @@ class AppContainer(context: Context) {
                 boardMeetingVerifier = boardMeetingVerifier,
                 speechOutput = speechOutput,
                 voiceModeStore = voiceModeStore,
-                characterRegistry = characterRegistry
+                characterRegistry = characterRegistry,
+                ownerAssistantCommandRouter = ownerAssistantCommandRouter
 )
     }
     val settingsFactory = factory {
@@ -778,28 +790,49 @@ class AppContainer(context: Context) {
                     )
                     confirmation
                 } else {
-                    val activeMode = characterModeStore.mode.value
-                    val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
-                    val answer = if (reply.requiresModel) {
-                        val screenContext = LiveScreenShareSession.assistantContext()
-                        commandDrivenWorkflowExecutor.handle(
-                            ownerCommand = transcription.text,
-                            screenContext = screenContext,
-                            sensitivity = DataSensitivity.PERSONAL,
-                            characterDirective = characterModeStore.personaDirective(),
-                            conversationHistory = conversationHistory
-                        ).text
-                    } else reply.text
-                    chats.add("assistant", answer, "voice-response")
-                    val profile = requireNotNull(characterRegistry.find(activeMode.characterId))
-                    speechOutput.speak(
-                        answer,
-                        languageTag = "bn-BD",
-                        characterId = activeMode.characterId,
-                        voiceProfileId = profile.voiceProfileId,
-                        speakerId = profile.speakerId
+                    val ownerCommand = ownerAssistantCommandRouter.handle(
+                        input = transcription.text,
+                        speakBoardTurns = true,
+                        speakAgentReplies = true
                     )
-                    answer
+                    if (ownerCommand != null) {
+                        chats.add("assistant", ownerCommand.text, ownerCommand.source)
+                        val activeMode = characterModeStore.mode.value
+                        val profile = requireNotNull(characterRegistry.find(activeMode.characterId))
+                        if (!ownerCommand.voiceCompleted) {
+                            speechOutput.speak(
+                                ownerCommand.text,
+                                languageTag = "bn-BD",
+                                characterId = activeMode.characterId,
+                                voiceProfileId = profile.voiceProfileId,
+                                speakerId = profile.speakerId
+                            )
+                        }
+                        ownerCommand.text
+                    } else {
+                        val activeMode = characterModeStore.mode.value
+                        val reply = execution.handle(transcription.text, connectivityMonitor.state.value)
+                        val answer = if (reply.requiresModel) {
+                            val screenContext = LiveScreenShareSession.assistantContext()
+                            commandDrivenWorkflowExecutor.handle(
+                                ownerCommand = transcription.text,
+                                screenContext = screenContext,
+                                sensitivity = DataSensitivity.PERSONAL,
+                                characterDirective = characterModeStore.personaDirective(),
+                                conversationHistory = conversationHistory
+                            ).text
+                        } else reply.text
+                        chats.add("assistant", answer, "voice-response")
+                        val profile = requireNotNull(characterRegistry.find(activeMode.characterId))
+                        speechOutput.speak(
+                            answer,
+                            languageTag = "bn-BD",
+                            characterId = activeMode.characterId,
+                            voiceProfileId = profile.voiceProfileId,
+                            speakerId = profile.speakerId
+                        )
+                        answer
+                    }
                 }
             }
         }
