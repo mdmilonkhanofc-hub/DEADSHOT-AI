@@ -46,7 +46,9 @@ class UnifiedProviderConfiguration(context: Context) {
     fun modelId(providerId: String): String {
         require(isKnownProvider(providerId)) { "Unknown provider slot." }
         val stored = preferences.getString(key(providerId, "model"), null)?.trim().orEmpty()
-        if (providerId == GROQ_ID) return stored
+        if (providerId == GROQ_ID) {
+            return stored.takeIf { it.isNotBlank() && GroqFreeTierModelPolicy.isAllowed(it) }.orEmpty()
+        }
         return stored.takeIf {
             it.isNotBlank() && GeminiFreeTierModelPolicy.isAllowed(it)
         }.orEmpty()
@@ -75,7 +77,9 @@ class UnifiedProviderConfiguration(context: Context) {
         require(normalized.length in 1..160 && MODEL_ID.matches(normalized)) {
             "Model ID contains unsupported characters or is too long."
         }
-        if (providerId != GROQ_ID) {
+        if (providerId == GROQ_ID) {
+            GroqFreeTierModelPolicy.requireAllowedModel(normalized)
+        } else {
             GeminiFreeTierModelPolicy.requireAllowedModel(normalized)
         }
         check(
