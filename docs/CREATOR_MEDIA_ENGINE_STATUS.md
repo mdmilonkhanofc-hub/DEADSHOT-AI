@@ -1,6 +1,6 @@
 # Documentary Workflow Backend Status
 
-Candidate: integration/deadshot-openultron-superpowers-2026-12-27 · PR #66 (Draft)  
+Candidate: integration/deadshot-openultron-superpowers-2026-12-27 · PR #66 (Draft)
 Status: backend workflow foundations produce owner-review outputs; there is no Content Studio screen or separate production destination.
 
 ## Working source adapters
