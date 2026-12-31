@@ -1,6 +1,6 @@
 # DEADSHOT AI — Real Skill Execution Contract
 
-**Status:** Required implementation contract; not a claim that all listed engines are already integrated.  
+**Status:** Required implementation contract; not a claim that all listed engines are already integrated.
 **Applies to:** Every backend skill exposed through the DEADSHOT Master Brain, skill registry, workflow planner or user-facing skill menu.
 
 ## 1. Product promise
@@ -114,27 +114,27 @@ Source-material retrieval may use internet only when the owner enables it. It is
 
 ### Scenario A — voiceover
 
-Input: an approved narration script.  
+Input: an approved narration script.
 Expected: actual WAV chunks and manifest, fixed primary narrator for the run, non-zero file size, correct language metadata and successful playback. Invalid/empty audio fails.
 
 ### Scenario B — motion graphics
 
-Input: validated scene specification, narration phrase timing and a style preset.  
+Input: validated scene specification, narration phrase timing and a style preset.
 Expected: actual rendered frames/video with legible typography, correct alpha/timing where applicable and a playable preview. A storyboard paragraph is not a rendered graphic.
 
 ### Scenario C — optional 3D
 
-Input: scene specification, asset references and camera path.  
+Input: scene specification, asset references and camera path.
 Expected: saved editable scene specification plus a rendered preview/video on a device that passes the module's capability benchmark. A generated scene description is not a 3D environment.
 
 ### Scenario D — sound design
 
-Input: narration stem, owner-imported or otherwise locally available licensed music and SFX.  
+Input: narration stem, owner-imported or otherwise locally available licensed music and SFX.
 Expected: separate stems, actual multitrack mix, measured loudness/peak, no clipping and sync check. A suggested music list is not a mix.
 
 ### Scenario E — final edit
 
-Input: validated shots, audio stems, graphics and an editable timeline.  
+Input: validated shots, audio stems, graphics and an editable timeline.
 Expected: owner preview, approval, 2K-or-lower final MP4, valid video/audio streams, duration and sync checks, QC report and delivery manifest.
 
 ### Scenario F — failure and recovery
