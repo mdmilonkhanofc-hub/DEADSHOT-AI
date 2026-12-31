@@ -105,6 +105,16 @@ set(USE_LIBSONIC OFF CACHE BOOL "" FORCE)
 set(USE_LIBPCAUDIO OFF CACHE BOOL "" FORCE)
 set(USE_SPEECHPLAYER OFF CACHE BOOL "" FORCE)
 set(BUILD_NVDA_ADDON OFF CACHE BOOL "" FORCE)
+
+# eSpeak NG generates phoneme data by executing its CLI during CMake build.
+# Android executables cannot run on the Linux CI host, so CI builds this same
+# pinned source revision as a host-native tool and supplies it as NATIVEBUILD.
+set(NATIVEBUILD "${CMAKE_CURRENT_LIST_DIR}/../../../../.ci/espeak-ng-host/src/espeak-ng"
+    CACHE FILEPATH "Host-native eSpeak NG data compiler" FORCE)
+if(CMAKE_CROSSCOMPILING AND NOT EXISTS "${NATIVEBUILD}")
+    message(FATAL_ERROR "Pinned host-native eSpeak NG compiler is missing: ${NATIVEBUILD}")
+endif()
+
 add_subdirectory("${ESPEAK_SRC}" "${CMAKE_CURRENT_BINARY_DIR}/build-espeak-ng" EXCLUDE_FROM_ALL)
 
 add_library(deadshot_espeak SHARED deadshot_espeak.c)
