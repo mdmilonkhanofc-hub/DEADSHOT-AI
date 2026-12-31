@@ -18,10 +18,10 @@ permissions:
   contents: read
 
 concurrency:
-  # Let the active verification finish. GitHub keeps at most one pending run
-  # per group, replacing older pending runs with the newest commit.
+  # A newer PR commit supersedes stale verification. Keep CI focused on the exact
+  # current source head instead of queueing an obsolete build behind a stale emulator.
   group: deadshot-android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   verify:
@@ -146,6 +146,7 @@ jobs:
       - name: Run API 30 navigation and accessibility smoke tests
         id: api30_instrumentation
         if: always() && steps.assemble_debug_apk.outcome == 'success'
+        timeout-minutes: 30
         uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: 30
