@@ -13,24 +13,117 @@ data class GeminiSlotDefinition(
     val group: BrainGroup,
     val purpose: String,
     val defaultModel: String,
+    /** Lowercase Interactions API thinking_level; applied only to this slot's default model. */
+    val defaultThinkingLevel: String,
+    val supportsImagesByDefault: Boolean = false
+)
+
+data class ProviderSlotSnapshot(
+    val id: String,
+    val enabled: Boolean,
+    val modelId: String,
+    val accountLabel: String,
+    val projectLabel: String,
+    val modelDiscovered: Boolean,
+    val allowPersonalData: Boolean,
+    val allowImageData: Boolean,
+    val spendPolicyAcknowledged: Boolean
+)
+
+class UnifiedProviderConfiguration(context: Context) {
+    private val preferences = context.applicationContext.getSharedPreferences(
+        "deadshot_unified_providers_v1", Context.MODE_PRIVATE
+    )
+
+    fun isEnabled(providerId: String): Boolean =
+        preferences.getBoolean(key(providerId, "enabled"), false)
+
+    fun setEnabled(providerId: String, enabled: Boolean) {
+        check(preferences.edit().putBoolean(key(providerId, "enabled"), enabled).commit()) {
+            "Could not save provider enabled state."
+        }
+    }
+
     /**
-     * Legacy optional labels retained only for migration compatibility.
-     * They are never required for a key, model discovery, provider enablement or routing.
+     * There is no runnable default model. A model is returned only after this
+     * credential has independently completed authenticated model discovery.
+     */
+    fun modelId(providerId: String): String {
+        require(isKnownProvider(providerId)) { "Unknown provider slot." }
+        val stored = preferences.getString(key(providerId, "model"), null)?.trim().orEmpty()
+        val allowed = if (providerId == GROQ_ID) {
+            GroqFreeTierModelPolicy.isAllowed(stored)
+        } else {
+            GeminiFreeTierModelPolicy.isAllowed(stored)
+        }
+        return stored.takeIf { it.isNotBlank() && allowed }.orEmpty()
+    }
+
+    fun hasDiscoveredModel(providerId: String): Boolean {
+        require(isKnownProvider(providerId)) { "Unknown provider slot." }
+        return preferences.getBoolean(key(providerId, "model_discovered"), false) &&
+            modelId(providerId).isNotBlank()
+    }
+
+    fun setModelId(providerId: String, modelId: String) {
+        require(isKnownProvider(providerId)) { "Unknown provider slot." }
+        val normalized = modelId.trim()
+        require(normalized.length in 1..160 && MODEL_ID.matches(normalized)) {
+            "Model ID contains unsupported characters or is too long."
+        }
+        if (providerId == GROQ_ID) {
+            GroqFreeTierModelPolicy.requireAllowedModel(normalized)
+        } else {
+            GeminiFreeTierModelPolicy.requireAllowedModel(normalized)
+        }
+        check(
+            preferences.edit()
+                .putString(key(providerId, "model"), normalized)
+                .putBoolean(key(providerId, "model_discovered"), true)
+                .commit()
+        ) { "Could not save provider model discovery." }
+    }
+
+    /** A new key or failed discovery invalidates the old model and disables its route. */
+    fun clearModelId(providerId: String) {
+        require(isKnownProvider(providerId)) { "Unknown provider slot." }
+        check(
+            preferences.edit()
+                .remove(key(providerId, "model"))
+                .putBoolean(key(providerId, "model_discovered"), false)
+                .putBoolean(key(providerId, "enabled"), false)
+                .commit()
+        ) { "Could not clear stale provider model discovery." }
+    }
+
+    fun accountLabel(providerId: String): String =
+        preferences.getString(key(providerId, "account"), "").orEmpty()
+
+    fun setAccountLabel(providerId: String, value: String) {
+        setBoundedLabel(providerId, "account", value)
+    }
+
+    fun projectLabel(providerId: String): String =
+        preferences.getString(key(providerId, "project"), "").orEmpty()
+
+    fun setProjectLabel(providerId: String, value: String) {
+        setBoundedLabel(providerId, "project", value)
+    }
+
+    /**
+     * Legacy labels remain optional migration metadata only. They do not participate
+     * in authentication, model discovery, slot readiness or provider routing.
      */
     fun setGeminiIdentityLabels(providerId: String, account: String, project: String) {
         require(GEMINI_SLOTS.any { it.id == providerId }) { "Unknown Gemini slot." }
-        setBoundedLabel(providerId, "account", account)
-        setBoundedLabel(providerId, "project", project)
+        setAccountLabel(providerId, account)
+        setProjectLabel(providerId, project)
     }
 
+    /** Compatibility method: no account/project labels are required by the six-key setup. */
     fun validateGeminiIdentity(providerId: String) {
-        // Retained for migration compatibility. Gemini setup now requires only an API key
-        // and a successful per-key model catalogue discovery; labels are never required.
         require(GEMINI_SLOTS.any { it.id == providerId }) { "Unknown Gemini slot." }
     }
-
-    private fun normalizeIdentityLabel(value: String): String =
-        value.trim().lowercase().replace(Regex("\\s+"), " ")
 
     /**
      * Owner-approved sharing policy: ordinary conversation and project context may be sent
