@@ -91,7 +91,7 @@ class DeadshotKeywordGenerationTests(unittest.TestCase):
             def fake_download(destination):
                 self._create_pinned_test_archive(destination)
 
-            with patch.dict("sys.modules", {"sentencepiece": fake_sentencepiece}), \\
+            with patch.dict("sys.modules", {"sentencepiece": fake_sentencepiece}), \
                  patch.object(generator, "download_pinned_archive", side_effect=fake_download):
                 result = generator.generate(app_module)
 
