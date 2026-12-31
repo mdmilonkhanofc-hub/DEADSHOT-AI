@@ -8,7 +8,7 @@ import org.junit.Test
 
 class PersonalAgentBackendCoverageTest {
     @Test fun connectorCapabilitiesHaveRealDomainScopedMcpEngines() {
-        assertEquals(14, PersonalAgentSkillProfiles.connectorBindings.size)
+        assertEquals(15, PersonalAgentSkillProfiles.connectorBindings.size)
         PersonalAgentSkillProfiles.connectorBindings.forEach { binding ->
             assertEquals(
                 SkillReadiness.ENGINE_REQUIRES_CONNECTOR_SETUP,
@@ -41,12 +41,27 @@ class PersonalAgentBackendCoverageTest {
             "software_testing_planner",
             "devops_delivery_planner",
             "authorized_security_testing_planner",
-            "network_security_assessment_planner"
+            "network_security_assessment_planner",
+            "wordpress_cms_backend"
         )))
         assertFalse(PersonalAgentSkillProfiles.connectorBindings
             .first { it.profile.id == "social_audience_insights_planner" }.requiresOwnerApproval)
         assertFalse(PersonalAgentSkillProfiles.connectorBindings
             .first { it.profile.id == "social_trend_monitoring_planner" }.requiresOwnerApproval)
+    }
+
+    @Test fun wordPressCmsIsBackendOnlyDomainScopedAndApprovalGated() {
+        val binding = PersonalAgentSkillProfiles.connectorBindings
+            .single { it.profile.id == "wordpress_cms_backend" }
+        assertTrue(binding.allows("wordpress_posts_list"))
+        assertTrue(binding.allows("wp_pages_update"))
+        assertFalse(binding.allows("github_repository_commit"))
+        assertFalse(binding.allows("send_sms"))
+        assertTrue(binding.requiresOwnerApproval)
+        assertEquals(
+            SkillReadiness.ENGINE_REQUIRES_CONNECTOR_SETUP,
+            ProfessionalSkillReadinessPolicy.apply(binding.profile).readiness
+        )
     }
 
     @Test fun scheduleAndDataAnalysisProfilesDeclareTheirNativeEngines() {

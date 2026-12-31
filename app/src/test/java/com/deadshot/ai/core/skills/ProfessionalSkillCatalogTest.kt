@@ -13,7 +13,7 @@ class ProfessionalSkillCatalogTest {
 
     @Test fun profilesAreUniqueAndNotMisreportedAsLiveSkills() {
         val profiles = ProfessionalSkillCatalog.all()
-        assertEquals(43, profiles.size)
+        assertEquals(44, profiles.size)
         assertEquals(profiles.size, profiles.map { it.id }.toSet().size)
         assertTrue(profiles.any { it.id == "creator_timeline_editor" })
         assertTrue(profiles.all { it.readiness == SkillReadiness.SPECIFIED_ONLY })
@@ -32,11 +32,11 @@ class ProfessionalSkillCatalogTest {
         assertTrue(integrated.intersect(connector).isEmpty())
         assertTrue(integrated.intersect(textOnly).isEmpty())
         assertTrue(connector.intersect(textOnly).isEmpty())
-        assertEquals(43, (integrated + connector + textOnly).size)
+        assertEquals(44, (integrated + connector + textOnly).size)
         assertEquals(ProfessionalSkillCatalog.ids().toSet(), integrated + connector + textOnly)
         val runtime = ProfessionalSkillReadinessPolicy.applyAll()
         assertEquals(26, runtime.count { it.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED })
-        assertEquals(14, runtime.count { it.readiness == SkillReadiness.ENGINE_REQUIRES_CONNECTOR_SETUP })
+        assertEquals(15, runtime.count { it.readiness == SkillReadiness.ENGINE_REQUIRES_CONNECTOR_SETUP })
         assertEquals(3, runtime.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
 
@@ -48,8 +48,8 @@ class ProfessionalSkillCatalogTest {
         cards.mapNotNull { it.backendSkillId }.forEach { id ->
             assertNotNull("Missing professional profile: " + id, ProfessionalSkillCatalog.find(id))
         }
-        assertEquals(16, PersonalAgentSkillProfiles.all.size)
-        assertEquals(14, PersonalAgentSkillProfiles.connectorBindings.size)
+        assertEquals(17, PersonalAgentSkillProfiles.all.size)
+        assertEquals(15, PersonalAgentSkillProfiles.connectorBindings.size)
         assertTrue(PersonalAgentSkillProfiles.connectorBindings.all {
             ProfessionalSkillReadinessPolicy.apply(it.profile).readiness ==
                 SkillReadiness.ENGINE_REQUIRES_CONNECTOR_SETUP

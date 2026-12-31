@@ -521,7 +521,8 @@ object ProfessionalSkillReadinessPolicy {
         "social_trend_monitoring_planner", "full_stack_engineering_planner",
         "android_application_engineering_planner", "web_backend_engineering_planner",
         "software_testing_planner", "devops_delivery_planner",
-        "authorized_security_testing_planner", "network_security_assessment_planner"
+        "authorized_security_testing_planner", "network_security_assessment_planner",
+        "wordpress_cms_backend"
     )
 
     val modelAssistedTextOnlyIds: Set<String> = setOf(
