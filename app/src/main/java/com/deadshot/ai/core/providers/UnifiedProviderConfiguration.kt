@@ -24,6 +24,7 @@ data class ProviderSlotSnapshot(
     val modelId: String,
     val accountLabel: String,
     val projectLabel: String,
+    val modelDiscovered: Boolean,
     val allowPersonalData: Boolean,
     val allowImageData: Boolean,
     val spendPolicyAcknowledged: Boolean
@@ -191,6 +192,7 @@ class UnifiedProviderConfiguration(context: Context) {
         modelId = modelId(providerId),
         accountLabel = accountLabel(providerId),
         projectLabel = projectLabel(providerId),
+        modelDiscovered = hasDiscoveredModel(providerId),
         allowPersonalData = allowsPersonalData(providerId),
         allowImageData = allowsImageData(providerId),
         spendPolicyAcknowledged = hasSpendPolicyAcknowledgement(providerId)
