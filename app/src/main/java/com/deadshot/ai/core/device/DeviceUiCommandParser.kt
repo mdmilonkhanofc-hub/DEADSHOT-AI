@@ -78,10 +78,10 @@ object DeviceUiCommandParser {
     }
 
     private val DIAL_NUMBER = Regex(
-        """^(?:deadshot|ডেডশট)[, ]+(?:dial number|open dialer for|নম্বর ডায়াল করো|নম্বর ডায়াল করো|ডায়ালার খোলো|ডায়ালার খোলো)\\s+([+0-9*#(). -]{3,32})$"""
+        """^(?:deadshot|ডেডশট)[, ]+(?:dial number|open dialer for|নম্বর ডায়াল করো|নম্বর ডায়াল করো|ডায়ালার খোলো|ডায়ালার খোলো)\s+([+0-9*#(). -]{3,32})$"""
     )
     private val COMPOSE_SMS = Regex(
-        """(?is)^(?:deadshot|ডেডশট)[, ]+(?:compose sms to|sms লিখো|এসএমএস লিখো)\\s+([+0-9*#(). -]{3,32})\\s+(?:message|বার্তা)\\s*[:：]\\s*(.{1,500})$"""
+        """(?is)^(?:deadshot|ডেডশট)[, ]+(?:compose sms to|sms লিখো|এসএমএস লিখো)\s+([+0-9*#(). -]{3,32})\s+(?:message|বার্তা)\s*[:：]\s*(.{1,500})$"""
     )
 
     private fun normalize(value: String): String = value
