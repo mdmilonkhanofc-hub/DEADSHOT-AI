@@ -238,8 +238,12 @@ jobs:
       - name: Summarize Android emulator test failures
         if: always()
         shell: bash
+        env:
+          ASSEMBLE_OUTCOME: ${{ steps.assemble_debug_apk.outcome }}
+          API30_OUTCOME: ${{ steps.api30_instrumentation.outcome }}
         run: |
           python3 - <<'PY'
+          import os
           from pathlib import Path
           import xml.etree.ElementTree as ET
 
@@ -254,7 +258,16 @@ jobs:
               for report in root.rglob("*.xml")
           })
           if not reports:
-              raise SystemExit("API 30 instrumentation produced no XML test reports; verification cannot pass.")
+              api30_outcome = os.environ.get("API30_OUTCOME", "unknown")
+              assemble_outcome = os.environ.get("ASSEMBLE_OUTCOME", "unknown")
+              if api30_outcome != "success":
+                  print(
+                      "No API 30 XML report exists because instrumentation did not "
+                      f"complete successfully (assemble={assemble_outcome}, API30={api30_outcome}). "
+                      "The originating build/emulator step retains the failure status."
+                  )
+                  raise SystemExit(0)
+              raise SystemExit("API 30 instrumentation reported success but produced no XML test reports.")
           failures = 0
           for report in reports:
               try:
