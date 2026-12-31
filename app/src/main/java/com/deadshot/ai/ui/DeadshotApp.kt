@@ -3031,11 +3031,10 @@ private fun SystemDashboardCard(
                         )
                         DashboardPhaseRow(
                             "04 · Master Brain and providers",
-                            "Local model: ${if (providers.localModelInstalled) "installed" else "not installed"} / ${if (providers.localModelLoaded) "loaded" else "not loaded"} · OpenRouter: ${if (providers.openRouterEnabled) "enabled" else "disabled"} · API key: ${if ("openrouter" in providers.saved) "saved in encrypted vault" else "not saved"} · available account models: ${providers.openRouterStatus?.models?.size?.toString() ?: "not checked"} · selected model: ${providers.openRouterStatus?.selectedModel ?: "not selected"} · network: ${network.name}",
+                            "Local model: ${if (providers.localModelInstalled) "installed" else "not installed"} / ${if (providers.localModelLoaded) "loaded" else "not loaded"} · Free-tier online slots: ${providers.unifiedProviderSlots.count { it.enabled && it.modelDiscovered }}/6 active · network: ${network.name}",
                             when {
                                 readiness.localModelReady -> "Local inference available"
-                                providers.openRouterStatus?.ready == true -> "OpenRouter account model route available"
-                                providers.openRouterChecking -> "Checking account models"
+                                providers.unifiedProviderSlots.any { it.enabled && it.modelDiscovered } -> "Configured free-tier online slot available"
                                 else -> "No eligible model route"
                             },
                             DashboardPhaseState.PARTIAL

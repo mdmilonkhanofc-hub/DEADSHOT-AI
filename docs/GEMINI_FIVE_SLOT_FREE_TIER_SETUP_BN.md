@@ -1,43 +1,55 @@
-# DEADSHOT AI — Gemini Five-Slot Provider Configuration
+# DEADSHOT AI — Gemini Five-Slot Free-Tier Provider Configuration
 
-**Applies to:** DEADSHOT AI Android provider pool  
+**Applies to:** DEADSHOT AI Android online provider pool  
 **Reviewed:** 31 December 2026  
-**Status:** Five credential slots are represented in source. Live project access and physical-device behaviour still require owner verification.
+**Implementation contract:** exactly five independent Gemini credential slots and one separate Groq slot. This document covers only the Gemini five-slot side.
 
 ## Credential and slot model
 
-DEADSHOT AI keeps one Gemini provider family with five independent slot identities. Each slot has its own encrypted API-key entry in the Android Keystore-backed vault, model selection and routing identity. Keys are entered by the owner inside the app; they must never be committed to source, GitHub issues, CI logs, prompts or build artifacts.
+Each Gemini slot has a stable ID, independent encrypted API-key entry, independent selected model, and independent model-discovery result. The owner adds, tests, replaces or removes each key separately in the app. A duplicate model ID may be selected in more than one slot.
 
-The five slots are not five quota pools by themselves. Google applies quota at the project level, so keys associated with the same Google Cloud project share that project's available quota. A slot label is owner-supplied metadata, not verified proof of the Google account or project behind a key.
+A slot is not a separate quota pool. Google enforces Gemini API limits at the Google Cloud project level: keys associated with the same project share that project's quota. The app does not infer a different project or account from a slot label and does not rotate sibling keys to evade 403 or 429 responses.
 
-## Model lifecycle and billing
+The online credential contract is exactly:
+- Gemini Key 1 through Gemini Key 5.
+- One separate Groq Free Plan key, configured by the Groq provider.
+- No OpenRouter provider slot, no paid-provider fallback and no automatic provider switching.
 
-Model availability, free/paid eligibility, quota, rate limits and billing are controlled by Google and by the selected project. DEADSHOT AI must display the selected model identity and must not silently switch to a different model or provider after a model-access, billing or quota error. It must not rotate sibling keys to evade a 403 or 429 response.
+Legacy OpenRouter credentials may remain encrypted in an old vault solely for reversible migration, but they are not an online route and are not displayed as a configured provider slot.
 
-The default reasoning slot now selects gemini-4-carbon directly. Google deprecated gemini-4-argon effective 15 December 2026 and routes requests using that deprecated ID to Carbon. Keeping the retired alias in configuration obscures the model actually serving the request and can obscure the applicable access tier or rate. Existing saved Argon selections are migrated to the explicit Carbon model ID when the slot configuration is read.
+## Model discovery and Free Tier policy
 
-Carbon access and billing eligibility must be checked in the owner's Google AI Studio / Cloud project. No billing account is enabled or changed by this application. If a model is unavailable to the configured project, show the provider's sanitised error and let the owner select another model explicitly.
+The current reviewed Gemini Free Tier allowlist is:
+- `gemini-3.5-flash-lite` — preferred default.
+- `gemini-3.1-flash-lite` — secondary eligible model.
+
+The code starts each new Gemini slot on `gemini-3.5-flash-lite`. Discovery calls the authenticated Gemini `GET /v1beta/models` catalogue for that slot's own key, filters to the reviewed model IDs, and requires `generateContent` to be advertised. It never silently chooses an arbitrary listed model.
+
+The UI action **Test key & find models** is a catalogue/authentication test. It does not send a generation prompt and does not prove that a generation request is permitted, that the project is eligible for Free Tier, or that quota is available. A separate owner-authorised inference is required for runtime acceptance.
+
+Free Tier access is controlled by Google's current account/project eligibility, model availability and quotas. Some accounts/projects can be restricted even when model metadata can be listed. The app does not enable billing, does not select paid-only models, does not use paid tools/grounding as an implicit fallback, and does not retry a denied request with a different model or provider. A change to Google's free-model registry must be reviewed and tested before changing the allowlist.
 
 ## Request and credential handling
 
-The Interactions API adapter uses the /v1beta/interactions REST route, sends the API key in the x-goog-api-key header, and sends store=false for stateless requests. Never put a credential in a URL or query parameter. Sanitise provider errors and do not log request headers, credentials or full confidential prompts.
+The Gemini Interactions API adapter sends the key in the `x-goog-api-key` request header, not a URL or query parameter, and uses `store=false` for stateless requests. Credentials must never be committed to source, issues, CI logs, prompts or build artifacts. Provider errors are sanitised; full request headers and confidential prompts are not logged.
 
-A connection test is successful only after a real model inference returns non-empty output; local key presence or a model-list response is not proof that generation works. A real inference consumes project quota and may incur charges according to the provider's current project/model tier. The owner must be able to see which slot and model are being tested before the request is sent.
+A successful catalogue test is reported separately from successful inference. Real generation consumes the selected project's model quota; eligibility and billing remain provider-controlled. Before sending a test inference, the owner must see the slot and exact model ID.
 
 ## Failure behaviour
 
-- 401: report the selected credential/authentication failure; do not try another slot silently.
-- 403: report project, model, API restriction or eligibility denial; do not enable billing automatically.
-- 429 / RESOURCE_EXHAUSTED: report project/model quota exhaustion; do not rotate sibling keys or projects.
-- 5xx / network failure: report transient provider/network failure. Any retry must be bounded and must keep the same model and slot.
-- Missing credential or disabled slot: do not send a request.
+- **401:** report the selected key's authentication failure; do not try another key silently.
+- **403:** report API/model/project eligibility or access denial; do not activate billing or rotate keys.
+- **429 / RESOURCE_EXHAUSTED:** report quota exhaustion and provider reset guidance when supplied; do not rotate sibling keys.
+- **5xx / network failure:** report a transient failure; any retry is bounded and keeps the same slot/model.
+- **Missing key, disabled slot or unapproved model:** do not send a request.
 
 ## Acceptance evidence
 
-Before calling the Gemini integration accepted, verify five-slot save/replace/remove isolation, encrypted-at-rest storage, per-slot model identity, request header/path/body, error mapping, absence of silent key/model/provider rotation, and a real owner-authorised inference. Device acceptance must be recorded separately from source presence or a successful compile.
+Acceptance requires five-slot save/replace/remove isolation; encryption at rest; per-slot discovery/model selection; duplicate model selection; request header/path/body validation; error mapping; no sibling-key/model/provider rotation; confirmation that paid models and paid fallback are blocked; a real owner-authorised inference using a Free Tier-eligible project; and physical Android-device verification. Source presence or model-catalogue discovery alone is not acceptance.
 
 ## Official references
 
-- https://ai.google.dev/gemini-api/docs/interactions
-- https://ai.google.dev/gemini-api/docs/rate-limits
-- https://discuss.ai.google.dev/t/please-keep-gemini-argon-available/212017
+- Gemini API models: https://ai.google.dev/gemini-api/docs/models
+- Gemini API rate limits: https://ai.google.dev/gemini-api/docs/rate-limits
+- Gemini API Interactions: https://ai.google.dev/gemini-api/docs/interactions
+- Gemini model lifecycle: https://ai.google.dev/gemini-api/docs/deprecations
