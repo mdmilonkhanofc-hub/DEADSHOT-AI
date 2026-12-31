@@ -42,6 +42,25 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("ownerAssistantCommandRouter?.handle(", self.app)
         self.assertIn("fun send(text: String)", self.app)
 
+    def test_only_chat_history_settings_are_permanent_primary_destinations(self):
+        self.assertIn("Destination.CHAT to Icons.Default.Chat", self.app)
+        self.assertIn("Destination.HISTORY to Icons.Default.History", self.app)
+        self.assertIn("Destination.SETTINGS to Icons.Default.Settings", self.app)
+        self.assertNotIn('"WORKSPACES"', self.app)
+
+    def test_contextual_surface_opens_are_owner_requested_from_chat(self):
+        self.assertIn("ContextualSurfaceCommandParser.parse(input)", self.app)
+        self.assertIn("contextualSurfaceChannel.trySend(requestedSurface.name)", self.app)
+        self.assertIn("contextualSurfaceRequests.collect", self.app)
+
+    def test_system_dashboard_reads_real_device_resources_without_identity_ids(self):
+        self.assertIn("DeviceProfileReader.read(context)", self.app)
+        self.assertIn('testTag("device-diagnostics-card")', self.app)
+        self.assertIn('"Available RAM"', self.app)
+        self.assertIn('"Available internal storage"', self.app)
+        self.assertNotIn("getImei(", self.app)
+        self.assertNotIn("ANDROID_ID", self.app)
+
     def test_provider_catalog_has_five_gemini_slots_and_one_groq_slot(self):
         self.assertIn("GEMINI_SLOTS.map { slot ->", self.app)
         self.assertIn("UnifiedProviderConfiguration.GROQ_ID", self.app)
