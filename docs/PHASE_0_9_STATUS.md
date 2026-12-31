@@ -1,69 +1,93 @@
 # DEADSHOT AI — Phase 0–9 Execution Status
 
-**Canonical phase plan:** docs/FRONTEND_BACKEND_PHASE_PLAN_BN.md  
-**Canonical Master Plan:** DEADSHOT_AI_ADVANCED_MASTER_PLAN_BN_v3_3.md  
-**Audit baseline:** main / a2169ad045abed2c5130b9c620723e9fe9109f90  
-**Active integration candidate:** PR #24 / implementation/deadshot-nine-workspaces-six-key-free-models-2026-12-31  
+**Canonical plan:** `docs/FRONTEND_BACKEND_PHASE_PLAN_BN.md`  
+**Canonical master-plan reference:** `DEADSHOT_AI_ADVANCED_MASTER_PLAN_BN_v3_3.md` (not found in the audited Main tree; owner/source archive required for exact v3.3 reconciliation)  
+**Main audit baseline:** `a2169ad045abed2c5130b9c620723e9fe9109f90`  
+**UI/provider integration candidate:** PR #24 / `implementation/deadshot-nine-workspaces-six-key-free-models-2026-12-31`  
+**Phase closeout branch:** `implementation/phase-0-9-closeout-2026-12-31`  
 **Status date:** 31 December 2026  
-**Accepted phases:** 0/10 — no phase is accepted yet.
+**Accepted phases:** **0/10** — no phase has commit-bound acceptance evidence yet.
 
-## Status register
+## Status vocabulary
 
-| Phase | Scope | Source state from current audit | Acceptance state | Main blockers |
+- SOURCE PRESENT: related code exists; behavior has not yet passed its complete acceptance gate.
+- IMPLEMENTED: the relevant production path has been changed; exact-head tests/review may still be pending.
+- PARTIAL: one or more mandatory capabilities or production call sites remain missing.
+- EXTERNAL SETUP: requires owner credentials, provider account, OAuth grants, MCP server or permissions.
+- BLOCKED: cannot be accepted without owner/device/signing/provider or independent-review evidence.
+- ACCEPTED: only after the exact commit, required passing tests, reviewer, evidence URI and timestamp are attached.
+
+## Phase status
+
+| Phase | Scope | Current implementation state | Acceptance state | Remaining gates |
 |---:|---|---|---|---|
-| 0 | Truth, Inventory & Architecture Lock | Current main tree, branch/PR inventory, target device baseline, canonical v3.3 plan and source counts read; 0-based plan, acceptance checks and contextual-navigation contract added in PR #24 | IN_PROGRESS — NOT ACCEPTED | legacy source/license comparison, full Release Scope Register, exact phone diagnostics, live free-tier/provider-region review, ADR review and requirement→code/test traceability |
-| 1 | Android Foundation & Product Shell | Android/Compose app, Gradle project, DI, Room/Keystore stores and Chat/History/Settings surfaces exist in source | SOURCE PRESENT — NOT ACCEPTED | clean exact-head build, architecture-boundary review, migrations and real navigation/accessibility tests |
-| 2 | Motion & Presentation | Shared MotionRuntime, Orb, typed motion events and thermal/Power Saver scaling exist in source | SOURCE PRESENT — NOT ACCEPTED | complete Skill Motion Auto-Provisioner contract, sample-skill auto-bind proof, visual regression, accessibility and X6812 frame-pacing tests |
-| 3 | Voice & Realtime Perception | Audio capture, wake/VAD/ASR/TTS, voice-mode state and offline packs exist in source | SOURCE PRESENT — NOT ACCEPTED | fresh-install offline Bangla test, actual Bangla voice inventory/timbre checks, barge-in, permission and lifecycle acceptance on X6812 |
-| 4 | Master Brain & Memory | MasterBrain/ModelRouter, local Qwen adapter, Gemini/Groq adapters, encrypted memory and context code exist | SOURCE PRESENT — NOT ACCEPTED | exact provider/free quota review, zero-paid-spend proof, production routing/failover wiring, provider swap, memory/RAG grounding and target RAM/thermal benchmarks |
-| 5 | Unified Execution, Skills & Proof | mission/workflow/Board/agent/evidence components and role/skill mappings exist | PARTIAL SOURCE — NOT ACCEPTED | mandatory-skill completion, 20 catalogue-only Personal Agent capabilities, worker DAG production call sites, independent review call sites, evidence/recovery and long-session tests |
-| 6 | Connectors, Git, Browser & Android Operator | MCP/OAuth, GitHub, Browser, Android Accessibility and connector adapters exist in source | SOURCE PRESENT — NOT ACCEPTED | real Git history/sandbox intake, live account/scopes/revoke tests, full offline phone action matrix and postcondition evidence |
-| 7 | Knowledge, Productivity & Creator | research, documents, scheduling, Creator timeline/render and YouTube flow source exists | PARTIAL SOURCE — NOT ACCEPTED | knowledge corpus/RAG population, Office XML streaming redesign, end-to-end large-file wiring, media QA, connector-backed workflows and upload/recovery tests |
-| 8 | Security, Performance & Reliability | Keystore, encrypted stores, approval gates, network validation and several hardening controls exist | PARTIAL SOURCE — NOT ACCEPTED | complete threat model, Sentinel/Secret Broker coverage audit, sandbox isolation, SAST/dependency/SBOM review, process-death/fault/stress, physical thermal/battery/accessibility tests |
-| 9 | Release Engineering & Final Acceptance | Canonical Android CI workflow exists; PR #24 exact-head CI currently fails Kotlin compilation before APK generation | NOT READY — BLOCKED | green exact-head CI, JVM tests, lint, instrumentation XML, signed APK, SHA-256, SBOM/licence review, install/upgrade/migration/rollback and X6812 acceptance |
+| 0 | Truth, inventory and architecture lock | Recursive Git inventory recorded; source provenance and dependency inventory added; Release Scope Register added; ADR 0003–0009 recorded; Free-only 5 Gemini + 1 Groq provider contract reconciled | IN PROGRESS — NOT ACCEPTED | Confirm v3.3 master-plan source; settle root project licence/redistribution; independent architecture/security review; X6812 diagnostics (RAM/storage/OS/OEM/thermal); live Bangladesh account Free-plan entitlement and provider-policy review |
+| 1 | Android foundation and product shell | Main has Compose/DI/Room/Keystore application source; PR #24 supplies the nine workspace navigation routes and clean Chat refactor | SOURCE PRESENT / IMPLEMENTATION CANDIDATE — NOT ACCEPTED | Exact-head compile, JVM/UI/instrumentation tests for current phase branch; migration and process-death tests; real Android 11/X6812 navigation/accessibility review |
+| 2 | Motion and presentation | Shared MotionRuntime, typed motion events, DEADSHOT Core/Orb and thermal/Power Saver scaling are present; no new duplicate motion engine added | SOURCE PRESENT — NOT ACCEPTED | Verify Skill Motion Auto-Provisioner binds a new sample Skill without per-Skill UI code; event→state and idempotency tests; visual regression, TalkBack, reduced motion and X6812 frame pacing |
+| 3 | Voice and realtime perception | Audio capture, Wake/VAD/ASR/TTS, voice command transcript path and local audio-pack installer are present; Chat text/voice use the same command gateway | SOURCE PRESENT — NOT ACCEPTED | Fresh-install Bengali offline ASR/TTS test; actual installed Bengali voice inventory/timbre; barge-in; microphone permission and background-service lifecycle; X6812 battery/thermal and airplane-mode tests |
+| 4 | Master Brain, provider routing and memory | Gemini 5 + Groq 1 source contract, per-key Gemini catalogue discovery, Groq Free Plan registry, duplicate Gemini model selection, Local Qwen and encrypted memory are present; this closeout branch adds production command paths for `generateParallel()` and `generateWithIndependentReview()` on explicit owner requests | IMPLEMENTED / PARTIAL — NOT ACCEPTED | Run new tests/build; verify all provider runtime paths and quota handling; live six-slot account tests; Bangladesh Free-plan/account billing proof; no-paid-spend verification; Bengali quality benchmarks; RAG corpus/grounding tests; X6812 RAM/thermal measurements |
+| 5 | Unified execution, Skills, Agent and proof | TaskOrchestrator, WorkflowOrchestrator, approval/recovery, Skill registry, Boardroom/Agent routing and verification receipts exist; Board/Agent remain backend-callable from text/voice | PARTIAL — NOT ACCEPTED | Wire/verify every mandatory skill end-to-end; the 20 catalogue-only Agent capabilities are not native executors merely because a planning adapter exists; 14 MCP profiles require owner-configured real connectors; prove planner→DAG→worker→verifier call sites, cancellation, idempotency, recovery and independent evidence |
+| 6 | Connectors, Git, Browser and Android operator | MCP/OAuth, GitHub, Browser and Android device adapters exist; specialist workspaces are contextual surfaces | SOURCE PRESENT / EXTERNAL SETUP — NOT ACCEPTED | Live owner OAuth and scope/revoke tests; owner-approved MCP handshake/tools; Git object/tree/history and write postconditions; Browser SSRF/DNS-rebinding connection-level test; Android offline action/permission matrix and device receipts |
+| 7 | Knowledge, documents, productivity and Creator | Research, documents, scheduling, Creator timeline/media and YouTube source exist; this branch replaces the Office importer’s live picker ByteArray/12 MB input path with file-backed streaming ZIP/XML parsing, unsafe/duplicate ZIP rejection, storage-reserve checks, cancellation and cleanup | IMPLEMENTED / PARTIAL — NOT ACCEPTED | Run Office import tests and exact-head build; large DOCX/XLSX fixture; file-backed editor for outputs beyond the in-memory editor budget; verified licensed PDF/OCR extraction remains absent; Knowledge/RAG corpus not populated; Creator large-file end-to-end and YouTube upload/recovery tests |
+| 8 | Security, performance and reliability | Keystore, encrypted stores, Sentinel/approval, network policy, secure document parsing and CI supply-chain checks exist; streaming importer hardening added | PARTIAL — NOT ACCEPTED | Independent threat-model/security review; SSRF/DNS pinning at actual connection; SAST/SCA and resolved SBOM review; fault/process-death/stress tests; accessibility, battery, thermal and memory tests on X6812 |
+| 9 | Release engineering and final acceptance | Canonical Android CI generated a debug APK and checksum artifact on PR #24’s earlier exact head; Android Lint passed. The same run's JVM unit-test step failed; API 30 navigation/accessibility instrumentation was still running at last check | BLOCKED — NOT ACCEPTED | Diagnose exact JVM failing test; rerun exact latest closeout branch; green build/JVM/lint/instrumentation; completed APK/SBOM/checksums; owner release keystore for production signature; install/upgrade/migration/rollback; physical X6812 acceptance and owner sign-off |
 
-## Exact baseline evidence
+## Exact source inventory baseline
 
-At main commit a2169ad045abed2c5130b9c620723e9fe9109f90, the recursive Git tree contains 407 tracked blobs:
-- 223 production Kotlin source files.
+At Main commit `a2169ad045abed2c5130b9c620723e9fe9109f90`, the recursive Git tree has 503 entries: 96 trees and 407 blobs.
+- 223 production Kotlin files.
 - 114 JVM test Kotlin files.
 - 13 Android instrumentation Kotlin files.
-- 23 Markdown documents under docs/.
+- 23 Markdown docs under `docs/`.
 - 4 Python CI/helper files.
-- 2 native C/C++/header files.
-- One Android application module and the canonical .github/workflows/android-ci.yml workflow.
-- No root LICENSE/LICENCE/COPYING/NOTICE file was present in the audited tree.
+- 2 C/C++/header files.
+- One Android application module.
+- No root LICENSE/LICENCE/COPYING/NOTICE file.
+- No model weight files were found in the inspected model-weight extensions.
 
-Owner-reported target: Infinix HOT 11S/X6812, Android 11/API 30, 6 GB RAM class. The physical RAM variant, current free RAM, storage, OS build, battery/thermal state and OEM limits remain unmeasured in this execution.
+See `docs/SOURCE_INVENTORY_2026-12-31.md` and `docs/RELEASE_SCOPE_REGISTER.md`.
 
-## Confirmed source-level capability gaps
+## Phase 7 Office streaming importer — implementation notes
 
-These are carried from the latest repository completeness audit and must be revalidated against the current exact head before closure:
+The closeout branch adds:
+- `OfficeArtifactImportEngine.importStream()`; production Document Studio now reads directly from Android `ContentResolver.openInputStream()`.
+- Whole-archive ByteArray materialization and the former 12 MiB input-byte cap are removed from the live picker path.
+- DOCX/XLSX OOXML parts required by the parser are streamed into app-private temporary files only.
+- ZIP entry count/path/duplicate checks remain structural security controls; selected part writes check actual available storage plus reserve.
+- XMLPullParser reads staged streams; spreadsheet formulas remain literal text and are not evaluated.
+- Coroutine cancellation is checked throughout ZIP staging and XML/text parsing; temporary parts are removed in `finally`.
+- The structured editor still has explicit output/text/row/cell budgets. These are not upload-byte caps. Content beyond the current in-memory editor budget is not silently truncated.
+- PDF import is still honestly unavailable because no licensed, verified PDF text/OCR adapter is present.
 
-1. The Personal Agent catalogue had 51 skill cards mapping to 43 Professional Skill profiles. Fourteen profiles require owner-configured MCP connectors; three profiles are model-assisted text-only; the audit identified 20 not-yet-executable catalogue items. A catalogue card is not an executable backend.
-2. MasterBrain.generateParallel() existed as a batch API, but the audit found no production call site for automatic planner-to-provider DAG execution.
-3. MasterBrain.generateWithIndependentReview() existed and had tests, but the audit found no automatic invocation in Task Planner, Board Meeting or Workflow product paths.
-4. AtomicArtifactWriter was DI-exposed but ordinary generated-artifact Skills did not share it as one common commit boundary. Room, Keystore, Board/Debate and Creator timeline stores retain dedicated transaction boundaries.
-5. The Knowledge Engine had catalogue/configuration code but no verified bundled knowledge-document corpus.
-6. Local Brain targeted Qwen2.5-1.5B-Instruct GGUF and was text-only in the audited source; it was not local vision/image generation.
-7. A general-purpose AI image generation/editing provider adapter was not found in the audited tree.
-8. Office Open XML import retained 12 MB compressed / 10 MB expanded bounds; a streaming parser redesign is required before those parser limits can be removed.
-9. Several external connector capabilities depend on real user accounts, OAuth scopes, quotas or owner permission and cannot be accepted from source inspection alone.
+Tests were added for an archive larger than the former 12 MiB limit, formula-as-text import, path traversal rejection, cancellation and temporary-file cleanup. **These tests have not yet run on the closeout branch.**
 
-## Current exact-head verification
+## Phase 4 Brain production routing — implementation notes
 
-- PR #24 was created as a draft integration candidate. It contains the prior nine-workspace implementation, clean Chat changes, six-key provider discovery and zero-based phase contract updates.
-- Original run #345 targeted an earlier PR #24 head and failed at :app:compileDebugKotlin due to missing imports for verticalScroll, rememberScrollState and CheckCircle. It did not produce an APK or SHA-256. The missing imports have since been added; subsequent navigation and acceptance-ledger edits require a new exact-head run.
-- The branch now keeps only Chat, History and Settings in the permanent drawer. Specialist workspaces are opened with explicit contextual commands from Chat, consistent with the canonical UX contract.
-- Every phase remains NOT ACCEPTED until its phase-specific evidence records contain a URI, exact commit SHA, reviewer and timestamp, and the required tests/device gates pass.
+The closeout branch adds an explicit owner-command parser inside `CommandDrivenWorkflowExecutor`:
+- “parallel research/analysis” and Bengali equivalent call `MasterBrain.generateParallel()` with a primary analysis and independent counter-analysis task.
+- “fact-check/cross-check/independent review” calls `MasterBrain.generateWithIndependentReview()`.
+- Ordinary messages do not fan out.
+- Scoped Personal Agent invocations with an owner Skill allowlist do not fan out beyond that allowlist.
+- Both paths use the same selected Free-only provider router. A result is only called independent when two distinct provider slot IDs successfully respond. It is advisory analysis, not source retrieval or postcondition verification.
+- The local CSV/data-analysis payload continues to be removed from provider prompts via the host-prepared safe command.
 
-## Immediate Phase 0 exit work
+Parser regression tests have been added; exact-head JVM/build tests have not yet run.
 
-- Complete source provenance/licence/dependency/asset inventory, including the legacy source candidate and its exact pinned revision.
-- Build a complete Release Scope Register: every requirement/capability → UI surface → use case → adapter → permission/risk rule → motion contract → test → acceptance evidence.
-- Measure the actual X6812 hardware/OS/free-memory/storage/thermal/battery/OEM baseline.
-- Re-verify Bangladesh account/provider eligibility, official free quota, API restrictions and the no-paid-fallback rule for every candidate provider.
-- Record frontend/backend ADRs for module boundaries, navigation/context surfaces, data ownership, execution/permission, provider routing and evidence lifecycle.
-- Review this audit independently and ensure the latest CI/build outcome is attached to the exact source SHA.
+## Current CI evidence (PR #24 is not the closeout branch)
 
-No Phase 0–9 completion or production release is claimed by this status file.
+Run #356 (`52958827256`) targeted PR #24 head `06f7f5fad43789988b7d3b5573f39581615bbd71`, not the latest closeout branch.
+- Android SDK/NDK/native source preparation and local model manifest tests passed.
+- Python audio helper tests passed.
+- `:app:assembleDebug` passed and the debug build artifact was uploaded.
+- Android Lint passed.
+- The APK checksum generation step passed.
+- JVM unit tests failed; exact test failure still needs diagnosis from the run's diagnostic report.
+- API 30 navigation/accessibility instrumentation was running at last status read.
+- The uploaded debug-build artifact is not a production-signed release APK. Its artifact archive digest is not the APK's internal SHA-256.
+- This run does not validate the newer Office streaming or explicit Brain parallel/review implementation on the closeout branch.
+
+Actions: https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI/actions/runs/52958827256
+
+## Non-negotiable acceptance rule
+
+A page, route, catalogue item, source class or test file is not proof of working behavior. Every phase needs evidence bound to the exact commit SHA, reviewer, test or physical-device result and timestamp. Phases remain 0/10 accepted until all required evidence records pass. Owner-only inputs (six actual API keys/account entitlements, MCP/OAuth accounts, X6812 access/measurements and release keystore) must remain explicit blockers rather than fabricated successes.
