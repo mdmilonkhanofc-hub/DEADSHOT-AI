@@ -47,6 +47,8 @@ class GroqModelProvider(
     override val isLocal: Boolean = false
     override val isReady: Boolean
         get() = configuration.isEnabled(id) &&
+            configuration.hasDiscoveredModel(id) &&
+            GroqFreeTierModelPolicy.isAllowed(configuration.modelId(id)) &&
             MODEL_ID.matches(configuration.modelId(id))
 
     /** Fetch the account's live model catalogue; availability is not a free-tier or price guarantee. */
