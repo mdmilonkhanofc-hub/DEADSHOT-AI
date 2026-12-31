@@ -2,6 +2,8 @@ package com.deadshot.ai
 
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -46,15 +48,15 @@ class NavigationAccessibilitySmokeTest {
     }
 
     private fun openWorkspace(title: String) {
-        compose.onNodeWithContentDescription("Open navigation")
+        // Specialist surfaces are opened contextually from Chat, not exposed as permanent
+        // primary navigation destinations.
+        compose.onNode(hasSetTextAction())
+            .performTextInput("Open $title")
+        compose.onNodeWithContentDescription("Send message")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        compose.onNodeWithText(title, substring = false)
-            .assertIsDisplayed()
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
+        compose.onNodeWithText(title, substring = false).assertIsDisplayed()
     }
 
     private fun waitForText(text: String) {
