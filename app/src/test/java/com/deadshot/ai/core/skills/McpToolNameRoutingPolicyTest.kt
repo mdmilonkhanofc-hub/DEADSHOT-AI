@@ -24,8 +24,9 @@ class McpToolNameRoutingPolicyTest {
 
     @Test
     fun genericGatewayStillAcceptsUnscopedOwnerApprovedTools() {
-        assertTrue(McpToolNameRoutingPolicy.accepts("general_catalog_search", null))
+        assertTrue(McpToolNameRoutingPolicy.accepts("owner_workspace_status_snapshot", null))
         assertTrue(McpToolNameRoutingPolicy.accepts("calendar_free_busy_lookup", null))
+        assertFalse(McpToolNameRoutingPolicy.accepts("general_catalog_search", null))
         assertFalse(McpToolNameRoutingPolicy.accepts("", null))
     }
 
