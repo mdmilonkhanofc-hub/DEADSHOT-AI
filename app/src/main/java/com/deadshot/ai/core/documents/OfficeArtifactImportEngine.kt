@@ -141,7 +141,7 @@ object OfficeArtifactImportEngine {
         }
     }
 
-    private inline fun <T> withStagedPackage(
+    private fun <T> withStagedPackage(
         input: InputStream,
         cacheDirectory: File,
         storageReserveBytes: Long,
