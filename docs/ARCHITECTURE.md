@@ -12,14 +12,19 @@ DEADSHOT AI is **online-first and offline-capable**. With validated connectivity
 
 ## Provider topology
 
-The active Unified Brain pool is five separate Gemini API slots, one shared Groq slot, an optional OpenRouter account-catalogue adapter and one on-device Local Brain. Gemini slots are logically assigned to four functional Groups:
+The active online provider contract is exactly five Gemini credential slots and one Groq credential slot, plus one on-device Local Brain. The five Gemini slots are independently configured and independently discover models using their own API key. They may select the same model ID. Groq is a single shared slot. There is no active OpenRouter, DeepSeek or Cloudflare route in the user-facing provider pool; legacy OpenRouter configuration may remain for reversible migration but must be disabled and excluded from routing.
 
-1. Group 1 — General Intelligence: Gemini 1.
-2. Group 2 — Deep Reasoning & Research: Gemini 2; Gemini 3 reserved for independent review.
-3. Group 3 — Coding & Engineering: Gemini 4.
-4. Group 4 — Multimodal & Creative: Gemini 5.
+Gemini's reviewed Free Model Registry currently prefers gemini-3.5-flash-lite and retains gemini-3.1-flash-lite as a secondary/transition model. Groq's reviewed Free Plan registry currently contains openai/gpt-oss-120b, openai/gpt-oss-20b and qwen/qwen3.8-27b. These registries are versioned and must be rechecked against provider documentation and model lifecycle before release.
 
-Groq is shared across Groups for supported tasks. OpenRouter is registered in AppContainer and participates when the owner has enabled it, supplied a valid credential and selected a model available to that account. Local Brain is shared as an offline/local-only fallback and is currently text-only. Provider readiness depends on credentials, owner enablement, model ID, account permissions, modality/capability and live health. No separate app-level privacy or paid-use acknowledgement gate is imposed. DeepSeek and Cloudflare do not have active provider adapters in this source tree.
+A provider slot is ready only when its current key is saved, that key independently discovered an allowlisted model, the model remains eligible, the owner enabled the slot, and runtime health permits the request. Catalogue discovery is not inference verification. Public catalogue endpoints do not prove account billing tier; Free Plan eligibility is an external account fact and cannot be claimed verified from the API key alone. Quota failures must not be bypassed by rotating sibling keys in the same Google project or Groq organization. No paid fallback is permitted.
+
+Gemini slots retain functional routing Groups:
+1. Group 1 — General Intelligence: Gemini Key 1.
+2. Group 2 — Deep Reasoning & Research: Gemini Key 2; Gemini Key 3 is reserved for independent review.
+3. Group 3 — Coding & Engineering: Gemini Key 4.
+4. Group 4 — Multimodal & Creative: Gemini Key 5.
+
+Groq is shared across Groups only for supported task capabilities. Local Brain remains text-only unless an independently validated local multimodal adapter is added. Provider selection is based on model capability, reviewed Free eligibility, configured health, modality, user routing mode and available resource budget.
 
 ## Logical layers
 
