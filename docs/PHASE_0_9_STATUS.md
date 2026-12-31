@@ -11,8 +11,8 @@
 
 | Phase | Scope | Source state from current audit | Acceptance state | Main blockers |
 |---:|---|---|---|---|
-| 0 | Truth, Inventory & Architecture Lock | Current main tree, branch/PR inventory, target device baseline, canonical v3.3 plan and source counts read; 0-based plan, acceptance checks and contextual-navigation contract added in PR #24 | IN_PROGRESS — NOT ACCEPTED | legacy source/license comparison, full Release Scope Register, exact phone diagnostics, live free-tier/provider-region review, ADR review and requirement→code/test traceability |
-| 1 | Android Foundation & Product Shell | Android/Compose app, Gradle project, DI, Room/Keystore stores and Chat/History/Settings surfaces exist in source | SOURCE PRESENT — NOT ACCEPTED | clean exact-head build, architecture-boundary review, migrations and real navigation/accessibility tests |
+| 0 | Truth, Inventory & Architecture Lock | Canonical v3.3 plan/WP0–WP16 crosswalk, exact source inventory, legacy provenance/license comparison, complete 22-capability/WP0–WP16 Release Scope Register, source/dependency/asset/permission inventory, six ADRs (0001–0006) and live Device Diagnostics UI implemented on Phase 0 candidate branch | IN_PROGRESS — NOT ACCEPTED | independent source/legal/architecture review; X6812 diagnostic readings and physical tests; live Bangladesh provider/account/free-tier eligibility; device battery/thermal/fps/voice evidence; exact-head CI for diagnostics branch; and acceptance evidence storage/import |
+| 1 | Android Foundation & Product Shell | Android/Compose app, Gradle project, DI, Room/Keystore stores and Chat/History/Settings source exist; new live DeviceDiagnosticsCard reads DeviceProfileReader on IO and displays measured device/API/ABI/RAM/data-storage/low-RAM fields | SOURCE PRESENT — NOT ACCEPTED | latest parent integration CI #356 is still compiling exact SHA 06f7f5fad43789988b7d3b5573f39581615bbd71; diagnostics branch changes are not yet merged to PR #24; need green exact-head build, JVM/lint/navigation/persistence/instrumentation and physical-device diagnostics |
 | 2 | Motion & Presentation | Shared MotionRuntime, Orb, typed motion events and thermal/Power Saver scaling exist in source | SOURCE PRESENT — NOT ACCEPTED | complete Skill Motion Auto-Provisioner contract, sample-skill auto-bind proof, visual regression, accessibility and X6812 frame-pacing tests |
 | 3 | Voice & Realtime Perception | Audio capture, wake/VAD/ASR/TTS, voice-mode state and offline packs exist in source | SOURCE PRESENT — NOT ACCEPTED | fresh-install offline Bangla test, actual Bangla voice inventory/timbre checks, barge-in, permission and lifecycle acceptance on X6812 |
 | 4 | Master Brain & Memory | MasterBrain/ModelRouter, local Qwen adapter, Gemini/Groq adapters, encrypted memory and context code exist | SOURCE PRESENT — NOT ACCEPTED | exact provider/free quota review, zero-paid-spend proof, production routing/failover wiring, provider swap, memory/RAG grounding and target RAM/thermal benchmarks |
@@ -20,7 +20,7 @@
 | 6 | Connectors, Git, Browser & Android Operator | MCP/OAuth, GitHub, Browser, Android Accessibility and connector adapters exist in source | SOURCE PRESENT — NOT ACCEPTED | real Git history/sandbox intake, live account/scopes/revoke tests, full offline phone action matrix and postcondition evidence |
 | 7 | Knowledge, Productivity & Creator | research, documents, scheduling, Creator timeline/render and YouTube flow source exists | PARTIAL SOURCE — NOT ACCEPTED | knowledge corpus/RAG population, Office XML streaming redesign, end-to-end large-file wiring, media QA, connector-backed workflows and upload/recovery tests |
 | 8 | Security, Performance & Reliability | Keystore, encrypted stores, approval gates, network validation and several hardening controls exist | PARTIAL SOURCE — NOT ACCEPTED | complete threat model, Sentinel/Secret Broker coverage audit, sandbox isolation, SAST/dependency/SBOM review, process-death/fault/stress, physical thermal/battery/accessibility tests |
-| 9 | Release Engineering & Final Acceptance | Canonical Android CI workflow exists; PR #24 exact-head CI currently fails Kotlin compilation before APK generation | NOT READY — BLOCKED | green exact-head CI, JVM tests, lint, instrumentation XML, signed APK, SHA-256, SBOM/licence review, install/upgrade/migration/rollback and X6812 acceptance |
+| 9 | Release Engineering & Final Acceptance | Canonical Android CI workflow exists; run #355 failed Kotlin visibility at compile, corrected by String-ID channel contract; exact-head run #356 is currently in progress on corrected SHA 06f7f5fad43789988b7d3b5573f39581615bbd71; no APK artifact is yet evidenced | NOT READY — BLOCKED | green exact-head CI, JVM tests, lint, instrumentation XML, signed APK, SHA-256, SBOM/licence review, install/upgrade/migration/rollback and X6812 acceptance |
 
 ## Exact baseline evidence
 
@@ -59,11 +59,11 @@ These are carried from the latest repository completeness audit and must be reva
 
 ## Immediate Phase 0 exit work
 
-- Complete source provenance/licence/dependency/asset inventory, including the legacy source candidate and its exact pinned revision.
-- Build a complete Release Scope Register: every requirement/capability → UI surface → use case → adapter → permission/risk rule → motion contract → test → acceptance evidence.
-- Measure the actual X6812 hardware/OS/free-memory/storage/thermal/battery/OEM baseline.
+- Independently review docs/SOURCE_PROVENANCE_DEPENDENCY_ASSET_INVENTORY_BN.md and docs/RELEASE_SCOPE_REGISTER_BN.md, including root-license decision and exact legacy-source mapping.
+- Validate every row in the 22-capability/WP0–WP16 Release Scope Register against exact implementation, DI call site, permissions, MotionProfile, tests and acceptance record; the current register is a first evidence-based pass, not yet independently signed off.
+- Install the diagnostics integration build on X6812 and record actual manufacturer/model/API/ABI/total+available RAM/data storage/low-RAM flag; separately measure battery, thermal behavior and frame pacing. The new Dashboard diagnostics source exists but has not yet run on the physical phone.
 - Re-verify Bangladesh account/provider eligibility, official free quota, API restrictions and the no-paid-fallback rule for every candidate provider.
-- Record frontend/backend ADRs for module boundaries, navigation/context surfaces, data ownership, execution/permission, provider routing and evidence lifecycle.
-- Review this audit independently and ensure the latest CI/build outcome is attached to the exact source SHA.
+- Independently review ADR-0001 through ADR-0006 (Kotlin stack, compile SDK, three-destination contextual navigation, modular runtime boundaries, evidence gates, and runtime device profiling).
+- Obtain independent ADR/Release Scope review and attach the latest exact-head CI result, signed source/provenance record, and target-device evidence to the acceptance ledger.
 
 No Phase 0–9 completion or production release is claimed by this status file.
