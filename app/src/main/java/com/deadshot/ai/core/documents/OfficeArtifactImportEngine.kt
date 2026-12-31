@@ -1,7 +1,13 @@
 package com.deadshot.ai.core.documents
 
-import android.util.Xml
-import org.xmlpull.v1.XmlPullParser
+import org.xml.sax.Attributes
+import org.xml.sax.EntityResolver
+import org.xml.sax.InputSource
+import org.xml.sax.SAXException
+import org.xml.sax.helpers.DefaultHandler
+import javax.xml.XMLConstants
+import javax.xml.parsers.SAXParserFactory
+import java.io.StringReader
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -233,31 +239,36 @@ object OfficeArtifactImportEngine {
     }
 
     private fun parseDocx(input: InputStream, isCancelled: () -> Boolean): String {
-        input.use { source ->
-            val parser = secureParser(source)
-            val output = StringBuilder()
-            var inText = false
-            var event = parser.eventType
-            while (event != XmlPullParser.END_DOCUMENT) {
-                checkNotInterrupted(isCancelled)
-                when (event) {
-                    XmlPullParser.START_TAG -> when (parser.name) {
-                        "t" -> inText = true
-                        "tab" -> appendBounded(output, "\t")
-                        "br", "cr" -> appendBounded(output, "\n")
-                    }
-                    XmlPullParser.TEXT, XmlPullParser.CDSECT -> if (inText) {
-                        appendBounded(output, parser.text.orEmpty())
-                    }
-                    XmlPullParser.END_TAG -> when (parser.name) {
-                        "t" -> inText = false
-                        "p" -> appendBounded(output, "\n")
-                    }
+        val output = StringBuilder()
+        val handler = object : DefaultHandler() {
+            private var captureText = false
+
+            override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
+                checkSaxCancelled(isCancelled)
+                when (xmlLocalName(localName, qName)) {
+                    "t" -> captureText = true
+                    "tab" -> appendBounded(output, "\t")
+                    "br", "cr" -> appendBounded(output, "\n")
                 }
-                event = parser.next()
             }
-            return output.toString().trim()
+
+            override fun characters(ch: CharArray, start: Int, length: Int) {
+                checkSaxCancelled(isCancelled)
+                if (captureText && length > 0) {
+                    appendBounded(output, String(ch, start, length))
+                }
+            }
+
+            override fun endElement(uri: String?, localName: String?, qName: String?) {
+                checkSaxCancelled(isCancelled)
+                when (xmlLocalName(localName, qName)) {
+                    "t" -> captureText = false
+                    "p" -> appendBounded(output, "\n")
+                }
+            }
         }
+        parseSecureXml(input, handler)
+        return output.toString().trim()
     }
 
     private fun parseXlsxAsCsv(
@@ -265,141 +276,185 @@ object OfficeArtifactImportEngine {
         sharedStrings: List<String>,
         isCancelled: () -> Boolean
     ): String {
-        input.use { source ->
-            val parser = secureParser(source)
-            val output = StringBuilder()
-            var currentRow: MutableMap<Int, String>? = null
-            var currentColumn = 0
-            var cellType = ""
-            var inValue = false
-            var inFormula = false
-            var inInlineText = false
-            var value = StringBuilder()
-            var formula = StringBuilder()
-            var inlineText = StringBuilder()
-            var rowCount = 0
-            var event = parser.eventType
+        val output = StringBuilder()
+        val handler = object : DefaultHandler() {
+            private var currentRow: MutableMap<Int, String>? = null
+            private var currentColumn = -1
+            private var cellType = ""
+            private var inValue = false
+            private var inFormula = false
+            private var inInlineText = false
+            private var value = StringBuilder()
+            private var formula = StringBuilder()
+            private var inlineText = StringBuilder()
+            private var rowCount = 0
 
-            while (event != XmlPullParser.END_DOCUMENT) {
-                checkNotInterrupted(isCancelled)
-                when (event) {
-                    XmlPullParser.START_TAG -> when (parser.name) {
-                        "row" -> currentRow = sortedMapOf()
-                        "c" -> {
-                            val reference = parser.getAttributeValue(null, "r").orEmpty()
-                            currentColumn = reference.takeWhile { it.isLetter() }.let { letters ->
-                                if (letters.isBlank()) -1 else columnIndex(letters)
-                            }
-                            cellType = parser.getAttributeValue(null, "t").orEmpty()
-                            value = StringBuilder()
-                            formula = StringBuilder()
-                            inlineText = StringBuilder()
-                        }
-                        "v" -> inValue = true
-                        "f" -> inFormula = true
-                        "t" -> if (cellType == "inlineStr") inInlineText = true
+            override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
+                checkSaxCancelled(isCancelled)
+                when (xmlLocalName(localName, qName)) {
+                    "row" -> currentRow = sortedMapOf()
+                    "c" -> {
+                        val reference = attributes?.getValue("r").orEmpty()
+                        val columnLetters = reference.takeWhile { it.isLetter() }
+                        currentColumn = if (columnLetters.isBlank()) -1 else columnIndex(columnLetters)
+                        cellType = attributes?.getValue("t").orEmpty()
+                        value = StringBuilder()
+                        formula = StringBuilder()
+                        inlineText = StringBuilder()
                     }
-                    XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
-                        val text = parser.text.orEmpty()
-                        when {
-                            inFormula -> appendBounded(formula, text, OfficeArtifactEngine.MAX_CELL_CHARS)
-                            inInlineText -> appendBounded(inlineText, text, OfficeArtifactEngine.MAX_CELL_CHARS)
-                            inValue -> appendBounded(value, text, OfficeArtifactEngine.MAX_CELL_CHARS)
+                    "v" -> inValue = true
+                    "f" -> inFormula = true
+                    "t" -> if (cellType == "inlineStr") inInlineText = true
+                }
+            }
+
+            override fun characters(ch: CharArray, start: Int, length: Int) {
+                checkSaxCancelled(isCancelled)
+                if (length <= 0) return
+                val text = String(ch, start, length)
+                when {
+                    inFormula -> appendBounded(formula, text, OfficeArtifactEngine.MAX_CELL_CHARS)
+                    inInlineText -> appendBounded(inlineText, text, OfficeArtifactEngine.MAX_CELL_CHARS)
+                    inValue -> appendBounded(value, text, OfficeArtifactEngine.MAX_CELL_CHARS)
+                }
+            }
+
+            override fun endElement(uri: String?, localName: String?, qName: String?) {
+                checkSaxCancelled(isCancelled)
+                when (xmlLocalName(localName, qName)) {
+                    "v" -> inValue = false
+                    "f" -> inFormula = false
+                    "t" -> inInlineText = false
+                    "c" -> {
+                        val cellValue = when {
+                            formula.isNotEmpty() -> "=" + formula
+                            cellType == "s" -> {
+                                val index = value.toString().toIntOrNull()
+                                    ?: throw IllegalArgumentException("Worksheet shared-string index is invalid.")
+                                sharedStrings.getOrNull(index)
+                                    ?: throw IllegalArgumentException("Worksheet shared-string index is outside the shared string table.")
+                            }
+                            cellType == "inlineStr" -> inlineText.toString()
+                            else -> value.toString()
                         }
+                        require(cellValue.length <= OfficeArtifactEngine.MAX_CELL_CHARS) {
+                            "An imported spreadsheet cell exceeds the current cell-text budget."
+                        }
+                        if (currentColumn >= 0) currentRow?.set(currentColumn, cellValue)
                     }
-                    XmlPullParser.END_TAG -> when (parser.name) {
-                        "v" -> inValue = false
-                        "f" -> inFormula = false
-                        "t" -> inInlineText = false
-                        "c" -> {
-                            val cellValue = when {
-                                formula.isNotEmpty() -> "=" + formula
-                                cellType == "s" -> {
-                                    val index = value.toString().toIntOrNull()
-                                        ?: throw IllegalArgumentException("Worksheet shared-string index is invalid.")
-                                    sharedStrings.getOrNull(index)
-                                        ?: throw IllegalArgumentException("Worksheet shared-string index is outside the shared string table.")
-                                }
-                                cellType == "inlineStr" -> inlineText.toString()
-                                else -> value.toString()
-                            }
-                            require(cellValue.length <= OfficeArtifactEngine.MAX_CELL_CHARS) {
-                                "An imported spreadsheet cell exceeds the current cell-text budget."
-                            }
-                            if (currentColumn >= 0) currentRow?.set(currentColumn, cellValue)
+                    "row" -> {
+                        rowCount++
+                        require(rowCount <= OfficeArtifactEngine.MAX_SPREADSHEET_ROWS) {
+                            "Imported worksheet exceeds the current 10,000-row editor budget."
                         }
-                        "row" -> {
-                            rowCount++
-                            require(rowCount <= OfficeArtifactEngine.MAX_SPREADSHEET_ROWS) {
-                                "Imported worksheet exceeds the current 10,000-row editor budget."
-                            }
-                            val row = currentRow.orEmpty()
-                            val columnCount = (row.keys.maxOrNull() ?: -1) + 1
-                            require(columnCount <= OfficeArtifactEngine.MAX_SPREADSHEET_COLUMNS) {
-                                "Imported worksheet exceeds the current 200-column editor budget."
-                            }
-                            if (output.isNotEmpty()) appendBounded(output, "\n")
-                            appendBounded(
-                                output,
-                                (0 until columnCount).joinToString(",") { index -> csvEscape(row[index].orEmpty()) }
-                            )
-                            currentRow = null
+                        val row = currentRow.orEmpty()
+                        val columnCount = (row.keys.maxOrNull() ?: -1) + 1
+                        require(columnCount <= OfficeArtifactEngine.MAX_SPREADSHEET_COLUMNS) {
+                            "Imported worksheet exceeds the current 200-column editor budget."
                         }
+                        if (output.isNotEmpty()) appendBounded(output, "\n")
+                        appendBounded(
+                            output,
+                            (0 until columnCount).joinToString(",") { index -> csvEscape(row[index].orEmpty()) }
+                        )
+                        currentRow = null
                     }
                 }
-                event = parser.next()
             }
-            require(rowCount > 0 && output.isNotBlank()) { "The workbook's first worksheet is empty." }
-            return output.toString()
+
+            fun requireNonEmptySheet() {
+                require(rowCount > 0 && output.isNotBlank()) { "The workbook's first worksheet is empty." }
+            }
         }
+        parseSecureXml(input, handler)
+        handler.requireNonEmptySheet()
+        return output.toString()
     }
 
     private fun parseSharedStrings(input: InputStream, isCancelled: () -> Boolean): List<String> {
-        input.use { source ->
-            val parser = secureParser(source)
-            val results = mutableListOf<String>()
-            var inItem = false
-            var inText = false
-            var value = StringBuilder()
-            var totalChars = 0
-            var event = parser.eventType
-            while (event != XmlPullParser.END_DOCUMENT) {
-                checkNotInterrupted(isCancelled)
-                when (event) {
-                    XmlPullParser.START_TAG -> when (parser.name) {
-                        "si" -> {
-                            inItem = true
-                            value = StringBuilder()
-                        }
-                        "t" -> if (inItem) inText = true
+        val results = mutableListOf<String>()
+        val handler = object : DefaultHandler() {
+            private var inItem = false
+            private var inText = false
+            private var value = StringBuilder()
+            private var totalChars = 0
+
+            override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
+                checkSaxCancelled(isCancelled)
+                when (xmlLocalName(localName, qName)) {
+                    "si" -> {
+                        inItem = true
+                        value = StringBuilder()
                     }
-                    XmlPullParser.TEXT, XmlPullParser.CDSECT -> if (inItem && inText) {
-                        appendBounded(value, parser.text.orEmpty(), OfficeArtifactEngine.MAX_CELL_CHARS)
-                    }
-                    XmlPullParser.END_TAG -> when (parser.name) {
-                        "t" -> inText = false
-                        "si" -> if (inItem) {
-                            totalChars += value.length
-                            require(totalChars <= MAX_SHARED_STRING_CHARS) {
-                                "The workbook shared-string table exceeds the current editor text budget."
-                            }
-                            results += value.toString()
-                            inItem = false
+                    "t" -> if (inItem) inText = true
+                }
+            }
+
+            override fun characters(ch: CharArray, start: Int, length: Int) {
+                checkSaxCancelled(isCancelled)
+                if (inItem && inText && length > 0) {
+                    appendBounded(value, String(ch, start, length), OfficeArtifactEngine.MAX_CELL_CHARS)
+                }
+            }
+
+            override fun endElement(uri: String?, localName: String?, qName: String?) {
+                checkSaxCancelled(isCancelled)
+                when (xmlLocalName(localName, qName)) {
+                    "t" -> inText = false
+                    "si" -> if (inItem) {
+                        totalChars += value.length
+                        require(totalChars <= MAX_SHARED_STRING_CHARS) {
+                            "The workbook shared-string table exceeds the current editor text budget."
                         }
+                        results += value.toString()
+                        inItem = false
                     }
                 }
-                event = parser.next()
             }
-            return results
+        }
+        parseSecureXml(input, handler)
+        return results
+    }
+
+    /**
+     * Namespace-aware SAX parsing is streaming on Android and ordinary JVMs.
+     * DTDs and all external entity resolution are disabled; the resolver also
+     * returns an empty source as a second fail-closed boundary.
+     */
+    private fun parseSecureXml(input: InputStream, handler: DefaultHandler) {
+        val factory = SAXParserFactory.newInstance().apply {
+            isNamespaceAware = true
+            isXIncludeAware = false
+            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            setFeature("http://xml.org/sax/features/external-general-entities", false)
+            setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+            setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+        }
+        val reader = factory.newSAXParser().xmlReader
+        reader.entityResolver = EntityResolver { _, _ ->
+            InputSource(StringReader(""))
+        }
+        reader.contentHandler = handler
+        reader.errorHandler = handler
+        input.use { source ->
+            reader.parse(InputSource(source))
         }
     }
 
-    private fun secureParser(input: InputStream): XmlPullParser =
-        Xml.newPullParser().apply {
-            setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
-            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-            setInput(input, Charsets.UTF_8.name())
+    private fun xmlLocalName(localName: String?, qName: String?): String {
+        val candidate = localName?.takeIf { it.isNotBlank() }
+            ?: qName?.substringAfter(':').orEmpty()
+        return candidate
+    }
+
+    private fun checkSaxCancelled(isCancelled: () -> Boolean) {
+        try {
+            checkNotInterrupted(isCancelled)
+        } catch (cancelled: InterruptedIOException) {
+            throw SAXException("Office import was cancelled.", cancelled)
         }
+    }
 
     private fun appendBounded(
         output: StringBuilder,
