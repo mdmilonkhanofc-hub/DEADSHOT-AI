@@ -11,6 +11,7 @@ class GroqFreeTierModelPolicyTest {
     fun allowsOnlyReviewedStableFreePlanTextModels() {
         assertTrue(GroqFreeTierModelPolicy.isAllowed(GroqFreeTierModelPolicy.GPT_OSS_120B))
         assertTrue(GroqFreeTierModelPolicy.isAllowed(GroqFreeTierModelPolicy.GPT_OSS_20B))
+        assertTrue(GroqFreeTierModelPolicy.isAllowed(GroqFreeTierModelPolicy.QWEN_38_27B))
         assertFalse(GroqFreeTierModelPolicy.isAllowed("llama-3.3-70b-versatile"))
         assertFalse(GroqFreeTierModelPolicy.isAllowed("unknown-model"))
     }
@@ -20,7 +21,7 @@ class GroqFreeTierModelPolicyTest {
         assertEquals(
             GroqFreeTierModelPolicy.GPT_OSS_20B,
             GroqFreeTierModelPolicy.choose(
-                listOf(GroqFreeTierModelPolicy.GPT_OSS_120B, GroqFreeTierModelPolicy.GPT_OSS_20B),
+                listOf(GroqFreeTierModelPolicy.GPT_OSS_120B, GroqFreeTierModelPolicy.GPT_OSS_20B, GroqFreeTierModelPolicy.QWEN_38_27B),
                 GroqFreeTierModelPolicy.GPT_OSS_20B
             )
         )
