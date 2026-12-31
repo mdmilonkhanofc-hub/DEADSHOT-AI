@@ -212,7 +212,8 @@ class AppContainer(context: Context) {
     )
     val mcpServerManager = McpServerManager(mcpServerRegistry, mcpToolGateway, apiKeyVault)
     // Disable any saved legacy OpenRouter preference, but do not instantiate or expose that provider.
-    OpenRouterConfiguration(context.applicationContext).setEnabled(false)
+    private val legacyOpenRouterPreferenceDisabled: Unit =
+        OpenRouterConfiguration(context.applicationContext).setEnabled(false)
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
     val youtubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
     // Single atomic commit boundary for ordinary app-owned generated artifacts.
