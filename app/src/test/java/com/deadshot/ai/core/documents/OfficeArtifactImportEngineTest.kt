@@ -130,11 +130,45 @@ class OfficeArtifactImportEngineTest {
     }
 
     @Test fun enforcesEditorTextBudgetRatherThanInputByteLimit() {
-        val oversizedText = "x".repeat(OfficeArtifactImportEngine.MAX_TEXT_BUFFER_CHARS + 1)
-        assertThrows(IllegalArgumentException::class.java) {
-            oversizedText.byteInputStream().use { input ->
-                OfficeArtifactImportEngine.importStream(input, "text/plain", "large.txt", createTempDirectory(), 0L)
+        val root = createTempDirectory()
+        try {
+            val oversizedText = "x".repeat(OfficeArtifactImportEngine.MAX_TEXT_BUFFER_CHARS + 1)
+            assertThrows(IllegalArgumentException::class.java) {
+                oversizedText.byteInputStream().use { input ->
+                    OfficeArtifactImportEngine.importStream(input, "text/plain", "large.txt", root, 0L)
+                }
             }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun cancellationStopsStreamingAndRemovesStagedXml() {
+        val root = createTempDirectory()
+        val archive = File(root, "cancel.docx")
+        try {
+            ZipOutputStream(FileOutputStream(archive)).use { zip ->
+                zip.putNextEntry(ZipEntry("word/document.xml"))
+                zip.write("<w:document xmlns:w=\\"urn:test\\"><w:body/></w:document>".toByteArray())
+                zip.closeEntry()
+            }
+            assertThrows(java.io.InterruptedIOException::class.java) {
+                FileInputStream(archive).use { input ->
+                    OfficeArtifactImportEngine.importStream(
+                        input,
+                        OfficeArtifactFormat.DOCX.mimeType,
+                        "cancel.docx",
+                        root,
+                        0L,
+                        isCancelled = { true }
+                    )
+                }
+            }
+            assertFalse(root.listFiles().orEmpty().any {
+                it.isDirectory && it.name.startsWith("deadshot-office-import-")
+            })
+        } finally {
+            root.deleteRecursively()
         }
     }
 
