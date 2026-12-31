@@ -142,5 +142,16 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("requiresOwnerApproval", self.device_skill)
         self.assertIn("parsesSmsComposerCommandAndPreservesMessageCase", self.device_ui_tests)
 
+    def test_boardroom_and_agent_set_are_backend_only_not_contextual_screens(self):
+        enum_start = self.app.index("private enum class ContextualSurface")
+        enum_end = self.app.index("/**", enum_start)
+        surfaces = self.app[enum_start:enum_end]
+        self.assertNotIn("BOARD_ROOM", surfaces)
+        self.assertNotIn("PERSONAL_AGENTS", surfaces)
+        self.assertNotIn("ContextualSurface.BOARD_ROOM", self.app)
+        self.assertNotIn("ContextualSurface.PERSONAL_AGENTS", self.app)
+        self.assertIn("ownerAssistantCommandRouter?.handle(", self.app)
+        self.assertIn("BOARD_ROOM", self.app)
+
 if __name__ == "__main__":
     unittest.main()
