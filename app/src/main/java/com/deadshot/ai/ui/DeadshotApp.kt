@@ -24,6 +24,7 @@ import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
