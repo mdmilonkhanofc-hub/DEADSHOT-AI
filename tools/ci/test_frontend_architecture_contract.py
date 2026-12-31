@@ -78,7 +78,7 @@ class FrontendArchitectureContractTest(unittest.TestCase):
 
     def test_gemini_slots_allow_duplicate_key_and_duplicate_model_usage(self):
         self.assertIn("val GEMINI_SLOTS = listOf(", self.provider_config)
-        self.assertIn("GeminiFreeTierModelPolicy.requireAllowedModel(normalized)", self.provider_config)
+        self.assertIn("GeminiFreeTierModelPolicy.requireAllowedModel", self.gemini_catalog)
         self.assertNotIn("distinct non-empty labels", self.provider_config)
         self.assertNotIn("duplicateSlot", self.app)
 
