@@ -54,7 +54,7 @@ data class BrowserUiState(
  * There is no JavaScript bridge, file/content access, mixed content, or
  * automatic form submission. Financial DOM actions require a separate approval.
  */
-class BrowserSessionController(context: Context? = null) {
+class BrowserSessionController(context: Context? = null) : BrowserSessionReader {
     private val appContext = context?.applicationContext
     private val pinnedResourceLoader = PinnedHttpsBrowserResourceLoader()
     private val mutableState = MutableStateFlow(BrowserUiState())
@@ -247,7 +247,7 @@ class BrowserSessionController(context: Context? = null) {
     }
 
     /** Opens a checked HTTPS page and returns visible text as untrusted data. */
-    suspend fun openAndInspect(rawAddress: String): String = navigationMutex.withLock {
+    override suspend fun openAndInspect(rawAddress: String): String = navigationMutex.withLock {
         val normalized = normalizeAddress(rawAddress)
             ?: throw IllegalArgumentException("Only valid HTTPS URLs are permitted.")
         val lease = withContext(Dispatchers.Main.immediate) {
@@ -358,7 +358,7 @@ class BrowserSessionController(context: Context? = null) {
     }
 
     /** Inspect the currently loaded page without navigating or taking any action. */
-    suspend fun inspectCurrentPage(): String {
+    override suspend fun inspectCurrentPage(): String {
         val view = webView ?: throw IllegalStateException("Browser is not initialized.")
         require(mutableState.value.address.startsWith("https://", ignoreCase = true)) {
             "No HTTPS page is currently loaded."

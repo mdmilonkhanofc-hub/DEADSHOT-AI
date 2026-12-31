@@ -1,7 +1,7 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
-import com.deadshot.ai.core.browser.BrowserSessionController
+import com.deadshot.ai.core.browser.BrowserSessionReader
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -10,7 +10,7 @@ import kotlinx.coroutines.CancellationException
  */
 class BrowserAutomationSkill(
     private val profile: ProfessionalSkillProfile,
-    private val browser: BrowserSessionController
+    private val browser: BrowserSessionReader
 ) : DeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
