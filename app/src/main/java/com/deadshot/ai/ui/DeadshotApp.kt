@@ -2176,6 +2176,7 @@ private fun SystemDashboardScreen(
             workflowRecoveryError = recoveryError,
             onRefresh = onRefresh
         )
+        ScreenIntelligenceCard(screen)
     }
 }
 
@@ -3042,7 +3043,6 @@ private fun ChatScreen(
         }
         audioVm.startListening(context)
     }
-    val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
     val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
     val recoveryReview by vm.recoveryReview.collectAsStateWithLifecycle()
     val debateState by vm.debateState.collectAsStateWithLifecycle()
@@ -3148,9 +3148,6 @@ private fun ChatScreen(
                         MotionEntrance(key = "execution-state-" + motion.name, durationMillis = 320L) {
                             MotionStatusCard(motion, motionSource)
                         }
-                    }
-                    MotionEntrance(key = "screen-intelligence-" + screenState.active) {
-                        ScreenIntelligenceCard(screenState)
                     }
                     debateState.session?.let { session ->
                         MotionEntrance(key = "debate-session-" + session.id) {
