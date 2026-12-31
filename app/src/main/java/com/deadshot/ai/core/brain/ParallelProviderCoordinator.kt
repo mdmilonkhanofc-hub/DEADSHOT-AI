@@ -202,60 +202,60 @@ class ParallelProviderCoordinator(
             purpose = item.purpose,
             sensitivity = effectiveSensitivity
         )
-        val candidates = if (item.providerId == null) {
+        val remainingCandidates = (if (item.providerId == null) {
             router.candidates(request, item.purpose)
         } else {
             listOfNotNull(router.providerFor(request, item.providerId, item.purpose))
-        }
-        val onlineReady = connectivity() == ConnectivityState.ONLINE_READY
-        val orderedCandidates = synchronized(providerSelectionLock) {
-            candidates
-                .filter { it.isLocal || onlineReady }
-                .sortedWith(
-                    compareBy<ModelProvider>(
-                        { maxOf(providerLoads[it.id]?.get() ?: 0, router.inFlightCount(it.id)) },
-                        { candidates.indexOf(it) }
-                    )
-                )
-        }
-        if (orderedCandidates.isEmpty()) return ProviderWorkResult(
-            taskId = item.taskId,
-            providerId = item.providerId,
-            status = ParallelTaskStatus.BLOCKED,
-            failureReason = "No ready provider is permitted for group ${item.group.id}, purpose ${item.purpose}, connectivity and this data scope.",
-            sensitivity = effectiveSensitivity,
-            group = item.group,
-            purpose = item.purpose
-        )
-
+        }).toMutableList()
         val quotaBlockedFamilies = mutableSetOf<ProviderFamily>()
         var lastFailure: Exception? = null
         var lastProviderId: String? = null
-        for (provider in orderedCandidates) {
-            if (provider.family in quotaBlockedFamilies) continue
-            // Recheck connectivity immediately before each cloud attempt. A network
-            // transition during a DAG wave must not dispatch subsequent cloud requests.
-            if (!provider.isLocal && connectivity() != ConnectivityState.ONLINE_READY) continue
-            val load = synchronized(providerSelectionLock) {
-                providerLoads.getOrPut(provider.id) { AtomicInteger(0) }.also {
-                    it.incrementAndGet()
-                }
-            }
+        var totalElapsedMillis = 0L
+
+        while (true) {
+            // Select and reserve in one critical section. This prevents concurrent DAG
+            // nodes from observing the same zero-load snapshot and stampeding one slot.
+            val reservation = synchronized(providerSelectionLock) {
+                remainingCandidates
+                    .filter { candidate ->
+                        candidate.family !in quotaBlockedFamilies &&
+                            (candidate.isLocal || connectivity() == ConnectivityState.ONLINE_READY)
+                    }
+                    .minWithOrNull(
+                        compareBy<ModelProvider>(
+                            { maxOf(providerLoads[it.id]?.get() ?: 0, router.inFlightCount(it.id)) },
+                            { remainingCandidates.indexOf(it) }
+                        )
+                    )?.let { selected ->
+                        remainingCandidates.remove(selected)
+                        val load = providerLoads.getOrPut(selected.id) { AtomicInteger(0) }
+                        load.incrementAndGet()
+                        selected to load
+                    }
+            } ?: break
+
+            val (provider, load) = reservation
             val started = System.nanoTime()
             try {
+                // Connectivity may change after reservation. Do not send a cloud request
+                // unless Android still reports validated internet at dispatch time.
+                if (!provider.isLocal && connectivity() != ConnectivityState.ONLINE_READY) {
+                    continue
+                }
                 val response = router.withProviderPermit(provider.id) {
                     provider.generate(request).getOrElse { throw it }
                 }
                 require(response.providerId == provider.id) { "Provider identity mismatch." }
                 require(response.text.isNotBlank()) { "Provider returned an empty response." }
                 val elapsed = elapsedMillis(started)
+                totalElapsedMillis += elapsed
                 router.recordSuccess(provider.id, elapsed, response.inputTokens, response.outputTokens)
                 return ProviderWorkResult(
                     taskId = item.taskId,
                     providerId = provider.id,
                     status = ParallelTaskStatus.SUCCEEDED,
                     response = response,
-                    elapsedMillis = elapsed,
+                    elapsedMillis = totalElapsedMillis,
                     sensitivity = effectiveSensitivity,
                     group = item.group,
                     purpose = item.purpose
@@ -263,6 +263,8 @@ class ParallelProviderCoordinator(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                val elapsed = elapsedMillis(started)
+                totalElapsedMillis += elapsed
                 router.recordFailure(provider.id, failure)
                 lastFailure = failure
                 lastProviderId = provider.id
@@ -282,10 +284,10 @@ class ParallelProviderCoordinator(
         return ProviderWorkResult(
             taskId = item.taskId,
             providerId = lastProviderId ?: item.providerId,
-            status = ParallelTaskStatus.FAILED,
+            status = if (lastFailure == null) ParallelTaskStatus.BLOCKED else ParallelTaskStatus.FAILED,
             failureReason = lastFailure?.let { it.message ?: it.javaClass.simpleName }
                 ?: "No eligible provider remained after connectivity or quota checks.",
-            elapsedMillis = 0L,
+            elapsedMillis = totalElapsedMillis,
             sensitivity = effectiveSensitivity,
             group = item.group,
             purpose = item.purpose
