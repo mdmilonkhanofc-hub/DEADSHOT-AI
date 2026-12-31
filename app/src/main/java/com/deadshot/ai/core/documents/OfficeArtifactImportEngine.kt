@@ -3,7 +3,14 @@ package com.deadshot.ai.core.documents
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
-import java.io.StringReader
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.InterruptedIOException
+import java.nio.charset.StandardCharsets
+import java.util.UUID
 import java.util.zip.ZipInputStream
 
 data class ImportedOfficeDocument(
@@ -13,22 +20,62 @@ data class ImportedOfficeDocument(
 )
 
 /**
- * Bounded, read-only Office Open XML importer.
- * Formulas are imported as literal text and are never evaluated.
+ * File-backed Office Open XML importer.
+ *
+ * The compressed input archive is never materialized as one ByteArray and there is
+ * no arbitrary total archive-byte limit. Only the OOXML parts needed by the read-only
+ * importer are staged to a private temporary directory. Every copy is streamed with
+ * a fixed-size buffer, storage reserve checks, path validation and deterministic cleanup.
+ *
+ * The editor still has a bounded text/row/cell model. Those are output/control-plane
+ * limits, not an upload-byte ceiling. Formulas are imported as literal text and never
+ * evaluated. PDF import remains unavailable until a real, licensed extraction engine
+ * is registered.
  */
 object OfficeArtifactImportEngine {
-    const val MAX_INPUT_BYTES = 12 * 1024 * 1024
-    const val MAX_UNCOMPRESSED_BYTES = 10 * 1024 * 1024
     const val MAX_ZIP_ENTRIES = 1_024
+    const val MAX_STAGED_PARTS = 2
+    const val MAX_TEXT_BUFFER_CHARS = OfficeArtifactEngine.MAX_SPREADSHEET_CSV_CHARS
+    const val MAX_SHARED_STRING_CHARS = OfficeArtifactEngine.MAX_SPREADSHEET_CSV_CHARS
+    const val STORAGE_RESERVE_BYTES = 16L * 1024L * 1024L
+    private const val BUFFER_BYTES = 32 * 1024
+    private const val TEMP_DIRECTORY_PREFIX = "deadshot-office-import-"
 
+    /**
+     * Compatibility entry point for existing tests and small in-memory callers.
+     * The production Android picker uses [importStream] directly from ContentResolver.
+     */
     fun importBytes(
         bytes: ByteArray,
         mimeType: String?,
         fileName: String
     ): ImportedOfficeDocument {
-        require(bytes.isNotEmpty() && bytes.size <= MAX_INPUT_BYTES) {
-            "The selected document is empty or exceeds the 12 MB import limit."
+        require(bytes.isNotEmpty()) { "The selected document is empty." }
+        val tempRoot = File(System.getProperty("java.io.tmpdir") ?: ".", "deadshot-office-tests")
+        return ByteArrayInputStream(bytes).use { input ->
+            importStream(input, mimeType, fileName, tempRoot)
         }
+    }
+
+    /**
+     * Imports a content stream without imposing a fixed input byte ceiling.
+     * The caller owns and closes [input]. All staged OOXML parts are deleted before return.
+     */
+    fun importStream(
+        input: InputStream,
+        mimeType: String?,
+        fileName: String,
+        cacheDirectory: File,
+        storageReserveBytes: Long = STORAGE_RESERVE_BYTES
+    ): ImportedOfficeDocument {
+        require(storageReserveBytes >= 0L) { "Storage reserve cannot be negative." }
+        require(cacheDirectory.exists() || cacheDirectory.mkdirs()) {
+            "The private document-import cache is unavailable."
+        }
+        require(cacheDirectory.isDirectory && cacheDirectory.canWrite()) {
+            "The private document-import cache is not writable."
+        }
+
         val extension = fileName.substringAfterLast('.', "").lowercase()
         val mime = mimeType.orEmpty().lowercase()
         val title = fileName.substringBeforeLast('.', fileName)
@@ -38,216 +85,357 @@ object OfficeArtifactImportEngine {
 
         return when {
             extension == "docx" || mime == OfficeArtifactFormat.DOCX.mimeType ->
-                ImportedOfficeDocument(
-                    title,
-                    importDocx(bytes),
-                    OfficeArtifactFormat.DOCX
-                )
+                withStagedPackage(input, cacheDirectory, storageReserveBytes) { parts ->
+                    val documentXml = requireNotNull(parts["word/document.xml"]) {
+                        "The DOCX package has no readable word/document.xml part."
+                    }
+                    ImportedOfficeDocument(
+                        title = title,
+                        body = parseDocx(FileInputStream(documentXml)),
+                        suggestedFormat = OfficeArtifactFormat.DOCX
+                    )
+                }
             extension == "xlsx" || mime == OfficeArtifactFormat.XLSX.mimeType ->
+                withStagedPackage(input, cacheDirectory, storageReserveBytes) { parts ->
+                    val sheet = requireNotNull(parts["xl/worksheets/sheet1.xml"]) {
+                        "The workbook has no first worksheet at the expected OOXML path."
+                    }
+                    val sharedStrings = parts["xl/sharedStrings.xml"]?.let { file ->
+                        parseSharedStrings(FileInputStream(file))
+                    }.orEmpty()
+                    ImportedOfficeDocument(
+                        title = title,
+                        body = parseXlsxAsCsv(FileInputStream(sheet), sharedStrings),
+                        suggestedFormat = OfficeArtifactFormat.XLSX
+                    )
+                }
+            extension == "csv" || mime.contains("csv") ->
                 ImportedOfficeDocument(
                     title,
-                    importXlsxAsCsv(bytes),
+                    decodeUtf8Bounded(input),
                     OfficeArtifactFormat.XLSX
                 )
-            extension == "csv" || mime.contains("csv") || mime == "text/plain" ->
+            extension == "txt" || mime == "text/plain" ->
                 ImportedOfficeDocument(
                     title,
-                    decodeUtf8(bytes),
-                    if (extension == "csv" || mime.contains("csv")) OfficeArtifactFormat.XLSX
-                    else OfficeArtifactFormat.DOCX
+                    decodeUtf8Bounded(input),
+                    OfficeArtifactFormat.DOCX
                 )
-            extension == "txt" ->
-                ImportedOfficeDocument(title, decodeUtf8(bytes), OfficeArtifactFormat.DOCX)
             extension == "pdf" || mime == "application/pdf" ->
                 throw UnsupportedOperationException(
-                    "PDF import requires the on-device OCR/text extraction engine. PDF export is supported; PDF import is not enabled on this build."
+                    "PDF import requires a registered on-device OCR/text extraction engine. PDF export is supported; PDF import is not enabled on this build."
                 )
             else -> throw IllegalArgumentException("Supported imports are DOCX, XLSX, CSV and TXT.")
         }.also { imported ->
             require(imported.body.isNotBlank()) { "The imported document contains no readable text." }
-            require(imported.body.length <= OfficeArtifactEngine.MAX_SPREADSHEET_CSV_CHARS) {
-                "Imported document text exceeds the editor size limit."
+            require(imported.body.length <= MAX_TEXT_BUFFER_CHARS) {
+                "The extracted text exceeds the current editor's in-memory text budget. Use a file-backed document workflow."
             }
         }
     }
 
-    private fun importDocx(bytes: ByteArray): String {
-        val xml = readSelectedZipEntries(bytes, setOf("word/document.xml"))
-            .getValue("word/document.xml")
-        val parser = secureParser(xml)
-        val output = StringBuilder()
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            when (event) {
-                XmlPullParser.START_TAG -> when (parser.name) {
-                    "t" -> output.append(parser.nextText())
-                    "tab" -> output.append('\t')
-                    "br", "cr" -> output.append('\n')
-                }
-                XmlPullParser.END_TAG -> if (parser.name == "p") output.append('\n')
-            }
-            event = parser.next()
+    private inline fun <T> withStagedPackage(
+        input: InputStream,
+        cacheDirectory: File,
+        storageReserveBytes: Long,
+        block: (Map<String, File>) -> T
+    ): T {
+        val tempDirectory = File(cacheDirectory, TEMP_DIRECTORY_PREFIX + UUID.randomUUID().toString())
+        require(tempDirectory.mkdir()) { "Could not create a private Office import staging directory." }
+        return try {
+            val staged = stageSelectedZipParts(
+                input = input,
+                stagingDirectory = tempDirectory,
+                wanted = setOf("word/document.xml", "xl/worksheets/sheet1.xml", "xl/sharedStrings.xml"),
+                storageReserveBytes = storageReserveBytes
+            )
+            block(staged)
+        } finally {
+            tempDirectory.deleteRecursively()
         }
-        return output.toString().trim()
     }
 
-    private fun importXlsxAsCsv(bytes: ByteArray): String {
-        val entries = readSelectedZipEntries(
-            bytes,
-            setOf("xl/worksheets/sheet1.xml", "xl/sharedStrings.xml")
-        )
-        val sheet = entries["xl/worksheets/sheet1.xml"]
-            ?: throw IllegalArgumentException("The workbook has no first worksheet at the expected OOXML path.")
-        val shared = entries["xl/sharedStrings.xml"]?.let(::parseSharedStrings).orEmpty()
-        val parser = secureParser(sheet)
-        val rows = mutableListOf<List<String>>()
-        var currentRow: MutableMap<Int, String>? = null
-        var currentColumn = 0
-        var cellType = ""
-        var value = ""
-        var inlineText = StringBuilder()
-        var formula = ""
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            when (event) {
-                XmlPullParser.START_TAG -> when (parser.name) {
-                    "row" -> currentRow = sortedMapOf()
-                    "c" -> {
-                        val reference = parser.getAttributeValue(null, "r").orEmpty()
-                        currentColumn = reference.takeWhile { it.isLetter() }.let(::columnIndex)
-                        cellType = parser.getAttributeValue(null, "t").orEmpty()
-                        value = ""
-                        formula = ""
-                        inlineText = StringBuilder()
-                    }
-                    "v" -> value = parser.nextText()
-                    "f" -> formula = parser.nextText()
-                    "t" -> {
-                        if (cellType == "inlineStr") inlineText.append(parser.nextText())
-                    }
-                }
-                XmlPullParser.END_TAG -> when (parser.name) {
-                    "c" -> {
-                        val cellValue = when {
-                            formula.isNotBlank() -> "=" + formula
-                            cellType == "s" -> {
-                                val index = value.toIntOrNull()
-                                    ?: throw IllegalArgumentException("Worksheet shared-string index is invalid.")
-                                shared.getOrNull(index)
-                                    ?: throw IllegalArgumentException("Worksheet shared-string index is outside the shared string table.")
-                            }
-                            cellType == "inlineStr" -> inlineText.toString()
-                            else -> value
-                        }
-                        require(cellValue.length <= OfficeArtifactEngine.MAX_CELL_CHARS) {
-                            "An imported spreadsheet cell exceeds the text limit."
-                        }
-                        if (currentColumn > 0) currentRow?.set(currentColumn - 1, cellValue)
-                    }
-                    "row" -> {
-                        val row = currentRow.orEmpty()
-                        val columnCount = (row.keys.maxOrNull() ?: -1) + 1
-                        require(columnCount <= OfficeArtifactEngine.MAX_SPREADSHEET_COLUMNS) {
-                            "Imported worksheet exceeds 200 columns."
-                        }
-                        rows += (0 until columnCount).map { row[it].orEmpty() }
-                        require(rows.size <= OfficeArtifactEngine.MAX_SPREADSHEET_ROWS) {
-                            "Imported worksheet exceeds 10,000 rows."
-                        }
-                        currentRow = null
-                    }
-                }
-            }
-            event = parser.next()
-        }
-        require(rows.isNotEmpty()) { "The workbook's first worksheet is empty." }
-        val csv = rows.joinToString("\n") { row -> row.joinToString(",") { cell -> csvEscape(cell) } }
-        require(csv.length <= OfficeArtifactEngine.MAX_SPREADSHEET_CSV_CHARS) {
-            "Imported spreadsheet exceeds the editor size limit."
-        }
-        return csv
-    }
+    private fun stageSelectedZipParts(
+        input: InputStream,
+        stagingDirectory: File,
+        wanted: Set<String>,
+        storageReserveBytes: Long
+    ): Map<String, File> {
+        val staged = LinkedHashMap<String, File>()
+        val seenEntries = HashSet<String>()
+        val buffer = ByteArray(BUFFER_BYTES)
+        var entryCount = 0
 
-    private fun parseSharedStrings(xml: String): List<String> {
-        val parser = secureParser(xml)
-        val results = mutableListOf<String>()
-        var inItem = false
-        var value = StringBuilder()
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            when (event) {
-                XmlPullParser.START_TAG -> when (parser.name) {
-                    "si" -> {
-                        inItem = true
-                        value = StringBuilder()
-                    }
-                    "t" -> if (inItem) value.append(parser.nextText())
-                }
-                XmlPullParser.END_TAG -> if (parser.name == "si" && inItem) {
-                    results += value.toString()
-                    inItem = false
-                    require(results.size <= OfficeArtifactEngine.MAX_SPREADSHEET_ROWS * 200) {
-                        "Shared string table is too large."
-                    }
-                }
-            }
-            event = parser.next()
-        }
-        return results
-    }
-
-    private fun secureParser(xml: String): XmlPullParser =
-        Xml.newPullParser().apply {
-            setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
-            setInput(StringReader(xml))
-        }
-
-    private fun readSelectedZipEntries(bytes: ByteArray, wanted: Set<String>): Map<String, String> {
-        val result = mutableMapOf<String, String>()
-        var total = 0
-        var count = 0
-        ZipInputStream(ByteArrayInputStream(bytes), Charsets.UTF_8).use { zip ->
+        ZipInputStream(input.buffered(BUFFER_BYTES), Charsets.UTF_8).use { zip ->
             while (true) {
+                checkNotInterrupted()
                 val entry = zip.nextEntry ?: break
-                count++
-                require(count <= MAX_ZIP_ENTRIES) { "Office package contains too many ZIP entries." }
-                val output = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(8 * 1024)
-                while (true) {
-                    val read = zip.read(buffer)
-                    if (read < 0) break
-                    total += read
-                    require(total <= MAX_UNCOMPRESSED_BYTES) {
-                        "Office package expands beyond the 10 MB import safety limit."
-                    }
-                    if (entry.name in wanted) output.write(buffer, 0, read)
+                entryCount++
+                require(entryCount <= MAX_ZIP_ENTRIES) {
+                    "The Office archive contains too many ZIP entries."
                 }
-                if (entry.name in wanted) {
-                    result[entry.name] = String(output.toByteArray(), Charsets.UTF_8)
+                val normalizedName = validateZipEntryName(entry.name)
+                require(seenEntries.add(normalizedName)) {
+                    "The Office archive contains a duplicate ZIP entry: $normalizedName"
+                }
+
+                val outputFile = if (normalizedName in wanted) {
+                    val slot = staged.size
+                    require(slot < MAX_STAGED_PARTS) {
+                        "The Office package contains more selected XML parts than this importer supports."
+                    }
+                    File(stagingDirectory, "part-$slot.xml").also { staged[normalizedName] = it }
+                } else null
+
+                if (outputFile == null) {
+                    while (true) {
+                        checkNotInterrupted()
+                        val count = zip.read(buffer)
+                        if (count < 0) break
+                    }
+                } else {
+                    FileOutputStream(outputFile, false).buffered(BUFFER_BYTES).use { output ->
+                        while (true) {
+                            checkNotInterrupted()
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            require(stagingDirectory.usableSpace > storageReserveBytes + count) {
+                                "Not enough free storage to safely stage the selected Office XML part."
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        output.flush()
+                    }
                 }
                 zip.closeEntry()
             }
         }
-        return result
+        return staged
+    }
+
+    private fun validateZipEntryName(name: String): String {
+        require(name.isNotBlank() && name.length <= 1_024) {
+            "The Office archive contains an invalid ZIP entry name."
+        }
+        require('\u0000' !in name && '\\' !in name && !name.startsWith("/") && !name.startsWith("\\") &&
+            !Regex("^[A-Za-z]:").containsMatchIn(name)) {
+            "The Office archive contains an unsafe ZIP entry path."
+        }
+        val segments = name.split('/')
+        require(segments.none { it == ".." || it == "." }) {
+            "The Office archive contains a path-traversal ZIP entry."
+        }
+        return name
+    }
+
+    private fun parseDocx(input: InputStream): String {
+        input.use { source ->
+            val parser = secureParser(source)
+            val output = StringBuilder()
+            var inText = false
+            var event = parser.eventType
+            while (event != XmlPullParser.END_DOCUMENT) {
+                checkNotInterrupted()
+                when (event) {
+                    XmlPullParser.START_TAG -> when (parser.name) {
+                        "t" -> inText = true
+                        "tab" -> appendBounded(output, "\\t")
+                        "br", "cr" -> appendBounded(output, "\\n")
+                    }
+                    XmlPullParser.TEXT, XmlPullParser.CDSECT -> if (inText) {
+                        appendBounded(output, parser.text.orEmpty())
+                    }
+                    XmlPullParser.END_TAG -> when (parser.name) {
+                        "t" -> inText = false
+                        "p" -> appendBounded(output, "\\n")
+                    }
+                }
+                event = parser.next()
+            }
+            return output.toString().trim()
+        }
+    }
+
+    private fun parseXlsxAsCsv(input: InputStream, sharedStrings: List<String>): String {
+        input.use { source ->
+            val parser = secureParser(source)
+            val output = StringBuilder()
+            var currentRow: MutableMap<Int, String>? = null
+            var currentColumn = 0
+            var cellType = ""
+            var inValue = false
+            var inFormula = false
+            var inInlineText = false
+            var value = StringBuilder()
+            var formula = StringBuilder()
+            var inlineText = StringBuilder()
+            var rowCount = 0
+            var event = parser.eventType
+
+            while (event != XmlPullParser.END_DOCUMENT) {
+                checkNotInterrupted()
+                when (event) {
+                    XmlPullParser.START_TAG -> when (parser.name) {
+                        "row" -> currentRow = sortedMapOf()
+                        "c" -> {
+                            val reference = parser.getAttributeValue(null, "r").orEmpty()
+                            currentColumn = reference.takeWhile { it.isLetter() }.let(::columnIndex) - 1
+                            cellType = parser.getAttributeValue(null, "t").orEmpty()
+                            value = StringBuilder()
+                            formula = StringBuilder()
+                            inlineText = StringBuilder()
+                        }
+                        "v" -> inValue = true
+                        "f" -> inFormula = true
+                        "t" -> if (cellType == "inlineStr") inInlineText = true
+                    }
+                    XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
+                        val text = parser.text.orEmpty()
+                        when {
+                            inFormula -> appendBounded(formula, text, OfficeArtifactEngine.MAX_CELL_CHARS)
+                            inInlineText -> appendBounded(inlineText, text, OfficeArtifactEngine.MAX_CELL_CHARS)
+                            inValue -> appendBounded(value, text, OfficeArtifactEngine.MAX_CELL_CHARS)
+                        }
+                    }
+                    XmlPullParser.END_TAG -> when (parser.name) {
+                        "v" -> inValue = false
+                        "f" -> inFormula = false
+                        "t" -> inInlineText = false
+                        "c" -> {
+                            val cellValue = when {
+                                formula.isNotEmpty() -> "=" + formula
+                                cellType == "s" -> {
+                                    val index = value.toString().toIntOrNull()
+                                        ?: throw IllegalArgumentException("Worksheet shared-string index is invalid.")
+                                    sharedStrings.getOrNull(index)
+                                        ?: throw IllegalArgumentException("Worksheet shared-string index is outside the shared string table.")
+                                }
+                                cellType == "inlineStr" -> inlineText.toString()
+                                else -> value.toString()
+                            }
+                            require(cellValue.length <= OfficeArtifactEngine.MAX_CELL_CHARS) {
+                                "An imported spreadsheet cell exceeds the current cell-text budget."
+                            }
+                            if (currentColumn >= 0) currentRow?.set(currentColumn, cellValue)
+                        }
+                        "row" -> {
+                            rowCount++
+                            require(rowCount <= OfficeArtifactEngine.MAX_SPREADSHEET_ROWS) {
+                                "Imported worksheet exceeds the current 10,000-row editor budget."
+                            }
+                            val row = currentRow.orEmpty()
+                            val columnCount = (row.keys.maxOrNull() ?: -1) + 1
+                            require(columnCount <= OfficeArtifactEngine.MAX_SPREADSHEET_COLUMNS) {
+                                "Imported worksheet exceeds the current 200-column editor budget."
+                            }
+                            if (output.isNotEmpty()) appendBounded(output, "\\n")
+                            appendBounded(
+                                output,
+                                (0 until columnCount).joinToString(",") { index -> csvEscape(row[index].orEmpty()) }
+                            )
+                            currentRow = null
+                        }
+                    }
+                }
+                event = parser.next()
+            }
+            require(rowCount > 0 && output.isNotBlank()) { "The workbook's first worksheet is empty." }
+            return output.toString()
+        }
+    }
+
+    private fun parseSharedStrings(input: InputStream): List<String> {
+        input.use { source ->
+            val parser = secureParser(source)
+            val results = mutableListOf<String>()
+            var inItem = false
+            var inText = false
+            var value = StringBuilder()
+            var totalChars = 0
+            var event = parser.eventType
+            while (event != XmlPullParser.END_DOCUMENT) {
+                checkNotInterrupted()
+                when (event) {
+                    XmlPullParser.START_TAG -> when (parser.name) {
+                        "si" -> {
+                            inItem = true
+                            value = StringBuilder()
+                        }
+                        "t" -> if (inItem) inText = true
+                    }
+                    XmlPullParser.TEXT, XmlPullParser.CDSECT -> if (inItem && inText) {
+                        appendBounded(value, parser.text.orEmpty(), OfficeArtifactEngine.MAX_CELL_CHARS)
+                    }
+                    XmlPullParser.END_TAG -> when (parser.name) {
+                        "t" -> inText = false
+                        "si" -> if (inItem) {
+                            totalChars += value.length
+                            require(totalChars <= MAX_SHARED_STRING_CHARS) {
+                                "The workbook shared-string table exceeds the current editor text budget."
+                            }
+                            results += value.toString()
+                            inItem = false
+                        }
+                    }
+                }
+                event = parser.next()
+            }
+            return results
+        }
+    }
+
+    private fun secureParser(input: InputStream): XmlPullParser =
+        Xml.newPullParser().apply {
+            setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+            setInput(input, Charsets.UTF_8.name())
+        }
+
+    private fun appendBounded(
+        output: StringBuilder,
+        value: String,
+        maximum: Int = MAX_TEXT_BUFFER_CHARS
+    ) {
+        require(output.length.toLong() + value.length.toLong() <= maximum.toLong()) {
+            "Extracted document text exceeds the current editor's in-memory budget. Use a file-backed document workflow."
+        }
+        output.append(value)
+    }
+
+    private fun decodeUtf8Bounded(input: InputStream): String {
+        val output = StringBuilder()
+        InputStreamReader(input, StandardCharsets.UTF_8).use { reader ->
+            val buffer = CharArray(8 * 1024)
+            while (true) {
+                checkNotInterrupted()
+                val count = reader.read(buffer)
+                if (count < 0) break
+                appendBounded(output, String(buffer, 0, count))
+            }
+        }
+        return output.toString().removePrefix("\uFEFF")
+    }
+
+    private fun checkNotInterrupted() {
+        if (Thread.currentThread().isInterrupted) {
+            throw InterruptedIOException("Office import was cancelled.")
+        }
     }
 
     private fun columnIndex(letters: String): Int {
-        if (letters.isBlank()) return 1
+        if (letters.isBlank()) return 0
         var value = 0
         letters.uppercase().forEach { char ->
             require(char in 'A'..'Z') { "Worksheet cell reference is invalid." }
             value = value * 26 + (char - 'A' + 1)
         }
-        return value.coerceIn(1, OfficeArtifactEngine.MAX_SPREADSHEET_COLUMNS + 1)
+        return value.coerceAtMost(OfficeArtifactEngine.MAX_SPREADSHEET_COLUMNS + 1) - 1
     }
 
     private fun csvEscape(value: String): String {
-        if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
+        if (value.any { it == ',' || it == '"' || it == '\\n' || it == '\\r' }) {
             return "\"" + value.replace("\"", "\"\"") + "\""
         }
         return value
     }
-
-    private fun decodeUtf8(bytes: ByteArray): String =
-        String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
 }
