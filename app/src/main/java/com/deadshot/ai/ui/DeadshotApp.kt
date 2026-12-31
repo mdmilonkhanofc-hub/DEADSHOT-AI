@@ -2387,22 +2387,14 @@ private fun StudioScreen(modifier: Modifier) {
                     val mimeType = context.contentResolver.getType(uri)
                     val input = context.contentResolver.openInputStream(uri)
                         ?: throw IllegalStateException("Android could not open the selected document.")
-                    val bytes = input.use { stream ->
-                        val output = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8 * 1024)
-                        var total = 0
-                        while (true) {
-                            val count = stream.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            require(total <= OfficeArtifactImportEngine.MAX_INPUT_BYTES) {
-                                "Selected document exceeds the 12 MB import limit."
-                            }
-                            output.write(buffer, 0, count)
-                        }
-                        output.toByteArray()
+                    input.use { stream ->
+                        OfficeArtifactImportEngine.importStream(
+                            input = stream,
+                            mimeType = mimeType,
+                            fileName = displayName,
+                            cacheDirectory = context.cacheDir
+                        )
                     }
-                    OfficeArtifactImportEngine.importBytes(bytes, mimeType, displayName)
                 }
             }
             imported.onSuccess { document ->
