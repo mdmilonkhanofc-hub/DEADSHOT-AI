@@ -236,6 +236,10 @@ class NavigationAccessibilitySmokeTest {
 
         openWorkspace("System Dashboard")
         waitForText("SYSTEM DASHBOARD")
+        compose.onNodeWithText("Details", substring = false)
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
         waitForText("TEN-PHASE OPERATIONAL EVIDENCE · 0 / 10 ACCEPTED")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
