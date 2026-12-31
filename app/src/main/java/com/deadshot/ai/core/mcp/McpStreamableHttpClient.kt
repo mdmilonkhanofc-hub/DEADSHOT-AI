@@ -9,8 +9,15 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
+import javax.net.ssl.HttpsURLConnection
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.Socket
 import java.net.URL
+import java.io.IOException
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
@@ -314,14 +321,14 @@ class McpStreamableHttpClient(
         }
     }
 
-    private fun connection(token: String?): HttpURLConnection {
+    private fun connection(token: String?): HttpsURLConnection {
         val endpoint = URL(configuration.endpoint)
         require(endpoint.protocol.equals("https", true)) { "MCP remote transport must use HTTPS." }
-        // Called from the transport's I/O dispatcher. Reject private DNS answers
-        // before connecting; HttpURLConnection still performs its own resolution,
-        // so this check does not constitute connection-level DNS pinning.
-        PublicInternetHostPolicy.requirePublicDnsResolution(endpoint.host)
-        return (endpoint.openConnection() as HttpURLConnection).apply {
+        // Resolve once, reject every non-public answer, and pin this same address set
+        // into the TLS socket factory. The approved hostname remains the TLS identity.
+        val pinnedAddresses = PublicInternetHostPolicy.resolvePublicDnsAddresses(endpoint.host)
+        return (endpoint.openConnection(Proxy.NO_PROXY) as HttpsURLConnection).apply {
+            sslSocketFactory = PinnedDnsSslSocketFactory(endpoint.host, pinnedAddresses, CONNECT_TIMEOUT_MS)
             instanceFollowRedirects = false
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
@@ -359,6 +366,80 @@ class McpStreamableHttpClient(
     companion object {
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 45_000
+    }
+}
+
+/**
+ * Connects the TLS socket only to previously validated public addresses while
+ * preserving the configured hostname for SNI and HTTPS certificate identity checks.
+ */
+internal class PinnedDnsSslSocketFactory(
+    private val expectedHost: String,
+    private val addresses: List<InetAddress>,
+    private val connectTimeoutMillis: Int,
+    private val delegate: SSLSocketFactory = SSLSocketFactory.getDefault() as SSLSocketFactory
+) : SSLSocketFactory() {
+    init {
+        require(expectedHost.isNotBlank())
+        require(addresses.isNotEmpty())
+        require(connectTimeoutMillis > 0)
+    }
+
+    override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
+    override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
+
+    override fun createSocket(host: String, port: Int): Socket = connectPinned(host, port, null, 0)
+
+    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+        connectPinned(host, port, localHost, localPort)
+
+    override fun createSocket(socket: Socket, host: String, port: Int, autoClose: Boolean): Socket {
+        requireExpectedHost(host)
+        val remote = socket.inetAddress
+        require(remote != null && addresses.any { it.address.contentEquals(remote.address) }) {
+            "The underlying TLS socket was not connected to a validated MCP address."
+        }
+        return configureTls(delegate.createSocket(socket, expectedHost, port, autoClose))
+    }
+
+    override fun createSocket(): Socket =
+        throw IOException("Unbound TLS sockets are disabled for pinned MCP connections.")
+
+    override fun createSocket(host: InetAddress, port: Int): Socket =
+        throw IOException("Address-only TLS sockets cannot preserve the approved hostname.")
+
+    override fun createSocket(host: InetAddress, port: Int, localHost: InetAddress, localPort: Int): Socket =
+        throw IOException("Address-only TLS sockets cannot preserve the approved hostname.")
+
+    private fun connectPinned(host: String, port: Int, localHost: InetAddress?, localPort: Int): Socket {
+        requireExpectedHost(host)
+        var lastFailure: IOException? = null
+        for (address in addresses) {
+            val raw = Socket()
+            try {
+                if (localHost != null) raw.bind(InetSocketAddress(localHost, localPort))
+                raw.connect(InetSocketAddress(address, port), connectTimeoutMillis)
+                return configureTls(delegate.createSocket(raw, expectedHost, port, true))
+            } catch (failure: IOException) {
+                lastFailure = failure
+                runCatching { raw.close() }
+            }
+        }
+        throw IOException("Could not connect to the validated MCP server addresses.", lastFailure)
+    }
+
+    private fun requireExpectedHost(host: String) {
+        require(host.equals(expectedHost, ignoreCase = true)) {
+            "The TLS host differs from the owner-approved MCP endpoint."
+        }
+    }
+
+    private fun configureTls(socket: Socket): Socket {
+        val tls = socket as? SSLSocket ?: throw IOException("The TLS provider returned a non-TLS socket.")
+        val parameters = tls.sslParameters
+        parameters.endpointIdentificationAlgorithm = "HTTPS"
+        tls.sslParameters = parameters
+        return tls
     }
 }
 

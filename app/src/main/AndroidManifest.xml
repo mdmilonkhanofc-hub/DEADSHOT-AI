@@ -19,6 +19,7 @@
     <application
         android:name=".DeadshotApplication"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@drawable/ic_deadshot_launcher"
         android:label="DEADSHOT AI"
         android:supportsRtl="true"

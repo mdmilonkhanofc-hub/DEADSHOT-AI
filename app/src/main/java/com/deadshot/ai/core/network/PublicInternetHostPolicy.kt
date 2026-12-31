@@ -57,12 +57,20 @@ object PublicInternetHostPolicy {
      * Resolve on the caller's I/O thread and reject the hostname if any returned
      * address is non-public. This is a preflight, not connection pinning.
      */
-    fun requirePublicDnsResolution(host: String) {
+    fun resolvePublicDnsAddresses(
+        host: String,
+        resolver: (String) -> Array<InetAddress> = { InetAddress.getAllByName(it) }
+    ): List<InetAddress> {
         require(isPublicInternetHost(host)) { "The destination is not a public-internet host." }
-        val addresses = InetAddress.getAllByName(host)
+        val addresses = resolver(host).toList()
         require(addresses.isNotEmpty() && addresses.all(::isPublicInternetAddress)) {
             "The destination resolved to a private, local or reserved network address."
         }
+        return addresses
+    }
+
+    fun requirePublicDnsResolution(host: String) {
+        resolvePublicDnsAddresses(host)
     }
 
     fun isPublicInternetAddress(address: InetAddress): Boolean {
