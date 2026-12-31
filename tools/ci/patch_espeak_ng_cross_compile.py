@@ -9,17 +9,17 @@ from pathlib import Path
 
 PINNED_COMMIT = "4870adfa25b1a32b4361592f1be8a40337c58d6c"
 OLD_RUN_COMMAND = (
-    'set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} $ENV{VALGRIND} '
+    'set(ESPEAK_RUN_CMD ${ESPEAK_RUN_ENV} $ENV{VALGRIND} '
     '"$<TARGET_FILE:espeak-ng-bin>")'
 )
 NEW_RUN_COMMAND = """if(CMAKE_CROSSCOMPILING)
-  if(NOT DEFINED NATIVEBUILD OR NOT EXISTS "\${NATIVEBUILD}")
+  if(NOT DEFINED NATIVEBUILD OR NOT EXISTS "${NATIVEBUILD}")
     message(FATAL_ERROR "A host-native eSpeak NG compiler is required for Android cross compilation.")
   endif()
-  set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} "\${NATIVEBUILD}")
-  set(ESPEAK_BIN_DEP "\${NATIVEBUILD}")
+  set(ESPEAK_RUN_CMD ${ESPEAK_RUN_ENV} "${NATIVEBUILD}")
+  set(ESPEAK_BIN_DEP "${NATIVEBUILD}")
 else()
-  set(ESPEAK_RUN_CMD \${ESPEAK_RUN_ENV} $ENV{VALGRIND} "$<TARGET_FILE:espeak-ng-bin>")
+  set(ESPEAK_RUN_CMD ${ESPEAK_RUN_ENV} $ENV{VALGRIND} "$<TARGET_FILE:espeak-ng-bin>")
   set(ESPEAK_BIN_DEP "$<TARGET_FILE:espeak-ng-bin>")
 endif()"""
 
@@ -34,7 +34,7 @@ def patch_data_cmake(data_file: Path) -> None:
         )
 
     source = source.replace(OLD_RUN_COMMAND, NEW_RUN_COMMAND, 1)
-    marker = 'add_custom_command(\n  OUTPUT "\${DATA_DIST_DIR}/intonations"'
+    marker = 'add_custom_command(\n  OUTPUT "${DATA_DIST_DIR}/intonations"'
     start = source.find(marker)
     if start < 0:
         raise RuntimeError("Could not locate the pinned intonation-generation command.")
@@ -45,7 +45,7 @@ def patch_data_cmake(data_file: Path) -> None:
     target_dependency = '"$<TARGET_FILE:espeak-ng-bin>"'
     if command.count(target_dependency) != 1:
         raise RuntimeError("Unexpected intonation dependency; refusing an unsafe patch.")
-    command = command.replace(target_dependency, '"\${ESPEAK_BIN_DEP}"', 1)
+    command = command.replace(target_dependency, '"${ESPEAK_BIN_DEP}"', 1)
     source = source[:start] + command + source[end:]
     data_file.write_text(source, encoding="utf-8")
 
