@@ -22,6 +22,8 @@ import com.deadshot.ai.core.browser.BrowserActionStatus
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
+import com.deadshot.ai.core.device.DeviceProfile
+import com.deadshot.ai.core.device.DeviceProfileReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -2281,6 +2283,117 @@ private fun SystemDashboardScreen(
             onRefresh = onRefresh
         )
         ScreenIntelligenceCard(screen)
+        DeviceDiagnosticsCard()
+    }
+}
+
+
+private fun DeviceDiagnosticsCard() {
+    val context = LocalContext.current.applicationContext
+    var profile by remember { mutableStateOf<DeviceProfile?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var measuredAt by remember { mutableStateOf<Long?>(null) }
+    var refreshToken by remember { mutableStateOf(0) }
+
+    LaunchedEffect(refreshToken) {
+        profile = null
+        error = null
+        runCatching {
+            withContext(Dispatchers.IO) { DeviceProfileReader.read(context) }
+        }.onSuccess {
+            profile = it
+            measuredAt = System.currentTimeMillis()
+        }.onFailure {
+            error = it.message ?: it.javaClass.simpleName
+        }
+    }
+
+    fun gib(bytes: Long): String =
+        "%.2f GiB".format(java.util.Locale.ROOT, bytes.toDouble() / (1024.0 * 1024.0 * 1024.0))
+
+    Card(
+        Modifier.fillMaxWidth().testTag("device-diagnostics-card")
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("DEVICE DIAGNOSTICS", style = MaterialTheme.typography.titleMedium)
+                TextButton(
+                    onClick = { refreshToken += 1 },
+                    enabled = profile != null || error != null
+                ) { Text("Refresh") }
+            }
+            Text(
+                "Live Android API, memory and internal data-storage readings. Values are measured from this device, not estimated from the model name.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            when {
+                profile == null && error == null -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Reading device resources…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                error != null -> Text(
+                    "Device diagnostics unavailable: $error",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                else -> {
+                    val value = requireNotNull(profile)
+                    Text(
+                        value.manufacturer + " · " + value.model,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "Android " + value.androidRelease + " · API " + value.apiLevel,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "Supported ABIs: " + value.supportedAbis.joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Divider()
+                    DeviceDiagnosticRow("Total RAM", gib(value.totalRamBytes))
+                    DeviceDiagnosticRow("Available RAM", gib(value.availableRamBytes))
+                    DeviceDiagnosticRow("Total internal storage", gib(value.totalDataBytes))
+                    DeviceDiagnosticRow("Available internal storage", gib(value.availableDataBytes))
+                    DeviceDiagnosticRow("Android low-RAM profile", if (value.isLowRamDevice) "Yes" else "No")
+                    measuredAt?.let {
+                        Text(
+                            "Measured locally at " + java.text.DateFormat.getTimeInstance().format(java.util.Date(it)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        "No serial number, IMEI, Android ID or precise location is collected. Readings are point-in-time and may change while apps/models run.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceDiagnosticRow(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodySmall)
     }
 }
 
