@@ -34,19 +34,18 @@ def patch_data_cmake(data_file: Path) -> None:
         )
 
     source = source.replace(OLD_RUN_COMMAND, NEW_RUN_COMMAND, 1)
-    marker = 'add_custom_command(\n  OUTPUT "${DATA_DIST_DIR}/intonations"'
-    start = source.find(marker)
-    if start < 0:
-        raise RuntimeError("Could not locate the pinned intonation-generation command.")
-    end = source.find("\n)\n", start)
-    if end < 0:
-        raise RuntimeError("Could not locate the end of the intonation-generation command.")
-    command = source[start:end]
+    run_block_end = source.index(NEW_RUN_COMMAND) + len(NEW_RUN_COMMAND)
+    before, after = source[:run_block_end], source[run_block_end:]
     target_dependency = '"$<TARGET_FILE:espeak-ng-bin>"'
-    if command.count(target_dependency) != 1:
-        raise RuntimeError("Unexpected intonation dependency; refusing an unsafe patch.")
-    command = command.replace(target_dependency, '"${ESPEAK_BIN_DEP}"', 1)
-    source = source[:start] + command + source[end:]
+    dependency_count = after.count(target_dependency)
+    if dependency_count < 2:
+        raise RuntimeError(
+            "Expected phoneme and dictionary build dependencies; refusing an unsafe patch."
+        )
+    # All generated data (intonations, phonemes, dictionaries and optional MBROLA
+    # tables) must depend on the host executable, never on the Android ELF binary.
+    after = after.replace(target_dependency, '"${ESPEAK_BIN_DEP}"')
+    source = before + after
     data_file.write_text(source, encoding="utf-8")
 
 
