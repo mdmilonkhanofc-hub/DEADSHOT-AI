@@ -5055,12 +5055,10 @@ private fun UnifiedProviderControls(
     onSelectGroqModel: (String) -> Unit = {}
 ) {
     val isGemini = slot.id.startsWith("gemini-slot-")
-    val hasApprovedModel = if (isGemini) {
-        GeminiFreeTierModelPolicy.isAllowed(slot.modelId) &&
-            geminiModels.any { it.id == slot.modelId }
+    val hasApprovedModel = slot.modelDiscovered && if (isGemini) {
+        GeminiFreeTierModelPolicy.isAllowed(slot.modelId)
     } else {
-        GroqFreeTierModelPolicy.isAllowed(slot.modelId) &&
-            groqModels.any { it.id == slot.modelId }
+        GroqFreeTierModelPolicy.isAllowed(slot.modelId)
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -5119,8 +5117,13 @@ private fun UnifiedProviderControls(
                     )
                 } else {
                     Text(
-                        if (!keySaved) "Add an API key to enable model discovery."
-                        else "No successful model discovery stored for this key.",
+                        if (slot.modelDiscovered && slot.modelId.isNotBlank()) {
+                            "Previously discovered model: ${slot.modelId}. Test & Find Models again to refresh the catalogue."
+                        } else if (!keySaved) {
+                            "Add an API key to enable model discovery."
+                        } else {
+                            "No successful model discovery stored for this key."
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -5155,6 +5158,19 @@ private fun UnifiedProviderControls(
                     }
                     Text(
                         "Groq's model catalogue alone does not reveal account billing tier. DEADSHOT filters to its reviewed Free Plan model registry; account tier and organization limits remain provider-controlled.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (slot.modelDiscovered && slot.modelId.isNotBlank()) {
+                    Text(
+                        "Previously discovered model: ${slot.modelId}. Test & Find Models again to refresh the catalogue.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        if (!keySaved) "Add a Groq API key to enable model discovery."
+                        else "No approved Free Plan model has been discovered for this key.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
