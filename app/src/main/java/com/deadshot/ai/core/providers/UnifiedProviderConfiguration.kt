@@ -217,7 +217,7 @@ class UnifiedProviderConfiguration(context: Context) {
             GeminiSlotDefinition("gemini-slot-04", "Gemini Key 4", BrainGroup.ENGINEERING,
                 "Coding and engineering", "gemini-3.5-flash-lite", "medium"),
             GeminiSlotDefinition("gemini-slot-05", "Gemini Key 5", BrainGroup.MULTIMODAL_CREATIVE,
-                "Multimodal and creative tasks", "gemini-3.5-flash-lite", "medium")
+                "Multimodal and creative tasks", "gemini-3.5-flash-lite", "medium", supportsImagesByDefault = true)
         )
         private const val MODEL_ID_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._/-]{0,159}$"
         private val MODEL_ID = Regex(MODEL_ID_PATTERN)
