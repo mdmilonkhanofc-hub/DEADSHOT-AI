@@ -233,9 +233,11 @@ class NavigationAccessibilitySmokeTest {
         waitForText("DEADSHOT AI")
         compose.onNodeWithText("SYSTEM DASHBOARD", substring = false).assertDoesNotExist()
         compose.onNodeWithText("AGENT BOARD ROOM", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("SCREEN INTELLIGENCE", substring = false).assertDoesNotExist()
 
         openWorkspace("System Dashboard")
         waitForText("SYSTEM DASHBOARD")
+        compose.onNodeWithText("SCREEN INTELLIGENCE", substring = false).assertIsDisplayed()
         compose.onNodeWithText("Details", substring = false)
             .assertHasClickAction()
             .performClick()
