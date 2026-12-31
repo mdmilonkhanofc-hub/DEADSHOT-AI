@@ -12,6 +12,8 @@ on:
       - "*.gradle.kts"
       - "app/**"
       - "tools/**"
+      - "docs/**"
+      - "legacy/**"
       - ".github/workflows/**"
 
 permissions:
