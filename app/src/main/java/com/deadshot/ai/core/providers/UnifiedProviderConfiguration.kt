@@ -64,6 +64,11 @@ class UnifiedProviderConfiguration(context: Context) {
         require(normalized.length in 1..160 && MODEL_ID.matches(normalized)) {
             "Model ID contains unsupported characters or is too long."
         }
+        if (GEMINI_SLOTS.any { it.id == providerId }) {
+            require(normalized != DEPRECATED_GEMINI_ARGON) {
+                "gemini-4-argon is deprecated. Select gemini-4-carbon explicitly."
+            }
+        }
         check(preferences.edit().putString(key(providerId, "model"), normalized).commit()) {
             "Could not save provider model."
         }
