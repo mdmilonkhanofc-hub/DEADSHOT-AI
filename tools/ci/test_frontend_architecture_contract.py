@@ -129,5 +129,18 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("scopedPersonalAgentRunCannotTriggerGlobalParallelProviderFanout", self.brain_command_tests)
 
 
+    def test_android_communication_opens_system_composers_not_direct_call_or_sms(self):
+        self.assertIn("Intent.ACTION_DIAL", self.device_executor)
+        self.assertIn("Intent.ACTION_SENDTO", self.device_executor)
+        self.assertIn('Uri.fromParts("tel"', self.device_executor)
+        self.assertIn('Uri.fromParts("smsto"', self.device_executor)
+        self.assertNotIn("Intent.ACTION_CALL", self.device_executor)
+        self.assertNotIn("sendTextMessage(", self.device_executor)
+        self.assertIn("ownerApproved", self.device_executor)
+        self.assertIn("DeviceUiActionType.DIAL_NUMBER", self.device_skill)
+        self.assertIn("DeviceUiActionType.COMPOSE_SMS", self.device_skill)
+        self.assertIn("requiresOwnerApproval", self.device_skill)
+        self.assertIn("parsesSmsComposerCommandAndPreservesMessageCase", self.device_ui_tests)
+
 if __name__ == "__main__":
     unittest.main()
