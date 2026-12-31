@@ -160,10 +160,10 @@ class FrontendArchitectureContractTest(unittest.TestCase):
 
     def test_browser_transport_is_read_only_and_does_not_forward_credentials(self):
         self.assertIn('READ_ONLY_METHODS = setOf("GET", "HEAD")', self.browser_pinned_loader)
-        self.assertIn('"authorization"', self.browser_pinned_loader) is False
+        self.assertNotIn('"authorization"', self.browser_pinned_loader.lower())
         self.assertNotIn('"cookie"', self.browser_pinned_loader.lower())
         self.assertNotIn('"referer"', self.browser_pinned_loader.lower())
-        self.assertIn("ACTION_DIAL", self.browser_pinned_loader) is False
+        self.assertNotIn("ACTION_DIAL", self.browser_pinned_loader)
         self.assertIn("blocksHttpsDowngradeLocalRedirectAndCredentialRedirect", self.browser_policy_tests)
         self.assertIn("allowsOnlyReadOnlyHttpMethods", self.browser_policy_tests)
 
