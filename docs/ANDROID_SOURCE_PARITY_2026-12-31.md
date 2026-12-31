@@ -1,0 +1,35 @@
+# Android source-parity integration — 2026-12-31
+
+## Baseline and source provenance
+
+- Target baseline: `main` at `a2169ad045abed2c5130b9c620723e9fe9109f90`.
+- Forward EXT Android/Brain/skills migration: PR #17 head `c6dbc62e3db2d411c8022df038707a55d821caa7`.
+- Five-slot Gemini and reconstructed Android source additions: PR #18 head `335a337361a7b469aa3eb888c71a13bb8801661b`.
+- Their upstream source revisions and feature scope are recorded in `docs/FORWARD_EXT_MIGRATION.md` and `docs/GEMINI_FIVE_SLOT_FREE_TIER_SETUP_BN.md`.
+
+## Reconciliation policy
+
+The integration is additive rather than a replacement of the current application. The source trees contain different implementations: 285 tracked files existed only on the target baseline, 372 files existed only on PR #17, and 81 shared paths contained different blobs. The integration retains every target-baseline file and keeps the target-baseline version of shared paths unless a specific change is explicitly reimplemented and verified. PR #18 contributes its unique paths not already present in either tree.
+
+This preserves the current `DeadshotApplication`, `AppContainer`, Compose navigation/UI, Android 11 security settings, API-30-compatible services, SBOM tooling and release-signing gates. The older PR #17 `MainActivity`, manifest, Gradle project and root CI configuration are not copied over the current equivalents.
+
+## Restored source and supporting assets
+
+The integration tree adds 392 unique tracked files from the two reviewed source branches, including 329 Kotlin source/test files, CI helper and model-verification scripts, skill/capability registries, documentation, native source, model frontends and third-party notices.
+
+The Android module now declares the ONNX Runtime, navigation, LiteRT, subject-segmentation and CommonMark dependencies used by the restored modules. The CMake project retains ARM64 and x86_64 support and builds the pinned eSpeak NG phonemizer beside llama.cpp. The Android manifest keeps the current application identity and backup/data-extraction protections while adding the floating-orb service, recognition query, optional native-library declarations and required foreground-service permissions.
+
+CI prepares immutable llama.cpp and eSpeak NG source revisions, verifies and bundles model/voice assets, reconstructs the pinned ONNX Runtime AAR in the local Maven repository, runs helper tests, then assembles and verifies the APK. The APK check validates the native TTS library, model manifest, model provenance and required licence/source notices.
+
+## Verification status and remaining gates
+
+This document records the integration design, not a passed build. The candidate must still pass the exact-head GitHub Actions run: Gradle configuration and APK assembly, JVM tests, Android lint, API 30 instrumentation, native TTS payload verification, APK SHA-256, and CycloneDX SBOM generation.
+
+The following are separate release gates and must not be inferred from a successful CI build:
+
+- Physical-device acceptance on the target Infinix HOT 11S / Android 11 device, including available-RAM reserve, local inference, Bengali TTS, offline ASR, permissions, foreground services, and large Creator Studio import/export.
+- Confirmation that restored specialist modules are wired into the current `AppContainer` and Compose UI where product flows require them; adding source files alone is not proof that every feature is exposed or operational.
+- Root project licence decision and review of third-party redistribution obligations, including eSpeak NG GPL-3.0-or-later corresponding-source delivery.
+- Production-signed release APK. The project Release Keystore is not stored in source control and must be supplied through protected build secrets.
+
+No production release, physical-device pass, or complete feature-acceptance claim is made by this integration record.
