@@ -23,6 +23,7 @@ import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -2372,6 +2373,7 @@ private fun StudioScreen(modifier: Modifier) {
             status = "Importing Office document safely…"
             val imported = runCatching {
                 withContext(Dispatchers.IO) {
+                    val importJobContext = currentCoroutineContext()
                     val displayName = context.contentResolver.query(
                         uri,
                         arrayOf(OpenableColumns.DISPLAY_NAME),
@@ -2392,7 +2394,8 @@ private fun StudioScreen(modifier: Modifier) {
                             input = stream,
                             mimeType = mimeType,
                             fileName = displayName,
-                            cacheDirectory = context.cacheDir
+                            cacheDirectory = context.cacheDir,
+                            isCancelled = { !importJobContext.isActive }
                         )
                     }
                 }
