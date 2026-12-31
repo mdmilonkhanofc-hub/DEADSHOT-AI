@@ -1,3 +1,5 @@
+> **Superseded numbering notice — 31 December 2026:** The three-phase ledger below is retained as historical Phase 1–3 work evidence. The current owner-approved execution sequence is zero-based Phase 0–9, defined in docs/FRONTEND_BACKEND_PHASE_PLAN_BN.md. The current acceptance register is docs/PHASE_0_9_STATUS.md and the app-level evidence policy is app/src/main/java/com/deadshot/ai/core/acceptance/PhaseAcceptanceLedger.kt. Do not interpret the historical 0/3 count below as current acceptance state; the current accepted count is 0/10.
+
 # Phase Execution Ledger — DEADSHOT AI
 
 **Active implementation branch:** `integration/all-features-2026-12-30` (PR #12; prior work-branch notes below are historical)  
