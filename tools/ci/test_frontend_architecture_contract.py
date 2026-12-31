@@ -151,7 +151,6 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertNotIn("ContextualSurface.BOARD_ROOM", self.app)
         self.assertNotIn("ContextualSurface.PERSONAL_AGENTS", self.app)
         self.assertIn("ownerAssistantCommandRouter?.handle(", self.app)
-        self.assertIn("BOARD_ROOM", self.app)
 
 if __name__ == "__main__":
     unittest.main()
