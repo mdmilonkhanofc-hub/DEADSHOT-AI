@@ -313,7 +313,7 @@ class ChatViewModel(
     val characterMode = characterModeStore.mode
     val boardMeetings = boardMeetingController.sessionSnapshots
     val voiceModeEnabled: StateFlow<Boolean> = voiceModeStore?.enabled ?: MutableStateFlow(false)
-    private val contextualSurfaceChannel = Channel<ContextualSurface>(Channel.BUFFERED)
+    private val contextualSurfaceChannel = Channel<String>(Channel.BUFFERED)
     val contextualSurfaceRequests = contextualSurfaceChannel.receiveAsFlow()
     private val mutableBusy = MutableStateFlow(false)
     private val mutableStreamingText = MutableStateFlow("")
@@ -1138,7 +1138,7 @@ class ChatViewModel(
 
                 val requestedSurface = ContextualSurfaceCommandParser.parse(input)
                 if (requestedSurface != null) {
-                    check(contextualSurfaceChannel.trySend(requestedSurface).isSuccess) {
+                    check(contextualSurfaceChannel.trySend(requestedSurface.name).isSuccess) {
                         "Contextual workspace request could not be delivered."
                     }
                     chats.add(
@@ -1993,7 +1993,11 @@ fun DeadshotApp(container: AppContainer) {
     }
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
     LaunchedEffect(chat) {
-        chat.contextualSurfaceRequests.collect { requested ->
+        chat.contextualSurfaceRequests.collect { requestedId ->
+            val requested = runCatching { ContextualSurface.valueOf(requestedId) }
+                .getOrNull()
+                ?.takeIf { it != ContextualSurface.NONE }
+                ?: return@collect
             destination = Destination.CHAT
             contextualSurface = requested
         }
