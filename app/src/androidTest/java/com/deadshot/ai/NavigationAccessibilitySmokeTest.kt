@@ -132,36 +132,6 @@ class NavigationAccessibilitySmokeTest {
     }
 
     @Test
-    fun personalAgentCenterOpensAndReturnsToChat() {
-        openWorkspace("Personal Agent Center")
-        waitForText("PERSONAL AGENT CENTER")
-        compose.onNodeWithContentDescription("Return to Chat")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
-        waitForText("DEADSHOT AI")
-    }
-
-    @Test
-    fun personalAgentWorkspaceOpensIsolatedPrivateConversation() {
-        openWorkspace("Personal Agent Center")
-        waitForTag("personal-agent-workspace-list")
-        compose.onNodeWithTag("personal-agent-workspace-list")
-            .performScrollToNode(hasText("OPEN PRIVATE CONVERSATION"))
-        compose.onNodeWithText("OPEN PRIVATE CONVERSATION")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
-        waitForText("BACK TO AGENTS")
-        waitForText("Private encrypted conversation loaded.")
-        compose.onNodeWithContentDescription("Return to Chat")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
-        waitForText("DEADSHOT AI")
-    }
-
-    @Test
     fun creatorStudioOpensSavedTimelineBrowserAndReturnsToChat() {
         openWorkspace("Creator Studio")
         waitForText("CREATOR STUDIO")
@@ -231,10 +201,11 @@ class NavigationAccessibilitySmokeTest {
 
 
     @Test
-    fun chatIsCleanAndDashboardAndBoardRoomAreDedicatedWorkspaces() {
+    fun chatIsCleanAndBoardroomAndAgentsHaveNoVisualNavigationRoute() {
         waitForText("DEADSHOT AI")
         compose.onNodeWithText("SYSTEM DASHBOARD", substring = false).assertDoesNotExist()
         compose.onNodeWithText("AGENT BOARD ROOM", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("PERSONAL AGENT CENTER", substring = false).assertDoesNotExist()
         compose.onNodeWithText("SCREEN INTELLIGENCE", substring = false).assertDoesNotExist()
 
         openWorkspace("System Dashboard")
@@ -245,14 +216,6 @@ class NavigationAccessibilitySmokeTest {
             .performClick()
         settleMotionTransitions()
         waitForText("TEN-PHASE OPERATIONAL EVIDENCE · 0 / 10 ACCEPTED")
-        compose.onNodeWithContentDescription("Return to Chat")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
-
-        openWorkspace("Agent Board Room")
-        waitForText("AGENT BOARD ROOM")
-        compose.onNodeWithText("Board Meeting-এর বিষয়").assertIsDisplayed()
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
