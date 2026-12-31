@@ -181,6 +181,17 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertNotIn("PERSONAL_AGENTS", surfaces)
         self.assertNotIn("ContextualSurface.BOARD_ROOM", self.app)
         self.assertNotIn("ContextualSurface.PERSONAL_AGENTS", self.app)
+        ui_dir = ROOT / "app/src/main/java/com/deadshot/ai/ui"
+        for forbidden_screen in (
+            "BoardRoomPanel.kt",
+            "PersonalAgentCenterScreen.kt",
+            "PersonalAgentScreens.kt",
+        ):
+            self.assertFalse(
+                (ui_dir / forbidden_screen).exists(),
+                "Backend-only Boardroom/Agent functionality must not ship dedicated UI source: "
+                + forbidden_screen,
+            )
         self.assertIn("ownerAssistantCommandRouter?.handle(", self.app)
 
 if __name__ == "__main__":
