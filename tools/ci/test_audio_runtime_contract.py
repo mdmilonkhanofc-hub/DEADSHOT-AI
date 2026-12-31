@@ -117,15 +117,36 @@ class AudioRuntimeContractTests(unittest.TestCase):
         self.assertIn("consumePendingEvents()", ui_store)
         self.assertIn("environmentalEvent(text: String)", ui_store)
         self.assertIn("MAX_RETAINED_EVENTS", ui_store)
-    def test_orb_exposes_distinct_state_profiles(self):
-        orb = (ROOT / "app/src/main/java/com/deadshot/ai/DeadshotOrb.kt").read_text(encoding="utf-8")
-        tests = (ROOT / "app/src/test/java/com/deadshot/ai/DeadshotOrbMotionTest.kt").read_text(encoding="utf-8")
-        for state in ("LISTEN", "THINK", "SPEAK", "ERROR"):
-            self.assertIn(state, orb)
-        self.assertIn("DeadshotOrbMotionTest", tests)
-        self.assertIn("allRuntimeStatesHaveDistinctOrbMotionProfiles", tests)
-        self.assertIn("orbMotionProfile", tests)
-        self.assertNotIn("deadshot_orb10", orb)
+    def test_active_compose_orb_exposes_distinct_audio_state_profiles(self):
+        ui = self.read_app("java/com/deadshot/ai/ui/DeadshotApp.kt")
+        audio = self.read_app("java/com/deadshot/ai/core/audio/AudioUiStateStore.kt")
+
+        # The active application owns one Compose Orb/Canvas driven by the shared
+        # audio state flow. Do not test the archived legacy DeadshotOrb.kt class.
+        self.assertIn(
+            "enum class AudioUiMode { IDLE, LISTENING, THINKING, SPEAKING, ERROR }",
+            audio,
+        )
+        self.assertIn("val audioState = AudioUiStateStore.state", ui)
+        self.assertIn("Orb(motion, audioState.mode, characterMode)", ui)
+        self.assertIn("private fun Orb(", ui)
+        self.assertIn("private fun OrbCanvas(", ui)
+
+        orb_start = ui.index("private fun Orb(")
+        orb_end = ui.index("data class AudioRuntimeUiState", orb_start)
+        orb = ui[orb_start:orb_end]
+        for state in ("LISTENING", "THINKING", "SPEAKING", "ERROR", "IDLE"):
+            self.assertIn(f"AudioUiMode.{state}", orb)
+
+        # Each audio state has a different pulse/color/geometry/accessible label.
+        self.assertIn("pulsePeriod", orb)
+        self.assertIn("orbitSpeed", orb)
+        self.assertIn("targetColor", orb)
+        self.assertIn("DEADSHOT শুনছে", orb)
+        self.assertIn("DEADSHOT কথা বলছে", orb)
+        self.assertIn("Voice system-এ সমস্যা হয়েছে", orb)
+        self.assertIn("audioRadius", orb)
+        self.assertIn("audioMode == AudioUiMode.THINKING", orb)
 
 
 if __name__ == "__main__":
