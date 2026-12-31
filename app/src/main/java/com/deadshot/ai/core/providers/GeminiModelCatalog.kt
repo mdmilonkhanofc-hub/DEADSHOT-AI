@@ -35,6 +35,12 @@ object GeminiFreeTierModelPolicy {
 
     fun isAllowed(modelId: String): Boolean = modelId in allowedModelIds
 
+    fun requireAllowedModel(modelId: String) {
+        require(isAllowed(modelId)) {
+            "Only reviewed Gemini Free Tier models can be selected."
+        }
+    }
+
     fun choose(candidates: List<GeminiAvailableModel>, previousSelection: String? = null): GeminiAvailableModel? {
         val allowed = candidates.filter { isAllowed(it.id) }.distinctBy { it.id }
         previousSelection?.let { selected -> allowed.firstOrNull { it.id == selected }?.let { return it } }
