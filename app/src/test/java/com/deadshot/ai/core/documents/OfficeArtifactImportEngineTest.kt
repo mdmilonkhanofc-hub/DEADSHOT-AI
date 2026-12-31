@@ -118,6 +118,33 @@ class OfficeArtifactImportEngineTest {
         }
     }
 
+    @Test fun rejectsDocxDtdAndExternalEntityDeclarations() {
+        val root = createTempDirectory()
+        val archive = File(root, "external-entity.docx")
+        try {
+            ZipOutputStream(FileOutputStream(archive)).use { zip ->
+                zip.putNextEntry(ZipEntry("word/document.xml"))
+                zip.write(
+                    """<?xml version="1.0"?>
+                        <!DOCTYPE w:document [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+                        <w:document xmlns:w="urn:test"><w:body><w:p><w:r><w:t>&xxe;</w:t></w:r></w:p></w:body></w:document>
+                    """.trimIndent().toByteArray(Charsets.UTF_8)
+                )
+                zip.closeEntry()
+            }
+            assertThrows(org.xml.sax.SAXException::class.java) {
+                FileInputStream(archive).use { input ->
+                    OfficeArtifactImportEngine.importStream(input, OfficeArtifactFormat.DOCX.mimeType, "external-entity.docx", root, 0L)
+                }
+            }
+            assertFalse(root.listFiles().orEmpty().any {
+                it.isDirectory && it.name.startsWith("deadshot-office-import-")
+            })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun pdfImportIsRejectedInsteadOfPretendingToExtractText() {
         val failure = assertThrows(UnsupportedOperationException::class.java) {
             OfficeArtifactImportEngine.importBytes(
