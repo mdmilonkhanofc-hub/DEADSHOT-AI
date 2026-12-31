@@ -378,7 +378,7 @@ private class PinnedDnsSocket(
     private val addresses: List<InetAddress>,
     private val connectTimeoutMillis: Int
 ) : Socket() {
-    private val delegate = Socket()
+    private var delegate = Socket()
 
     override fun connect(endpoint: java.net.SocketAddress?, timeout: Int) {
         val target = endpoint as? InetSocketAddress
@@ -401,6 +401,7 @@ private class PinnedDnsSocket(
             } catch (failure: IOException) {
                 lastFailure = failure
                 runCatching { delegate.close() }
+                delegate = Socket()
             }
         }
         throw IOException("Could not connect to the validated MCP server addresses.", lastFailure)
