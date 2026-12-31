@@ -116,6 +116,10 @@ import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.providers.UnifiedProviderConfiguration
 import com.deadshot.ai.core.providers.ProviderSlotSnapshot
 import com.deadshot.ai.core.providers.GroqAvailableModel
+import com.deadshot.ai.core.providers.GeminiAvailableModel
+import com.deadshot.ai.core.providers.GeminiFreeTierModelPolicy
+import com.deadshot.ai.core.providers.GeminiModelCatalogClient
+import com.deadshot.ai.core.providers.GroqFreeTierModelPolicy
 import com.deadshot.ai.core.brain.ProviderHealthSnapshot
 import com.deadshot.ai.core.brain.BrainGroup
 import com.deadshot.ai.core.brain.ModelRequest
@@ -1274,6 +1278,8 @@ data class ProviderUiState(
     val localModelBusy: Boolean = false,
     val localAvailableRamBytes: Long = 0L,
     val unifiedProviderSlots: List<ProviderSlotSnapshot> = emptyList(),
+    val geminiModelsBySlot: Map<String, List<GeminiAvailableModel>> = emptyMap(),
+    val geminiDiscoveryBusyId: String? = null,
     val groqModels: List<GroqAvailableModel> = emptyList(),
     val groqModelsBusy: Boolean = false,
     val providerHealth: List<ProviderHealthSnapshot> = emptyList()
@@ -1290,18 +1296,16 @@ class ProviderSettingsViewModel(
     private val modelRouter: com.deadshot.ai.core.brain.ModelRouter
 ) : ViewModel() {
     private val appContext = context.applicationContext
-    private val geminiKeySaveMutex = Mutex()
+    private val geminiCatalogClient = GeminiModelCatalogClient()
 
     val catalog = UnifiedProviderConfiguration.GEMINI_SLOTS.map { slot ->
-        ProviderEntry(slot.id, slot.label, "${slot.purpose} · ${slot.group.displayName}")
+        ProviderEntry(slot.id, slot.label, slot.purpose)
     } + listOf(
         ProviderEntry(
             UnifiedProviderConfiguration.GROQ_ID,
-            "Groq · Shared fast provider",
-            "Shared across all four Groups. Select a current model ID before enabling the slot."
-        ),
-        ProviderEntry("openrouter", "OpenRouter · Account model provider",
-            "Optional Unified Brain provider. Select any model available to the connected OpenRouter account; provider pricing, quota and billing apply.")
+            "Groq · Free API",
+            "One Groq API key. Discover the account catalogue and use only models in the reviewed Free Plan registry."
+        )
     )
     private val mutableState = MutableStateFlow(
         ProviderUiState(
@@ -1311,7 +1315,12 @@ class ProviderSettingsViewModel(
         )
     )
     val state = mutableState.asStateFlow()
-    init { refresh() }
+    init {
+        // DEADSHOT is configured for exactly five Gemini keys and one Groq key.
+        // Keep any legacy OpenRouter credential stored for reversible migration, but never route it.
+        openRouterConfig.setEnabled(false)
+        refresh()
+    }
 
     fun refresh() {
         viewModelScope.launch {
@@ -1355,35 +1364,24 @@ class ProviderSettingsViewModel(
             mutableState.value = mutableState.value.copy(busyId = id, message = null)
             try {
                 runCatchingCancellable {
-                    if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
-                        geminiKeySaveMutex.withLock {
-                            val duplicateSlot = UnifiedProviderConfiguration.GEMINI_SLOTS
-                                .asSequence()
-                                .filter { it.id != id }
-                                .firstOrNull { other -> vault.getForAdapter(other.id) == key.trim() }
-                            require(duplicateSlot == null) {
-                                "Each Gemini slot must use a distinct API key/project. This key is already assigned to ${duplicateSlot?.id}."
-                            }
-                            vault.put(id, key)
-                        }
-                    } else {
-                        vault.put(id, key)
-                    }
+                    require(
+                        UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id } ||
+                            id == UnifiedProviderConfiguration.GROQ_ID
+                    ) { "Only the five Gemini slots and one Groq slot are supported." }
+                    vault.put(id, key)
+                    // A replacement credential invalidates the previous model discovery
+                    // and must not remain enabled against a model tested with the old key.
+                    unifiedProviderConfiguration.clearModelId(id)
                 }
                     .onSuccess {
                         modelRouter.resetProviderSlotHealth(id)
                         mutableState.value = mutableState.value.copy(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
                             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
-                            message = if (id == "openrouter") {
-                                "API key encrypted local vault-এ রাখা হয়েছে। Provider enable ও account model catalogue যাচাই হলে OpenRouter Unified Brain routing-এ অংশ নেবে।"
-                            } else {
-                                "API key encrypted local vault-এ রাখা হয়েছে। Provider slot enable না করা পর্যন্ত inference বন্ধ থাকবে; provider account billing ও quota প্রযোজ্য।"
-                            }
+                            geminiModelsBySlot = mutableState.value.geminiModelsBySlot - id,
+                            groqModels = if (id == UnifiedProviderConfiguration.GROQ_ID) emptyList() else mutableState.value.groqModels,
+                            message = "$id API key encrypted vault-এ সংরক্ষিত হয়েছে। এখন Test & Find Models চালান; আগের model selection ও enable state reset হয়েছে।"
                         )
-                        if (id == "openrouter" && openRouterConfig.isEnabled()) {
-                            refreshOpenRouterStatusNow()
-                        }
                     }
                     .onFailure { failure ->
                         mutableState.value = mutableState.value.copy(
@@ -1406,11 +1404,11 @@ class ProviderSettingsViewModel(
                 runCatchingCancellable { vault.remove(id) }
                     .onSuccess {
                         modelRouter.resetProviderSlotHealth(id)
-                        if (id == "openrouter") {
+                                        if (id == "openrouter") {
                             openRouterConfig.setEnabled(false)
                         } else if (id == UnifiedProviderConfiguration.GROQ_ID ||
                             UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
-                            unifiedProviderConfiguration.setEnabled(id, false)
+                            unifiedProviderConfiguration.clearModelId(id)
                         }
                         mutableState.value = ProviderUiState(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
@@ -1506,19 +1504,69 @@ class ProviderSettingsViewModel(
         }
     }
 
+    fun discoverGeminiModels(id: String) {
+        if (UnifiedProviderConfiguration.GEMINI_SLOTS.none { it.id == id }) return
+        if (mutableState.value.geminiDiscoveryBusyId != null || mutableState.value.busyId != null) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                geminiDiscoveryBusyId = id,
+                message = null
+            )
+            try {
+                val key = vault.getForAdapter(id)
+                check(!key.isNullOrBlank()) { "এই Gemini slot-এ API key সংরক্ষিত নেই।" }
+                val discovered = geminiCatalogClient.discoverFreeTierModels(key).getOrThrow()
+                check(discovered.isNotEmpty()) {
+                    "এই API key দিয়ে অনুমোদিত Free Tier chat model পাওয়া যায়নি। Key/project access এবং model availability পরীক্ষা করুন।"
+                }
+                val previous = unifiedProviderConfiguration.modelId(id)
+                val chosen = GeminiFreeTierModelPolicy.choose(discovered, previous)
+                    ?: error("এই slot-এর জন্য অনুমোদিত Free Tier model নির্বাচন করা যায়নি।")
+                unifiedProviderConfiguration.setModelId(id, chosen.id)
+                mutableState.value = mutableState.value.copy(
+                    geminiModelsBySlot = mutableState.value.geminiModelsBySlot + (id to discovered),
+                    unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+                    providerHealth = modelRouter.providerHealthSnapshots(),
+                    message = "$id: authenticated catalogue সফল। ${discovered.size}টি allowlisted model পাওয়া গেছে; ${chosen.id} স্বয়ংক্রিয়ভাবে নির্বাচন করা হয়েছে। এটি catalogue test, generation test নয়।"
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                unifiedProviderConfiguration.clearModelId(id)
+                modelRouter.resetProviderSlotHealth(id)
+                mutableState.value = mutableState.value.copy(
+                    geminiModelsBySlot = mutableState.value.geminiModelsBySlot - id,
+                    unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+                    providerHealth = modelRouter.providerHealthSnapshots(),
+                    message = "$id model discovery ব্যর্থ: " + (failure.message ?: failure.javaClass.simpleName)
+                )
+            } finally {
+                mutableState.value = mutableState.value.copy(geminiDiscoveryBusyId = null)
+            }
+        }
+    }
+
     fun refreshGroqModels() {
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(groqModelsBusy = true, message = null)
             try {
                 val models = runCatchingCancellable { groqProvider.listAvailableModels() }.getOrThrow()
                     .getOrThrow()
+                val eligible = models.filter { GroqFreeTierModelPolicy.isAllowed(it.id) }
+                val preferred = GroqFreeTierModelPolicy.choose(eligible, unifiedProviderConfiguration.modelId(UnifiedProviderConfiguration.GROQ_ID))
+                if (preferred != null) {
+                    unifiedProviderConfiguration.setModelId(UnifiedProviderConfiguration.GROQ_ID, preferred.id)
+                } else {
+                    unifiedProviderConfiguration.clearModelId(UnifiedProviderConfiguration.GROQ_ID)
+                }
                 mutableState.value = mutableState.value.copy(
-                    groqModels = models,
+                    groqModels = eligible,
                     groqModelsBusy = false,
-                    message = if (models.isEmpty()) {
-                        "Groq returned no active model IDs for this key."
+                    unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+                    message = if (eligible.isEmpty()) {
+                        "Groq catalogue-এ বর্তমানে versioned Free Plan registry-এর কোনো model পাওয়া যায়নি। Paid বা unverified model নির্বাচন করা হয়নি।"
                     } else {
-                        "Loaded ${models.size} active model IDs from Groq. Availability is not a pricing guarantee."
+                        "Groq catalogue authenticated। ${eligible.size}টি allowlisted Free Plan model পাওয়া গেছে; ${preferred?.id ?: "কোনো model নির্বাচিত হয়নি"} নির্বাচন করা হয়েছে।"
                     }
                 )
             } catch (cancelled: CancellationException) {
@@ -1606,11 +1654,13 @@ class ProviderSettingsViewModel(
                 check(id in mutableState.value.saved) {
                     "Save this provider's API key in the encrypted vault first."
                 }
-                if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
-                    unifiedProviderConfiguration.validateGeminiIdentity(id)
+                check(unifiedProviderConfiguration.hasDiscoveredModel(id)) {
+                    "এই key দিয়ে model catalogue পরীক্ষা করে model নির্বাচন করার পরেই slot enable করা যাবে।"
                 }
-                check(unifiedProviderConfiguration.modelId(id).isNotBlank()) {
-                    "Choose a valid model ID before enabling this slot."
+                if (id != UnifiedProviderConfiguration.GROQ_ID) {
+                    GeminiFreeTierModelPolicy.requireAllowedModel(unifiedProviderConfiguration.modelId(id))
+                } else {
+                    GroqFreeTierModelPolicy.requireAllowedModel(unifiedProviderConfiguration.modelId(id))
                 }
             }
             unifiedProviderConfiguration.setEnabled(id, enabled)
@@ -2975,170 +3025,35 @@ private fun ChatScreen(
             contentPadding = PaddingValues(top = 10.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item(key = "chat-header") {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "DEADSHOT AI",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        "YOUR ULTIMATE AI ASSISTANT",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(50),
-                        tonalElevation = 1.dp
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                Modifier.size(7.dp),
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.tertiary
-                            ) {}
-                            Text(
-                                if (characterMode == AssistantCharacterMode.DARK) "DARK CHARACTER" else "NORMAL CHARACTER",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                "· ${characterMode.labelBn}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Orb(motion, audioState.mode, characterMode)
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(50),
-                        tonalElevation = 2.dp
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            val ready = network == ConnectivityState.ONLINE_READY
-                            Surface(
-                                Modifier.size(7.dp),
-                                shape = RoundedCornerShape(50),
-                                color = if (ready) Color(CharacterStatusColorTokens.successArgb) else Color(CharacterStatusColorTokens.warningArgb)
-                            ) {}
-                            Text(
-                                when (network) {
-                                    ConnectivityState.ONLINE_READY -> "ONLINE · validated"
-                                    ConnectivityState.ONLINE_DEGRADED -> "NETWORK · unvalidated"
-                                    ConnectivityState.OFFLINE_LOCAL -> "OFFLINE · local capabilities"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                    SystemDashboardCard(
-                        readiness = dashboard,
-                        audio = audioRuntime,
-                        providers = providerRuntime,
-                        memoryEntryCount = memoryRuntime.entries.size,
-                        memoryError = memoryRuntime.message,
-                        mcpServerCount = mcpRuntime.servers.size,
-                        mcpConnectedToolCount = mcpRuntime.connectedTools.size,
-                        mcpBusy = mcpRuntime.busy,
-                        listening = listening,
-                        network = network,
-                        screenShareActive = screenState.active,
-                        debateActive = debateState.session != null,
-                        pendingWorkflowApproval = pendingApproval,
-                        workflowRecoveryReview = recoveryReview,
-                        workflowRecoveryReady = vm.recoveryReady.collectAsStateWithLifecycle().value,
-                        workflowRecoveryError = vm.recoveryError.collectAsStateWithLifecycle().value,
-                        onRefresh = onRefreshDashboard
-                    )
-                    BoardRoomPanel(vm = vm, sessions = boardSessions, characterMode = characterMode)
-
+            item(key = "chat-welcome") {
+                if (messages.isEmpty()) {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        TextButton(onClick = onOpenBrowser) {
-                            Icon(Icons.Default.Language, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Open browser")
-                        }
-                        TextButton(onClick = onOpenStudio) {
-                            Icon(Icons.Default.Description, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Open Document Studio")
-                        }
-                        TextButton(onClick = onOpenCreatorStudio, modifier = Modifier.testTag("open-creator-studio")) {
-                            Text("Creator Studio")
-                        }
-                        TextButton(onClick = onOpenPersonalAgents, modifier = Modifier.testTag("open-personal-agent-center")) {
-                            Text("Personal Agent Center")
-                        }
-                    }
-                    if (motion != MotionState.IDLE) {
-                        MotionEntrance(key = "execution-state-" + motion.name, durationMillis = 320L) {
-                            MotionStatusCard(motion, motionSource)
-                        }
-                    }
-                    MotionEntrance(key = "screen-intelligence-" + screenState.active) {
-                        ScreenIntelligenceCard(screenState)
-                    }
-                    debateState.session?.let { session ->
-                        MotionEntrance(key = "debate-session-" + session.id) {
-                            DebateSessionCard(
-                                state = debateState,
-                                onPause = { vm.pauseDebate() },
-                                onResume = { vm.resumeDebate() },
-                                onStop = { vm.stopDebate() },
-                                onVerify = { vm.verifyDebate() }
-                            )
-                        }
-                    }
-                    if (debateState.session == null && debateState.lastError != null) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                "Debate session recovery unavailable: ${debateState.lastError}. Existing encrypted data was not overwritten.",
-                                modifier = Modifier.padding(12.dp),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                }
-            }
-            if (messages.isEmpty()) {
-                item(key = "empty-chat-state") {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)
-                    ) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("কীভাবে সাহায্য করতে পারি?", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "বাংলায় বা English-এ লিখুন। বর্তমানে যাচাইকৃত local skill: “নোট তৈরি করো: ...”。",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "DEADSHOT AI",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            "PERSONAL INTELLIGENCE SYSTEM",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Orb(motion, audioState.mode, characterMode)
+                        Text(
+                            "কীভাবে সাহায্য করতে পারি?",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            "বাংলা, English অথবা Banglish-এ লিখুন বা ভয়েস কমান্ড দিন।",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -4721,14 +4636,13 @@ private fun SettingsScreen(
                     UnifiedProviderControls(
                         slot = slot,
                         keySaved = state.saved.contains(provider.id),
-                        onModelSave = { model, account, project ->
-                            vm.setUnifiedProviderModel(provider.id, model)
-                            vm.setUnifiedProviderLabels(provider.id, account, project)
-                        },
                         onEnabled = { vm.setUnifiedProviderEnabled(provider.id, it) },
                         health = state.providerHealth.firstOrNull { it.providerId == provider.id },
-                        onTestProvider = { vm.testProvider(provider.id) },
                         onResetProviderHealth = { vm.resetProviderHealth(provider.id) },
+                        geminiModels = state.geminiModelsBySlot[provider.id].orEmpty(),
+                        geminiDiscoveryBusy = state.geminiDiscoveryBusyId == provider.id,
+                        onDiscoverGemini = { vm.discoverGeminiModels(provider.id) },
+                        onSelectGeminiModel = { vm.setUnifiedProviderModel(provider.id, it) },
                         groqModels = state.groqModels,
                         groqModelsBusy = state.groqModelsBusy,
                         onRefreshGroqModels = { vm.refreshGroqModels() },
@@ -4776,64 +4690,6 @@ private fun SettingsScreen(
                             enabled = !state.localModelBusy && state.localModelLoaded,
                             onClick = { vm.unloadLocalModel() }
                         ) { Text("Unload") }
-                    }
-                }
-            }
-            }
-        }
-        item {
-            MotionEntrance(key = "settings-panel-10", durationMillis = 460L) {
-            Text("OpenRouter provider", style = MaterialTheme.typography.titleLarge)
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Selected account-available model ব্যবহার হবে। Model pricing, account quota, provider fallback ও billing OpenRouter account-এর নিয়ন্ত্রণে; DEADSHOT AI আলাদা spend acknowledgement, free-only filter বা local RPM cap যোগ করে না। API key রাখা মানেই inference চালু নয়.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Enable OpenRouter provider", style = MaterialTheme.typography.bodyMedium)
-                            Text("Optional provider; off until configured", style = MaterialTheme.typography.labelSmall)
-                        }
-                        Switch(
-                            checked = state.openRouterEnabled,
-                            onCheckedChange = { vm.setOpenRouterEnabled(it) }
-                        )
-                    }
-                    Button(
-                        onClick = { vm.refreshOpenRouterStatus() },
-                        enabled = state.saved.contains("openrouter") && !state.openRouterChecking
-                    ) {
-                        if (state.openRouterChecking) {
-                            MotionSpinner(Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(if (state.openRouterChecking) "Loading account models…" else "Load available models")
-                    }
-                    state.openRouterStatus?.let { status ->
-                        Text(
-                            "Account model catalogue: " + status.models.size + " available model(s).",
-                            color = if (status.ready) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        status.selectedModel?.let {
-                            Text("Selected model: " + it, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Text(
-                            if (status.ready) "Selected account model is available."
-                            else status.reason ?: "OpenRouter model route not ready.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        status.models.forEach { model ->
-                            TextButton(
-                                onClick = { vm.selectOpenRouterModel(model.id) },
-                                enabled = state.openRouterEnabled
-                            ) {
-                                Text(
-                                    (if (status.selectedModel == model.id) "✓ " else "") +
-                                        model.name + " · " + model.id + if (model.supportsImages) " · image input" else ""
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -5186,62 +5042,121 @@ private fun MotionProgressTrack(
 private fun UnifiedProviderControls(
     slot: ProviderSlotSnapshot,
     keySaved: Boolean,
-    onModelSave: (String, String, String) -> Unit,
     onEnabled: (Boolean) -> Unit,
     health: ProviderHealthSnapshot? = null,
-    onTestProvider: () -> Unit = {},
     onResetProviderHealth: () -> Unit = {},
+    geminiModels: List<GeminiAvailableModel> = emptyList(),
+    geminiDiscoveryBusy: Boolean = false,
+    onDiscoverGemini: () -> Unit = {},
+    onSelectGeminiModel: (String) -> Unit = {},
     groqModels: List<GroqAvailableModel> = emptyList(),
     groqModelsBusy: Boolean = false,
     onRefreshGroqModels: () -> Unit = {},
     onSelectGroqModel: (String) -> Unit = {}
 ) {
-    var modelId by remember(slot.id) { mutableStateOf(slot.modelId) }
-    var accountLabel by remember(slot.id) { mutableStateOf(slot.accountLabel) }
-    var projectLabel by remember(slot.id) { mutableStateOf(slot.projectLabel) }
+    val isGemini = slot.id.startsWith("gemini-slot-")
+    val hasApprovedModel = if (isGemini) {
+        GeminiFreeTierModelPolicy.isAllowed(slot.modelId) &&
+            geminiModels.any { it.id == slot.modelId }
+    } else {
+        GroqFreeTierModelPolicy.isAllowed(slot.modelId) &&
+            groqModels.any { it.id == slot.modelId }
+    }
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Provider configuration", style = MaterialTheme.typography.titleSmall)
-            OutlinedTextField(
-                value = modelId,
-                onValueChange = { modelId = it.take(160) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("Model ID") }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                if (isGemini) "Automatic Gemini model discovery" else "Automatic Groq model discovery",
+                style = MaterialTheme.typography.titleSmall
             )
-            OutlinedTextField(
-                value = accountLabel,
-                onValueChange = { accountLabel = it.take(120) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("Google/Groq account label") }
+            Text(
+                if (isGemini) {
+                    "এই API key দিয়ে নিজস্ব Google model catalogue পরীক্ষা হবে। শুধু DEADSHOT-এর reviewed Free Tier allowlist-এ থাকা chat model দেখানো হবে। একই model অন্য Gemini slot-এ থাকলেও গ্রহণযোগ্য।"
+                } else {
+                    "একটি Groq API key দিয়ে account model catalogue পরীক্ষা হবে। কেবল versioned Free Plan registry-তে থাকা model নির্বাচন করা যাবে।"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            OutlinedTextField(
-                value = projectLabel,
-                onValueChange = { projectLabel = it.take(120) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("Google Cloud project label") }
-            )
-            OutlinedButton(
-                onClick = { onModelSave(modelId, accountLabel, projectLabel) },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Save model and labels") }
-            if (slot.id == UnifiedProviderConfiguration.GROQ_ID) {
-                OutlinedButton(
-                    onClick = onRefreshGroqModels,
-                    enabled = keySaved && !groqModelsBusy,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (groqModelsBusy) "Loading Groq models…" else "Load available Groq models") }
-                groqModels.take(20).forEach { model ->
-                    TextButton(onClick = { modelId = model.id; onSelectGroqModel(model.id) }) {
-                        Text(model.id + if (model.owner.isNotBlank()) " · " + model.owner else "")
+            if (isGemini) {
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = keySaved && !geminiDiscoveryBusy,
+                    onClick = onDiscoverGemini
+                ) {
+                    if (geminiDiscoveryBusy) {
+                        MotionSpinner(Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
                     }
+                    Text(if (geminiDiscoveryBusy) "Testing key & finding models…" else "Test key & find models")
+                }
+                if (geminiModels.isNotEmpty()) {
+                    Text("Models found for this key", style = MaterialTheme.typography.labelMedium)
+                    geminiModels.forEach { model ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = slot.modelId == model.id,
+                                onClick = { onSelectGeminiModel(model.id) },
+                                enabled = keySaved
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(model.displayName, style = MaterialTheme.typography.bodyMedium)
+                                Text(model.id, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (slot.modelId == model.id) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = "Selected model",
+                                    tint = Color(CharacterStatusColorTokens.successArgb))
+                            }
+                        }
+                    }
+                    Text(
+                        "Catalogue discovery is successful. A generation request has not been sent by this test.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        if (!keySaved) "Add an API key to enable model discovery."
+                        else "No successful model discovery stored for this key.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = keySaved && !groqModelsBusy,
+                    onClick = onRefreshGroqModels
+                ) {
+                    if (groqModelsBusy) {
+                        MotionSpinner(Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (groqModelsBusy) "Testing key & finding models…" else "Test key & find models")
                 }
                 if (groqModels.isNotEmpty()) {
+                    Text("Free Plan models found", style = MaterialTheme.typography.labelMedium)
+                    groqModels.forEach { model ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = slot.modelId == model.id,
+                                onClick = { onSelectGroqModel(model.id) },
+                                enabled = keySaved
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(model.id, style = MaterialTheme.typography.bodyMedium)
+                                Text(model.owner, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
                     Text(
-                        "Live account catalogue only. The app does not infer free/paid pricing from model presence.",
-                        style = MaterialTheme.typography.labelSmall
+                        "Groq's model catalogue alone does not reveal account billing tier. DEADSHOT filters to its reviewed Free Plan model registry; account tier and organization limits remain provider-controlled.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -5252,43 +5167,35 @@ private fun UnifiedProviderControls(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Enable provider slot", style = MaterialTheme.typography.bodyMedium)
+                    Text("Enable this provider slot", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        if (slot.enabled) "Configured for routing; first successful request still verifies connectivity."
-                        else "Disabled until the API key, model ID and required account/project labels are ready.",
-                        style = MaterialTheme.typography.labelSmall
+                        if (slot.enabled && hasApprovedModel) "Enabled · selected model is allowlisted"
+                        else if (hasApprovedModel) "Model discovered · ready to enable"
+                        else "Disabled until this key discovers an approved Free Plan model",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Switch(
                     checked = slot.enabled,
-                    enabled = keySaved || slot.enabled,
+                    enabled = keySaved && hasApprovedModel,
                     onCheckedChange = onEnabled
                 )
             }
-            Text(
-                "Conversation sharing is enabled for this provider pool. Owner conversations and project context may be sent to the selected online provider. API keys and encryption keys remain in the separate local credential vault.",
-                style = MaterialTheme.typography.labelSmall
-            )
-            Text(
-                "Image inputs are forwarded when the selected provider/model supports image input. Provider terms, safety policies, account quotas and billing remain provider-controlled.",
-                style = MaterialTheme.typography.labelSmall
-            )
-            Divider()
             Text(
                 when {
                     health?.hardBlocked == true ->
                         "Health: blocked · ${health.lastFailureType} · ${health.lastFailureReason.orEmpty()}"
                     health?.inCooldown == true ->
-                        "Health: cooldown · ${health.lastFailureType} · retry after ${((health.cooldownUntilEpochMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1_000L)}s"
+                        "Health: cooldown · retry after ${((health.cooldownUntilEpochMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1_000L)}s"
                     health?.ewmaLatencyMillis != null ->
-                        "Health: observed · EWMA ${health.ewmaLatencyMillis} ms · ${health.successCount} success / ${health.failureCount} failures"
-                    else -> "Health: not yet measured by a successful provider request."
+                        "Health: previously observed · EWMA ${health.ewmaLatencyMillis} ms · ${health.successCount} success / ${health.failureCount} failures"
+                    else -> "Generation health: not yet measured."
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = when {
                     health?.hardBlocked == true -> MaterialTheme.colorScheme.error
-                    health?.inCooldown == true ->
-                        Color(CharacterStatusColorTokens.warningArgb)
+                    health?.inCooldown == true -> Color(CharacterStatusColorTokens.warningArgb)
                     health?.ewmaLatencyMillis != null -> Color(CharacterStatusColorTokens.successArgb)
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
@@ -5299,29 +5206,10 @@ private fun UnifiedProviderControls(
                     style = MaterialTheme.typography.labelSmall
                 )
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onTestProvider,
-                    enabled = keySaved && slot.enabled,
-                    modifier = Modifier.weight(1f)
-                ) { Text("Test connection") }
-                Text("This test sends a small public request and may consume provider quota.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(
-                    onClick = onResetProviderHealth,
-                    enabled = health?.hardBlocked == true || health?.inCooldown == true
-                ) { Text("Reset health") }
-            }
-            Text(
-                if (slot.enabled) "Enabled · ${slot.modelId}"
-                else "Disabled · ${slot.modelId}",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (slot.enabled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            TextButton(
+                onClick = onResetProviderHealth,
+                enabled = health?.hardBlocked == true || health?.inCooldown == true
+            ) { Text("Reset health") }
         }
     }
 }
