@@ -1,6 +1,5 @@
 package com.deadshot.ai.core.browser
 
-import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import com.deadshot.ai.core.mcp.PinnedDnsSslSocketFactory
@@ -136,7 +135,7 @@ internal class PinnedHttpsBrowserResourceLoader(
             // Keep page scripts for DOM inspection, but disallow script-driven network
             // channels (fetch/XHR/WebSocket/EventSource) and active embedded objects.
             headers["Content-Security-Policy"] =
-                "connect-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'"
+                "connect-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'"
         }
         val body = if (connection.requestMethod == "HEAD" || status == 204 || status == 304) {
             connection.disconnect()
@@ -224,8 +223,8 @@ internal object PinnedBrowserRequestPolicy {
         require(uri.scheme.equals("https", ignoreCase = true)) {
             "Only HTTPS browser destinations are permitted."
         }
-        require(uri.userInfo == null && uri.host != null && uri.port in -1..65535) {
-            "Browser URL authority is invalid."
+        require(uri.userInfo == null && uri.host != null && (uri.port == -1 || uri.port == 443)) {
+            "Browser URL authority is invalid. Only the standard HTTPS port 443 is permitted."
         }
         require(PublicInternetHostPolicy.isPublicInternetHost(uri.host)) {
             "Browser destination is not a public-internet host."
