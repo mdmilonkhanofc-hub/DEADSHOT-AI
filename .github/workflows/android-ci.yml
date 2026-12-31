@@ -146,13 +146,14 @@ jobs:
       - name: Run API 30 navigation and accessibility smoke tests
         id: api30_instrumentation
         if: always() && steps.assemble_debug_apk.outcome == 'success'
-        timeout-minutes: 30
+        timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: 30
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
 

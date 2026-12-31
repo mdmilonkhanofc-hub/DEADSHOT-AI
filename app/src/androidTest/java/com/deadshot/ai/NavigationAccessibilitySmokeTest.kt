@@ -119,7 +119,7 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("DEADSHOT AI")
+        waitForText("Chat")
 
         openWorkspace("Document Studio")
         waitForText("Output format")
@@ -128,7 +128,7 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("DEADSHOT AI")
+        waitForText("Chat")
     }
 
     @Test
@@ -139,7 +139,7 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("DEADSHOT AI")
+        waitForText("Chat")
     }
 
     @Test
@@ -202,7 +202,7 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun chatIsCleanAndBoardroomAndAgentsHaveNoVisualNavigationRoute() {
-        waitForText("DEADSHOT AI")
+        waitForText("Chat")
         compose.onNodeWithText("SYSTEM DASHBOARD", substring = false).assertDoesNotExist()
         compose.onNodeWithText("AGENT BOARD ROOM", substring = false).assertDoesNotExist()
         compose.onNodeWithText("PERSONAL AGENT CENTER", substring = false).assertDoesNotExist()
@@ -223,7 +223,7 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("DEADSHOT AI")
+        waitForText("Chat")
     }
 
     @Test

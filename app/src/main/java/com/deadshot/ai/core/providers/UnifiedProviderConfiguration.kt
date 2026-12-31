@@ -35,6 +35,32 @@ class UnifiedProviderConfiguration(context: Context) {
         "deadshot_unified_providers_v1", Context.MODE_PRIVATE
     )
 
+    init {
+        // Older builds could persist model IDs that are no longer approved by the
+        // current provider-tier allowlists. Invalidate those selections instead of
+        // silently substituting another model or leaving an enabled stale route.
+        val staleProviders = (GEMINI_SLOTS.map { it.id } + GROQ_ID).filter { providerId ->
+            val stored = preferences.getString(key(providerId, "model"), null)?.trim().orEmpty()
+            stored.isNotEmpty() && !isAllowedStoredModel(providerId, stored)
+        }
+        if (staleProviders.isNotEmpty()) {
+            val editor = preferences.edit()
+            staleProviders.forEach { providerId ->
+                editor.remove(key(providerId, "model"))
+                    .putBoolean(key(providerId, "model_discovered"), false)
+                    .putBoolean(key(providerId, "enabled"), false)
+            }
+            check(editor.commit()) { "Could not invalidate obsolete provider model selections." }
+        }
+    }
+
+    private fun isAllowedStoredModel(providerId: String, modelId: String): Boolean =
+        if (providerId == GROQ_ID) {
+            GroqFreeTierModelPolicy.isAllowed(modelId)
+        } else {
+            GeminiFreeTierModelPolicy.isAllowed(modelId)
+        }
+
     fun isEnabled(providerId: String): Boolean =
         preferences.getBoolean(key(providerId, "enabled"), false)
 
