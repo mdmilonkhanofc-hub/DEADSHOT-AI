@@ -23,6 +23,7 @@ import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
@@ -228,6 +229,58 @@ private enum class ContextualSurface(val title: String) {
     PERSONAL_AGENTS("Personal Agent Center")
 }
 
+/**
+ * Opens specialist surfaces only on an explicit owner command.
+ * These are task-contextual destinations, not permanent primary navigation items.
+ */
+private object ContextualSurfaceCommandParser {
+    private val englishOpen = Regex(
+        """(?iu)^\\s*(?:please\\s+)?(?:open|show|go\\s+to|navigate\\s+to)\\s+(.+?)\\s*[.!?।]*$"""
+    )
+    private val englishSuffix = Regex(
+        """(?iu)^\\s*(.+?)\\s+(?:open|show)\\s*[.!?।]*$"""
+    )
+    private val banglaOpen = Regex(
+        """(?u)^\\s*(?:অনুগ্রহ\\s+করে\\s+)?(?:খোলো|খুলে\\s+দাও|দেখাও|ওপেন\\s+করো)\\s+(.+?)\\s*[.!?।]*$"""
+    )
+    private val banglaSuffix = Regex(
+        """(?u)^\\s*(.+?)\\s+(?:খোলো|খুলে\\s+দাও|দেখাও|ওপেন\\s+করো)\\s*[.!?।]*$"""
+    )
+
+    fun parse(input: String): ContextualSurface? {
+        val clean = input.trim()
+            .replace(Regex("(?iu)\\bdeadshot\\b|ডেডশট"), " ")
+            .replace(Regex("""\\s+"""), " ")
+        val target = listOf(englishOpen, englishSuffix, banglaOpen, banglaSuffix)
+            .firstNotNullOfOrNull { pattern -> pattern.matchEntire(clean)?.groupValues?.getOrNull(1) }
+            ?.lowercase(java.util.Locale.ROOT)
+            ?.trim()
+            ?.trimEnd('.', '!', '?', '।')
+            ?: return null
+
+        return when {
+            target.contains("system dashboard") || target == "dashboard" ||
+                target.contains("সিস্টেম ড্যাশবোর্ড") || target == "ড্যাশবোর্ড" ->
+                ContextualSurface.SYSTEM_DASHBOARD
+            target.contains("agent board room") || target.contains("boardroom") ||
+                target.contains("board room") || target == "বোর্ডরুম" || target.contains("বোর্ড রুম") ->
+                ContextualSurface.BOARD_ROOM
+            target == "browser" || target.contains("web browser") || target == "ব্রাউজার" ->
+                ContextualSurface.BROWSER
+            target.contains("document studio") || target == "documents" ||
+                target.contains("ডকুমেন্ট স্টুডিও") ->
+                ContextualSurface.DOCUMENT_STUDIO
+            target.contains("creator studio") || target.contains("ক্রিয়েটর স্টুডিও") ||
+                target.contains("ক্রিয়েটর স্টুডিও") ->
+                ContextualSurface.CREATOR_STUDIO
+            target.contains("personal agent center") || target == "agent center" ||
+                target.contains("পার্সোনাল এজেন্ট সেন্টার") ->
+                ContextualSurface.PERSONAL_AGENTS
+            else -> null
+        }
+    }
+}
+
 class ChatViewModel(
     private val chats: ChatRepository,
     private val execution: ExecutionController,
@@ -260,6 +313,8 @@ class ChatViewModel(
     val characterMode = characterModeStore.mode
     val boardMeetings = boardMeetingController.sessionSnapshots
     val voiceModeEnabled: StateFlow<Boolean> = voiceModeStore?.enabled ?: MutableStateFlow(false)
+    private val contextualSurfaceChannel = Channel<ContextualSurface>(Channel.BUFFERED)
+    val contextualSurfaceRequests = contextualSurfaceChannel.receiveAsFlow()
     private val mutableBusy = MutableStateFlow(false)
     private val mutableStreamingText = MutableStateFlow("")
     val streamingText = mutableStreamingText.asStateFlow()
@@ -1077,6 +1132,21 @@ class ChatViewModel(
                             " এটি শুধু communication style বদলায়; tool permission বা execution authority বদলায় না।",
                         "character-mode"
                     )
+                    motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
+                    return@launch
+                }
+
+                val requestedSurface = ContextualSurfaceCommandParser.parse(input)
+                if (requestedSurface != null) {
+                    check(contextualSurfaceChannel.trySend(requestedSurface).isSuccess) {
+                        "Contextual workspace request could not be delivered."
+                    }
+                    chats.add(
+                        "assistant",
+                        requestedSurface.title + " খুলছি। কাজ শেষ হলে Back চাপ দিয়ে Chat-এ ফিরে আসতে পারবেন।",
+                        "contextual-surface-open"
+                    )
+                    if (voiceModeEnabled.value) speakIfVoiceEnabled(requestedSurface.title + " খুলছি।")
                     motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
                     return@launch
                 }
@@ -1922,6 +1992,12 @@ fun DeadshotApp(container: AppContainer) {
         }
     }
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
+    LaunchedEffect(chat) {
+        chat.contextualSurfaceRequests.collect { requested ->
+            destination = Destination.CHAT
+            contextualSurface = requested
+        }
+    }
     val activeCharacterMode by chat.characterMode.collectAsStateWithLifecycle()
     val characterTheme = CharacterThemeCatalog.forMode(activeCharacterMode)
     val animatedThemeBackgroundTop by animateColorAsState(
@@ -2066,32 +2142,6 @@ fun DeadshotApp(container: AppContainer) {
                         onClick = {
                             contextualSurface = ContextualSurface.NONE
                             destination = item
-                            scope.launch(DeadshotMotionDurationScale) { drawer.close() }
-                        },
-                        icon = { Icon(icon, contentDescription = null) }
-                    )
-                }
-                Divider()
-                Text(
-                    "WORKSPACES",
-                    Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                listOf(
-                    ContextualSurface.SYSTEM_DASHBOARD to Icons.Default.Settings,
-                    ContextualSurface.BOARD_ROOM to Icons.Default.Chat,
-                    ContextualSurface.BROWSER to Icons.Default.Language,
-                    ContextualSurface.DOCUMENT_STUDIO to Icons.Default.Description,
-                    ContextualSurface.CREATOR_STUDIO to Icons.Default.Description,
-                    ContextualSurface.PERSONAL_AGENTS to Icons.Default.Chat
-                ).forEach { (surface, icon) ->
-                    NavigationDrawerItem(
-                        label = { Text(surface.title) },
-                        selected = destination == Destination.CHAT && contextualSurface == surface,
-                        onClick = {
-                            destination = Destination.CHAT
-                            contextualSurface = surface
                             scope.launch(DeadshotMotionDurationScale) { drawer.close() }
                         },
                         icon = { Icon(icon, contentDescription = null) }
@@ -3150,6 +3200,13 @@ private fun ChatScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+            if (motion != MotionState.IDLE) {
+                item(key = "chat-execution-status") {
+                    MotionEntrance(key = "execution-state-" + motion.name, durationMillis = 320L) {
+                        MotionStatusCard(motion, motionSource)
                     }
                 }
             }
