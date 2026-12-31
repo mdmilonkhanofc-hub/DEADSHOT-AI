@@ -72,7 +72,7 @@ class PinnedBrowserRequestPolicyTest {
     fun blocksCrLfAndOverlongRedirectLocations() {
         val current = URI("https://example.com/start")
         assertThrows(IllegalArgumentException::class.java) {
-            PinnedBrowserRequestPolicy.resolveRedirect(current, "https://example.com/%0d%0aheader")
+            PinnedBrowserRequestPolicy.resolveRedirect(current, "https://example.com/\r\nHeader: x")
         }
         assertThrows(IllegalArgumentException::class.java) {
             PinnedBrowserRequestPolicy.resolveRedirect(current, "x".repeat(4_097))
