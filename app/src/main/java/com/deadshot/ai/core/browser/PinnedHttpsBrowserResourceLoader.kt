@@ -206,7 +206,7 @@ internal class PinnedHttpsBrowserResourceLoader(
         private val READ_ONLY_METHODS = setOf("GET", "HEAD")
         private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
         private val SAFE_REQUEST_HEADERS = setOf(
-            "accept", "accept-language", "user-agent", "referer", "range"
+            "accept", "accept-language", "user-agent", "range"
         )
         private val SAFE_RESPONSE_HEADERS = setOf(
             "content-type", "content-length", "content-range", "accept-ranges",
