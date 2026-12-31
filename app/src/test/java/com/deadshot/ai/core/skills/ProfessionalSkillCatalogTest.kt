@@ -27,7 +27,7 @@ class ProfessionalSkillCatalogTest {
         val connector = ProfessionalSkillReadinessPolicy.connectorRequiredIds
         val textOnly = ProfessionalSkillReadinessPolicy.modelAssistedTextOnlyIds
         assertEquals(26, integrated.size)
-        assertEquals(14, connector.size)
+        assertEquals(15, connector.size)
         assertEquals(3, textOnly.size)
         assertTrue(integrated.intersect(connector).isEmpty())
         assertTrue(integrated.intersect(textOnly).isEmpty())

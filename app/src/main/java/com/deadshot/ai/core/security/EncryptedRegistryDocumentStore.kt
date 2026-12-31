@@ -68,9 +68,12 @@ class EncryptedRegistryDocumentStore(
 
     @Synchronized
     fun write(document: JSONArray) {
-        val iv = ByteArray(GCM_IV_BYTES).also(java.security.SecureRandom()::nextBytes)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getKey(createIfMissing = !hasStoredDocument()), GCMParameterSpec(GCM_TAG_BITS, iv))
+        // Android Keystore requires randomized encryption to generate the GCM IV itself.
+        // Supplying an IV here is rejected by Keystore and risks IV reuse if mishandled.
+        cipher.init(Cipher.ENCRYPT_MODE, getKey(createIfMissing = !hasStoredDocument()))
+        val iv = requireNotNull(cipher.iv) { "Android Keystore did not generate a GCM IV." }
+        require(iv.size == GCM_IV_BYTES) { "Android Keystore generated an invalid GCM IV." }
         val ciphertext = cipher.doFinal(document.toString().toByteArray(StandardCharsets.UTF_8))
         val envelope = JSONObject()
             .put("version", FORMAT_VERSION)

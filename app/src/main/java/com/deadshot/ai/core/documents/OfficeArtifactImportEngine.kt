@@ -424,7 +424,6 @@ object OfficeArtifactImportEngine {
     private fun parseSecureXml(input: InputStream, handler: DefaultHandler) {
         val factory = SAXParserFactory.newInstance().apply {
             isNamespaceAware = true
-            isXIncludeAware = false
             setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
             setFeature("http://xml.org/sax/features/external-general-entities", false)
