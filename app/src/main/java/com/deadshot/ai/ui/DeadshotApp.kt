@@ -2169,6 +2169,7 @@ private fun SystemDashboardScreen(
 }
 
 
+@Composable
 private fun DeviceDiagnosticsCard() {
     val context = LocalContext.current.applicationContext
     var profile by remember { mutableStateOf<DeviceProfile?>(null) }

@@ -66,7 +66,7 @@ internal object LocalModelMemoryBudget {
         }
         // Available RAM is measured BEFORE loading the model. Add all model/runtime
         // allocations AND the minimum free headroom that must remain after admission.
-        Math.addExact(base, remainingHeadroom)
+        return Math.addExact(base, remainingHeadroom)
     }
 
     fun largestAdmissibleContextTokens(
