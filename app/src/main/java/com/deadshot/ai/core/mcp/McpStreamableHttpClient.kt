@@ -370,6 +370,70 @@ class McpStreamableHttpClient(
 }
 
 /**
+ * Raw socket returned to HttpsURLConnection before it layers TLS. Its connect()
+ * method maps the logical hostname to the already validated address set.
+ */
+private class PinnedDnsSocket(
+    private val expectedHost: String,
+    private val addresses: List<InetAddress>,
+    private val connectTimeoutMillis: Int
+) : Socket() {
+    private val delegate = Socket()
+
+    override fun connect(endpoint: java.net.SocketAddress?, timeout: Int) {
+        val target = endpoint as? InetSocketAddress
+            ?: throw IOException("Pinned MCP sockets require an internet socket address.")
+        val targetHost = target.hostString
+        val addressMatch = addresses.firstOrNull { candidate ->
+            target.address?.address?.contentEquals(candidate.address) == true
+        }
+        val routes = when {
+            targetHost.equals(expectedHost, ignoreCase = true) -> addresses
+            addressMatch != null -> listOf(addressMatch)
+            else -> throw IOException("The HTTPS stack requested a host outside the approved MCP endpoint.")
+        }
+        var lastFailure: IOException? = null
+        for (address in routes) {
+            try {
+                val effectiveTimeout = if (timeout > 0) timeout else connectTimeoutMillis
+                delegate.connect(InetSocketAddress(address, target.port), effectiveTimeout)
+                return
+            } catch (failure: IOException) {
+                lastFailure = failure
+                runCatching { delegate.close() }
+            }
+        }
+        throw IOException("Could not connect to the validated MCP server addresses.", lastFailure)
+    }
+
+    override fun bind(endpoint: java.net.SocketAddress?) = delegate.bind(endpoint)
+    override fun getInputStream() = delegate.getInputStream()
+    override fun getOutputStream() = delegate.getOutputStream()
+    override fun getInetAddress() = delegate.inetAddress
+    override fun getLocalAddress() = delegate.localAddress
+    override fun getPort() = delegate.port
+    override fun getLocalPort() = delegate.localPort
+    override fun getRemoteSocketAddress() = delegate.remoteSocketAddress
+    override fun getLocalSocketAddress() = delegate.localSocketAddress
+    override fun isConnected() = delegate.isConnected
+    override fun isBound() = delegate.isBound
+    override fun isClosed() = delegate.isClosed
+    override fun isInputShutdown() = delegate.isInputShutdown
+    override fun isOutputShutdown() = delegate.isOutputShutdown
+    override fun setSoTimeout(timeout: Int) { delegate.soTimeout = timeout }
+    override fun getSoTimeout() = delegate.soTimeout
+    override fun setTcpNoDelay(on: Boolean) { delegate.tcpNoDelay = on }
+    override fun getTcpNoDelay() = delegate.tcpNoDelay
+    override fun setKeepAlive(on: Boolean) { delegate.keepAlive = on }
+    override fun getKeepAlive() = delegate.keepAlive
+    override fun shutdownInput() = delegate.shutdownInput()
+    override fun shutdownOutput() = delegate.shutdownOutput()
+
+    override fun close() {
+        try { delegate.close() } finally { super.close() }
+    }
+}
+/**
  * Connects the TLS socket only to previously validated public addresses while
  * preserving the configured hostname for SNI and HTTPS certificate identity checks.
  */
@@ -402,8 +466,7 @@ internal class PinnedDnsSslSocketFactory(
         return configureTls(delegate.createSocket(socket, expectedHost, port, autoClose))
     }
 
-    override fun createSocket(): Socket =
-        throw IOException("Unbound TLS sockets are disabled for pinned MCP connections.")
+    override fun createSocket(): Socket = PinnedDnsSocket(expectedHost, addresses, connectTimeoutMillis)
 
     override fun createSocket(host: InetAddress, port: Int): Socket =
         throw IOException("Address-only TLS sockets cannot preserve the approved hostname.")
