@@ -19,6 +19,8 @@ The integration tree adds 392 unique tracked files from the two reviewed source 
 
 The Android module now declares the ONNX Runtime, navigation, LiteRT, subject-segmentation and CommonMark dependencies used by the restored modules. The CMake project retains ARM64 and x86_64 support and builds the pinned eSpeak NG phonemizer beside llama.cpp. The Android manifest keeps the current application identity and backup/data-extraction protections while adding the floating-orb service, recognition query, optional native-library declarations and required foreground-service permissions.
 
+The active app's screen-intelligence implementation remains the current owner-started LiveScreenShareService: foreground MediaProjection, local Bengali/English OCR, and local-only interpretation by the current Master Brain. The older PR #18 Qwen3.5 image-projector overlay was not made active because it requires Qwen3.5-specific runtime APIs/native libmtmd while current main is pinned to a Qwen2.5-1.5B text-only model. Its three original Kotlin source files are preserved under `legacy/forward-ext/qwen35-vision/`, outside the Android build. The current local provider explicitly rejects image payloads; no unsupported visual capability is advertised.
+
 CI prepares immutable llama.cpp and eSpeak NG source revisions, verifies and bundles model/voice assets, reconstructs the pinned ONNX Runtime AAR in the local Maven repository, runs helper tests, then assembles and verifies the APK. The APK check validates the native TTS library, model manifest, model provenance and required licence/source notices.
 
 ## Verification status and remaining gates
