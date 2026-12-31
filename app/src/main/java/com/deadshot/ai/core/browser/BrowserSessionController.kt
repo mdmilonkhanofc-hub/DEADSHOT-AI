@@ -11,7 +11,8 @@ import android.webkit.WebSettings
 import android.content.Context
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import com.deadshot.ai.core.network.PublicInternetHostPolicy
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.domain.ActionRiskPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import org.json.JSONTokener
-import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +56,7 @@ data class BrowserUiState(
  */
 class BrowserSessionController(context: Context? = null) {
     private val appContext = context?.applicationContext
+    private val pinnedResourceLoader = PinnedHttpsBrowserResourceLoader()
     private val mutableState = MutableStateFlow(BrowserUiState())
     val state: StateFlow<BrowserUiState> = mutableState.asStateFlow()
     @Volatile private var webView: WebView? = null
@@ -76,8 +77,15 @@ class BrowserSessionController(context: Context? = null) {
     @SuppressLint("SetJavaScriptEnabled")
     fun attach(view: WebView) {
         webView = view
-        CookieManager.getInstance().setAcceptCookie(true)
+        // All HTTP(S) loads are served by the DNS-pinned, read-only transport.
+        // Service-worker fetches must use the same transport rather than bypassing
+        // WebViewClient interception. Cookies are not forwarded to remote pages.
+        CookieManager.getInstance().setAcceptCookie(false)
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
+        ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse =
+                pinnedResourceLoader.intercept(request)
+        })
         view.setDownloadListener { _, _, _, _, _ ->
             updateStatus(BrowserActionStatus.BLOCKED, "Downloads are disabled in this browser session. Use a separate, owner-reviewed file import flow.")
         }
@@ -108,32 +116,23 @@ class BrowserSessionController(context: Context? = null) {
         }
         view.webViewClient = object : WebViewClient() {
             /**
-             * Apply the destination policy to main-frame and subresource requests.
-             * DNS is checked on WebView's network thread immediately before WebView
-             * proceeds, but the browser still owns the eventual socket resolution.
+             * Every HTTP(S) main-frame and subresource request is fulfilled by the
+             * DNS-pinned transport. Never return null for a network request: that
+             * would let Chromium resolve the hostname outside the validated pin.
              */
             override fun shouldInterceptRequest(
                 view: WebView?,
                 request: WebResourceRequest?
-            ): WebResourceResponse? {
-                val uri = request?.url ?: return blockedNetworkResponse()
-                val allowed = BrowserUrlPolicy.isAllowedHttpsUrl(uri.toString()) &&
-                    runCatching {
-                        val host = uri.host ?: error("Request has no host.")
-                        PublicInternetHostPolicy.requirePublicDnsResolution(host)
-                    }.isSuccess
-                return if (allowed) null else blockedNetworkResponse()
-            }
-
-            private fun blockedNetworkResponse(): WebResourceResponse =
-                WebResourceResponse(
-                    "text/plain",
-                    "UTF-8",
-                    403,
-                    "Blocked by DEADSHOT network policy",
-                    mapOf("Cache-Control" to "no-store"),
-                    ByteArrayInputStream("Destination is not a public HTTPS host.".toByteArray(Charsets.UTF_8))
-                )
+            ): WebResourceResponse =
+                request?.let(pinnedResourceLoader::intercept)
+                    ?: WebResourceResponse(
+                        "text/plain",
+                        "UTF-8",
+                        403,
+                        "Blocked by DEADSHOT network policy",
+                        mapOf("Cache-Control" to "no-store"),
+                        "Invalid browser request.".byteInputStream()
+                    )
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return true
