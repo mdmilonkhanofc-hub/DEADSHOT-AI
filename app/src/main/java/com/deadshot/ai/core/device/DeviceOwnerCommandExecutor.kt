@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.device
 
 import android.content.Context
+import android.net.Uri
 import android.content.Intent
 import android.content.pm.PackageManager
 
@@ -25,6 +26,10 @@ class DeviceOwnerCommandExecutor(context: Context) {
             val uiAction = DeviceUiCommandParser.parse(ownerAuthoredInput) ?: return null
             return when (uiAction.type) {
                 DeviceUiActionType.OPEN_APP -> launchApp(uiAction.target.orEmpty())
+                DeviceUiActionType.DIAL_NUMBER ->
+                    openDialer(uiAction.target.orEmpty(), ownerApproved)
+                DeviceUiActionType.COMPOSE_SMS ->
+                    openSmsComposer(uiAction.target.orEmpty(), uiAction.value.orEmpty(), ownerApproved)
                 DeviceUiActionType.TAP_EXACT_TEXT -> {
                     val result = DeadshotAccessibilityService.tapExactText(
                         appContext,
@@ -108,6 +113,60 @@ class DeviceOwnerCommandExecutor(context: Context) {
             },
             accepted
         )
+    }
+
+    private fun openDialer(number: String, ownerApproved: Boolean): DeviceOwnerCommandResult {
+        if (!ownerApproved) {
+            return DeviceOwnerCommandResult(
+                "Opening the phone dialer requires approval of the exact recipient number. No action was performed.",
+                false
+            )
+        }
+        val intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return launchOwnerApprovedComposer(intent, "dialer", "Android opened the phone dialer. No call was placed.")
+    }
+
+    private fun openSmsComposer(
+        number: String,
+        message: String,
+        ownerApproved: Boolean
+    ): DeviceOwnerCommandResult {
+        if (!ownerApproved) {
+            return DeviceOwnerCommandResult(
+                "Opening the SMS composer requires approval of the exact recipient and message. No action was performed.",
+                false
+            )
+        }
+        if (message.isBlank() || message.length > 500) {
+            return DeviceOwnerCommandResult("The SMS message is empty or too long.", false)
+        }
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))
+            .putExtra("sms_body", message)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return launchOwnerApprovedComposer(intent, "SMS composer", "Android opened the SMS composer. No message was sent.")
+    }
+
+    private fun launchOwnerApprovedComposer(
+        intent: Intent,
+        actionLabel: String,
+        successMessage: String
+    ): DeviceOwnerCommandResult {
+        val resolved = runCatching {
+            appContext.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        }.getOrNull()
+        if (resolved == null) {
+            return DeviceOwnerCommandResult("No Android app can handle the requested $actionLabel action.", false)
+        }
+        return runCatching {
+            appContext.startActivity(intent)
+            DeviceOwnerCommandResult(successMessage, true)
+        }.getOrElse { failure ->
+            DeviceOwnerCommandResult(
+                "Android could not open the $actionLabel: " + (failure.message ?: failure.javaClass.simpleName),
+                false
+            )
+        }
     }
 
     private fun launchApp(ownerRequestedLabel: String): DeviceOwnerCommandResult {
