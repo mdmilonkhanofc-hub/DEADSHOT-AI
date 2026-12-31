@@ -15,10 +15,12 @@ object GroqFreeTierModelPolicy {
 
     const val GPT_OSS_120B = "openai/gpt-oss-120b"
     const val GPT_OSS_20B = "openai/gpt-oss-20b"
+    const val QWEN_38_27B = "qwen/qwen3.8-27b"
 
     val allowedModelIds: List<String> = listOf(
         GPT_OSS_120B,
-        GPT_OSS_20B
+        GPT_OSS_20B,
+        QWEN_38_27B
     )
 
     fun isAllowed(modelId: String): Boolean = modelId in allowedModelIds
