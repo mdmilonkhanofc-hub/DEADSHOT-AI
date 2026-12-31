@@ -22,10 +22,14 @@ class DeadshotAudioSessionFactory(
     private val installer: AudioModelPackInstaller,
     private val asr: OfflineAsrRuntime,
     private val onTranscript: suspend (OfflineTranscription) -> String,
-    private val onEnvironmentEvents: (List<DetectedSoundEvent>) -> Unit = {}
+    private val onEnvironmentEvents: (List<DetectedSoundEvent>) -> Unit = {},
+    private val releaseLocalModelForAudio: suspend () -> Unit = {}
 ) : AudioIntelligenceSessionFactory {
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
         if (!asr.verifyInstalled()) return null
+        // Whisper Tiny and a local LLM must not compete for the same limited mobile RAM.
+        // Release a loaded GGUF model before creating the persistent microphone pipeline.
+        releaseLocalModelForAudio()
         val wake = installer.installedWakeWordModelOrNull() ?: return null
         val silero = installer.installedSileroVadModelOrNull()
         val environment = if (AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) {

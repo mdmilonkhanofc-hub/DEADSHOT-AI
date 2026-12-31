@@ -246,8 +246,10 @@ class AppContainer(context: Context) {
         apiKey = { apiKeyVault.getForAdapter(UnifiedProviderConfiguration.GROQ_ID) },
         configuration = unifiedProviderConfiguration
     )
+    // Online inference is restricted to the five Gemini slots and one Groq slot.
+    // A legacy OpenRouter key may remain encrypted for migration, but it is not routable.
     val modelRouter = ModelRouter(
-        geminiProviders + listOf(groqProvider, openRouterProvider, localLlamaProvider)
+        geminiProviders + listOf(groqProvider, localLlamaProvider)
     )
     val parallelProviderCoordinator = ParallelProviderCoordinator(
         modelRouter,
@@ -754,6 +756,7 @@ class AppContainer(context: Context) {
     val audioSessionFactory = DeadshotAudioSessionFactory(
         installer = audioModelPackInstaller,
         asr = offlineAsrRuntime,
+        releaseLocalModelForAudio = { localLlamaRuntime.unloadModel() },
         onTranscript = { transcription ->
             val conversationHistory = chats.fullConversationHistory()
             chats.add("user", transcription.text, "voice")
