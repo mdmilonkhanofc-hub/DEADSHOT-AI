@@ -17,20 +17,14 @@ object DeviceUiCommandParser {
         val value = normalize(ownerText)
 
         DIAL_NUMBER.find(value)?.let {
-            return DeviceUiAction(
-                DeviceUiActionType.DIAL_NUMBER,
-                target = normalizePhoneNumber(it.groupValues[1])
-            )
+            val number = normalizePhoneNumber(it.groupValues[1]) ?: return null
+            return DeviceUiAction(DeviceUiActionType.DIAL_NUMBER, target = number)
         }
         COMPOSE_SMS.find(ownerText.trim())?.let {
-            val number = normalizePhoneNumber(it.groupValues[1])
+            val number = normalizePhoneNumber(it.groupValues[1]) ?: return null
             val message = it.groupValues[2].trim()
             if (message.isBlank()) return null
-            return DeviceUiAction(
-                DeviceUiActionType.COMPOSE_SMS,
-                target = number,
-                value = message
-            )
+            return DeviceUiAction(DeviceUiActionType.COMPOSE_SMS, target = number, value = message)
         }
 
         Regex("""^(?:deadshot|ডেডশট)[, ]+(?:open app|launch app)\s+(.{1,100})$""")
@@ -69,12 +63,9 @@ object DeviceUiCommandParser {
         return null
     }
 
-    private fun normalizePhoneNumber(raw: String): String {
+    private fun normalizePhoneNumber(raw: String): String? {
         val candidate = raw.trim().replace(Regex("[()\\s.-]"), "")
-        require(candidate.matches(Regex("^\\+?[0-9*#]{3,25}$"))) {
-            "Phone number contains unsupported characters or is outside the supported length."
-        }
-        return candidate
+        return candidate.takeIf { it.matches(Regex("^\\+?[0-9*#]{3,25}$")) }
     }
 
     private val DIAL_NUMBER = Regex(
