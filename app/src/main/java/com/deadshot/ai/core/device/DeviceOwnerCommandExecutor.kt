@@ -152,12 +152,10 @@ class DeviceOwnerCommandExecutor(context: Context) {
         actionLabel: String,
         successMessage: String
     ): DeviceOwnerCommandResult {
-        val resolved = runCatching {
-            appContext.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-        }.getOrNull()
-        if (resolved == null) {
-            return DeviceOwnerCommandResult("No Android app can handle the requested $actionLabel action.", false)
-        }
+        // Avoid pre-querying installed packages: Android 11 package-visibility
+        // filtering can hide a valid default handler. startActivity is the authoritative
+        // OS boundary; ActivityNotFoundException is reported without falling back to
+        // a direct call/SMS permission.
         return runCatching {
             appContext.startActivity(intent)
             DeviceOwnerCommandResult(successMessage, true)
