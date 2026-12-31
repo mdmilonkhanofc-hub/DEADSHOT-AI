@@ -173,6 +173,17 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("blocksHttpsDowngradeLocalRedirectAndCredentialRedirect", self.browser_policy_tests)
         self.assertIn("allowsOnlyReadOnlyHttpMethods", self.browser_policy_tests)
 
+    def test_offline_voice_is_owner_installed_and_releases_local_llm_only_after_prerequisites(self):
+        audio_vm = (ROOT / "app/src/main/java/com/deadshot/ai/ui/DeadshotApp.kt").read_text()
+        self.assertIn("asr.downloadModel()", audio_vm)
+        self.assertNotIn("asr.installBundledModel()", audio_vm)
+        voice_factory = (ROOT / "app/src/main/java/com/deadshot/ai/core/audio/DeadshotAudioSessionFactory.kt").read_text()
+        self.assertLess(
+            voice_factory.index("val wake = installer.installedWakeWordModelOrNull() ?: return null"),
+            voice_factory.index("releaseLocalModelForAudio()"),
+        )
+        self.assertIn("asr.verifyInstalled()", voice_factory)
+
     def test_boardroom_and_agent_set_are_backend_only_not_contextual_screens(self):
         enum_start = self.app.index("private enum class ContextualSurface")
         enum_end = self.app.index("/**", enum_start)

@@ -27,10 +27,10 @@ class DeadshotAudioSessionFactory(
 ) : AudioIntelligenceSessionFactory {
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
         if (!asr.verifyInstalled()) return null
-        // Whisper Tiny and a local LLM must not compete for the same limited mobile RAM.
-        // Release a loaded GGUF model before creating the persistent microphone pipeline.
-        releaseLocalModelForAudio()
         val wake = installer.installedWakeWordModelOrNull() ?: return null
+        // Whisper Tiny and a local LLM must not compete for the same limited mobile RAM.
+        // Only release the GGUF model after all mandatory voice prerequisites are ready.
+        releaseLocalModelForAudio()
         val silero = installer.installedSileroVadModelOrNull()
         val environment = if (AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) {
             installer.installedEnvironmentalSoundModelOrNull()?.let { model ->
