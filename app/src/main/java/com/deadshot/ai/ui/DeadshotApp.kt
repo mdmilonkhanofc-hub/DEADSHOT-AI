@@ -1344,9 +1344,6 @@ data class ProviderUiState(
     val busyId: String? = null,
     val message: String? = null,
     val banglaOfflineVoices: List<String> = emptyList(),
-    val openRouterStatus: com.deadshot.ai.core.providers.OpenRouterStatus? = null,
-    val openRouterEnabled: Boolean = false,
-    val openRouterChecking: Boolean = false,
     val localModelInstalled: Boolean = false,
     val localModelLoaded: Boolean = false,
     val localModelName: String = "No local model",
@@ -1363,8 +1360,6 @@ data class ProviderUiState(
 class ProviderSettingsViewModel(
     context: Context,
     private val vault: ApiKeyVault,
-    private val openRouter: com.deadshot.ai.core.providers.OpenRouterModelProvider,
-    private val openRouterConfig: com.deadshot.ai.core.providers.OpenRouterConfiguration,
     private val localRuntime: com.deadshot.ai.core.providers.LocalLlamaRuntime,
     private val unifiedProviderConfiguration: UnifiedProviderConfiguration,
     private val groqProvider: com.deadshot.ai.core.providers.GroqModelProvider,
@@ -1384,7 +1379,6 @@ class ProviderSettingsViewModel(
     )
     private val mutableState = MutableStateFlow(
         ProviderUiState(
-            openRouterEnabled = openRouterConfig.isEnabled(),
             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
             providerHealth = modelRouter.providerHealthSnapshots()
         )
@@ -1392,8 +1386,6 @@ class ProviderSettingsViewModel(
     val state = mutableState.asStateFlow()
     init {
         // Exact online credential contract: five Gemini slots and one Groq slot.
-        // Preserve legacy OpenRouter credentials for reversible migration, but never route them.
-        openRouterConfig.setEnabled(false)
         unifiedProviderConfiguration.allSnapshots()
             .filter { it.enabled && !it.modelDiscovered }
             .forEach { unifiedProviderConfiguration.setEnabled(it.id, false) }
@@ -1417,19 +1409,14 @@ class ProviderSettingsViewModel(
                                 (failure.message ?: failure.javaClass.simpleName)
                         )
                     }
-                if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
                 refreshLocalModel()
             } catch (cancelled: CancellationException) {
                 mutableState.value = mutableState.value.copy(
-                    openRouterChecking = false,
                     message = "Provider state refresh cancelled; refresh again before relying on cloud readiness."
                 )
                 throw cancelled
             } catch (failure: Exception) {
                 mutableState.value = mutableState.value.copy(
-                    openRouterChecking = false,
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
                     message = "Provider state could not be verified; online inference must remain unavailable."
                 )
             }
@@ -1481,9 +1468,7 @@ class ProviderSettingsViewModel(
                 runCatchingCancellable { vault.remove(id) }
                     .onSuccess {
                         modelRouter.resetProviderSlotHealth(id)
-                        if (id == "openrouter") {
-                            openRouterConfig.setEnabled(false)
-                        } else if (id == UnifiedProviderConfiguration.GROQ_ID ||
+                        if (id == UnifiedProviderConfiguration.GROQ_ID ||
                             UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
                             unifiedProviderConfiguration.setEnabled(id, false)
                         }
@@ -1491,8 +1476,7 @@ class ProviderSettingsViewModel(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
                             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
                             providerHealth = modelRouter.providerHealthSnapshots(),
-                            openRouterEnabled = false,
-                            message = "সংরক্ষিত provider key মুছে ফেলা হয়েছে এবং inference বন্ধ করা হয়েছে।"
+                                    message = "সংরক্ষিত provider key মুছে ফেলা হয়েছে এবং inference বন্ধ করা হয়েছে।"
                         )
                     }
                     .onFailure {
@@ -1748,109 +1732,6 @@ class ProviderSettingsViewModel(
             )
         } catch (failure: Exception) {
             refreshUnifiedProviderSnapshots(failure.message ?: "Provider state could not be changed.")
-        }
-    }
-
-    fun setOpenRouterEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            try {
-                if (enabled) {
-                    check("openrouter" in vault.listProviderIds()) {
-                        "Save the OpenRouter API key in the encrypted vault before enabling inference."
-                    }
-                    openRouterConfig.setEnabled(true)
-                    mutableState.value = mutableState.value.copy(
-                        openRouterEnabled = true,
-                        openRouterStatus = null,
-                        message = "Loading the account model catalogue before this provider can be used."
-                    )
-                    refreshOpenRouterStatusNow()
-                } else {
-                    openRouterConfig.setEnabled(false)
-                    mutableState.value = mutableState.value.copy(
-                        openRouterEnabled = false,
-                        openRouterStatus = null,
-                        openRouterChecking = false,
-                        message = "OpenRouter provider disabled।"
-                    )
-                }
-            } catch (cancelled: CancellationException) {
-                mutableState.value = mutableState.value.copy(
-                    openRouterEnabled = openRouterConfig.isEnabled(),
-                    openRouterChecking = false,
-                    message = "Provider setting update cancelled; the saved provider setting was preserved."
-                )
-                throw cancelled
-            } catch (failure: Exception) {
-                openRouterConfig.setEnabled(false)
-                mutableState.value = mutableState.value.copy(
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
-                    openRouterChecking = false,
-                    message = failure.message ?: "OpenRouter could not be enabled safely."
-                )
-            }
-        }
-    }
-
-    fun selectOpenRouterModel(modelId: String) {
-        viewModelScope.launch {
-            try {
-                openRouterConfig.setSelectedModel(modelId)
-                if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
-                else mutableState.value = mutableState.value.copy(
-                    openRouterStatus = null,
-                    message = "Model selection saved; provider remains disabled."
-                )
-            } catch (cancelled: CancellationException) {
-                mutableState.value = mutableState.value.copy(
-                    openRouterEnabled = openRouterConfig.isEnabled(),
-                    openRouterChecking = false,
-                    message = "Model selection cancelled; saved provider and model settings were preserved."
-                )
-                throw cancelled
-            } catch (failure: Exception) {
-                openRouterConfig.setEnabled(false)
-                mutableState.value = mutableState.value.copy(
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
-                    openRouterChecking = false,
-                    message = failure.message ?: "Selected OpenRouter model could not be saved."
-                )
-            }
-        }
-    }
-
-    fun refreshOpenRouterStatus() {
-        viewModelScope.launch { refreshOpenRouterStatusNow() }
-    }
-
-    private suspend fun refreshOpenRouterStatusNow() {
-        mutableState.value = mutableState.value.copy(openRouterChecking = true, message = null)
-        try {
-            val status = openRouter.refreshStatus()
-            mutableState.value = mutableState.value.copy(
-                openRouterStatus = status,
-                openRouterChecking = false,
-                openRouterEnabled = openRouterConfig.isEnabled(),
-                message = status.reason
-            )
-        } catch (cancelled: CancellationException) {
-            mutableState.value = mutableState.value.copy(
-                openRouterChecking = false,
-                openRouterEnabled = openRouterConfig.isEnabled(),
-                message = "OpenRouter catalogue check cancelled; no provider setting was changed."
-            )
-            throw cancelled
-        } catch (failure: Exception) {
-            mutableState.value = mutableState.value.copy(
-                openRouterChecking = false,
-                openRouterEnabled = openRouterConfig.isEnabled(),
-                message = "OpenRouter catalogue check failed: " +
-                    (failure.message ?: failure.javaClass.simpleName)
-            )
-        } finally {
-            mutableState.value = mutableState.value.copy(openRouterChecking = false)
         }
     }
 

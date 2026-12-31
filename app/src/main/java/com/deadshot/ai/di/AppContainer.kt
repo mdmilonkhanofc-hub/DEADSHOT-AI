@@ -120,7 +120,6 @@ import com.deadshot.ai.core.skills.PersonalScheduleSkill
 import com.deadshot.ai.core.skills.StructuredDataAnalysisSkill
 import com.deadshot.ai.ui.McpServerSettingsViewModel
 import com.deadshot.ai.core.providers.OpenRouterConfiguration
-import com.deadshot.ai.core.providers.OpenRouterModelProvider
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.LocalLlamaProvider
 import com.deadshot.ai.core.device.LiveScreenShareSession
@@ -212,15 +211,8 @@ class AppContainer(context: Context) {
         }
     )
     val mcpServerManager = McpServerManager(mcpServerRegistry, mcpToolGateway, apiKeyVault)
-    // The current DEADSHOT online-provider contract is exactly five Gemini keys plus one Groq key.
-    // Keep an older OpenRouter credential in its vault for reversible migration, but never route it.
-    val openRouterConfig = OpenRouterConfiguration(context.applicationContext).also {
-        it.setEnabled(false)
-    }
-    val openRouterProvider = OpenRouterModelProvider(
-        apiKey = { apiKeyVault.getForAdapter("openrouter") },
-        configuration = openRouterConfig
-    )
+    // Disable any saved legacy OpenRouter preference, but do not instantiate or expose that provider.
+    OpenRouterConfiguration(context.applicationContext).setEnabled(false)
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
     val youtubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
     // Single atomic commit boundary for ordinary app-owned generated artifacts.
@@ -738,8 +730,6 @@ class AppContainer(context: Context) {
         ProviderSettingsViewModel(
             context.applicationContext,
             apiKeyVault,
-            openRouterProvider,
-            openRouterConfig,
             localLlamaRuntime,
             unifiedProviderConfiguration,
             groqProvider,

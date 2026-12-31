@@ -184,6 +184,14 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         )
         self.assertIn("asr.verifyInstalled()", voice_factory)
 
+    def test_online_provider_surface_is_exactly_five_gemini_plus_groq(self):
+        provider_vm = (ROOT / "app/src/main/java/com/deadshot/ai/ui/DeadshotApp.kt").read_text()
+        app_container = (ROOT / "app/src/main/java/com/deadshot/ai/di/AppContainer.kt").read_text()
+        self.assertNotIn("openRouter", provider_vm)
+        self.assertNotIn("openRouterProvider", app_container)
+        self.assertNotIn("OpenRouterModelProvider(", app_container)
+        self.assertIn("geminiProviders + listOf(groqProvider, localLlamaProvider)", app_container)
+
     def test_boardroom_and_agent_set_are_backend_only_not_contextual_screens(self):
         enum_start = self.app.index("private enum class ContextualSurface")
         enum_end = self.app.index("/**", enum_start)
