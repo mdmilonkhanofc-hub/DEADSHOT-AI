@@ -168,9 +168,9 @@ class CommandDrivenWorkflowExecutor(
         // commands only. Scoped Personal Agent runs cannot fan out beyond their allowlist.
         when (ExplicitBrainAnalysisCommandParser.parse(command, allowedSkillIds)) {
             ExplicitBrainAnalysisMode.INDEPENDENT_REVIEW ->
-                return runIndependentReview(command, screenContext, sensitivity, characterDirective, conversationHistory)
+                return runIndependentReview(localDataset.plannerSafeCommand, screenContext, sensitivity, characterDirective, conversationHistory)
             ExplicitBrainAnalysisMode.PARALLEL ->
-                return runParallelAnalysis(command, screenContext, sensitivity, characterDirective, conversationHistory)
+                return runParallelAnalysis(localDataset.plannerSafeCommand, screenContext, sensitivity, characterDirective, conversationHistory)
             null -> Unit
         }
 
