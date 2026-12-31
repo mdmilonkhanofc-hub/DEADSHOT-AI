@@ -97,7 +97,7 @@ object OfficeArtifactImportEngine {
                     )
                 }
             extension == "xlsx" || mime == OfficeArtifactFormat.XLSX.mimeType ->
-                withStagedPackage(input, cacheDirectory, storageReserveBytes) { parts ->
+                withStagedPackage(input, cacheDirectory, storageReserveBytes, isCancelled) { parts ->
                     val sheet = requireNotNull(parts["xl/worksheets/sheet1.xml"]) {
                         "The workbook has no first worksheet at the expected OOXML path."
                     }
