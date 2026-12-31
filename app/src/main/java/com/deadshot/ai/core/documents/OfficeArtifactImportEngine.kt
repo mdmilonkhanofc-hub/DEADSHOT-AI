@@ -66,7 +66,8 @@ object OfficeArtifactImportEngine {
         mimeType: String?,
         fileName: String,
         cacheDirectory: File,
-        storageReserveBytes: Long = STORAGE_RESERVE_BYTES
+        storageReserveBytes: Long = STORAGE_RESERVE_BYTES,
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted }
     ): ImportedOfficeDocument {
         require(storageReserveBytes >= 0L) { "Storage reserve cannot be negative." }
         require(cacheDirectory.exists() || cacheDirectory.mkdirs()) {
@@ -91,7 +92,7 @@ object OfficeArtifactImportEngine {
                     }
                     ImportedOfficeDocument(
                         title = title,
-                        body = parseDocx(FileInputStream(documentXml)),
+                        body = parseDocx(FileInputStream(documentXml), isCancelled),
                         suggestedFormat = OfficeArtifactFormat.DOCX
                     )
                 }
@@ -105,14 +106,14 @@ object OfficeArtifactImportEngine {
                     }.orEmpty()
                     ImportedOfficeDocument(
                         title = title,
-                        body = parseXlsxAsCsv(FileInputStream(sheet), sharedStrings),
+                        body = parseXlsxAsCsv(FileInputStream(sheet), sharedStrings, isCancelled),
                         suggestedFormat = OfficeArtifactFormat.XLSX
                     )
                 }
             extension == "csv" || mime.contains("csv") ->
                 ImportedOfficeDocument(
                     title,
-                    decodeUtf8Bounded(input),
+                    decodeUtf8Bounded(input, isCancelled),
                     OfficeArtifactFormat.XLSX
                 )
             extension == "txt" || mime == "text/plain" ->
@@ -159,7 +160,8 @@ object OfficeArtifactImportEngine {
         input: InputStream,
         stagingDirectory: File,
         wanted: Set<String>,
-        storageReserveBytes: Long
+        storageReserveBytes: Long,
+        isCancelled: () -> Boolean
     ): Map<String, File> {
         val staged = LinkedHashMap<String, File>()
         val seenEntries = HashSet<String>()
@@ -168,7 +170,7 @@ object OfficeArtifactImportEngine {
 
         ZipInputStream(input.buffered(BUFFER_BYTES), Charsets.UTF_8).use { zip ->
             while (true) {
-                checkNotInterrupted()
+                checkNotInterrupted(isCancelled)
                 val entry = zip.nextEntry ?: break
                 entryCount++
                 require(entryCount <= MAX_ZIP_ENTRIES) {
@@ -189,14 +191,14 @@ object OfficeArtifactImportEngine {
 
                 if (outputFile == null) {
                     while (true) {
-                        checkNotInterrupted()
+                        checkNotInterrupted(isCancelled)
                         val count = zip.read(buffer)
                         if (count < 0) break
                     }
                 } else {
                     FileOutputStream(outputFile, false).buffered(BUFFER_BYTES).use { output ->
                         while (true) {
-                            checkNotInterrupted()
+                            checkNotInterrupted(isCancelled)
                             val count = zip.read(buffer)
                             if (count < 0) break
                             require(stagingDirectory.usableSpace > storageReserveBytes + count) {
@@ -228,7 +230,7 @@ object OfficeArtifactImportEngine {
         return name
     }
 
-    private fun parseDocx(input: InputStream): String {
+    private fun parseDocx(input: InputStream, isCancelled: () -> Boolean): String {
         input.use { source ->
             val parser = secureParser(source)
             val output = StringBuilder()
@@ -256,7 +258,11 @@ object OfficeArtifactImportEngine {
         }
     }
 
-    private fun parseXlsxAsCsv(input: InputStream, sharedStrings: List<String>): String {
+    private fun parseXlsxAsCsv(
+        input: InputStream,
+        sharedStrings: List<String>,
+        isCancelled: () -> Boolean
+    ): String {
         input.use { source ->
             val parser = secureParser(source)
             val output = StringBuilder()
@@ -279,7 +285,9 @@ object OfficeArtifactImportEngine {
                         "row" -> currentRow = sortedMapOf()
                         "c" -> {
                             val reference = parser.getAttributeValue(null, "r").orEmpty()
-                            currentColumn = reference.takeWhile { it.isLetter() }.let(::columnIndex) - 1
+                            currentColumn = reference.takeWhile { it.isLetter() }.let { letters ->
+                                if (letters.isBlank()) -1 else columnIndex(letters)
+                            }
                             cellType = parser.getAttributeValue(null, "t").orEmpty()
                             value = StringBuilder()
                             formula = StringBuilder()
@@ -402,7 +410,7 @@ object OfficeArtifactImportEngine {
         output.append(value)
     }
 
-    private fun decodeUtf8Bounded(input: InputStream): String {
+    private fun decodeUtf8Bounded(input: InputStream, isCancelled: () -> Boolean): String {
         val output = StringBuilder()
         InputStreamReader(input, StandardCharsets.UTF_8).use { reader ->
             val buffer = CharArray(8 * 1024)
@@ -416,14 +424,14 @@ object OfficeArtifactImportEngine {
         return output.toString().removePrefix("\uFEFF")
     }
 
-    private fun checkNotInterrupted() {
-        if (Thread.currentThread().isInterrupted) {
+    private fun checkNotInterrupted(isCancelled: () -> Boolean) {
+        if (Thread.currentThread().isInterrupted || isCancelled()) {
             throw InterruptedIOException("Office import was cancelled.")
         }
     }
 
     private fun columnIndex(letters: String): Int {
-        if (letters.isBlank()) return 0
+        if (letters.isBlank()) return -1
         var value = 0
         letters.uppercase().forEach { char ->
             require(char in 'A'..'Z') { "Worksheet cell reference is invalid." }
