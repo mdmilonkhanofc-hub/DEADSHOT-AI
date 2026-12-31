@@ -87,9 +87,9 @@ object CreatorShortsBatchPlanFactory {
                             unsupported certainty. Do not reuse the angle of another Short.
                             Return exactly one narration block using these literal boundary markers, with no preface
                             or trailing text:
-                            <<<DEADSHOT_NARRATION_START>>> 
+                            <<<DEADSHOT_NARRATION_START>>>
                             [spoken narration]
-                            <<<DEADSHOT_NARRATION_END>>> 
+                            <<<DEADSHOT_NARRATION_END>>>
                         """.trimIndent()
                     ),
                     WorkflowStepSpec(
