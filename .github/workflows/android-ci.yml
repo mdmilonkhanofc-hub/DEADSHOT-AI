@@ -83,6 +83,25 @@ jobs:
           test -f "$ESPEAK_DIR/CMakeLists.txt"
           test "$(git -C "$ESPEAK_DIR" rev-parse HEAD)" = "$ESPEAK_NG_SHA"
 
+      - name: Build the pinned host-native eSpeak NG data compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S .ci/espeak-ng -B .ci/espeak-ng-host \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_TESTING=OFF \
+            -DUSE_MBROLA=OFF \
+            -DUSE_LIBSONIC=OFF \
+            -DUSE_LIBPCAUDIO=OFF \
+            -DUSE_SPEECHPLAYER=OFF \
+            -DUSE_ASYNC=OFF
+          cmake --build .ci/espeak-ng-host --target espeak-ng-bin --parallel 2
+          test -x .ci/espeak-ng-host/src/espeak-ng
+
+      - name: Patch pinned eSpeak NG for safe Android cross compilation
+        run: python3 tools/ci/patch_espeak_ng_cross_compile.py --source-dir .ci/espeak-ng
+
       - name: Add eSpeak NG GPL and corresponding-source notices
         shell: bash
         env:
