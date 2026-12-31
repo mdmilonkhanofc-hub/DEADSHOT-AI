@@ -121,7 +121,7 @@ class WorkflowOrchestratorTest {
         assertTrue(result.steps.single().message.contains("No media was rendered"))
     }
 
- 
+
     @Test
     fun registeredPartialEngineCanRunItsSupportedSubsetAndReportsLimitations() = runBlocking {
         val profile = com.deadshot.ai.core.skills.ProfessionalSkillCatalog
