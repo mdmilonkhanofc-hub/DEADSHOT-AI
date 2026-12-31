@@ -86,7 +86,7 @@ object OfficeArtifactImportEngine {
 
         return when {
             extension == "docx" || mime == OfficeArtifactFormat.DOCX.mimeType ->
-                withStagedPackage(input, cacheDirectory, storageReserveBytes) { parts ->
+                withStagedPackage(input, cacheDirectory, storageReserveBytes, isCancelled) { parts ->
                     val documentXml = requireNotNull(parts["word/document.xml"]) {
                         "The DOCX package has no readable word/document.xml part."
                     }
@@ -102,7 +102,7 @@ object OfficeArtifactImportEngine {
                         "The workbook has no first worksheet at the expected OOXML path."
                     }
                     val sharedStrings = parts["xl/sharedStrings.xml"]?.let { file ->
-                        parseSharedStrings(FileInputStream(file))
+                        parseSharedStrings(FileInputStream(file), isCancelled)
                     }.orEmpty()
                     ImportedOfficeDocument(
                         title = title,
@@ -119,7 +119,7 @@ object OfficeArtifactImportEngine {
             extension == "txt" || mime == "text/plain" ->
                 ImportedOfficeDocument(
                     title,
-                    decodeUtf8Bounded(input),
+                    decodeUtf8Bounded(input, isCancelled),
                     OfficeArtifactFormat.DOCX
                 )
             extension == "pdf" || mime == "application/pdf" ->
@@ -139,6 +139,7 @@ object OfficeArtifactImportEngine {
         input: InputStream,
         cacheDirectory: File,
         storageReserveBytes: Long,
+        isCancelled: () -> Boolean,
         block: (Map<String, File>) -> T
     ): T {
         val tempDirectory = File(cacheDirectory, TEMP_DIRECTORY_PREFIX + UUID.randomUUID().toString())
@@ -148,7 +149,8 @@ object OfficeArtifactImportEngine {
                 input = input,
                 stagingDirectory = tempDirectory,
                 wanted = setOf("word/document.xml", "xl/worksheets/sheet1.xml", "xl/sharedStrings.xml"),
-                storageReserveBytes = storageReserveBytes
+                storageReserveBytes = storageReserveBytes,
+                isCancelled = isCancelled
             )
             block(staged)
         } finally {
@@ -237,7 +239,7 @@ object OfficeArtifactImportEngine {
             var inText = false
             var event = parser.eventType
             while (event != XmlPullParser.END_DOCUMENT) {
-                checkNotInterrupted()
+                checkNotInterrupted(isCancelled)
                 when (event) {
                     XmlPullParser.START_TAG -> when (parser.name) {
                         "t" -> inText = true
@@ -352,7 +354,7 @@ object OfficeArtifactImportEngine {
         }
     }
 
-    private fun parseSharedStrings(input: InputStream): List<String> {
+    private fun parseSharedStrings(input: InputStream, isCancelled: () -> Boolean): List<String> {
         input.use { source ->
             val parser = secureParser(source)
             val results = mutableListOf<String>()
