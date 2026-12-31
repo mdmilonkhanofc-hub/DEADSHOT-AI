@@ -1,6 +1,6 @@
 # DEADSHOT AI — Runtime and Integration Status
 
-**Candidate:** `feature/eight-phase-android-execution-2026-12-28` / PR #75  
+**Candidate:** `feature/eight-phase-android-execution-2026-12-28` / PR #75
 **Release status:** source implementation under validation; not production-ready.
 
 ## Local brain and providers
