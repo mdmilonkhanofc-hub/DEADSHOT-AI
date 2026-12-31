@@ -18,10 +18,10 @@ permissions:
   contents: read
 
 concurrency:
-  # Keep only the newest verification for each PR/ref. A superseded run is
-  # cancelled so expensive Android SDK/emulator work is not wasted on stale code.
+  # Let the active verification finish. GitHub keeps at most one pending run
+  # per group, replacing older pending runs with the newest commit.
   group: deadshot-android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify:
