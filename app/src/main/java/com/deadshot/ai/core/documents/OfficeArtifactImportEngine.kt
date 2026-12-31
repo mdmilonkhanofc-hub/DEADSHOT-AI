@@ -281,7 +281,7 @@ object OfficeArtifactImportEngine {
             var event = parser.eventType
 
             while (event != XmlPullParser.END_DOCUMENT) {
-                checkNotInterrupted()
+                checkNotInterrupted(isCancelled)
                 when (event) {
                     XmlPullParser.START_TAG -> when (parser.name) {
                         "row" -> currentRow = sortedMapOf()
@@ -364,7 +364,7 @@ object OfficeArtifactImportEngine {
             var totalChars = 0
             var event = parser.eventType
             while (event != XmlPullParser.END_DOCUMENT) {
-                checkNotInterrupted()
+                checkNotInterrupted(isCancelled)
                 when (event) {
                     XmlPullParser.START_TAG -> when (parser.name) {
                         "si" -> {
@@ -417,7 +417,7 @@ object OfficeArtifactImportEngine {
         InputStreamReader(input, StandardCharsets.UTF_8).use { reader ->
             val buffer = CharArray(8 * 1024)
             while (true) {
-                checkNotInterrupted()
+                checkNotInterrupted(isCancelled)
                 val count = reader.read(buffer)
                 if (count < 0) break
                 appendBounded(output, String(buffer, 0, count))
