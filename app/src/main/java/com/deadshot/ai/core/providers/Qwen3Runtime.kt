@@ -27,7 +27,7 @@ import java.net.URL
 class Qwen3Runtime private constructor(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("deadshot_qwen3_master", Context.MODE_PRIVATE)
-    
+
     private val dir = File(app.filesDir, "models").apply {
         if (!exists() && !mkdirs()) throw IOException("Could not create private model storage.")
     }
@@ -94,7 +94,7 @@ class Qwen3Runtime private constructor(context: Context) {
     /** Resumable bounded download; only the pinned SHA-256 release is accepted. */
     suspend fun downloadQwen3MasterBrain(): File =
         fileMutex.withLock { withContext(Dispatchers.IO) {
-            
+
             val destination = File(dir, MODEL_FILE)
             if (destination.isFile && destination.length() == EXPECTED_SIZE &&
                 sha256(destination).equals(MODEL_SHA256, true)
