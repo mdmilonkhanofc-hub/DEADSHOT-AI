@@ -15,16 +15,20 @@ class GeminiModelConfigurationInstrumentedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val preferences = context.getSharedPreferences("deadshot_unified_providers_v1", Context.MODE_PRIVATE)
         val slotId = "gemini-slot-02"
+        val preferenceKey = "$slotId.model"
+        val previousModel = preferences.getString(preferenceKey, null)
         try {
-            preferences.edit().putString("$slotId.model", "gemini-4-argon").commit()
+            preferences.edit().putString(preferenceKey, "gemini-4-argon").commit()
             val configuration = UnifiedProviderConfiguration(context)
             assertEquals("gemini-4-carbon", configuration.modelId(slotId))
-            assertEquals("gemini-4-carbon", preferences.getString("$slotId.model", null))
+            assertEquals("gemini-4-carbon", preferences.getString(preferenceKey, null))
 
             val rejected = runCatching { configuration.setModelId(slotId, "gemini-4-argon") }.isFailure
             assertEquals(true, rejected)
         } finally {
-            preferences.edit().remove("$slotId.model").commit()
+            val editor = preferences.edit()
+            if (previousModel == null) editor.remove(preferenceKey) else editor.putString(preferenceKey, previousModel)
+            editor.commit()
         }
     }
 }
