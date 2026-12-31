@@ -90,7 +90,12 @@ jobs:
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
 
       - name: Run JVM unit tests
-        run: ./gradlew --no-daemon --stacktrace --console=plain :app:testDebugUnitTest
+        id: jvm_tests
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p app/build/reports/tests/testDebugUnitTest
+          ./gradlew --no-daemon --stacktrace --console=plain :app:testDebugUnitTest 2>&1 | tee app/build/reports/tests/testDebugUnitTest/gradle-console.log
 
       - name: Run Android Lint
         id: android_lint
