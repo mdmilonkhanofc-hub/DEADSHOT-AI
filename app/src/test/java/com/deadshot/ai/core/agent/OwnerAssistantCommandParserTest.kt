@@ -46,6 +46,17 @@ class OwnerAssistantCommandParserTest {
     }
 
     @Test
+    fun explicitOpenBoardroomCommandsInvokeBackendMeetingInsteadOfOpeningAWorkspace() {
+        val english = OwnerAssistantCommandParser.parse("Open Boardroom", profiles)
+            as OwnerAssistantCommand.ConveneBoard
+        assertTrue(english.topic.isNotBlank())
+
+        val bengali = OwnerAssistantCommandParser.parse("বোর্ড মিটিং খুলে দাও", profiles)
+            as OwnerAssistantCommand.ConveneBoard
+        assertTrue(bengali.topic.isNotBlank())
+    }
+
+    @Test
     fun defaultsBoardTopicWhenOwnerOnlyRequestsMeeting() {
         val command = OwnerAssistantCommandParser.parse("বোর্ড মিটিং ডাকো", profiles)
             as OwnerAssistantCommand.ConveneBoard
