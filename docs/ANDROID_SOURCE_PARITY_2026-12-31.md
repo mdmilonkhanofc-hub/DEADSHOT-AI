@@ -29,6 +29,18 @@ The active app's screen-intelligence implementation remains the current owner-st
 
 CI prepares immutable llama.cpp and eSpeak NG source revisions, verifies and bundles model/voice assets, reconstructs the pinned ONNX Runtime AAR in the local Maven repository, runs helper tests, then assembles and verifies the APK. The APK check validates the native TTS library, model manifest, model provenance and required licence/source notices.
 
+## Full branch-head inventory
+
+The recursive tree comparison was extended beyond PR #17 and PR #18 to every repository branch head present during this audit: the Motion Studio variants, Qwen2.5 local-brain and Dynamic Agent branches, Gemini/free-tier and phase 1–3 integrations, CI/release/remediation branches, validation branches, and phase 1–3 work branches.
+
+No additional active production Kotlin/Java source path remains omitted from the candidate after this pass:
+- Motion Studio had two missing regression-test files, now restored under `app/src/test`; its three Qwen3.5-specific vision files are retained under `legacy/forward-ext/qwen35-vision` pending a compatible multimodal runtime port.
+- PR #11's three additional application files and phase 1–3's two `GeminiFreeModelCatalog` files are preserved under `legacy/branch-snapshots`. They are intentionally not active because their IDs, provider payloads, model/free-tier assumptions or credential handling are superseded by the current app implementation.
+- The Motion Studio branch's ZIP-driven project reconstruction script is preserved under `legacy/ci`; its external ZIP inputs are not tracked, so it is not invoked by the canonical build.
+- All unique Motion Studio ownership/engine/UI/publishing docs, V4 execution plans and the Dynamic Agent implementation specification have been restored under `docs/`.
+
+Branches whose path sets were already covered by the candidate were not allowed to replace current-main blobs. This avoids reintroducing older CI, RAM policy, provider, permissions or security implementations merely because a feature branch differs.
+
 ## Verification status and remaining gates
 
 This document records the integration design, not a passed build. The candidate must still pass the exact-head GitHub Actions run: Gradle configuration and APK assembly, JVM tests, Android lint, API 30 instrumentation, native TTS payload verification, APK SHA-256, and CycloneDX SBOM generation.
