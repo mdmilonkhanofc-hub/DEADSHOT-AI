@@ -137,7 +137,7 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("Open browser")
+        waitForText("DEADSHOT AI")
     }
 
     @Test
@@ -156,7 +156,7 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("Open browser")
+        waitForText("DEADSHOT AI")
     }
 
     @Test
@@ -167,7 +167,7 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("Open browser")
+        waitForText("DEADSHOT AI")
     }
 
     @Test
