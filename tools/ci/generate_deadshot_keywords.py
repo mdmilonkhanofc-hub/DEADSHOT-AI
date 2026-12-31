@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import tempfile
+import shutil
 import tarfile
 import time
 import urllib.error
@@ -242,6 +243,10 @@ def generate(app_module: Path) -> dict:
         tokenizer_dir = work / "tokenizer"
         download_pinned_archive(archive_path)
         bpe_path, tokens_path = extract_tokenizer_files(archive_path, tokenizer_dir)
+        # Reuse the exact same checksum-verified archive for the recognizer network.
+        # The small BPE keyword manifest alone is not a runnable wake-word model.
+        runtime_staging_dir = work / "wake-word"
+        runtime_files = extract_kws_runtime_files(archive_path, runtime_staging_dir)
 
         tokens_text = tokens_path.read_text(encoding="utf-8")
         vocabulary = token_vocabulary(tokens_text)
@@ -280,11 +285,46 @@ def generate(app_module: Path) -> dict:
         keyword_tmp.replace(keyword_path)
         manifest_tmp.replace(manifest_path)
 
+        # Publish the four pinned runtime files before publishing their manifest.
+        # Each file is staged and atomically renamed so an interrupted copy cannot
+        # be mistaken for a complete recognizer model.
+        wake_dir = audio_assets / "models" / "wake-word" / "deadshot-en"
+        wake_dir.mkdir(parents=True, exist_ok=True)
+        for item in runtime_files:
+            source = runtime_staging_dir / item["file"]
+            target = wake_dir / item["file"]
+            staged = target.with_name(target.name + ".part")
+            shutil.copyfile(source, staged)
+            if staged.stat().st_size != item["size_bytes"] or sha256_file(staged) != item["sha256"]:
+                staged.unlink(missing_ok=True)
+                raise RuntimeError("Staged wake-word model failed integrity verification: " + item["file"])
+            staged.replace(target)
+
+        wake_manifest = {
+            "schema_version": 1,
+            "model_id": "deadshot-en-zipformer2",
+            "revision": "2024-01-01",
+            "archive_url": ARCHIVE_URL,
+            "archive_size_bytes": ARCHIVE_SIZE_BYTES,
+            "archive_sha256": ARCHIVE_SHA256,
+            "files": runtime_files,
+            "notice": "Extracted from the pinned Sherpa-ONNX KWS archive. Keyword tokenization is verified; real-world wake-word accuracy still requires device testing.",
+        }
+        wake_manifest_path = wake_dir / "model-manifest.json"
+        wake_manifest_tmp = wake_manifest_path.with_suffix(".json.part")
+        wake_manifest_tmp.write_text(
+            json.dumps(wake_manifest, ensure_ascii=False, indent=2) + "\\n",
+            encoding="utf-8"
+        )
+        wake_manifest_tmp.replace(wake_manifest_path)
+
         return {
             "keyword_file": str(keyword_path),
             "keyword_sha256": keyword_sha256,
             "token_pieces": pieces,
             "manifest_file": str(manifest_path),
+            "wake_word_manifest_file": str(wake_manifest_path),
+            "wake_word_files": len(runtime_files),
         }
 
 
