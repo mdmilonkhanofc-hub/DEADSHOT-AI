@@ -41,7 +41,7 @@ class DeadshotKeywordGenerationTests(unittest.TestCase):
     def _create_pinned_test_archive(self, archive_path):
         contents = {
             "sherpa/bpe.model": b"fake sentencepiece model",
-            "sherpa/tokens.txt": "▁DE 0\\nAD 1\\nSH 2\\nOT 3\\n".encode("utf-8"),
+            "sherpa/tokens.txt": "▁DE 0\nAD 1\nSH 2\nOT 3\n".encode("utf-8"),
         }
         for index, name in enumerate(generator.KWS_RUNTIME_FILES):
             if name == "tokens.txt":
@@ -86,7 +86,7 @@ class DeadshotKeywordGenerationTests(unittest.TestCase):
             root = Path(temporary)
             app_module = root / "app"
             app_module.mkdir()
-            (app_module / "build.gradle.kts").write_text("plugins {}\\n", encoding="utf-8")
+            (app_module / "build.gradle.kts").write_text("plugins {}\n", encoding="utf-8")
 
             def fake_download(destination):
                 self._create_pinned_test_archive(destination)
@@ -100,7 +100,7 @@ class DeadshotKeywordGenerationTests(unittest.TestCase):
             wake_manifest_path = wake_dir / "model-manifest.json"
             wake_manifest = json.loads(wake_manifest_path.read_text(encoding="utf-8"))
 
-            self.assertEqual("▁DE AD SH OT\\n", (audio_assets / "deadshot-keywords.txt").read_text(encoding="utf-8"))
+            self.assertEqual("▁DE AD SH OT\n", (audio_assets / "deadshot-keywords.txt").read_text(encoding="utf-8"))
             self.assertEqual("deadshot-en-zipformer2", wake_manifest["model_id"])
             self.assertEqual(generator.ARCHIVE_SHA256, wake_manifest["archive_sha256"])
             self.assertEqual(set(generator.KWS_RUNTIME_FILES), {item["file"] for item in wake_manifest["files"]})
