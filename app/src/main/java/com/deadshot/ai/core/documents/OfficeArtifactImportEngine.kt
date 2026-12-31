@@ -243,15 +243,15 @@ object OfficeArtifactImportEngine {
                 when (event) {
                     XmlPullParser.START_TAG -> when (parser.name) {
                         "t" -> inText = true
-                        "tab" -> appendBounded(output, "\\t")
-                        "br", "cr" -> appendBounded(output, "\\n")
+                        "tab" -> appendBounded(output, "\t")
+                        "br", "cr" -> appendBounded(output, "\n")
                     }
                     XmlPullParser.TEXT, XmlPullParser.CDSECT -> if (inText) {
                         appendBounded(output, parser.text.orEmpty())
                     }
                     XmlPullParser.END_TAG -> when (parser.name) {
                         "t" -> inText = false
-                        "p" -> appendBounded(output, "\\n")
+                        "p" -> appendBounded(output, "\n")
                     }
                 }
                 event = parser.next()
@@ -338,7 +338,7 @@ object OfficeArtifactImportEngine {
                             require(columnCount <= OfficeArtifactEngine.MAX_SPREADSHEET_COLUMNS) {
                                 "Imported worksheet exceeds the current 200-column editor budget."
                             }
-                            if (output.isNotEmpty()) appendBounded(output, "\\n")
+                            if (output.isNotEmpty()) appendBounded(output, "\n")
                             appendBounded(
                                 output,
                                 (0 until columnCount).joinToString(",") { index -> csvEscape(row[index].orEmpty()) }
@@ -443,7 +443,7 @@ object OfficeArtifactImportEngine {
     }
 
     private fun csvEscape(value: String): String {
-        if (value.any { it == ',' || it == '"' || it == '\\n' || it == '\\r' }) {
+        if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
             return "\"" + value.replace("\"", "\"\"") + "\""
         }
         return value
