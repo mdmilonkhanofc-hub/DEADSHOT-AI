@@ -18,8 +18,8 @@ permissions:
   contents: read
 
 concurrency:
-  # A PR commit is verified once. Let an active run finish; GitHub retains only
-  # the newest pending run for this PR instead of cancelling emulator verification.
+  # Keep only the newest verification for each PR/ref. A superseded run is
+  # cancelled so expensive Android SDK/emulator work is not wasted on stale code.
   group: deadshot-android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
@@ -175,8 +175,7 @@ jobs:
               try:
                   document = ET.parse(report).getroot()
               except (ET.ParseError, OSError) as error:
-                  print(f"Could not parse {report}: {error}")
-                  continue
+                  raise SystemExit(f"Invalid or unreadable Android instrumentation report {report}: {error}")
               for case in document.iter("testcase"):
                   result = case.find("failure")
                   if result is None:
