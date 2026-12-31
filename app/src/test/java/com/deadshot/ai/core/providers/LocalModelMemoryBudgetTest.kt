@@ -24,7 +24,7 @@ class LocalModelMemoryBudgetTest {
             contextTokens = LocalModelMemoryBudget.MAX_CONTEXT_TOKENS,
             concurrentAudioWorkers = 0
         )
-        assertEquals(24L * 1024L * 1024L, withAudio - base)
+        assertEquals(448L * 1024L * 1024L, withAudio - base)
         assertEquals(480L * 1024L * 1024L, fullContext - base)
     }
 
@@ -36,8 +36,33 @@ class LocalModelMemoryBudgetTest {
             192L * 1024L * 1024L +
             2_048L * 16L * 1024L +
             96L * 1024L * 1024L +
-            384L * 1024L * 1024L
+            384L * 1024L * 1024L +
+            512L * 1024L * 1024L
         assertEquals(expected, required)
+    }
+
+    @Test
+    fun keepsAtLeast512MiBFreeAfterAdmissionAnd768MiBDuringAudioCapture() {
+        val modelBytes = 1_000L * 1024L * 1024L
+        val base = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS
+        )
+        val audio = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
+            concurrentAudioWorkers = 1
+        )
+        assertEquals(512L * 1024L * 1024L, base - (
+            modelBytes + modelBytes / 16L + 192L * 1024L * 1024L +
+                2_048L * 16L * 1024L + 96L * 1024L * 1024L +
+                384L * 1024L * 1024L
+        ))
+        assertEquals(960L * 1024L * 1024L, audio - (
+            modelBytes + modelBytes / 16L + 192L * 1024L * 1024L +
+                2_048L * 16L * 1024L + 96L * 1024L * 1024L +
+                384L * 1024L * 1024L
+        ))
     }
 
     @Test
