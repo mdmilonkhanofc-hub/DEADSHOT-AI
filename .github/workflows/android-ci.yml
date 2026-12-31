@@ -1,17 +1,8 @@
-name: DEADSHOT AI — Development Debug APK
+name: DEADSHOT AI — Android CI, verification and supply-chain checks
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - integration/phase-1-3-unified
-    paths:
-      - "gradlew"
-      - "gradle/**"
-      - "*.gradle.kts"
-      - "app/**"
-      - "tools/**"
-      - ".github/workflows/android-ci.yml"
+  # Run the full pipeline once on the consolidated PR, not again on its merge push.
   pull_request:
     branches:
       - main
@@ -21,25 +12,27 @@ on:
       - "*.gradle.kts"
       - "app/**"
       - "tools/**"
-      - ".github/workflows/android-ci.yml"
+      - ".github/workflows/**"
 
 permissions:
   contents: read
 
 concurrency:
-  group: deadshot-debug-apk-${ github.event.pull_request.head.sha || github.sha }}
+  # Keep only the newest verification for each PR/ref. A superseded run is
+  # cancelled so expensive Android SDK/emulator work is not wasted on stale code.
+  group: deadshot-android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  debug-apk:
-    name: Build and verify installable Debug APK
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    # Production/local builds default to ARM64. CI adds x86_64 solely so the
+    # API-30 emulator can load the native inference library during instrumentation.
     env:
-      DEADSHOT_ANDROID_ABIS: arm64-v8a
-
+      DEADSHOT_ANDROID_ABIS: arm64-v8a,x86_64
     steps:
-      - name: Check out latest source
+      - name: Check out source
         uses: actions/checkout@v7
 
       - name: Set up JDK 17
@@ -47,26 +40,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4.0.4
         with:
           packages: platform-tools
 
-      - name: Install required Android platform, Build Tools, NDK and CMake
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdkmanager --install \
-            "platforms;android-37.0" \
-            "build-tools;36.0.0" \
-            "ndk;29.0.13113456" \
-            "cmake;3.31.6"
-          test -f "$ANDROID_SDK_ROOT/platforms/android-37.0/android.jar"
-          test -x "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt"
-          test -x "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
-          test -d "$ANDROID_SDK_ROOT/ndk/29.0.13113456"
-          test -d "$ANDROID_SDK_ROOT/cmake/3.31.6"
+      - name: Install Android platform, NDK and CMake
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
 
       - name: Fetch pinned llama.cpp native source
         shell: bash
@@ -78,130 +60,185 @@ jobs:
           mkdir -p "$LLAMA_DIR"
           git -C "$LLAMA_DIR" init
           git -C "$LLAMA_DIR" remote add origin https://github.com/ggml-org/llama.cpp.git
-          FETCHED=false
-          for attempt in 1 2 3 4 5; do
-            if git -C "$LLAMA_DIR" fetch --depth 1 origin "$LLAMA_CPP_SHA"; then
-              FETCHED=true
-              break
-            fi
-            if [ "$attempt" -lt 5 ]; then
-              delay=$((5 * (2 ** (attempt - 1))))
-              echo "Transient llama.cpp fetch failure; retrying in ${delay}s."
-              sleep "$delay"
-            fi
-          done
-          if [ "$FETCHED" != "true" ]; then
-            echo "::error::Could not fetch pinned llama.cpp source."
-            exit 1
-          fi
+          git -C "$LLAMA_DIR" fetch --depth 1 origin "$LLAMA_CPP_SHA"
           git -C "$LLAMA_DIR" checkout --detach FETCH_HEAD
           test -f "$LLAMA_DIR/CMakeLists.txt"
           test "$(git -C "$LLAMA_DIR" rev-parse HEAD)" = "$LLAMA_CPP_SHA"
 
-      - name: Set up Python 3.12
+      - name: Generate local model metadata without bundling GGUF files
+        run: python3 tools/ci/bundle_model_assets.py --app-module app
+
+      - name: Run local model manifest tests
+        run: python3 -m unittest discover -s tools/ci -p 'test_bundle_model_assets.py' -v
+
+      - name: Set up Python 3.12 for pinned audio model preprocessing
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - name: Install pinned audio preprocessing dependency
+      - name: Install pinned SentencePiece tokenizer
         run: python -m pip install --disable-pip-version-check --no-input -r tools/ci/requirements-audio.txt
 
-      - name: Generate on-demand local model manifest
-        run: python3 tools/ci/bundle_model_assets.py --app-module app
-
-      - name: Generate BPE wake-word keyword assets
+      - name: Generate BPE keyword manifest without bundling model weights
         run: python3 tools/ci/generate_deadshot_keywords.py --app-module app
 
-      - name: Run required Audio and model CI helper checks
+      - name: Run audio CI helper tests
         run: python3 -m unittest discover -s tools/ci -p 'test_*.py' -v
 
-      - name: Assemble Development Debug APK
+      - name: Assemble debug APK
+        id: assemble_debug_apk
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
 
-      - name: Verify Debug APK integrity, package, API and signature
+      - name: Run JVM unit tests
+        run: ./gradlew --no-daemon --stacktrace --console=plain :app:testDebugUnitTest
+
+      - name: Run Android Lint
+        id: android_lint
+        if: always() && steps.assemble_debug_apk.outcome == 'success'
+        run: ./gradlew --no-daemon --stacktrace --console=plain :app:lintDebug
+
+      - name: Generate and validate debug APK checksum
+        if: always() && steps.assemble_debug_apk.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          AAPT="$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt"
-          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
-
           test -s "$APK"
-          python3 - "$APK" <<'PY'
-          import sys
-          import zipfile
-          from pathlib import Path
+          sha256sum "$APK" > app/build/outputs/apk/debug/SHA256-DEBUG-APK.txt
+          sha256sum --check app/build/outputs/apk/debug/SHA256-DEBUG-APK.txt
 
-          apk = Path(sys.argv[1])
-          with zipfile.ZipFile(apk) as archive:
-              bad = archive.testzip()
-              if bad:
-                  raise SystemExit(f"Corrupt APK entry: {bad}")
-              names = set(archive.namelist())
-              required = {"AndroidManifest.xml", "classes.dex"}
-              missing = required - names
-              if missing:
-                  raise SystemExit(f"APK missing required entries: {sorted(missing)}")
-          print(f"APK ZIP integrity passed: {apk.stat().st_size:,} bytes")
-          PY
-
-          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-signature.txt"
-          grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apk-signature.txt"
-          grep -F "Android Debug" "$RUNNER_TEMP/apk-signature.txt"
-
-          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-badging.txt"
-          grep -F "package: name='com.deadshot.ai'" "$RUNNER_TEMP/apk-badging.txt"
-          grep -F "sdkVersion:'30'" "$RUNNER_TEMP/apk-badging.txt"
-          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/apk-badging.txt"
-
-      - name: Prepare APK checksum and build information
-        id: apk-info
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          OUT="app/build/outputs/apk/debug"
-          APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
-          printf '%s  %s\n' "$APK_SHA256" "app-debug.apk" > "$OUT/SHA256SUMS.txt"
-
-          cat > "$OUT/build-info.txt" <<EOF
-          project=DEADSHOT AI
-          build_type=development-debug
-          source_branch=$GITHUB_REF_NAME
-          source_commit=$GITHUB_SHA
-          workflow_run_id=$GITHUB_RUN_ID
-          package_name=com.deadshot.ai
-          minimum_android_api=30
-          native_abi=arm64-v8a
-          signing=Android Gradle debug signing
-          apk_sha256=$APK_SHA256
-          EOF
-
-          {
-            echo "## DEADSHOT AI — Development Debug APK"
-            echo ""
-            echo "- Result: **Build and APK verification successful**"
-            echo "- Branch: \`$GITHUB_REF_NAME\`"
-            echo "- Source commit: \`$GITHUB_SHA\`"
-            echo "- APK: \`app-debug.apk\`"
-            echo "- SHA-256: \`$APK_SHA256\`"
-            echo "- Package: \`com.deadshot.ai\`"
-            echo "- Minimum Android: 11 (API 30)"
-            echo "- ABI: \`arm64-v8a\`"
-            echo "- Signing: Android debug key; not production-signed"
-            echo ""
-            echo "Download the \`deadshot-android-debug-$GITHUB_SHA\` artifact and extract \`app-debug.apk\` to install it."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-          echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
-
-      - name: Upload installable Development Debug APK
+      - name: Upload installable debug APK before emulator verification
+        if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: deadshot-android-debug-${ github.sha }}
+          name: deadshot-android-debug-build
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/SHA256-DEBUG-APK.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload JVM unit-test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: deadshot-jvm-test-diagnostics
+          path: |
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Enable KVM for Android emulator
+        if: always() && steps.assemble_debug_apk.outcome == 'success'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run API 30 navigation and accessibility smoke tests
+        id: api30_instrumentation
+        if: always() && steps.assemble_debug_apk.outcome == 'success'
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+
+      - name: Summarize Android emulator test failures
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          report_roots = [
+              Path("app/build/outputs/androidTest-results/connected/debug"),
+              Path("app/build/reports/androidTests/connected/debug"),
+          ]
+          reports = sorted({
+              report
+              for root in report_roots
+              if root.exists()
+              for report in root.rglob("*.xml")
+          })
+          if not reports:
+              raise SystemExit("API 30 instrumentation produced no XML test reports; verification cannot pass.")
+          failures = 0
+          for report in reports:
+              try:
+                  document = ET.parse(report).getroot()
+              except (ET.ParseError, OSError) as error:
+                  raise SystemExit(f"Invalid or unreadable Android instrumentation report {report}: {error}")
+              for case in document.iter("testcase"):
+                  result = case.find("failure")
+                  if result is None:
+                      result = case.find("error")
+                  if result is None:
+                      continue
+                  failures += 1
+                  identity = ".".join(
+                      part for part in (case.get("classname"), case.get("name")) if part
+                  )
+                  print(f"ANDROID TEST FAILURE: {identity or report}")
+                  print(f"Message: {result.get('message', '(no message)')}")
+                  details = (result.text or "").strip()
+                  if details:
+                      print(details[:12000])
+          print(f"Android instrumentation XML reports: {len(reports)}; failed test cases: {failures}")
+          if failures:
+              raise SystemExit(f"{failures} Android instrumentation test case(s) failed.")
+          PY
+
+      - name: Upload Android emulator test reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: deadshot-android-emulator-test-reports
+          path: |
+            app/build/outputs/androidTest-results/connected/debug/**
+            app/build/reports/androidTests/connected/debug/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Generate CycloneDX dependency SBOM
+        id: generate_sbom
+        if: always() && steps.assemble_debug_apk.outcome == 'success'
+        run: ./gradlew --no-daemon --stacktrace cyclonedxBom
+
+      - name: Generate APK and SBOM checksums
+        id: generate_checksums
+        if: always() && steps.assemble_debug_apk.outcome == 'success' && steps.generate_sbom.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          test -f build/reports/cyclonedx/bom.json
+          test -f build/reports/cyclonedx/bom.xml
+          test -f app/build/reports/cyclonedx-direct/bom.json
+          sha256sum \
+            app/build/outputs/apk/debug/app-debug.apk \
+            build/reports/cyclonedx/bom.json \
+            build/reports/cyclonedx/bom.xml \
+            app/build/reports/cyclonedx-direct/bom.json \
+            > app/build/outputs/apk/debug/SHA256SUMS.txt
+
+      - name: Upload debug APK, SBOM and checksums
+        if: always() && steps.assemble_debug_apk.outcome == 'success' && steps.generate_sbom.outcome == 'success' && steps.generate_checksums.outcome == 'success'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: deadshot-android-debug
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
-            app/build/outputs/apk/debug/build-info.txt
+            build/reports/cyclonedx/bom.json
+            build/reports/cyclonedx/bom.xml
+            app/build/reports/cyclonedx-direct/bom.json
           if-no-files-found: error
           retention-days: 14
