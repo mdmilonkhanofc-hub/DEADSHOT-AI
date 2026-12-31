@@ -93,10 +93,23 @@ Each row is mandatory under Master Plan §15 unless the owner explicitly changes
 | Release / QA | WP16 | exact SHA, CI, signed APK, hash, SBOM, migration, rollback and target device |
 | Owner | account connections, permissions, final approval, target-device acceptance and release sign-off | evidence that cannot be inferred from repository code |
 
-## 6. External dependencies — not code-complete by registration
+## 6. External dependencies — official provider and account review (31 December 2026)
 
-- Gemini API keys are tied to Google projects; model-list success does not prove free-tier generation eligibility. Official Google staff confirm that free-tier eligibility is account/project-level and model listing may return 200 while generation returns 403 for an ineligible project. A generation request may be billed if a project is on a paid tier.
-- Groq Free and Developer plans expose different limits. The model catalogue does not reveal the organization’s billing tier; the public limits page lists Free Plan and Developer Plan separately. Only a verified account plan/limits snapshot can evidence the actual tier.
+### Google Gemini Developer API / AI Studio
+- Official available-regions page lists **Bangladesh** as supported for Google AI Studio and Gemini API: https://aistudio.google.com/docs/available-regions.
+- Official pricing page lists standard input/output as **Free of charge** for both gemini-3.5-flash-lite and gemini-3.1-flash-lite. The corresponding paid rates are $0.30/$2.50 and $0.25/$1.50 per million tokens respectively. The Free Tier row says content may be used to improve Google's products; the Paid Tier row says it is not. Standard Google Search grounding is not available on the Free Tier for these models: https://aistudio.google.com/docs/pricing.
+- Official rate-limit documentation says quotas are **per Google Cloud project, not per API key**, and are model-specific. It says Free Tier requires an active project or free trial and some projects need verification; actual limits are viewed in AI Studio and are not guaranteed: https://aistudio.google.com/docs/rate-limits.
+- Consequence: five Gemini API keys from the same Google project do not create five independent free quotas. A five-key configuration may improve key separation/rotation, but quota accounting must pool keys belonging to the same project. Project identity is not exposed by the public model catalogue and the owner has not supplied verified project mapping.
+- A successful GET /v1beta/models only proves catalogue access. Google staff have documented model-list calls succeeding while a generation call on the same project returns 403 because the project is not Free Tier eligible. The app must not label a project Free Tier verified merely because a model appears in the catalogue.
+- Before sending content, the user-facing provider setup must disclose the Free Tier data-use terms and separate them from the app's local encrypted credential handling. The owner's general data-sharing permission does not erase provider-specific terms.
+
+### GroqCloud
+- Official Supported Models page: https://console.groq.com/docs/models.
+- Official Rate Limits page exposes separate Free Plan Limits and Developer Plan Limits and says limits apply at the organization level, not to each individual user. The visible Free Plan summary lists both openai/gpt-oss-120b and openai/gpt-oss-20b at 10 RPM, 100 RPD, 8K TPM and 200K TPD. The page warns that this is a high-level summary with possible exceptions; exact active values must be read from the organization's Limits page: https://console.groq.com/docs/rate-limits.
+- Consequence: two or more Groq API keys for one organization do not multiply rate limits. The app needs a shared organization-scoped quota/cooldown state and must learn actual limits from account response headers/console evidence. A /models response alone does not reveal Free vs Developer billing plan.
+- If the account is on Developer/paid usage, the app must not silently treat those same model IDs as no-cost. It must fail closed when zero-paid-spend mode is active and the account tier cannot be verified.
+
+### Other external setup
 - OAuth/MCP/GitHub/YouTube/Calendar/Drive or other account-bound operations require owner consent and actual account integration tests. A stored API key is not account acceptance.
 - Android 11 X6812 acceptance requires the physical device. An API-30 emulator cannot establish OEM voice, RAM, thermal, battery, accessibility or notification behavior.
 - Signing requires an owner-supplied production keystore and protected CI secrets; never commit a keystore or password.
