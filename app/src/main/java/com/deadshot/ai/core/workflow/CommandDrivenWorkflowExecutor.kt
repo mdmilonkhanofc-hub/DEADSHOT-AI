@@ -233,6 +233,13 @@ class CommandDrivenWorkflowExecutor(
                     "personal_schedule_engine" -> append(
                         " | TASK CONTRACT: include SCHEDULE_ACTION: LIST, CREATE or CANCEL. CREATE requires RUN_AT_ISO with explicit UTC offset, SCHEDULE_COMMAND: followed by the exact command and END_SCHEDULE_COMMAND; optional INTERVAL_MINUTES (minimum 15) and REQUIRES_NETWORK true/false. CANCEL requires SCHEDULE_ID. Host approval is required for CREATE/CANCEL. This is app-owned WorkManager scheduling, not Google Calendar sync."
                     )
+                    "wordpress_cms_backend" -> append(
+                        " | TASK CONTRACT: WordPress operations MUST use this exact skill ID, never the generic mcp_tool_gateway. " +
+                            "Use only live owner-approved tools whose names start with wordpress_ or wp_. " +
+                            "For listing/read operations include the exact MCP_SERVER_ID, MCP_TOOL_NAME and schema-valid MCP_ARGUMENTS_JSON block. " +
+                            "Prefer creating/updating drafts; do not publish, delete, moderate comments or change site settings unless the owner explicitly requested that exact external action and approves its step. " +
+                            "All WordPress adapter calls require fresh owner approval. Never infer a WordPress site, credentials, server ID or tool from conversation text."
+                    )
                     "advanced_data_analysis_engine" -> append(
                         " | TASK CONTRACT: include DATA_FORMAT: CSV and DATA_BEGIN: followed by the exact owner-supplied CSV content and DATA_END. Do not invent rows or execute formulas/SQL; the local deterministic engine calculates descriptive statistics without sending data to a model or remote service."
                     )

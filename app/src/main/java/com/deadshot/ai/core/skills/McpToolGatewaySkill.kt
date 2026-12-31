@@ -8,6 +8,19 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
 /**
+ * Keeps domain-specific MCP tools behind their dedicated owner-approved adapter.
+ * The generic gateway can still expose genuinely general-purpose tools, but cannot
+ * bypass a Personal Agent connector's tool-name boundary or approval policy.
+ */
+internal object McpToolNameRoutingPolicy {
+    fun accepts(toolName: String, allowedToolNamePattern: Regex?): Boolean {
+        if (toolName.isBlank()) return false
+        if (allowedToolNamePattern != null) return allowedToolNamePattern.containsMatchIn(toolName)
+        return PersonalAgentSkillProfiles.connectorBindings.none { it.allows(toolName) }
+    }
+}
+
+/**
  * Bridges planner-selected tools to the owner-configured MCP gateway.
  * Domain-scoped Personal Agent adapters can only see and invoke matching tools.
  * Remote output is untrusted and never an independent verification receipt.
@@ -22,8 +35,7 @@ class McpToolGatewaySkill(
     override val displayName: String = profile.displayName
 
     fun acceptsToolName(toolName: String): Boolean =
-        toolName.isNotBlank() &&
-            (allowedToolNamePattern == null || allowedToolNamePattern.containsMatchIn(toolName))
+        McpToolNameRoutingPolicy.accepts(toolName, allowedToolNamePattern)
 
     /** Only tools discovered in live, connected, owner-approved MCP sessions are returned. */
     fun availableTools(): List<McpAvailableTool> =
