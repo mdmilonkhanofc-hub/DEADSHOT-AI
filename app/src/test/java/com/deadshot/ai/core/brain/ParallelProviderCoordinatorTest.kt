@@ -2,6 +2,9 @@ package com.deadshot.ai.core.brain
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import com.deadshot.ai.core.network.ConnectivityState
+import com.deadshot.ai.core.providers.ProviderFailureType
+import com.deadshot.ai.core.providers.ProviderRequestException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,7 +16,7 @@ class ParallelProviderCoordinatorTest {
         override val id: String,
         private val response: (ModelRequest) -> String,
         private val delayMillis: Long = 20L,
-        private val failures: Boolean = false,
+        private val failure: Exception? = null,
         private val personalAllowed: Boolean = true,
         override val isLocal: Boolean = false,
         override val family: ProviderFamily =
@@ -36,8 +39,8 @@ class ParallelProviderCoordinatorTest {
             maximumActive.updateAndGet { previous -> maxOf(previous, current) }
             return try {
                 delay(delayMillis)
-                if (failures) {
-                    Result.failure(IllegalStateException("synthetic provider failure"))
+                if (failure != null) {
+                    Result.failure(failure)
                 } else {
                     Result.success(ModelResponse(response(request), id))
                 }
@@ -45,6 +48,71 @@ class ParallelProviderCoordinatorTest {
                 active.decrementAndGet()
             }
         }
+    }
+
+    @Test fun transientProviderFailureFallsBackToAnotherEligibleProvider() = runBlocking {
+        val failing = FakeProvider(
+            "gemini-slot-02",
+            { "unused" },
+            failure = IllegalStateException("temporary network failure")
+        )
+        val fallback = FakeProvider("groq-shared", { "fallback-result" })
+        val coordinator = ParallelProviderCoordinator(ModelRouter(listOf(failing, fallback)), 1)
+
+        val result = coordinator.execute(listOf(item("fallback", "Run independent analysis"))).single()
+
+        assertEquals(ParallelTaskStatus.SUCCEEDED, result.status)
+        assertEquals("groq-shared", result.providerId)
+        assertEquals("fallback-result", result.response?.text)
+        assertEquals(1, failing.calls.get())
+        assertEquals(1, fallback.calls.get())
+    }
+
+    @Test fun quotaFailureSkipsSiblingCredentialsButAllowsAnotherProviderFamily() = runBlocking {
+        val quotaBlocked = FakeProvider(
+            "gemini-slot-01",
+            { "unused" },
+            failure = ProviderRequestException(
+                ProviderFailureType.RATE_LIMITED,
+                429,
+                "Gemini family quota exhausted"
+            )
+        )
+        val sameFamily = FakeProvider("gemini-slot-02", { "must-not-run" })
+        val otherFamily = FakeProvider("groq-shared", { "groq-fallback" })
+        val coordinator = ParallelProviderCoordinator(
+            ModelRouter(listOf(quotaBlocked, sameFamily, otherFamily)),
+            1
+        )
+
+        val result = coordinator.execute(listOf(item("quota", "Run analysis"))).single()
+
+        assertEquals(ParallelTaskStatus.SUCCEEDED, result.status)
+        assertEquals("groq-shared", result.providerId)
+        assertEquals(1, quotaBlocked.calls.get())
+        assertEquals(0, sameFamily.calls.get())
+        assertEquals(1, otherFamily.calls.get())
+    }
+
+    @Test fun offlineModeNeverDispatchesCloudParallelTasks() = runBlocking {
+        val cloud = FakeProvider("groq-shared", { "cloud-must-not-run" })
+        val local = FakeProvider(
+            "local-llama.cpp",
+            { "local-result" },
+            isLocal = true,
+            family = ProviderFamily.LOCAL
+        )
+        val coordinator = ParallelProviderCoordinator(
+            ModelRouter(listOf(cloud, local)),
+            connectivity = { ConnectivityState.OFFLINE_LOCAL }
+        )
+
+        val result = coordinator.execute(listOf(item("offline", "Run local analysis"))).single()
+
+        assertEquals(ParallelTaskStatus.SUCCEEDED, result.status)
+        assertEquals("local-llama.cpp", result.providerId)
+        assertEquals(0, cloud.calls.get())
+        assertEquals(1, local.calls.get())
     }
 
     @Test fun independentTasksAreBalancedAcrossEligibleProviderSlots() = runBlocking {
@@ -168,7 +236,7 @@ class ParallelProviderCoordinatorTest {
     }
 
     @Test fun failedDependencyBlocksChildButDoesNotBlockIndependentWork() = runBlocking {
-        val failing = FakeProvider("gemini-slot-02", { "unused" }, failures = true)
+        val failing = FakeProvider("gemini-slot-02", { "unused" }, failure = IllegalStateException("synthetic provider failure"))
         val coordinator = ParallelProviderCoordinator(ModelRouter(listOf(failing)), 3)
         val results = coordinator.execute(
             listOf(

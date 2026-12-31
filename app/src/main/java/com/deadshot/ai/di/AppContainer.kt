@@ -245,7 +245,10 @@ class AppContainer(context: Context) {
     val modelRouter = ModelRouter(
         geminiProviders + listOf(groqProvider, openRouterProvider, localLlamaProvider)
     )
-    val parallelProviderCoordinator = ParallelProviderCoordinator(modelRouter)
+    val parallelProviderCoordinator = ParallelProviderCoordinator(
+        modelRouter,
+        connectivity = { connectivityMonitor.state.value }
+    )
     val masterBrain = MasterBrain(
         modelRouter,
         connectivity = { connectivityMonitor.state.value },

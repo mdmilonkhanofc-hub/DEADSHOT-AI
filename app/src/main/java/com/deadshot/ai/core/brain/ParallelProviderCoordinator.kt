@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.brain
 
+import com.deadshot.ai.core.providers.ProviderFailureType
 import com.deadshot.ai.core.providers.ProviderRequestException
+import com.deadshot.ai.core.network.ConnectivityState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -50,7 +52,8 @@ data class ProviderWorkResult(
  */
 class ParallelProviderCoordinator(
     private val router: ModelRouter,
-    private val maxConcurrentRequests: Int = DEFAULT_MAX_CONCURRENT_REQUESTS
+    private val maxConcurrentRequests: Int = DEFAULT_MAX_CONCURRENT_REQUESTS,
+    private val connectivity: () -> ConnectivityState = { ConnectivityState.ONLINE_READY }
 ) {
     private val globalPermits = Semaphore(maxConcurrentRequests)
     private val providerLoads = ConcurrentHashMap<String, AtomicInteger>()
@@ -204,72 +207,89 @@ class ParallelProviderCoordinator(
         } else {
             listOfNotNull(router.providerFor(request, item.providerId, item.purpose))
         }
-        val reservation = synchronized(providerSelectionLock) {
-            candidates.withIndex()
-                .minWithOrNull(compareBy<IndexedValue<ModelProvider>>(
-                    {
-                        maxOf(
-                            providerLoads[it.value.id]?.get() ?: 0,
-                            router.inFlightCount(it.value.id)
-                        )
-                    },
-                    { it.index }
-                ))?.value?.let { selected ->
-                    val load = providerLoads.getOrPut(selected.id) { AtomicInteger(0) }
-                    load.incrementAndGet()
-                    selected to load
-                }
+        val onlineReady = connectivity() == ConnectivityState.ONLINE_READY
+        val orderedCandidates = synchronized(providerSelectionLock) {
+            candidates
+                .filter { it.isLocal || onlineReady }
+                .sortedWith(
+                    compareBy<ModelProvider>(
+                        { maxOf(providerLoads[it.id]?.get() ?: 0, router.inFlightCount(it.id)) },
+                        { candidates.indexOf(it) }
+                    )
+                )
         }
-        val (provider, load) = reservation ?: return ProviderWorkResult(
+        if (orderedCandidates.isEmpty()) return ProviderWorkResult(
             taskId = item.taskId,
             providerId = item.providerId,
             status = ParallelTaskStatus.BLOCKED,
-            failureReason = "No ready provider is permitted for group ${item.group.id}, purpose ${item.purpose}, and this data scope.",
+            failureReason = "No ready provider is permitted for group ${item.group.id}, purpose ${item.purpose}, connectivity and this data scope.",
             sensitivity = effectiveSensitivity,
             group = item.group,
             purpose = item.purpose
         )
 
-        val started = System.nanoTime()
-        return try {
-            val response = router.withProviderPermit(provider.id) {
-                provider.generate(request).getOrElse { throw it }
+        val quotaBlockedFamilies = mutableSetOf<ProviderFamily>()
+        var lastFailure: Exception? = null
+        var lastProviderId: String? = null
+        for (provider in orderedCandidates) {
+            if (provider.family in quotaBlockedFamilies) continue
+            // Recheck connectivity immediately before each cloud attempt. A network
+            // transition during a DAG wave must not dispatch subsequent cloud requests.
+            if (!provider.isLocal && connectivity() != ConnectivityState.ONLINE_READY) continue
+            val load = synchronized(providerSelectionLock) {
+                providerLoads.getOrPut(provider.id) { AtomicInteger(0) }.also {
+                    it.incrementAndGet()
+                }
             }
-            require(response.providerId == provider.id) { "Provider identity mismatch." }
-            require(response.text.isNotBlank()) { "Provider returned an empty response." }
-            val elapsed = elapsedMillis(started)
-            router.recordSuccess(provider.id, elapsed, response.inputTokens, response.outputTokens)
-            ProviderWorkResult(
-                taskId = item.taskId,
-                providerId = provider.id,
-                status = ParallelTaskStatus.SUCCEEDED,
-                response = response,
-                elapsedMillis = elapsed,
-                sensitivity = effectiveSensitivity,
-                group = item.group,
-                purpose = item.purpose
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            router.recordFailure(provider.id, failure)
-            val message = when (failure) {
-                is ProviderRequestException -> failure.message ?: failure.type.name
-                else -> failure.message ?: failure.javaClass.simpleName
+            val started = System.nanoTime()
+            try {
+                val response = router.withProviderPermit(provider.id) {
+                    provider.generate(request).getOrElse { throw it }
+                }
+                require(response.providerId == provider.id) { "Provider identity mismatch." }
+                require(response.text.isNotBlank()) { "Provider returned an empty response." }
+                val elapsed = elapsedMillis(started)
+                router.recordSuccess(provider.id, elapsed, response.inputTokens, response.outputTokens)
+                return ProviderWorkResult(
+                    taskId = item.taskId,
+                    providerId = provider.id,
+                    status = ParallelTaskStatus.SUCCEEDED,
+                    response = response,
+                    elapsedMillis = elapsed,
+                    sensitivity = effectiveSensitivity,
+                    group = item.group,
+                    purpose = item.purpose
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                router.recordFailure(provider.id, failure)
+                lastFailure = failure
+                lastProviderId = provider.id
+                val failureType = (failure as? ProviderRequestException)?.type
+                if (failureType == ProviderFailureType.RATE_LIMITED ||
+                    failureType == ProviderFailureType.BILLING_OR_QUOTA
+                ) {
+                    // Do not rotate through sibling credentials/projects after a family quota rejection.
+                    quotaBlockedFamilies += provider.family
+                }
+                if (failureType == ProviderFailureType.INVALID_REQUEST) break
+            } finally {
+                load.decrementAndGet()
             }
-            ProviderWorkResult(
-                taskId = item.taskId,
-                providerId = provider.id,
-                status = ParallelTaskStatus.FAILED,
-                failureReason = message.take(500),
-                elapsedMillis = elapsedMillis(started),
-                sensitivity = effectiveSensitivity,
-                group = item.group,
-                purpose = item.purpose
-            )
-        } finally {
-            load.decrementAndGet()
         }
+
+        return ProviderWorkResult(
+            taskId = item.taskId,
+            providerId = lastProviderId ?: item.providerId,
+            status = ParallelTaskStatus.FAILED,
+            failureReason = lastFailure?.let { it.message ?: it.javaClass.simpleName }
+                ?: "No eligible provider remained after connectivity or quota checks.",
+            elapsedMillis = 0L,
+            sensitivity = effectiveSensitivity,
+            group = item.group,
+            purpose = item.purpose
+        )
     }
 
     private fun elapsedMillis(startedNanos: Long): Long =
