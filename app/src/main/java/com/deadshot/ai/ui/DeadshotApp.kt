@@ -235,22 +235,22 @@ private enum class ContextualSurface(val title: String) {
  */
 private object ContextualSurfaceCommandParser {
     private val englishOpen = Regex(
-        """(?iu)^\\s*(?:please\\s+)?(?:open|show|go\\s+to|navigate\\s+to)\\s+(.+?)\\s*[.!?।]*$"""
+        """(?iu)^\s*(?:please\s+)?(?:open|show|go\s+to|navigate\s+to)\s+(.+?)\s*[.!?।]*$"""
     )
     private val englishSuffix = Regex(
-        """(?iu)^\\s*(.+?)\\s+(?:open|show)\\s*[.!?।]*$"""
+        """(?iu)^\s*(.+?)\s+(?:open|show)\s*[.!?।]*$"""
     )
     private val banglaOpen = Regex(
-        """(?u)^\\s*(?:অনুগ্রহ\\s+করে\\s+)?(?:খোলো|খুলে\\s+দাও|দেখাও|ওপেন\\s+করো)\\s+(.+?)\\s*[.!?।]*$"""
+        """(?u)^\s*(?:অনুগ্রহ\s+করে\s+)?(?:খোলো|খুলে\s+দাও|দেখাও|ওপেন\s+করো)\s+(.+?)\s*[.!?।]*$"""
     )
     private val banglaSuffix = Regex(
-        """(?u)^\\s*(.+?)\\s+(?:খোলো|খুলে\\s+দাও|দেখাও|ওপেন\\s+করো)\\s*[.!?।]*$"""
+        """(?u)^\s*(.+?)\s+(?:খোলো|খুলে\s+দাও|দেখাও|ওপেন\s+করো)\s*[.!?।]*$"""
     )
 
     fun parse(input: String): ContextualSurface? {
         val clean = input.trim()
             .replace(Regex("(?iu)\\bdeadshot\\b|ডেডশট"), " ")
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""\s+"""), " ")
         val target = listOf(englishOpen, englishSuffix, banglaOpen, banglaSuffix)
             .firstNotNullOfOrNull { pattern -> pattern.matchEntire(clean)?.groupValues?.getOrNull(1) }
             ?.lowercase(java.util.Locale.ROOT)
@@ -2922,7 +2922,7 @@ private fun SystemDashboardCard(
                         )
                         Divider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
-                            "TEN-PHASE OPERATIONAL EVIDENCE · $acceptedPhaseCount / 10 ACCEPTED",
+                            "PHASE 0–9 ACCEPTANCE · $acceptedPhaseCount / 10 VERIFIED",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
