@@ -17,6 +17,9 @@ DEVICE_EXECUTOR = ROOT / "app/src/main/java/com/deadshot/ai/core/device/DeviceOw
 DEVICE_SKILL = ROOT / "app/src/main/java/com/deadshot/ai/core/skills/AndroidDeviceOperatorSkill.kt"
 DEVICE_UI_PARSER = ROOT / "app/src/main/java/com/deadshot/ai/core/device/DeviceUiCommandParser.kt"
 DEVICE_UI_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/device/DeviceUiCommandParserTest.kt"
+BROWSER_CONTROLLER = ROOT / "app/src/main/java/com/deadshot/ai/core/browser/BrowserSessionController.kt"
+BROWSER_PINNED_LOADER = ROOT / "app/src/main/java/com/deadshot/ai/core/browser/PinnedHttpsBrowserResourceLoader.kt"
+BROWSER_POLICY_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/browser/PinnedBrowserRequestPolicyTest.kt"
 
 
 class FrontendArchitectureContractTest(unittest.TestCase):
@@ -36,6 +39,9 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.device_skill = DEVICE_SKILL.read_text(encoding="utf-8")
         cls.device_ui_parser = DEVICE_UI_PARSER.read_text(encoding="utf-8")
         cls.device_ui_tests = DEVICE_UI_TESTS.read_text(encoding="utf-8")
+        cls.browser_controller = BROWSER_CONTROLLER.read_text(encoding="utf-8")
+        cls.browser_pinned_loader = BROWSER_PINNED_LOADER.read_text(encoding="utf-8")
+        cls.browser_policy_tests = BROWSER_POLICY_TESTS.read_text(encoding="utf-8")
 
     def test_main_chat_does_not_embed_internal_dashboard_or_boardroom(self):
         start = self.app.index("private fun ChatScreen(")
@@ -141,6 +147,25 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("DeviceUiActionType.COMPOSE_SMS", self.device_skill)
         self.assertIn("requiresOwnerApproval", self.device_skill)
         self.assertIn("parsesSmsComposerCommandAndPreservesMessageCase", self.device_ui_tests)
+
+    def test_browser_webview_and_service_worker_use_dns_pinned_transport(self):
+        self.assertIn("pinnedResourceLoader.intercept(request)", self.browser_controller)
+        self.assertIn("ServiceWorkerController.getInstance().setServiceWorkerClient", self.browser_controller)
+        self.assertNotIn("return if (allowed) null", self.browser_controller)
+        self.assertIn("PinnedDnsSslSocketFactory(", self.browser_pinned_loader)
+        self.assertIn("resolveAddresses(host)", self.browser_pinned_loader)
+        self.assertIn("instanceFollowRedirects = false", self.browser_pinned_loader)
+        self.assertIn("resolveRedirect(current, location)", self.browser_pinned_loader)
+        self.assertIn("worker-src 'none'", self.browser_pinned_loader)
+
+    def test_browser_transport_is_read_only_and_does_not_forward_credentials(self):
+        self.assertIn('READ_ONLY_METHODS = setOf("GET", "HEAD")', self.browser_pinned_loader)
+        self.assertIn('"authorization"', self.browser_pinned_loader) is False
+        self.assertNotIn('"cookie"', self.browser_pinned_loader.lower())
+        self.assertNotIn('"referer"', self.browser_pinned_loader.lower())
+        self.assertIn("ACTION_DIAL", self.browser_pinned_loader) is False
+        self.assertIn("blocksHttpsDowngradeLocalRedirectAndCredentialRedirect", self.browser_policy_tests)
+        self.assertIn("allowsOnlyReadOnlyHttpMethods", self.browser_policy_tests)
 
     def test_boardroom_and_agent_set_are_backend_only_not_contextual_screens(self):
         enum_start = self.app.index("private enum class ContextualSurface")
