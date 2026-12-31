@@ -13,131 +13,14 @@ data class GeminiSlotDefinition(
     val group: BrainGroup,
     val purpose: String,
     val defaultModel: String,
-    /** Lowercase Interactions API thinking_level; applied only to this slot's default model. */
-    val defaultThinkingLevel: String,
-    val supportsImagesByDefault: Boolean = false
-)
-
-data class ProviderSlotSnapshot(
-    val id: String,
-    val enabled: Boolean,
-    val modelId: String,
-    val accountLabel: String,
-    val projectLabel: String,
-    val modelDiscovered: Boolean,
-    val allowPersonalData: Boolean,
-    val allowImageData: Boolean,
-    val spendPolicyAcknowledged: Boolean
-)
-
-class UnifiedProviderConfiguration(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences(
-        "deadshot_unified_providers_v1", Context.MODE_PRIVATE
-    )
-
-    fun isEnabled(providerId: String): Boolean =
-        preferences.getBoolean(key(providerId, "enabled"), false)
-
-    fun setEnabled(providerId: String, enabled: Boolean) {
-        check(preferences.edit().putBoolean(key(providerId, "enabled"), enabled).commit()) {
-            "Could not save provider enabled state."
-        }
-    }
-
-    fun modelId(providerId: String): String {
-        require(isKnownProvider(providerId)) { "Unknown provider slot." }
-        val stored = preferences.getString(key(providerId, "model"), null)?.trim().orEmpty()
-        if (providerId == GROQ_ID) {
-            return stored.takeIf { it.isNotBlank() && GroqFreeTierModelPolicy.isAllowed(it) }.orEmpty()
-        }
-        return stored.takeIf {
-            it.isNotBlank() && GeminiFreeTierModelPolicy.isAllowed(it)
-        }.orEmpty()
-    }
-
-    fun hasDiscoveredModel(providerId: String): Boolean {
-        require(isKnownProvider(providerId)) { "Unknown provider slot." }
-        return preferences.getBoolean(key(providerId, "model_discovered"), false) &&
-            modelId(providerId).isNotBlank()
-    }
-
-    fun clearModelId(providerId: String) {
-        require(isKnownProvider(providerId)) { "Unknown provider slot." }
-        check(
-            preferences.edit()
-                .remove(key(providerId, "model"))
-                .putBoolean(key(providerId, "model_discovered"), false)
-                .putBoolean(key(providerId, "enabled"), false)
-                .commit()
-        ) { "Could not clear the stale model selection." }
-    }
-
-    fun setModelId(providerId: String, modelId: String) {
-        require(isKnownProvider(providerId)) { "Unknown provider slot." }
-        val normalized = modelId.trim()
-        require(normalized.length in 1..160 && MODEL_ID.matches(normalized)) {
-            "Model ID contains unsupported characters or is too long."
-        }
-        if (providerId == GROQ_ID) {
-            GroqFreeTierModelPolicy.requireAllowedModel(normalized)
-        } else {
-            GeminiFreeTierModelPolicy.requireAllowedModel(normalized)
-        }
-        check(
-            preferences.edit()
-                .putString(key(providerId, "model"), normalized)
-                .putBoolean(key(providerId, "model_discovered"), true)
-                .commit()
-        ) { "Could not save provider model." }
-    }
-
-    fun accountLabel(providerId: String): String =
-        preferences.getString(key(providerId, "account"), "").orEmpty()
-
-    fun setAccountLabel(providerId: String, value: String) {
-        setBoundedLabel(providerId, "account", value)
-    }
-
-    fun projectLabel(providerId: String): String =
-        preferences.getString(key(providerId, "project"), "").orEmpty()
-
-    fun setProjectLabel(providerId: String, value: String) {
-        setBoundedLabel(providerId, "project", value)
-    }
-
     /**
-     * Gemini slot labels are owner-entered declarations, not proof of Google identity.
-     * Require five distinct non-empty labels so accidental same-account/project reuse is visible.
+     * Legacy optional labels retained only for migration compatibility.
+     * They are never required for a key, model discovery, provider enablement or routing.
      */
     fun setGeminiIdentityLabels(providerId: String, account: String, project: String) {
-        require(GEMINI_SLOTS.any { it.id == providerId }) { "Identity labels apply only to Gemini slots." }
-        require(account.trim().length in 1..120 && account.none { it.isISOControl() }) {
-            "Google account label must be 1–120 characters without control characters."
-        }
-        require(project.trim().length in 1..120 && project.none { it.isISOControl() }) {
-            "Google Cloud project label must be 1–120 characters without control characters."
-        }
-        val normalizedAccount = normalizeIdentityLabel(account)
-        val normalizedProject = normalizeIdentityLabel(project)
-        require(normalizedAccount.isNotBlank() && normalizedProject.isNotBlank()) {
-            "Each Gemini slot needs an account label and a Cloud project label."
-        }
-        GEMINI_SLOTS.filterNot { it.id == providerId }.forEach { other ->
-            val otherAccount = normalizeIdentityLabel(accountLabel(other.id))
-            val otherProject = normalizeIdentityLabel(projectLabel(other.id))
-            require(otherAccount.isBlank() || otherAccount != normalizedAccount) {
-                "This Google account label is already assigned to ${other.label}."
-            }
-            require(otherProject.isBlank() || otherProject != normalizedProject) {
-                "This Google Cloud project label is already assigned to ${other.label}."
-            }
-        }
-        check(
-            preferences.edit()
-                .putString(key(providerId, "account"), account.trim())
-                .putString(key(providerId, "project"), project.trim())
-                .commit()
-        ) { "Could not save Gemini account/project labels." }
+        require(GEMINI_SLOTS.any { it.id == providerId }) { "Unknown Gemini slot." }
+        setBoundedLabel(providerId, "account", account)
+        setBoundedLabel(providerId, "project", project)
     }
 
     fun validateGeminiIdentity(providerId: String) {
