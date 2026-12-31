@@ -86,7 +86,7 @@ Source presence does not prove a production call site, live account access, targ
 
 ## Known phase-closure items
 
-- Twenty Personal Agent entries were identified as previously catalogue-only; later source added text/planning adapters, not native external action executors. Their readiness must remain explicit.
+- Current source has 6 Personal Agents, 51 mapped skill cards and 22 explicit core specialist role-to-skill bindings. ProfessionalSkillReadinessPolicy classifies 26 skills as integrated but not target-device verified, 14 as requiring owner-configured MCP connectors and 3 as model-assisted text-only authoring. These classifications do not establish that all 51 cards can independently perform external side effects.
 - Fourteen profile capabilities require real owner-configured MCP endpoints/tools.
 - MasterBrain parallel generation and independent-review methods exist but production invocation must be verified at product call sites.
 - The Knowledge Engine had configuration/catalogue code but no verified bundled/licensed knowledge corpus.
@@ -95,6 +95,12 @@ Source presence does not prove a production call site, live account access, targ
 - General-purpose AI image generation/editing was not found in the audited target source.
 - Infinix X6812 physical RAM variant, free memory, storage, OEM restrictions, thermal and battery measurements are not available from GitHub and remain an owner-device acceptance input.
 
+
+## Closeout-branch implementation additions
+
+- Document Studio now uses streamed ContentResolver input for DOCX/XLSX/CSV/TXT. The importer stages selected OOXML parts in app-private temporary storage, validates ZIP paths/duplicates, checks actual available storage plus reserve, uses secure SAX parsing with DTD/external entities disabled, supports cancellation/cleanup, and has tests for archives over the former 12 MiB ceiling. Output editor memory/row/cell budgets remain separate from upload bytes. PDF extraction remains unsupported.
+- CommandDrivenWorkflowExecutor now contains explicit owner-chat routes to MasterBrain parallel generation and independent review. Normal chat and scoped Personal Agent runs do not fan out. Independent results require distinct successful provider slot IDs and remain advisory, not external fact-checking.
+- Android Device Operator now opens the system Dialer or SMS Composer only after explicit owner approval; it never directly places a call or sends an SMS.
 ## Acceptance status
 
 This inventory contributes to Phase 0 source truth and provenance review. It does not accept Phase 0 or any later phase. The phase ledger requires exact-commit evidence URI, reviewer and timestamp for every acceptance check.
