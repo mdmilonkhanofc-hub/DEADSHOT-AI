@@ -1955,7 +1955,10 @@ fun DeadshotApp(container: AppContainer) {
         )
     }
     LaunchedEffect(destination, contextualSurface) {
-        if (destination == Destination.CHAT) {
+        val refreshOperationalState = destination == Destination.CHAT &&
+            (contextualSurface == ContextualSurface.NONE ||
+                contextualSurface == ContextualSurface.SYSTEM_DASHBOARD)
+        if (refreshOperationalState) {
             dashboardRefresh += 1
             settings.refresh()
             audioSettings.refresh()
