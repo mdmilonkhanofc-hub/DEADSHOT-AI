@@ -1,5 +1,7 @@
 pluginManagement {
     repositories {
+        // CI reconstructs the SHA-256-pinned Microsoft ONNX Runtime Android AAR here.
+        maven { url = uri("$rootDir/.ci/maven") }
         google()
         mavenCentral()
         gradlePluginPortal()
