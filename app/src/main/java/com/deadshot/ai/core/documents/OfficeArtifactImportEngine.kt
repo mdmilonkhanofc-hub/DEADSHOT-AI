@@ -462,7 +462,7 @@ object OfficeArtifactImportEngine {
         maximum: Int = MAX_TEXT_BUFFER_CHARS
     ) {
         require(output.length.toLong() + value.length.toLong() <= maximum.toLong()) {
-            "Extracted document text exceeds the current editor's in-memory budget. Use a file-backed document workflow."
+            "Extracted text exceeds the current editor's memory budget. No text was silently truncated; this Document Studio editor cannot currently hold the entire extracted content."
         }
         output.append(value)
     }
