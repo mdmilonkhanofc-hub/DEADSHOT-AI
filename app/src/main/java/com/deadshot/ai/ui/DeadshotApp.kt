@@ -2398,29 +2398,6 @@ private fun DeviceDiagnosticRow(label: String, value: String) {
 }
 
 @Composable
-private fun BoardRoomScreen(
-    vm: ChatViewModel,
-    modifier: Modifier = Modifier
-) {
-    val sessions by vm.boardMeetings.collectAsStateWithLifecycle()
-    val characterMode by vm.characterMode.collectAsStateWithLifecycle()
-    Column(
-        modifier.fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text("AGENT BOARD ROOM", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Owner-chaired specialist workflow. Final responses return to Chat; meeting controls and evidence stay in this workspace.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        BoardRoomPanel(vm = vm, sessions = sessions, characterMode = characterMode)
-    }
-}
-
-@Composable
 private fun StudioScreen(modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
