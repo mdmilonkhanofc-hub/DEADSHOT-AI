@@ -1,6 +1,6 @@
 package com.deadshot.ai
 
-import android.security.keystore.KeyStore
+import java.security.KeyStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.deadshot.ai.core.security.EncryptedRegistryDocumentStore
@@ -46,6 +46,7 @@ class EncryptedRegistryDocumentStoreInstrumentedTest {
         } finally {
             keyStore.deleteEntry(keyAlias)
             file.delete()
+            File(file.absolutePath + ".bak").delete()
         }
     }
 }
