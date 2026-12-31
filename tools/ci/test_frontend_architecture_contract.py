@@ -13,6 +13,10 @@ OFFICE_IMPORT = ROOT / "app/src/main/java/com/deadshot/ai/core/documents/OfficeA
 COMMAND_WORKFLOW = ROOT / "app/src/main/java/com/deadshot/ai/core/workflow/CommandDrivenWorkflowExecutor.kt"
 OFFICE_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/documents/OfficeArtifactImportEngineTest.kt"
 BRAIN_COMMAND_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/workflow/ExplicitBrainAnalysisCommandParserTest.kt"
+DEVICE_EXECUTOR = ROOT / "app/src/main/java/com/deadshot/ai/core/device/DeviceOwnerCommandExecutor.kt"
+DEVICE_SKILL = ROOT / "app/src/main/java/com/deadshot/ai/core/skills/AndroidDeviceOperatorSkill.kt"
+DEVICE_UI_PARSER = ROOT / "app/src/main/java/com/deadshot/ai/core/device/DeviceUiCommandParser.kt"
+DEVICE_UI_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/device/DeviceUiCommandParserTest.kt"
 
 
 class FrontendArchitectureContractTest(unittest.TestCase):
@@ -28,6 +32,10 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.command_workflow = COMMAND_WORKFLOW.read_text(encoding="utf-8")
         cls.office_tests = OFFICE_TESTS.read_text(encoding="utf-8")
         cls.brain_command_tests = BRAIN_COMMAND_TESTS.read_text(encoding="utf-8")
+        cls.device_executor = DEVICE_EXECUTOR.read_text(encoding="utf-8")
+        cls.device_skill = DEVICE_SKILL.read_text(encoding="utf-8")
+        cls.device_ui_parser = DEVICE_UI_PARSER.read_text(encoding="utf-8")
+        cls.device_ui_tests = DEVICE_UI_TESTS.read_text(encoding="utf-8")
 
     def test_main_chat_does_not_embed_internal_dashboard_or_boardroom(self):
         start = self.app.index("private fun ChatScreen(")
