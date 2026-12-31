@@ -99,3 +99,22 @@ The user-facing UI must not include dedicated Board Room or Personal Agent Cente
 ## Non-negotiable acceptance rule
 
 A page, route, catalogue item, source class or test file is not proof of working behavior. Every phase needs evidence bound to the exact commit SHA, reviewer, test or physical-device result and timestamp. Phases remain 0/10 accepted until all required evidence records pass. Owner-only inputs (six actual API keys/account entitlements, MCP/OAuth accounts, X6812 access/measurements and release keystore) must remain explicit blockers rather than fabricated successes.
+
+
+## Latest consolidated closeout update — 31 December 2026
+
+**Current candidate:** PR #26, branch `implementation/phase-0-9-closeout-2026-12-31`, source head `e892bd39fe75153bc40e86c9be6fc0db56c27951`.  
+**Acceptance:** still **0/10**. The following changes are implementation candidates until the exact-head CI and required owner/device reviews pass.
+
+- Phase 0: the System Dashboard now reads manufacturer/model, Android release/API, ABIs, total/available RAM, total/available app data storage and Android low-RAM profile through `DeviceProfileReader`. It intentionally does not collect serial, IMEI, Android ID or precise location. Live X6812 measurement and owner architecture/licence review are still outstanding.
+- Phase 5/6: WordPress is now represented by a backend-only `wordpress_cms_backend` capability using the existing owner-approved MCP execution path. It accepts only `wordpress_` / `wp_` tool-name prefixes and always requires owner approval. No WordPress screen or Agent Boardroom UI was added. A live site still requires the owner to configure an HTTPS WordPress REST API MCP server and authorize its exact tools; no site credentials were available for live testing.
+- Phase 8: `EncryptedRegistryDocumentStore` now refuses to generate a replacement Android Keystore key when an encrypted registry file or AtomicFile backup already exists. A new Android instrumentation regression test checks missing-key failure, no replacement alias and unchanged ciphertext. It has not yet passed on emulator/device.
+- Phase 6: the pinned HTTPS Browser transport uses the active connection when forwarding the safe request headers. The source policy rejects private/reserved DNS results and restricts requests to the approved read-only methods; a true end-to-end interception/DNS-rebinding runtime test remains a release gate.
+- Phase 7: Office document picker input is streamed from `ContentResolver` to private staging files; the former 12 MiB compressed picker-input cap is removed. This is not a claim of unlimited in-memory editing: structured-editor budgets remain explicit, and PDF import remains unavailable without a verified extraction/OCR engine.
+- Phase 3: the bundled multilingual Whisper Tiny ASR has pinned assets and verification; the wake-word model is explicitly English-only. Bengali offline ASR accuracy, installed `bn-BD` offline TTS availability, barge-in and fresh-install behavior must still be measured on the owner device.
+
+**Current exact-head CI:** run #396 / `52967439858` was queued for `e892bd39fe75153bc40e86c9be6fc0db56c27951` at the last repository read-back. It has not produced a completed result. Older run #390 failed on a prior SHA; it is not evidence for this head. The compile corrections, dashboard diagnostics, encrypted-registry regression test and WordPress profile therefore remain unvalidated by a complete exact-head CI run.
+
+**Owner/external gates still open:** actual five Gemini and one Groq key/account entitlement and no-paid-spend checks; live WordPress MCP/site credentials; other OAuth/MCP scopes; physical Infinix X6812 tests (Android 11, voice, accessibility, RAM/thermal/battery/performance); independent architecture/security review; root licence decision; Release Keystore; install/upgrade/rollback and explicit owner sign-off.
+
+No phase is marked ACCEPTED by this update. Continue to bind every acceptance record to an exact commit, test/device report, evidence reference, reviewer and timestamp.
