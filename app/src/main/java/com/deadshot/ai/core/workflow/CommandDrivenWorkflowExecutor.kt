@@ -580,7 +580,7 @@ class CommandDrivenWorkflowExecutor(
             if (primary?.status == ParallelTaskStatus.SUCCEEDED) {
                 appendLine(primary.response?.text.orEmpty())
                 appendLine()
-                appendLine("Provider: \${primary.providerId ?: "unknown"} · \${primary.elapsedMillis} ms")
+                appendLine("Provider: ${primary.providerId ?: "unknown"} · ${primary.elapsedMillis} ms")
             } else {
                 appendLine("প্রধান বিশ্লেষণ ব্যর্থ/অবরুদ্ধ: " + (primary?.failureReason ?: "কোনো eligible provider ফল দেয়নি।"))
             }
@@ -589,7 +589,7 @@ class CommandDrivenWorkflowExecutor(
             if (counter?.status == ParallelTaskStatus.SUCCEEDED) {
                 appendLine(counter.response?.text.orEmpty())
                 appendLine()
-                appendLine("Provider: \${counter.providerId ?: "unknown"} · \${counter.elapsedMillis} ms")
+                appendLine("Provider: ${counter.providerId ?: "unknown"} · ${counter.elapsedMillis} ms")
             } else {
                 appendLine("পাল্টা-বিশ্লেষণ ব্যর্থ/অবরুদ্ধ: " + (counter?.failureReason ?: "কোনো eligible independent-review provider ফল দেয়নি।"))
             }
