@@ -1,6 +1,6 @@
 # DEADSHOT AI — Capability Readiness Audit
 
-**Target:** `feature/eight-phase-android-execution-2026-12-28` / PR #75  
+**Target:** `feature/eight-phase-android-execution-2026-12-28` / PR #75
 **Evidence boundary:** repository source and latest available CI evidence. Source presence is not equivalent to live API, account or physical-device acceptance.
 
 ## Current source inventory
