@@ -79,7 +79,7 @@ internal class PinnedHttpsBrowserResourceLoader(
                     addresses = addresses,
                     connectTimeoutMillis = connectTimeoutMs
                 )
-                forwardSafeRequestHeaders(request.requestHeaders)
+                connection.forwardSafeRequestHeaders(request.requestHeaders)
 
                 val status = connection.responseCode
                 if (status in REDIRECT_STATUSES) {
