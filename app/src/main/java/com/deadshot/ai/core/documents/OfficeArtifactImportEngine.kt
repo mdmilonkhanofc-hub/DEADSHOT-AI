@@ -5,6 +5,7 @@ import org.xml.sax.EntityResolver
 import org.xml.sax.InputSource
 import org.xml.sax.SAXException
 import org.xml.sax.helpers.DefaultHandler
+import org.xml.sax.ext.DefaultHandler2
 import javax.xml.XMLConstants
 import javax.xml.parsers.SAXParserFactory
 import java.io.StringReader
@@ -424,15 +425,33 @@ object OfficeArtifactImportEngine {
     private fun parseSecureXml(input: InputStream, handler: DefaultHandler) {
         val factory = SAXParserFactory.newInstance().apply {
             isNamespaceAware = true
-            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
-            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            setFeature("http://xml.org/sax/features/external-general-entities", false)
-            setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-            setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+        }
+        // Android API 30 uses Expat. Its SAX factory does not expose the generic
+        // JAXP/Apache security feature switches supported by desktop Xerces.
+        // On Android, reject DTDs via the supported SAX lexical-handler callback
+        // and deny every external entity through EntityResolver. On JVMs, also
+        // enable the standard fail-closed parser features.
+        val androidExpat = factory.javaClass.name == "org.apache.harmony.xml.parsers.SAXParserFactoryImpl"
+        if (!androidExpat) {
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
         }
         val reader = factory.newSAXParser().xmlReader
         reader.entityResolver = EntityResolver { _, _ ->
             InputSource(StringReader(""))
+        }
+        if (androidExpat) {
+            reader.setProperty(
+                "http://xml.org/sax/properties/lexical-handler",
+                object : DefaultHandler2() {
+                    override fun startDTD(name: String?, publicId: String?, systemId: String?) {
+                        throw SAXException("DTD declarations are not permitted in imported Office documents.")
+                    }
+                }
+            )
         }
         reader.contentHandler = handler
         reader.errorHandler = handler
