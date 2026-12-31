@@ -1319,6 +1319,9 @@ class ProviderSettingsViewModel(
         // DEADSHOT is configured for exactly five Gemini keys and one Groq key.
         // Keep any legacy OpenRouter credential stored for reversible migration, but never route it.
         openRouterConfig.setEnabled(false)
+        unifiedProviderConfiguration.allSnapshots()
+            .filter { it.enabled && !it.modelDiscovered }
+            .forEach { unifiedProviderConfiguration.setEnabled(it.id, false) }
         refresh()
     }
 
