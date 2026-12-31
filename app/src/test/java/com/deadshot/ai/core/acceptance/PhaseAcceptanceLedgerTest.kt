@@ -29,7 +29,7 @@ class PhaseAcceptanceLedgerTest {
         for (phase in 0..9) {
             val incomplete = PhaseAcceptanceEvidence(
                 phaseNumber = phase,
-                checks = PhaseAcceptanceLedger.requiredChecks(phase).dropLast(1)
+                checks = PhaseAcceptanceLedger.requiredChecks(phase).toList().dropLast(1)
                     .associateWith { validProof }
             )
             assertFalse("Phase $phase must remain open when one check is missing.", incomplete.isComplete)
