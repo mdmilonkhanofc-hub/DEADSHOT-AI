@@ -1963,8 +1963,8 @@ fun AssistantChatScreen(
                         TextButton(onClick = {
                             context.stopService(Intent(context, LiveScreenShareService::class.java))
                             LiveScreenShareSession.markStopped("Screen sharing stopped by the owner.")
-                            
-                            
+
+
                         }) { Text("■") }
                     } else {
                         TextButton(onClick = {
