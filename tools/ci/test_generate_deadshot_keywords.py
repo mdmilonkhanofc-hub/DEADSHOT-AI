@@ -1,3 +1,9 @@
+import hashlib
+import io
+import json
+import tarfile
+import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -31,6 +37,81 @@ class DeadshotKeywordGenerationTests(unittest.TestCase):
                 self.vocabulary,
             )
         )
+
+    def _create_pinned_test_archive(self, archive_path):
+        contents = {
+            "sherpa/bpe.model": b"fake sentencepiece model",
+            "sherpa/tokens.txt": "▁DE 0\\nAD 1\\nSH 2\\nOT 3\\n".encode("utf-8"),
+        }
+        for index, name in enumerate(generator.KWS_RUNTIME_FILES):
+            if name == "tokens.txt":
+                continue
+            contents["sherpa/" + name] = (f"fake onnx payload {index}").encode("utf-8")
+        with tarfile.open(archive_path, mode="w:bz2") as archive:
+            for name, payload in contents.items():
+                entry = tarfile.TarInfo(name)
+                entry.size = len(payload)
+                archive.addfile(entry, io.BytesIO(payload))
+
+    def test_extracts_only_pinned_runtime_files_and_records_hashes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = root / "kws.tar.bz2"
+            destination = root / "runtime"
+            self._create_pinned_test_archive(archive_path)
+
+            manifest = generator.extract_kws_runtime_files(archive_path, destination)
+
+            self.assertEqual(generator.KWS_RUNTIME_FILES, [item["file"] for item in manifest])
+            for item in manifest:
+                payload = (destination / item["file"]).read_bytes()
+                self.assertEqual(item["size_bytes"], len(payload))
+                self.assertEqual(item["sha256"], hashlib.sha256(payload).hexdigest())
+
+    def test_generate_publishes_keyword_and_complete_wake_word_bundle(self):
+        class FakeSentencePieceProcessor:
+            def __init__(self, model_file):
+                self.model_file = model_file
+
+            def encode(self, phrase, out_type=str):
+                self.assertions = (phrase, out_type)
+                return ["▁DE", "AD", "SH", "OT"]
+
+        fake_sentencepiece = types.SimpleNamespace(
+            SentencePieceProcessor=FakeSentencePieceProcessor,
+            __version__="test",
+        )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            app_module = root / "app"
+            app_module.mkdir()
+            (app_module / "build.gradle.kts").write_text("plugins {}\\n", encoding="utf-8")
+
+            def fake_download(destination):
+                self._create_pinned_test_archive(destination)
+
+            with patch.dict("sys.modules", {"sentencepiece": fake_sentencepiece}), \\
+                 patch.object(generator, "download_pinned_archive", side_effect=fake_download):
+                result = generator.generate(app_module)
+
+            audio_assets = app_module / "src/main/assets/audio"
+            wake_dir = audio_assets / "models/wake-word/deadshot-en"
+            wake_manifest_path = wake_dir / "model-manifest.json"
+            wake_manifest = json.loads(wake_manifest_path.read_text(encoding="utf-8"))
+
+            self.assertEqual("▁DE AD SH OT\\n", (audio_assets / "deadshot-keywords.txt").read_text(encoding="utf-8"))
+            self.assertEqual("deadshot-en-zipformer2", wake_manifest["model_id"])
+            self.assertEqual(generator.ARCHIVE_SHA256, wake_manifest["archive_sha256"])
+            self.assertEqual(set(generator.KWS_RUNTIME_FILES), {item["file"] for item in wake_manifest["files"]})
+            self.assertEqual(str(wake_manifest_path), result["wake_word_manifest_file"])
+            self.assertEqual(len(generator.KWS_RUNTIME_FILES), result["wake_word_files"])
+            for item in wake_manifest["files"]:
+                target = wake_dir / item["file"]
+                self.assertTrue(target.is_file())
+                payload = target.read_bytes()
+                self.assertEqual(item["size_bytes"], len(payload))
+                self.assertEqual(item["sha256"], hashlib.sha256(payload).hexdigest())
 
     def test_download_retries_only_transient_network_errors(self):
         destination = Path("deadshot-test-archive.tar.bz2")
