@@ -313,7 +313,7 @@ def generate(app_module: Path) -> dict:
         wake_manifest_path = wake_dir / "model-manifest.json"
         wake_manifest_tmp = wake_manifest_path.with_suffix(".json.part")
         wake_manifest_tmp.write_text(
-            json.dumps(wake_manifest, ensure_ascii=False, indent=2) + "\\n",
+            json.dumps(wake_manifest, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8"
         )
         wake_manifest_tmp.replace(wake_manifest_path)
