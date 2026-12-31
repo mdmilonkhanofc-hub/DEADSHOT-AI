@@ -65,6 +65,41 @@ jobs:
           test -f "$LLAMA_DIR/CMakeLists.txt"
           test "$(git -C "$LLAMA_DIR" rev-parse HEAD)" = "$LLAMA_CPP_SHA"
 
+
+      - name: Fetch pinned eSpeak NG native source
+        shell: bash
+        env:
+          ESPEAK_NG_SHA: 4870adfa25b1a32b4361592f1be8a40337c58d6c
+        run: |
+          set -euo pipefail
+          ESPEAK_DIR="$GITHUB_WORKSPACE/.ci/espeak-ng"
+          mkdir -p "$ESPEAK_DIR"
+          git -C "$ESPEAK_DIR" init
+          git -C "$ESPEAK_DIR" remote add origin https://github.com/espeak-ng/espeak-ng.git
+          git -C "$ESPEAK_DIR" fetch --depth 1 origin "$ESPEAK_NG_SHA"
+          git -C "$ESPEAK_DIR" checkout --detach FETCH_HEAD
+          test -f "$ESPEAK_DIR/CMakeLists.txt"
+          test "$(git -C "$ESPEAK_DIR" rev-parse HEAD)" = "$ESPEAK_NG_SHA"
+
+      - name: Add eSpeak NG GPL and corresponding-source notices
+        shell: bash
+        env:
+          ESPEAK_NG_SHA: 4870adfa25b1a32b4361592f1be8a40337c58d6c
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets/licenses
+          curl --fail --location --retry 4 "https://raw.githubusercontent.com/espeak-ng/espeak-ng/$ESPEAK_NG_SHA/COPYING" --output app/src/main/assets/licenses/ESPEAK-NG-GPL-3.0.txt
+          grep -q "GNU GENERAL PUBLIC LICENSE" app/src/main/assets/licenses/ESPEAK-NG-GPL-3.0.txt
+          grep -q "Version 3" app/src/main/assets/licenses/ESPEAK-NG-GPL-3.0.txt
+          cat > app/src/main/assets/licenses/ESPEAK-NG-SOURCE.txt <<EOF
+          eSpeak NG corresponding source
+          Project: https://github.com/espeak-ng/espeak-ng
+          Exact source commit: $ESPEAK_NG_SHA
+          License: GNU GPL version 3 or later
+          Build source directory: .ci/espeak-ng
+          Runtime data is pinned and SHA-256 indexed in assets/tts/asset-manifest.json.
+          EOF
+
       - name: Generate local model metadata without bundling GGUF files
         run: python3 tools/ci/bundle_model_assets.py --app-module app
 
@@ -85,9 +120,38 @@ jobs:
       - name: Run audio CI helper tests
         run: python3 -m unittest discover -s tools/ci -p 'test_*.py' -v
 
+
+      - name: Bundle verified offline speech recognition assets
+        run: python3 tools/ci/bundle_offline_voice_assets.py --app-module app
+
+      - name: Bundle Bengali and multilingual neural TTS assets
+        run: python3 tools/ci/bundle_tts_assets.py --app-module app
+
+      - name: Verify Mithi Tiny tensor and metadata assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_mithi_safetensors.py --assets-dir app/src/main/assets/tts/mithi-tiny
+          python3 tools/ci/verify_mithi_depth.py --assets app/src/main/assets/tts
+          python3 tools/ci/verify_mithi_pos_tagger.py --assets app/src/main/assets/tts
+
+      - name: Bundle photo-restoration and screen-OCR runtime assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_photo_restoration.py --app-module app
+          python3 tools/ci/bundle_screen_ocr_assets.py --app-module app
+
+      - name: Prepare pinned ONNX Runtime Android AAR
+        run: python3 tools/ci/prepare_onnxruntime_android.py --repo-root "$GITHUB_WORKSPACE"
+
       - name: Assemble debug APK
         id: assemble_debug_apk
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
+
+      - name: Verify native Bengali and multilingual TTS runtime in APK
+        if: always() && steps.assemble_debug_apk.outcome == 'success'
+        run: python3 tools/ci/verify_tts_native_runtime.py --apk app/build/outputs/apk/debug/app-debug.apk
 
       - name: Run JVM unit tests
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:testDebugUnitTest
