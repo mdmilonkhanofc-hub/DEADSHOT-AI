@@ -151,7 +151,7 @@ jobs:
           script: ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
 
       - name: Summarize Android emulator test failures
-        if: always()
+        if: always() && steps.api30_instrumentation.outcome != 'skipped'
         shell: bash
         run: |
           python3 - <<'PY'
