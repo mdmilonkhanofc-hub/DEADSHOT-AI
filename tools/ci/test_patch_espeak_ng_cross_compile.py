@@ -50,7 +50,7 @@ class EspeakCrossCompilePatchTests(unittest.TestCase):
             self.assertIn("set(ESPEAK_RUN_CMD ${ESPEAK_RUN_ENV} $ENV{VALGRIND}", result)
             self.assertIn('"${ESPEAK_BIN_DEP}"', result)
             self.assertEqual(2, result.count('"$<TARGET_FILE:espeak-ng-bin>"'))
-            self.assertEqual(3, result.count('"\${ESPEAK_BIN_DEP}"'))
+            self.assertEqual(3, result.count('"${ESPEAK_BIN_DEP}"'))
 
     def test_patch_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
