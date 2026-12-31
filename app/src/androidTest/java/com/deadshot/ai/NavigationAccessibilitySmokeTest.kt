@@ -239,6 +239,10 @@ class NavigationAccessibilitySmokeTest {
 
         openWorkspace("System Dashboard")
         waitForText("SYSTEM DASHBOARD")
+        waitForText("DEVICE DIAGNOSTICS")
+        waitForText("Available RAM")
+        waitForText("Available internal storage")
+        compose.onNodeWithTag("device-diagnostics-card").assertIsDisplayed()
         compose.onNodeWithText("SCREEN INTELLIGENCE", substring = false).assertIsDisplayed()
         compose.onNodeWithText("Details", substring = false)
             .assertHasClickAction()
