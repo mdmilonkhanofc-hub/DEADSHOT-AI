@@ -64,6 +64,20 @@ class BrowserSessionController(context: Context? = null) {
     @Volatile private var pendingPageRead: CompletableDeferred<String>? = null
     private val navigationMutex = Mutex()
 
+    init {
+        // Android exposes one ServiceWorkerController for the process. Install
+        // the pinned client during AppContainer construction, before any Browser
+        // WebView is created or any persisted service worker becomes active.
+        ServiceWorkerController.getInstance().apply {
+            serviceWorkerWebSettings.allowContentAccess = false
+            serviceWorkerWebSettings.allowFileAccess = false
+            setServiceWorkerClient(object : ServiceWorkerClient() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse =
+                    pinnedResourceLoader.intercept(request)
+            })
+        }
+    }
+
     private data class PendingPayload(
         val action: BrowserAction,
         val digest: String
@@ -82,10 +96,6 @@ class BrowserSessionController(context: Context? = null) {
         // WebViewClient interception. Cookies are not forwarded to remote pages.
         CookieManager.getInstance().setAcceptCookie(false)
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
-        ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
-            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse =
-                pinnedResourceLoader.intercept(request)
-        })
         view.setDownloadListener { _, _, _, _, _ ->
             updateStatus(BrowserActionStatus.BLOCKED, "Downloads are disabled in this browser session. Use a separate, owner-reviewed file import flow.")
         }
