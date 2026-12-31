@@ -1,9 +1,9 @@
 # DEADSHOT AI — Android 11 Device Acceptance Test
 
-**Target:** Infinix HOT 11S (X6812/X6812B family), Android 11, ARM64, 6 GB RAM, no root  
-**Candidate:** `integration/deadshot-openultron-superpowers-2026-12-27` — Qwen3-1.7B Q4_K_M local Master Brain, OpenUltron-style Android system voice, llama.cpp Android runtime and encrypted resumable WorkManager workflows  
-**Model asset:** `Qwen3-1.7B-Q4_K_M.gguf`, 1,282,439,264 bytes, SHA-256 `d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5`  
-**Build evidence:** Run CI for the exact candidate commit. Confirm native backend registration, model asset integrity checks and the generated APK artifact.  
+**Target:** Infinix HOT 11S (X6812/X6812B family), Android 11, ARM64, 6 GB RAM, no root
+**Candidate:** `integration/deadshot-openultron-superpowers-2026-12-27` — Qwen3-1.7B Q4_K_M local Master Brain, OpenUltron-style Android system voice, llama.cpp Android runtime and encrypted resumable WorkManager workflows
+**Model asset:** `Qwen3-1.7B-Q4_K_M.gguf`, 1,282,439,264 bytes, SHA-256 `d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5`
+**Build evidence:** Run CI for the exact candidate commit. Confirm native backend registration, model asset integrity checks and the generated APK artifact.
 **Purpose:** Collect physical-device evidence required before DEADSHOT is considered release-ready. CI success is not a phone pass.
 
 > This is a candidate repair/debug build, not a production-signed release. Do not uninstall an existing installation or assume in-place upgrade compatibility until application ID, signing identity and data migration are verified.
