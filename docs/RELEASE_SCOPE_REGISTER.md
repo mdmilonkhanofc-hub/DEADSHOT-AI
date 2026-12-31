@@ -16,6 +16,8 @@
 
 ## Cross-cutting invariants
 
+Board Room, Agent Set and Personal Agent execution are backend-only. They have no dedicated visual screen or navigation route. The user invokes them explicitly with voice/text commands; only final summaries and relevant approval/progress information return to Chat. Browser, Document Studio and Creator Studio remain contextual visual workspaces.
+
 1. Permanent navigation: Chat, History, Settings. Specialist workspaces are contextual surfaces.
 2. Chat is clean conversation; Board Room and Agent Set are backend capabilities invoked by text/voice commands.
 3. One Master Brain, one Capability/Skill Registry, one Sentinel policy boundary, one Mission Runtime, one Secret Broker, one Evidence/Receipt contract and one MotionRuntime. Do not add duplicate subsystems.
