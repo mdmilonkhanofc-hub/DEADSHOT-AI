@@ -223,11 +223,9 @@ private enum class Destination(val title: String) {
 private enum class ContextualSurface(val title: String) {
     NONE(""),
     SYSTEM_DASHBOARD("System Dashboard"),
-    BOARD_ROOM("Agent Board Room"),
     BROWSER("Browser"),
     DOCUMENT_STUDIO("Document Studio"),
     CREATOR_STUDIO("Creator Studio"),
-    PERSONAL_AGENTS("Personal Agent Center")
 }
 
 /**
@@ -263,9 +261,6 @@ private object ContextualSurfaceCommandParser {
             target.contains("system dashboard") || target == "dashboard" ||
                 target.contains("সিস্টেম ড্যাশবোর্ড") || target == "ড্যাশবোর্ড" ->
                 ContextualSurface.SYSTEM_DASHBOARD
-            target.contains("agent board room") || target.contains("boardroom") ||
-                target.contains("board room") || target == "বোর্ডরুম" || target.contains("বোর্ড রুম") ->
-                ContextualSurface.BOARD_ROOM
             target == "browser" || target.contains("web browser") || target == "ব্রাউজার" ->
                 ContextualSurface.BROWSER
             target.contains("document studio") || target == "documents" ||
@@ -274,9 +269,6 @@ private object ContextualSurfaceCommandParser {
             target.contains("creator studio") || target.contains("ক্রিয়েটর স্টুডিও") ||
                 target.contains("ক্রিয়েটর স্টুডিও") ->
                 ContextualSurface.CREATOR_STUDIO
-            target.contains("personal agent center") || target == "agent center" ||
-                target.contains("পার্সোনাল এজেন্ট সেন্টার") ->
-                ContextualSurface.PERSONAL_AGENTS
             else -> null
         }
     }
@@ -2209,7 +2201,6 @@ fun DeadshotApp(container: AppContainer) {
                                 mcpSettings.refresh()
                             }
                         )
-                        ContextualSurface.BOARD_ROOM -> BoardRoomScreen(chat, Modifier.padding(padding))
                         ContextualSurface.BROWSER -> BrowserScreen(
                             container.browserSessionController,
                             sharedBrowserView,
@@ -2217,7 +2208,6 @@ fun DeadshotApp(container: AppContainer) {
                         )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
                         ContextualSurface.CREATOR_STUDIO -> CreatorStudioScreen(container, Modifier.padding(padding))
-                        ContextualSurface.PERSONAL_AGENTS -> PersonalAgentCenterScreen(container, Modifier.padding(padding))
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
