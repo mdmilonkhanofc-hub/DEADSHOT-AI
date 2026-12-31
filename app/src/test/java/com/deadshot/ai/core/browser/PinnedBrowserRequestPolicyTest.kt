@@ -47,8 +47,8 @@ class PinnedBrowserRequestPolicyTest {
             PinnedBrowserRequestPolicy.resolveRedirect(current, "../next")
         )
         assertEquals(
-            URI("https://other.example/path"),
-            PinnedBrowserRequestPolicy.resolveRedirect(current, "https://other.example/path")
+            URI("https://other.com/path"),
+            PinnedBrowserRequestPolicy.resolveRedirect(current, "https://other.com/path")
         )
     }
 
@@ -59,8 +59,8 @@ class PinnedBrowserRequestPolicyTest {
             "http://example.com/next",
             "https://127.0.0.1/admin",
             "https://169.254.169.254/latest/meta-data/",
-            "https://user:secret@other.example/",
-            "https://other.example:8080/"
+            "https://user:secret@other.com/",
+            "https://other.com:8080/"
         ).forEach { location ->
             assertThrows("Should block redirect $location", IllegalArgumentException::class.java) {
                 PinnedBrowserRequestPolicy.resolveRedirect(current, location)
