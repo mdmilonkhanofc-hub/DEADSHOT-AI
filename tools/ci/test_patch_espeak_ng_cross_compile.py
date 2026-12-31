@@ -18,6 +18,20 @@ add_custom_command(
     "$<TARGET_FILE:espeak-ng-bin>"
     "${PHONEME_SRC_DIR}/intonation"
 )
+
+add_custom_command(
+  OUTPUT "${DATA_DIST_DIR}/phondata"
+  COMMAND ${ESPEAK_RUN_CMD} --compile-phonemes
+  DEPENDS
+    "$<TARGET_FILE:espeak-ng-bin>"
+    "${PHONEME_SRC_DIR}/phonemes"
+)
+
+add_custom_command(
+  OUTPUT "${DATA_DIST_DIR}/en_dict"
+  COMMAND ${ESPEAK_RUN_CMD} --compile=en
+  DEPENDS "$<TARGET_FILE:espeak-ng-bin>"
+)
 """
 
 
@@ -35,7 +49,8 @@ class EspeakCrossCompilePatchTests(unittest.TestCase):
             self.assertIn("set(ESPEAK_BIN_DEP", result)
             self.assertIn("set(ESPEAK_RUN_CMD ${ESPEAK_RUN_ENV} $ENV{VALGRIND}", result)
             self.assertIn('"${ESPEAK_BIN_DEP}"', result)
-            self.assertNotIn('DEPENDS\n    "$<TARGET_FILE:espeak-ng-bin>"', result)
+            self.assertEqual(2, result.count('"$<TARGET_FILE:espeak-ng-bin>"'))
+            self.assertEqual(3, result.count('" ${ESPEAK_BIN_DEP}"'.strip()))
 
     def test_patch_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
