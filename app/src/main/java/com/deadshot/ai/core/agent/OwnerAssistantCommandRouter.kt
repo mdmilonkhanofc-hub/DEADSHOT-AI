@@ -164,7 +164,9 @@ class OwnerAssistantCommandRouter(
             AgentBoardroomMode.DARK_ONLY -> PersonalAgentMode.DARK
             AgentBoardroomMode.MIXED -> null
         }
-        val participants = directory.allAgents()
+        // The canonical Board has six fixed seats. Dynamic Agents remain callable
+        // individually but are not silently added to a Board roster.
+        val participants = PersonalAgentCatalog.all
             .filter { requiredAgentMode == null || it.mode == requiredAgentMode }
         val participantIds = AgentBoardroomRosterPolicy.defaultParticipantIds(mode, participants)
         val session = boardroom.convene(
