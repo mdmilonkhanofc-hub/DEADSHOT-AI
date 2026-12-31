@@ -9,6 +9,10 @@ GEMINI_CATALOG = ROOT / "app/src/main/java/com/deadshot/ai/core/providers/Gemini
 GROQ_POLICY = ROOT / "app/src/main/java/com/deadshot/ai/core/providers/GroqFreeTierModelPolicy.kt"
 GEMINI_PROVIDER = ROOT / "app/src/main/java/com/deadshot/ai/core/providers/GeminiModelProvider.kt"
 GROQ_PROVIDER = ROOT / "app/src/main/java/com/deadshot/ai/core/providers/GroqModelProvider.kt"
+OFFICE_IMPORT = ROOT / "app/src/main/java/com/deadshot/ai/core/documents/OfficeArtifactImportEngine.kt"
+COMMAND_WORKFLOW = ROOT / "app/src/main/java/com/deadshot/ai/core/workflow/CommandDrivenWorkflowExecutor.kt"
+OFFICE_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/documents/OfficeArtifactImportEngineTest.kt"
+BRAIN_COMMAND_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/workflow/ExplicitBrainAnalysisCommandParserTest.kt"
 
 
 class FrontendArchitectureContractTest(unittest.TestCase):
@@ -20,6 +24,10 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.groq_policy = GROQ_POLICY.read_text(encoding="utf-8")
         cls.gemini_provider = GEMINI_PROVIDER.read_text(encoding="utf-8")
         cls.groq_provider = GROQ_PROVIDER.read_text(encoding="utf-8")
+        cls.office_import = OFFICE_IMPORT.read_text(encoding="utf-8")
+        cls.command_workflow = COMMAND_WORKFLOW.read_text(encoding="utf-8")
+        cls.office_tests = OFFICE_TESTS.read_text(encoding="utf-8")
+        cls.brain_command_tests = BRAIN_COMMAND_TESTS.read_text(encoding="utf-8")
 
     def test_main_chat_does_not_embed_internal_dashboard_or_boardroom(self):
         start = self.app.index("private fun ChatScreen(")
@@ -81,6 +89,36 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("GeminiFreeTierModelPolicy.requireAllowedModel(normalized)", self.provider_config)
         self.assertNotIn("distinct non-empty labels", self.provider_config)
         self.assertNotIn("duplicateSlot", self.app)
+
+    def test_document_import_uses_streaming_content_resolver_without_upload_byte_cap(self):
+        picker_start = self.app.index("val officeImportPicker")
+        picker_end = self.app.index("val pdfLauncher", picker_start)
+        picker = self.app[picker_start:picker_end]
+        self.assertIn("contentResolver.openInputStream(uri)", picker)
+        self.assertIn("OfficeArtifactImportEngine.importStream(", picker)
+        self.assertNotIn("ByteArrayOutputStream", picker)
+        self.assertNotIn("MAX_INPUT_BYTES", self.office_import)
+        self.assertNotIn("readBytes()", self.office_import)
+
+    def test_office_parser_is_streaming_secure_cancellable_and_cleans_staging(self):
+        self.assertIn("ZipInputStream", self.office_import)
+        self.assertIn("SAXParserFactory.newInstance()", self.office_import)
+        self.assertIn("disallow-doctype-decl", self.office_import)
+        self.assertIn("external-general-entities", self.office_import)
+        self.assertIn("EntityResolver", self.office_import)
+        self.assertIn("deleteRecursively()", self.office_import)
+        self.assertIn("checkNotInterrupted(isCancelled)", self.office_import)
+        self.assertIn("streamsOfficeArchiveLargerThanLegacyTwelveMiBLimit", self.office_tests)
+        self.assertIn("importsXlsxFormulaAsLiteralTextWithoutEvaluatingIt", self.office_tests)
+        self.assertIn("cancellationStopsStreamingAndRemovesStagedXml", self.office_tests)
+
+    def test_explicit_brain_parallel_and_review_calls_are_wired_into_owner_command_gateway(self):
+        self.assertIn("ExplicitBrainAnalysisCommandParser.parse(command, allowedSkillIds)", self.command_workflow)
+        self.assertIn("brain.generateParallel(", self.command_workflow)
+        self.assertIn("brain.generateWithIndependentReview(", self.command_workflow)
+        self.assertIn("allowedSkillIds != null", self.command_workflow)
+        self.assertIn("ordinaryChatDoesNotTriggerParallelProviderFanout", self.brain_command_tests)
+        self.assertIn("scopedPersonalAgentRunCannotTriggerGlobalParallelProviderFanout", self.brain_command_tests)
 
 
 if __name__ == "__main__":
