@@ -18,6 +18,14 @@ class OwnerAssistantCommandParserTest {
             OwnerAssistantCommandParser.parse("Show my agents", profiles) is
                 OwnerAssistantCommand.ListAgents
         )
+        assertTrue(
+            OwnerAssistantCommandParser.parse("list my board members", profiles) is
+                OwnerAssistantCommand.ListAgents
+        )
+        assertTrue(
+            OwnerAssistantCommandParser.parse("আমার বোর্ড মেম্বারদের নাম বলো", profiles) is
+                OwnerAssistantCommand.ListAgents
+        )
     }
 
     @Test

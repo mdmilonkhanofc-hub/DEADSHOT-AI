@@ -18,10 +18,10 @@ data class OwnerAssistantCommandReply(
 /** Deterministic parser for owner roster, Board and named-Agent commands. */
 object OwnerAssistantCommandParser {
     private val englishRoster = Regex(
-        """(?iu)\b(?:list|show)\s+(?:my\s+)?agents?\b|\bwho\s+are\s+my\s+agents?\b|\bmy\s+agents?\s+list\b"""
+        """(?iu)\b(?:list|show)\s+(?:my\s+)?agents?\b|\bwho\s+are\s+my\s+agents?\b|\bmy\s+agents?\s+list\b|\b(?:list|show)\s+(?:my\s+)?board\s+members?\b|\bwho\s+are\s+my\s+board\s+members?\b"""
     )
     private val bengaliRoster = Regex(
-        """(?u)(?:আমার\s+)?(?:কোন\s+কোন|সব)\s+(?:এজেন্ট|এজেন্টদের)(?:\s+(?:আছে|নাম|তালিকা|লিস্ট))?|(?:এজেন্ট|এজেন্টদের)\s+(?:নাম|তালিকা|লিস্ট)\s+(?:বলো|দেখাও|দাও)"""
+        """(?u)(?:আমার\s+)?(?:কোন\s+কোন|সব)\s+(?:এজেন্ট|এজেন্টদের|বোর্ড\s*মেম্বার|বোর্ড\s*সদস্য)(?:\s*(?:আছে|নাম|তালিকা|লিস্ট))?|(?:এজেন্ট|এজেন্টদের|বোর্ড\s*মেম্বারদের|বোর্ড\s*সদস্যদের?)\s+(?:নাম|তালিকা|লিস্ট)\s+(?:বলো|দেখাও|দাও)"""
     )
     private val boardPhrase = Regex(
         """(?iu)\bboard\s*(?:room\s*)?meeting\b|\bboardroom\b|বোর্ড\s*মিটিং|বোর্ডরুম"""
@@ -137,7 +137,16 @@ class OwnerAssistantCommandRouter(
             appendLine()
             appendLine(if (mode == PersonalAgentMode.NORMAL) "Normal Agents:" else "Dark Agents:")
             profiles.filter { it.mode == mode }.forEach { profile ->
-                appendLine("• " + profile.displayName + " — " + profile.domain)
+                val seat = when (profile.id) {
+                    "nexa" -> "N1"
+                    "muse" -> "N2"
+                    "pulse" -> "N3"
+                    "forge" -> "D1"
+                    "phantom" -> "D2"
+                    "atlas" -> "D3"
+                    else -> "Dynamic"
+                }
+                appendLine("• " + profile.displayName + " (" + seat + ") — " + profile.domain)
             }
         }
     }.trim()

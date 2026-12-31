@@ -169,7 +169,7 @@ jobs:
               for report in root.rglob("*.xml")
           })
           if not reports:
-              print("No Android instrumentation XML reports were produced.")
+              raise SystemExit("API 30 instrumentation produced no XML test reports; verification cannot pass.")
           failures = 0
           for report in reports:
               try:
@@ -193,6 +193,8 @@ jobs:
                   if details:
                       print(details[:12000])
           print(f"Android instrumentation XML reports: {len(reports)}; failed test cases: {failures}")
+          if failures:
+              raise SystemExit(f"{failures} Android instrumentation test case(s) failed.")
           PY
 
       - name: Upload Android emulator test reports
