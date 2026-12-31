@@ -21,7 +21,7 @@ concurrency:
   # A PR commit is verified once. Let an active run finish; GitHub retains only
   # the newest pending run for this PR instead of cancelling emulator verification.
   group: deadshot-android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   verify:
