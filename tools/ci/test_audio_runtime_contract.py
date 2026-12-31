@@ -53,21 +53,24 @@ class AudioRuntimeContractTests(unittest.TestCase):
         self.assertIn("captureErrorReported", service)
 
     def test_voice_model_weights_are_bundled_and_installed_on_first_opt_in(self):
-        main = (APP / "java/com/deadshot/ai/MainActivity.kt").read_text(encoding="utf-8")
-        factory = self.read_app("java/com/deadshot/ai/core/audio/DeadshotAudioSessionFactory.kt")
-        asr = self.read_app("java/com/deadshot/ai/core/audio/OfflineAsrRuntime.kt")
+        main = self.read_app("java/com/deadshot/ai/ui/DeadshotApp.kt")
         installer = self.read_app("java/com/deadshot/ai/core/audio/AudioModelPackInstaller.kt")
-        self.assertIn("Enable Always-Ready Wake Word?", main)
-        self.assertIn("always_ready_voice_enabled", main)
-        self.assertIn("installBundledModel()", factory)
-        self.assertIn("installWakeWordPack()", factory)
-        self.assertIn("installSileroVadPack()", factory)
-        self.assertIn("audio/models/whisper-tiny/", asr)
+        asr = self.read_app("java/com/deadshot/ai/core/audio/OfflineAsrRuntime.kt")
+        application = self.read_app("java/com/deadshot/ai/DeadshotApplication.kt")
+
+        # Voice models are installed only from the owner-enabled Voice Mode flow.
+        # The active app's entry point is Compose, not the removed legacy MainActivity prompt.
+        self.assertIn("voiceModeEnabled", main)
+        self.assertIn("autoModelsInstallAttempted", main)
+        self.assertIn("audioVm.installRequiredModels()", main)
+        self.assertIn("if (!audioRuntime.asrInstalled || !audioRuntime.wakeWordInstalled)", main)
+        self.assertIn("installer.installWakeWordPack()", main)
         self.assertIn("audio/models/wake-word/deadshot-en/", installer)
-        self.assertNotIn("runtime.offlineAsr.downloadModel()", main)
+        self.assertIn("audio/models/whisper-tiny/", asr)
+        self.assertIn("AudioIntelligenceServiceBridge.factory = container.audioSessionFactory", application)
+        self.assertNotIn("ACTION_BOOT_COMPLETED", main)
         self.assertNotIn("DOWNLOAD & INSTALL WHISPER TINY", main)
         self.assertNotIn("DOWNLOAD & INSTALL WAKE WORD", main)
-
     def test_deadshot_kws_is_generated_from_pinned_bpe_and_runtime_uses_verified_file(self):
         catalog = self.read_app("java/com/deadshot/ai/core/audio/AudioModelPackCatalog.kt")
         installer = self.read_app("java/com/deadshot/ai/core/audio/AudioModelPackInstaller.kt")
@@ -94,19 +97,26 @@ class AudioRuntimeContractTests(unittest.TestCase):
 
     def test_shared_audio_routes_transcripts_and_sound_events_to_master_brain(self):
         factory = self.read_app("java/com/deadshot/ai/core/audio/DeadshotAudioSessionFactory.kt")
+        application = self.read_app("java/com/deadshot/ai/DeadshotApplication.kt")
+        container = self.read_app("java/com/deadshot/ai/di/AppContainer.kt")
         coordinator = self.read_app("java/com/deadshot/ai/core/audio/AudioIntelligenceCoordinator.kt")
         ui_store = self.read_app("java/com/deadshot/ai/core/audio/AudioUiStateStore.kt")
-        self.assertIn("brain.generate(", factory)
-        self.assertIn("ModelRequest(", factory)
-        self.assertIn("DeviceOwnerCommandParser.parseAfterWake", factory)
-        self.assertIn("DataSensitivity.CONFIDENTIAL", factory)
+
+        # The current app injects a transcript callback into the shared audio session.
+        # AppContainer sends normal voice commands through the same command/workflow
+        # executor as Chat; the service does not instantiate a second independent brain.
+        self.assertIn("onTranscript = { transcription ->", container)
+        self.assertIn("commandDrivenWorkflowExecutor.handle(", container)
+        self.assertIn("ownerAssistantCommandRouter.handle(", container)
+        self.assertIn("AudioIntelligenceServiceBridge.factory = container.audioSessionFactory", application)
         self.assertIn("AudioUiStateStore.transcript", factory)
-        self.assertIn("AudioUiStateStore.environmentalEvent", factory)
+        self.assertIn("AudioUiStateStore.response", factory)
+        self.assertIn("onEnvironmentEvents", factory)
         self.assertIn("awaitingCommand", coordinator)
         self.assertIn("if (!awaitingCommand)", coordinator)
         self.assertIn("consumePendingEvents()", ui_store)
+        self.assertIn("environmentalEvent(text: String)", ui_store)
         self.assertIn("MAX_RETAINED_EVENTS", ui_store)
-
     def test_orb_exposes_distinct_state_profiles(self):
         orb = (ROOT / "app/src/main/java/com/deadshot/ai/DeadshotOrb.kt").read_text(encoding="utf-8")
         tests = (ROOT / "app/src/test/java/com/deadshot/ai/DeadshotOrbMotionTest.kt").read_text(encoding="utf-8")
