@@ -321,6 +321,8 @@ class ChatViewModel(
     val streamingText = mutableStreamingText.asStateFlow()
     private val mutableRetryableInput = MutableStateFlow<String?>(null)
     val retryableInput = mutableRetryableInput.asStateFlow()
+    /** Source message whose private attachments must be cloned for a safe planner retry. */
+    private var retryableAttachmentMessageId: String? = null
     private val mutableFailureNotice = MutableStateFlow<String?>(null)
     val failureNotice = mutableFailureNotice.asStateFlow()
 
@@ -485,10 +487,12 @@ class ChatViewModel(
         }
     }
 
-    /** Re-submit the last failed text-only request as a new, explicit chat turn. */
+    /** Re-submit a safe pre-execution failure as a new chat turn. Attachment blobs are cloned and re-hashed. */
     fun retryLastFailedRequest() {
         val request = mutableRetryableInput.value ?: return
-        if (request.isNotBlank()) send(request, emptyList())
+        if (request.isNotBlank()) {
+            sendInternal(request, emptyList(), retryableAttachmentMessageId)
+        }
     }
 
     /** Stop the active foreground command. Cancellation is reported as cancellation, never success. */
@@ -1116,9 +1120,20 @@ class ChatViewModel(
     fun send(text: String): Boolean = send(text, emptyList())
 
     /** Returns true only when the request Job was admitted and started. */
-    fun send(text: String, attachmentUris: List<Uri>): Boolean {
+    fun send(text: String, attachmentUris: List<Uri>): Boolean =
+        sendInternal(text, attachmentUris, retrySourceMessageId = null)
+
+    /**
+     * Retry turns read from a previously persisted attachment message, never from expired
+     * picker URIs. The new turn receives independent private blobs and metadata.
+     */
+    private fun sendInternal(
+        text: String,
+        attachmentUris: List<Uri>,
+        retrySourceMessageId: String?
+    ): Boolean {
         val input = text.trim()
-        if ((input.isBlank() && attachmentUris.isEmpty()) || busy.value) return false
+        if ((input.isBlank() && attachmentUris.isEmpty() && retrySourceMessageId == null) || busy.value) return false
         if (!recoveryReady.value) {
             val reason = recoveryError.value
             viewModelScope.launch {
@@ -1139,7 +1154,10 @@ class ChatViewModel(
         activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             mutableBusy.value = true
             mutableFailureNotice.value = null
-            if (mutableRetryableInput.value != input) mutableRetryableInput.value = null
+            if (retrySourceMessageId == null) {
+                mutableRetryableInput.value = null
+                retryableAttachmentMessageId = null
+            }
             mutableStreamingText.value = ""
             val streamedResponse = StringBuilder()
             val taskId = UUID.randomUUID().toString()
@@ -1161,7 +1179,11 @@ class ChatViewModel(
                         "Chat attachment storage is not configured."
                     }
                     try {
-                        val importedAttachments = store.importUris(userMessageId, attachmentUris)
+                        val importedAttachments = if (retrySourceMessageId == null) {
+                            store.importUris(userMessageId, attachmentUris)
+                        } else {
+                            store.copyForMessage(retrySourceMessageId, userMessageId)
+                        }
                         for (attachment in importedAttachments) {
                             savedAttachmentNames += attachment.displayName
                             val extension = attachment.displayName.substringAfterLast('.', "").lowercase()
@@ -1439,9 +1461,13 @@ class ChatViewModel(
                     "assistant", answer,
                     if (reply.verified) "verified-local-execution" else "assistant-response"
                 )
-                mutableRetryableInput.value = input.takeIf {
-                    providerPlanningRetryAllowed && attachmentUris.isEmpty() && it.isNotBlank()
-                }
+                mutableRetryableInput.value = if (providerPlanningRetryAllowed) {
+                    input.ifBlank { "সংযুক্ত document-গুলো বিশ্লেষণ করুন।" }
+                } else null
+                retryableAttachmentMessageId = if (
+                    providerPlanningRetryAllowed &&
+                    (attachmentUris.isNotEmpty() || retrySourceMessageId != null)
+                ) userMessageId else null
                 speakIfVoiceEnabled(answer)
                 mutableStreamingText.value = ""
                 if (reply.verified) {
@@ -1462,6 +1488,7 @@ class ChatViewModel(
                 // Do not offer a blind retry unless the workflow executor explicitly marked
                 // a pre-execution provider failure as safe.
                 mutableRetryableInput.value = null
+                retryableAttachmentMessageId = null
                 // Preserve an actionable, non-secret diagnostic instead of attributing every
                 // provider, network, model, and persistence failure to storage/permission.
                 val diagnostic = failure.message
@@ -3530,7 +3557,7 @@ private fun ChatScreen(
                 horizontalArrangement = Arrangement.End
             ) {
                 Text(
-                    "শেষ text request ব্যর্থ হয়েছে",
+                    "শেষ অনুরোধটি নিরাপদে পুনরায় পাঠানো যায়",
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error
