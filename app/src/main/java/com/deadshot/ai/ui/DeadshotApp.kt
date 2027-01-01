@@ -2135,6 +2135,7 @@ private fun SystemDashboardScreen(
     Column(
         modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .testTag("system-dashboard-scroll")
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

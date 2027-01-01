@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.deadshot.ai.ui.MotionTestOverrides
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
@@ -35,8 +36,9 @@ class NavigationAccessibilitySmokeTest {
 
     @Before
     fun pauseContinuousProductMotionForDeterministicUiTests() {
-        // Keep the perpetual product frame clock deterministic, but explicitly advance
-        // startup frames after the activity has composed so bounded entrances can finish.
+        // Freeze only the app-owned frame loop and Compose-driven drawer transitions
+        // for instrumentation. Production motion settings are never changed.
+        MotionTestOverrides.deterministic = true
         compose.mainClock.autoAdvance = false
         repeat(75) { compose.mainClock.advanceTimeByFrame() }
     }
@@ -56,7 +58,9 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        compose.onNodeWithText(title, substring = false).assertIsDisplayed()
+        // The typed command remains in Chat while the same title is shown in the
+        // contextual top bar. Use the unique return control, not a duplicate text node.
+        compose.onNodeWithContentDescription("Return to Chat").assertIsDisplayed()
     }
 
     private fun waitForText(text: String) {
@@ -82,7 +86,7 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithContentDescription(description).assertIsDisplayed()
     }
 
-    @Test
+    @Test(timeout = 90_000)
     fun drawerNavigatesBetweenChatHistoryAndSettings() {
         waitForText("Chat")
 
@@ -212,7 +216,11 @@ class NavigationAccessibilitySmokeTest {
         waitForText("SYSTEM DASHBOARD")
         compose.onNodeWithText("SCREEN INTELLIGENCE", substring = false).assertIsDisplayed()
         waitForText("DEVICE DIAGNOSTICS")
+        compose.onNodeWithTag("system-dashboard-scroll")
+            .performScrollToNode(hasText("Available RAM"))
         waitForText("Available RAM")
+        compose.onNodeWithTag("system-dashboard-scroll")
+            .performScrollToNode(hasText("Available internal storage"))
         waitForText("Available internal storage")
         compose.onNodeWithText("Details", substring = false)
             .assertHasClickAction()
