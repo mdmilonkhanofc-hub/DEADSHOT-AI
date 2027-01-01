@@ -4132,6 +4132,9 @@ private fun McpServerSettingsCard(
     onServerId: (String) -> Unit,
     onEndpoint: (String) -> Unit,
     onToken: (String) -> Unit,
+    onOAuthClientId: (String) -> Unit,
+    onOAuthClientMetadataUrl: (String) -> Unit,
+    onAuthorizeOAuth: (Context) -> Unit,
     onApprovedTools: (String) -> Unit,
     onReadOnlyTools: (String) -> Unit,
     onLowRiskTools: (String) -> Unit,
@@ -4167,10 +4170,28 @@ private fun McpServerSettingsCard(
                 value = state.bearerToken,
                 onValueChange = onToken,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Bearer token (optional)") },
+                label = { Text("Static bearer token (optional fallback)") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+            )
+            OutlinedTextField(
+                value = state.oauthClientId,
+                onValueChange = onOAuthClientId,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Pre-registered public OAuth client ID") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = state.oauthClientMetadataUrl,
+                onValueChange = onOAuthClientMetadataUrl,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("OAuth Client ID Metadata URL (optional)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                supportingText = {
+                    Text("When supported by the authorization server, the HTTPS metadata document must register the DEADSHOT AI redirect URI and public authorization-code client.")
+                }
             )
             OutlinedTextField(
                 value = state.approvedToolIds,
@@ -4223,6 +4244,14 @@ private fun McpServerSettingsCard(
                 "Bearer credentials remain in Android Keystore-backed storage. Only exact allowlisted tools are callable; high-risk actions still require payload-bound owner approval.",
                 style = MaterialTheme.typography.labelSmall
             )
+            OutlinedButton(
+                onClick = { onAuthorizeOAuth(androidx.compose.ui.platform.LocalContext.current) },
+                enabled = !state.busy && state.serverId.isNotBlank() && state.endpoint.isNotBlank() &&
+                    state.approvedToolIds.isNotBlank() &&
+                    (state.oauthClientId.isNotBlank() || state.oauthClientMetadataUrl.isNotBlank())
+            ) {
+                Text("Authorize with OAuth 2.1 + PKCE S256")
+            }
             Button(
                 onClick = onSaveAndConnect,
                 enabled = !state.busy && state.serverId.isNotBlank() && state.endpoint.isNotBlank() &&
@@ -4946,6 +4975,9 @@ private fun SettingsScreen(
                 onServerId = mcpVm::setServerId,
                 onEndpoint = mcpVm::setEndpoint,
                 onToken = mcpVm::setBearerToken,
+                onOAuthClientId = mcpVm::setOAuthClientId,
+                onOAuthClientMetadataUrl = mcpVm::setOAuthClientMetadataUrl,
+                onAuthorizeOAuth = mcpVm::authorizeWithOAuth,
                 onApprovedTools = mcpVm::setApprovedToolIds,
                 onReadOnlyTools = mcpVm::setReadOnlyToolIds,
                 onLowRiskTools = mcpVm::setLowRiskToolIds,
