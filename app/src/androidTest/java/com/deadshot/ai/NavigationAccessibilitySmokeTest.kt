@@ -16,9 +16,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.deadshot.ai.ui.MotionTestOverrides
+import com.deadshot.ai.ui.DeadshotTheme
+import com.deadshot.ai.ui.Orb
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
+import com.deadshot.ai.core.audio.AudioUiMode
+import com.deadshot.ai.core.character.AssistantCharacterMode
+import com.deadshot.ai.core.motion.MotionState
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -243,47 +248,31 @@ class NavigationAccessibilitySmokeTest {
         waitForText("Chat")
     }
 
-    private fun waitForOrbAccessibilityLabel() {
-        // Orb semantics are intentionally state-dependent: audio and execution
-        // states replace the idle label. Assert a valid accessible state instead
-        // of assuming every emulator starts in MotionState.IDLE / AudioUiMode.IDLE.
-        val validLabels = listOf(
-            "DEADSHOT শুনছে",
-            "DEADSHOT কথা বলছে",
-            "DEADSHOT voice command প্রক্রিয়া করছে",
-            "Voice system-এ সমস্যা হয়েছে",
-            "DEADSHOT প্রস্তুত",
-            "ইঞ্জিনের কাজ শেষ হয়েছে; যাচাই বাকি",
-            "কাজ স্বাধীনভাবে যাচাই হয়েছে",
-            "কাজে সমস্যা হয়েছে",
-            "কাজ বাতিল হয়েছে",
-            "অনুমতির অপেক্ষায়",
-            "কাজ বিরতিতে",
-            "ফল যাচাই হচ্ছে",
-            "কাজ চলছে",
-            "DEADSHOT প্রস্তুতি নিচ্ছে"
-        )
-        compose.waitUntil(timeoutMillis = 5_000L) {
-            validLabels.any { label ->
-                compose.onAllNodesWithContentDescription(label)
-                    .fetchSemanticsNodes().isNotEmpty()
+    @Test
+    fun orbExposesAccessibleNameWithoutDependingOnPersistedChatHistory() {
+        // Chat intentionally hides its welcome Orb after the first message. Render
+        // the production Orb in isolation so earlier persistent-chat UI tests cannot
+        // make this accessibility assertion order-dependent.
+        compose.setContent {
+            DeadshotTheme {
+                Orb(
+                    state = MotionState.IDLE,
+                    audioMode = AudioUiMode.IDLE,
+                    characterMode = AssistantCharacterMode.NORMAL
+                )
             }
         }
-        val visibleLabel = validLabels.first { label ->
-            compose.onAllNodesWithContentDescription(label)
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithContentDescription(visibleLabel).assertIsDisplayed()
+        compose.onNodeWithContentDescription("DEADSHOT প্রস্তুত").assertIsDisplayed()
     }
 
     @Test(timeout = 45_000)
-    fun homeOrbAndNavigationControlExposeAccessibleNames() {
-        waitForOrbAccessibilityLabel()
+    fun navigationAndVoiceControlsExposeAccessibleNames() {
+        // This integration test also runs when earlier tests have populated Chat.
+        waitForText("Chat")
         compose.onNodeWithContentDescription("Open navigation")
             .assertIsDisplayed()
             .assertHasClickAction()
         // The toggle's accessible name reflects the persisted owner preference.
-        // Verify the currently exposed state instead of assuming a fresh OFF state.
         waitForAccessibleControl("Turn voice mode on", "Turn voice mode off")
         waitForContentDescription("Send message")
     }

@@ -5376,7 +5376,9 @@ private fun ProviderCard(
 }
 
 @Composable
-private fun Orb(
+/** Shared orb surface; internal visibility allows isolated accessibility instrumentation. */
+@Composable
+internal fun Orb(
     state: MotionState,
     audioMode: AudioUiMode = AudioUiMode.IDLE,
     characterMode: AssistantCharacterMode = AssistantCharacterMode.NORMAL
