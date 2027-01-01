@@ -20,6 +20,7 @@ internal data class McpOAuthDiscovery(
     val issuer: String,
     val authorizationEndpoint: String,
     val tokenEndpoint: String,
+    val revocationEndpoint: String?,
     val scopes: List<String>,
     val clientIdMetadataDocumentSupported: Boolean,
     val authorizationResponseIssuerSupported: Boolean
@@ -79,12 +80,16 @@ internal class McpOAuthDiscoveryClient {
         val scopes = if (challenge.scopes.isNotEmpty()) challenge.scopes
         else resourceMetadata.optJSONArray("scopes_supported")?.toStringList().orEmpty()
 
+        val revocationEndpoint = serverMetadata.optString("revocation_endpoint")
+            .takeIf { it.isNotBlank() }
+            ?.also { validatePublicHttpsUrl(it, allowQuery = true) }
         McpOAuthDiscovery(
             resource = resource,
             resourceMetadataUrl = metadataUrl,
             issuer = issuer,
             authorizationEndpoint = authorizationEndpoint,
             tokenEndpoint = tokenEndpoint,
+            revocationEndpoint = revocationEndpoint,
             scopes = scopes.distinct().filter { it.matches(SCOPE_PATTERN) },
             clientIdMetadataDocumentSupported = serverMetadata.optBoolean("client_id_metadata_document_supported", false),
             authorizationResponseIssuerSupported = serverMetadata.optBoolean("authorization_response_iss_parameter_supported", false)
