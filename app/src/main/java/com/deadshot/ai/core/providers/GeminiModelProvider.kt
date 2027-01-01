@@ -33,6 +33,121 @@ private data class ProviderCompletion(
     val outputTokens: Long? = null
 )
 
+/**
+ * Validates the Interactions API SSE lifecycle. A clean socket EOF is not a successful
+ * response: only interaction.completed commits the accumulated text as a complete turn.
+ */
+internal class GeminiStreamState(
+    private val maximumTextChars: Long
+) {
+    private val accumulated = StringBuilder()
+    var inputTokens: Long? = null
+        private set
+    var outputTokens: Long? = null
+        private set
+    var completed: Boolean = false
+        private set
+    val text: String get() = accumulated.toString()
+
+    fun accept(json: JSONObject, httpStatus: Int?): String? {
+        val eventType = json.optString("event_type")
+        if (completed && eventType != "interaction.completed") {
+            throw ProviderRequestException(
+                ProviderFailureType.INVALID_RESPONSE, httpStatus,
+                "Gemini emitted data after interaction completion."
+            )
+        }
+        extractTokenCount(json, INPUT_TOKEN_FIELDS)?.let { inputTokens = it }
+        extractTokenCount(json, OUTPUT_TOKEN_FIELDS)?.let { outputTokens = it }
+
+        when (eventType) {
+            "error" -> {
+                val message = json.optJSONObject("error")
+                    ?.optString("message")
+                    ?.takeIf { it.isNotBlank() && it != "null" }
+                    ?.take(240)
+                    ?: "Gemini Interactions stream returned an error event."
+                throw ProviderRequestException(
+                    ProviderFailureType.INVALID_RESPONSE, httpStatus, message
+                )
+            }
+            "interaction.status_update" -> {
+                val status = json.optString("status").lowercase()
+                if (status in TERMINAL_FAILURE_STATUSES) {
+                    throw ProviderRequestException(
+                        ProviderFailureType.INVALID_RESPONSE,
+                        httpStatus,
+                        "Gemini interaction ended with status $status."
+                    )
+                }
+            }
+            "step.delta" -> {
+                val delta = json.optJSONObject("delta") ?: return null
+                if (delta.optString("type") != "text") return null
+                val chunk = delta.optString("text").takeIf { it != "null" }.orEmpty()
+                if (chunk.isBlank()) return null
+                if (accumulated.length.toLong() + chunk.length > maximumTextChars) {
+                    throw ProviderRequestException(
+                        ProviderFailureType.INVALID_RESPONSE,
+                        httpStatus,
+                        "Gemini response exceeded the current Android heap budget."
+                    )
+                }
+                accumulated.append(chunk)
+                return chunk
+            }
+            "interaction.completed" -> {
+                if (completed) {
+                    throw ProviderRequestException(
+                        ProviderFailureType.INVALID_RESPONSE, httpStatus,
+                        "Gemini emitted duplicate interaction completion events."
+                    )
+                }
+                if (json.optJSONObject("interaction") == null) {
+                    throw ProviderRequestException(
+                        ProviderFailureType.INVALID_RESPONSE, httpStatus,
+                        "Gemini completion event did not include its interaction."
+                    )
+                }
+                completed = true
+            }
+        }
+        return null
+    }
+
+    fun requireCompleted(httpStatus: Int?) {
+        if (!completed) {
+            throw ProviderRequestException(
+                ProviderFailureType.INVALID_RESPONSE, httpStatus,
+                "Gemini stream ended before interaction.completed; partial output was discarded."
+            )
+        }
+    }
+
+    private fun extractTokenCount(json: JSONObject, fields: List<String>): Long? {
+        val usage = json.optJSONObject("usage")
+            ?: json.optJSONObject("usage_metadata")
+            ?: json.optJSONObject("usageMetadata")
+            ?: json.optJSONObject("interaction")?.optJSONObject("usage")
+            ?: json
+        for (field in fields) {
+            val value = usage.optLong(field, -1L)
+            if (value >= 0L) return value
+        }
+        return null
+    }
+
+    private companion object {
+        val INPUT_TOKEN_FIELDS = listOf(
+            "total_input_tokens", "input_tokens", "prompt_tokens", "promptTokenCount"
+        )
+        val OUTPUT_TOKEN_FIELDS = listOf(
+            "total_output_tokens", "output_tokens", "completion_tokens", "candidatesTokenCount"
+        )
+        val TERMINAL_FAILURE_STATUSES = setOf("failed", "cancelled", "incomplete")
+    }
+}
+
 class GeminiModelProvider(
     override val id: String,
     private val apiKey: suspend () -> String?,
@@ -199,10 +314,9 @@ class GeminiModelProvider(
         connection: HttpURLConnection,
         onText: suspend (String) -> Unit
     ): ProviderCompletion {
-        val maxResponseChars = ProviderResponseMemoryBudget.maximumBufferedResponseBytes() / 2L
-        val accumulated = StringBuilder()
-        var inputTokens: Long? = null
-        var outputTokens: Long? = null
+        val state = GeminiStreamState(
+            maximumTextChars = ProviderResponseMemoryBudget.maximumBufferedResponseBytes() / 2L
+        )
         BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
             while (true) {
                 val line = reader.readLine() ?: break
@@ -211,30 +325,22 @@ class GeminiModelProvider(
                 if (data.isBlank() || data == "[DONE]") continue
                 val json = try {
                     JSONObject(data)
-                } catch (failure: Exception) {
+                } catch (_: Exception) {
                     throw ProviderRequestException(
                         ProviderFailureType.INVALID_RESPONSE, connection.responseCode,
                         "Gemini interaction stream contained invalid JSON."
                     )
                 }
-                extractTokenCount(json, INPUT_TOKEN_FIELDS)?.let { inputTokens = it }
-                extractTokenCount(json, OUTPUT_TOKEN_FIELDS)?.let { outputTokens = it }
-                if (json.optString("event_type") != "step.delta") continue
-                val delta = json.optJSONObject("delta") ?: continue
-                if (delta.optString("type") != "text") continue
-                val chunk = delta.optString("text")
-                if (chunk.isBlank()) continue
-                if (accumulated.length.toLong() + chunk.length > maxResponseChars) {
-                    throw ProviderRequestException(
-                        ProviderFailureType.INVALID_RESPONSE, connection.responseCode,
-                        "Gemini response exceeded the current Android heap budget."
-                    )
-                }
-                accumulated.append(chunk)
-                onText(chunk)
+                val chunk = state.accept(json, connection.responseCode)
+                if (!chunk.isNullOrEmpty()) onText(chunk)
             }
         }
-        return ProviderCompletion(accumulated.toString(), inputTokens, outputTokens)
+        state.requireCompleted(connection.responseCode)
+        return ProviderCompletion(
+            text = state.text,
+            inputTokens = state.inputTokens,
+            outputTokens = state.outputTokens
+        )
     }
 
     private fun extractTokenCount(json: JSONObject, fieldNames: List<String>): Long? {
