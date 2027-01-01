@@ -129,6 +129,7 @@ import com.deadshot.ai.core.providers.GroqAvailableModel
 import com.deadshot.ai.core.providers.GeminiAvailableModel
 import com.deadshot.ai.core.providers.GeminiFreeTierModelPolicy
 import com.deadshot.ai.core.providers.GeminiModelCatalogClient
+import com.deadshot.ai.core.providers.GeminiModelCatalogStore
 import com.deadshot.ai.core.providers.GroqFreeTierModelPolicy
 import com.deadshot.ai.core.brain.ProviderHealthSnapshot
 import com.deadshot.ai.core.brain.BrainGroup
@@ -1557,6 +1558,7 @@ class ProviderSettingsViewModel(
 ) : ViewModel() {
     private val appContext = context.applicationContext
     private val geminiCatalogClient = GeminiModelCatalogClient()
+    private val geminiCatalogStore = GeminiModelCatalogStore(appContext)
 
     val catalog = UnifiedProviderConfiguration.GEMINI_SLOTS.map { slot ->
         ProviderEntry(slot.id, slot.label, slot.purpose)
@@ -1570,10 +1572,21 @@ class ProviderSettingsViewModel(
     private val mutableState = MutableStateFlow(
         ProviderUiState(
             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+            geminiModelsBySlot = restoredGeminiCatalogs(),
             providerHealth = modelRouter.providerHealthSnapshots()
         )
     )
     val state = mutableState.asStateFlow()
+
+    private fun restoredGeminiCatalogs(): Map<String, List<GeminiAvailableModel>> =
+        UnifiedProviderConfiguration.GEMINI_SLOTS.mapNotNull { slot ->
+            val cached = geminiCatalogStore.load(slot.id)
+            if (unifiedProviderConfiguration.hasDiscoveredModel(slot.id) && cached.isNotEmpty()) {
+                slot.id to cached
+            } else {
+                null
+            }
+        }.toMap()
     init {
         // Exact online credential contract: five Gemini slots and one Groq slot.
         unifiedProviderConfiguration.allSnapshots()
@@ -1590,6 +1603,7 @@ class ProviderSettingsViewModel(
                         mutableState.value = mutableState.value.copy(
                             saved = ids,
                             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+                            geminiModelsBySlot = restoredGeminiCatalogs(),
                             providerHealth = modelRouter.providerHealthSnapshots()
                         )
                     }
@@ -1626,6 +1640,9 @@ class ProviderSettingsViewModel(
                     vault.put(id, key)
                     // A replacement key invalidates the previous catalogue/model verification.
                     unifiedProviderConfiguration.clearModelId(id)
+                    if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
+                        geminiCatalogStore.clear(id)
+                    }
                 }
                     .onSuccess {
                         modelRouter.resetProviderSlotHealth(id)
@@ -1771,6 +1788,7 @@ class ProviderSettingsViewModel(
                 val chosen = GeminiFreeTierModelPolicy.choose(discovered, previous)
                     ?: error("এই slot-এর জন্য অনুমোদিত Free Tier model নির্বাচন করা যায়নি।")
                 unifiedProviderConfiguration.setModelId(id, chosen.id)
+                geminiCatalogStore.save(id, discovered)
                 mutableState.value = mutableState.value.copy(
                     geminiModelsBySlot = mutableState.value.geminiModelsBySlot + (id to discovered),
                     unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
@@ -1781,6 +1799,7 @@ class ProviderSettingsViewModel(
                 throw cancelled
             } catch (failure: Exception) {
                 unifiedProviderConfiguration.clearModelId(id)
+                geminiCatalogStore.clear(id)
                 modelRouter.resetProviderSlotHealth(id)
                 mutableState.value = mutableState.value.copy(
                     geminiModelsBySlot = mutableState.value.geminiModelsBySlot - id,

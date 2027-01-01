@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.deadshot.ai.core.providers.UnifiedProviderConfiguration
+import com.deadshot.ai.core.providers.GeminiAvailableModel
+import com.deadshot.ai.core.providers.GeminiFreeTierModelPolicy
+import com.deadshot.ai.core.providers.GeminiModelCatalogStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -54,4 +57,37 @@ class GeminiModelConfigurationInstrumentedTest {
                 .commit()
         }
     }
+    @Test
+    fun discoveredGeminiCatalogueSurvivesViewModelProcessRecreationAndCanBeCleared() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val slotId = "gemini-slot-03"
+        val store = GeminiModelCatalogStore(context)
+        val expected = listOf(
+            GeminiAvailableModel(
+                id = GeminiFreeTierModelPolicy.FLASH_35_LITE,
+                displayName = "Gemini Flash Lite 3.5",
+                inputTokenLimit = 65_536L,
+                outputTokenLimit = 8_192L,
+                supportedMethods = setOf("generateContent")
+            ),
+            GeminiAvailableModel(
+                id = GeminiFreeTierModelPolicy.FLASH_31_LITE,
+                displayName = "Gemini Flash Lite 3.1",
+                inputTokenLimit = 32_768L,
+                outputTokenLimit = 8_192L,
+                supportedMethods = setOf("generateContent")
+            )
+        )
+        try {
+            store.clear(slotId)
+            store.save(slotId, expected)
+            // A new store instance models a fresh ProviderSettingsViewModel/process.
+            assertEquals(expected, GeminiModelCatalogStore(context).load(slotId))
+            store.clear(slotId)
+            assertEquals(emptyList<GeminiAvailableModel>(), store.load(slotId))
+        } finally {
+            store.clear(slotId)
+        }
+    }
+
 }
