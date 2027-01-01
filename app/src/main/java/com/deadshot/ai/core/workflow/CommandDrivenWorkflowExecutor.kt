@@ -5,6 +5,7 @@ import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelMedia
 import com.deadshot.ai.core.brain.BrainGroup
+import com.deadshot.ai.core.brain.ProviderGroupClassifier
 import com.deadshot.ai.core.brain.ProviderPurpose
 import com.deadshot.ai.core.brain.ProviderWorkItem
 import com.deadshot.ai.core.brain.ParallelTaskStatus
@@ -347,6 +348,7 @@ class CommandDrivenWorkflowExecutor(
             prompt = prompt,
             sensitivity = sensitivity,
             providerMode = ProviderMode.AUTO,
+            group = ProviderGroupClassifier.classifyOwnerRequest(localDataset.plannerSafeCommand, media.isNotEmpty()),
             media = media
         )
         val generatedResult = if (onStream == null) {
