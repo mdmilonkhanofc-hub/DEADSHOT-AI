@@ -105,6 +105,16 @@ class MasterBrainStreamingTest {
         assertEquals(19L, response.inputTokens)
         assertEquals(7L, response.outputTokens)
         assertEquals(listOf(pending), response.pendingApprovals)
+
+        val chatResult = brain.respond(
+            prompt = "Prepare a video draft",
+            sensitivity = DataSensitivity.PUBLIC
+        )
+        assertTrue(chatResult.usedModel)
+        assertTrue(chatResult.correlationId?.isNotBlank() == true)
+        assertEquals(19L, chatResult.inputTokens)
+        assertEquals(7L, chatResult.outputTokens)
+        assertEquals(listOf(pending), chatResult.pendingApprovals)
     }
 
     @Test fun geminiRateLimitSkipsSiblingKeysButCanUseGroq() = runBlocking {
