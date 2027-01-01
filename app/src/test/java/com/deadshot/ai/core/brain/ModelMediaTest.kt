@@ -25,6 +25,58 @@ class ModelMediaTest {
     }
 
     @Test
+    fun fileBackedMediaKeepsTheSourceOnDiskWithoutAnInlineByteArray() {
+        val file = java.io.File.createTempFile("deadshot-media-", ".blob")
+        try {
+            val sha256 = "a".repeat(64)
+            val media = ModelMedia.fromPrivateFile(
+                mimeType = "video/mp4",
+                file = file,
+                sizeBytes = 5_000_000_000L,
+                sha256 = sha256,
+                displayName = "large-video.mp4"
+            )
+
+            assertEquals("video", media.interactionType)
+            assertEquals(5_000_000_000L, media.sizeBytes)
+            assertEquals(0, media.bytes.size)
+            assertEquals(file, media.sourceFile)
+            assertEquals(sha256, media.sourceSha256)
+            assertEquals("large-video.mp4", media.displayName)
+            assertEquals(true, media.isFileBacked)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun rejectsInvalidFileBackedMediaMetadata() {
+        val file = java.io.File.createTempFile("deadshot-media-", ".blob")
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                ModelMedia.fromPrivateFile(
+                    mimeType = "application/pdf",
+                    file = file,
+                    sizeBytes = 0L,
+                    sha256 = "a".repeat(64),
+                    displayName = "empty.pdf"
+                )
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                ModelMedia.fromPrivateFile(
+                    mimeType = "application/pdf",
+                    file = file,
+                    sizeBytes = 10L,
+                    sha256 = "not-a-sha",
+                    displayName = "unsafe.pdf"
+                )
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun rejectsUnknownMediaTypesBeforeProviderRouting() {
         assertThrows(IllegalArgumentException::class.java) {
             ModelMedia("application/x-unknown", byteArrayOf(1))
