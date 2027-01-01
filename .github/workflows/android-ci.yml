@@ -359,4 +359,4 @@ jobs:
     with:
       download-artifact: deadshot-dependency-sbom
       scan-args: |-
-        --sbom=build/reports/cyclonedx/bom.json
+        --sbom=bom.json
