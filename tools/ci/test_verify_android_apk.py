@@ -22,6 +22,16 @@ class VerifyAndroidApkTest(unittest.TestCase):
         with self.assertRaises(ApkValidationError):
             validate_apk_entries(entries, "arm64-v8a")
 
+    def test_rejects_non_native_payload_under_secondary_abi(self):
+        entries = self.valid_entries() + ["lib/x86_64/model.dat"]
+        with self.assertRaises(ApkValidationError):
+            validate_apk_entries(entries, "arm64-v8a")
+
+    def test_rejects_non_so_payload_under_expected_abi_directory(self):
+        entries = self.valid_entries() + ["lib/arm64-v8a/metadata.json"]
+        with self.assertRaises(ApkValidationError):
+            validate_apk_entries(entries, "arm64-v8a")
+
     def test_rejects_desktop_runtime_binary(self):
         entries = self.valid_entries() + ["assets/native/libhelper.dll"]
         with self.assertRaises(ApkValidationError):
