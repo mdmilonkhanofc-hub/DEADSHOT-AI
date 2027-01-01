@@ -51,6 +51,8 @@ import com.deadshot.ai.core.agent.EncryptedPersonalAgentMemoryStore
 import com.deadshot.ai.core.agent.EncryptedPersonalAgentBoardroomStore
 import com.deadshot.ai.core.agent.OwnerAssistantCommandRouter
 import com.deadshot.ai.core.brain.ModelRouter
+import com.deadshot.ai.core.brain.ProviderRuntimeMetrics
+import com.deadshot.ai.core.brain.ProviderRuntimeMetricsStore
 import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
@@ -257,10 +259,18 @@ class AppContainer(context: Context) {
         apiKey = { apiKeyVault.getForAdapter(UnifiedProviderConfiguration.GROQ_ID) },
         configuration = unifiedProviderConfiguration
     )
+    // Persist aggregate health/cooldown telemetry across process restarts. No prompts,
+    // model output, credentials or user content are stored in this metrics record.
+    val providerRuntimeMetricsStore = ProviderRuntimeMetricsStore(context.applicationContext)
+    val providerRuntimeMetrics = ProviderRuntimeMetrics(
+        persistSnapshot = providerRuntimeMetricsStore::save,
+        initialSnapshots = providerRuntimeMetricsStore.load()
+    )
     // Online inference is restricted to the five Gemini slots and one Groq slot.
     // A legacy OpenRouter key may remain encrypted for migration, but it is not routable.
     val modelRouter = ModelRouter(
-        geminiProviders + listOf(groqProvider, localLlamaProvider)
+        geminiProviders + listOf(groqProvider, localLlamaProvider),
+        performanceMetrics = providerRuntimeMetrics
     )
     val parallelProviderCoordinator = ParallelProviderCoordinator(
         modelRouter,
