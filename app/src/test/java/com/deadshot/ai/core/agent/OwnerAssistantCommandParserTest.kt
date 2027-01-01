@@ -102,4 +102,20 @@ class OwnerAssistantCommandParserTest {
             )
         )
     }
+
+    @Test
+    fun fullBoardMeetingDefaultsToMixedAndUsesAllSixSeats() {
+        val full = OwnerAssistantCommandParser.parse("Full Board Meeting ডাকো", profiles)
+            as OwnerAssistantCommand.ConveneBoard
+        assertEquals(AgentBoardroomMode.MIXED, full.requestedMode)
+        assertEquals(6, AgentBoardroomRosterPolicy.defaultParticipantIds(AgentBoardroomMode.MIXED, profiles).size)
+    }
+
+    @Test
+    fun parsesDismissActiveAgentCommand() {
+        assertTrue(OwnerAssistantCommandParser.parse("Dismiss Active Agent", profiles) is
+            OwnerAssistantCommand.DismissActiveAgent)
+        assertTrue(OwnerAssistantCommandParser.parse("এজেন্টকে বিদায় দাও", profiles) is
+            OwnerAssistantCommand.DismissActiveAgent)
+    }
 }
