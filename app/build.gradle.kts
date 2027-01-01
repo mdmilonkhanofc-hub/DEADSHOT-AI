@@ -9,6 +9,12 @@ import org.gradle.api.tasks.TaskAction
 import java.io.File
 import java.util.Locale
 
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
+}
+
 /**
  * Removes non-Android runtime resources from the fully merged dependency/app asset tree.
  * This runs before APK/AAB packaging, unlike packaging.resources.excludes which only
@@ -82,11 +88,6 @@ abstract class StripDesktopRuntimeAssetsTask : DefaultTask() {
     }
 }
 
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.devtools.ksp")
-}
 
 val releaseKeystorePath = providers.environmentVariable("DEADSHOT_RELEASE_KEYSTORE_FILE").orNull
 val releaseStorePassword = providers.environmentVariable("DEADSHOT_RELEASE_STORE_PASSWORD").orNull
