@@ -154,7 +154,13 @@ class OwnerAssistantCommandRouter(
     ): OwnerAssistantCommandReply? {
         val profiles = directory.allAgents()
         return when (val command = OwnerAssistantCommandParser.parse(input, profiles)) {
-            null -> null
+            null -> {
+                // A summoned Agent owns the active private conversation until dismissed
+                // or another explicit command changes the active route.
+                val activeId = conversations.activeAgentId.value
+                if (activeId == null) null
+                else talkToAgent(OwnerAssistantCommand.TalkToAgent(activeId, input), speakAgentReplies)
+            }
             OwnerAssistantCommand.ListAgents ->
                 OwnerAssistantCommandReply(renderRoster(profiles), "agent-roster")
             OwnerAssistantCommand.DismissActiveAgent -> {
