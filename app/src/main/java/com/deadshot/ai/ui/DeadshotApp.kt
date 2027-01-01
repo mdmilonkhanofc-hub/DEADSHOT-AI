@@ -1399,9 +1399,10 @@ class ChatViewModel(
                 motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.ACTION_STARTED))
                 val reply = execution.handle(effectiveInput, connectivity.value)
                 val attachmentsRequireModel = attachmentUris.isNotEmpty() && !reply.verified
+                var providerPlanningRetryAllowed = false
                 val answer = if (reply.requiresModel || attachmentsRequireModel) {
                     val screenContext = LiveScreenShareSession.assistantContext()
-                    commandExecutor.handle(
+                    val commandResponse = commandExecutor.handle(
                         ownerCommand = effectiveInput,
                         screenContext = screenContext,
                         sensitivity = DataSensitivity.PERSONAL,
@@ -1417,13 +1418,17 @@ class ChatViewModel(
                                 mutableStreamingText.value = streamedResponse.toString()
                             }
                         }
-                    ).text
+                    )
+                    providerPlanningRetryAllowed = commandResponse.retryable
+                    commandResponse.text
                 } else reply.text
                 chats.add(
                     "assistant", answer,
                     if (reply.verified) "verified-local-execution" else "assistant-response"
                 )
-                mutableRetryableInput.value = null
+                mutableRetryableInput.value = input.takeIf {
+                    providerPlanningRetryAllowed && attachmentUris.isEmpty() && it.isNotBlank()
+                }
                 speakIfVoiceEnabled(answer)
                 mutableStreamingText.value = ""
                 if (reply.verified) {
@@ -1440,9 +1445,10 @@ class ChatViewModel(
                     )
                 }
             } catch (failure: Exception) {
-                mutableRetryableInput.value = input.takeIf {
-                    attachmentUris.isEmpty() && it.isNotBlank()
-                }
+                // Exceptions raised after planning may follow partial external side effects.
+                // Do not offer a blind retry unless the workflow executor explicitly marked
+                // a pre-execution provider failure as safe.
+                mutableRetryableInput.value = null
                 // Preserve an actionable, non-secret diagnostic instead of attributing every
                 // provider, network, model, and persistence failure to storage/permission.
                 val diagnostic = failure.message
