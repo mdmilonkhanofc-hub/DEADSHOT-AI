@@ -1,10 +1,14 @@
 package com.deadshot.ai
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.content.Context
+import android.content.ContextWrapper
+import java.io.File
 import androidx.test.platform.app.InstrumentationRegistry
 import com.deadshot.ai.core.mcp.McpCredentialId
 import com.deadshot.ai.core.mcp.McpServerConfiguration
 import com.deadshot.ai.core.mcp.McpServerConfigurationPersistence
+import com.deadshot.ai.core.mcp.EncryptedMcpServerConfigurationStore
 import com.deadshot.ai.core.mcp.McpServerManager
 import com.deadshot.ai.core.mcp.McpServerRegistry
 import com.deadshot.ai.core.mcp.McpSecretProvider
@@ -12,12 +16,45 @@ import com.deadshot.ai.core.mcp.McpToolGateway
 import com.deadshot.ai.core.security.ApiKeyVault
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class McpServerManagerInstrumentedTest {
+    @Test
+    fun encryptedMcpConfigurationRoundTripsPersonalDataConsent() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val isolatedFilesDir = File(context.cacheDir, "mcp-config-" + System.nanoTime())
+        check(isolatedFilesDir.mkdirs())
+        val isolatedContext = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): File = isolatedFilesDir
+        }
+
+        try {
+            val persistence = EncryptedMcpServerConfigurationStore(isolatedContext)
+            val configuration = McpServerConfiguration(
+                serverId = "mcp-private-roundtrip",
+                endpoint = "https://example.com/mcp",
+                approvedToolIds = setOf("read"),
+                ownerApprovedAtEpochMs = System.currentTimeMillis(),
+                enabled = true,
+                readOnlyToolIds = setOf("read"),
+                allowPersonalData = false
+            )
+
+            persistence.save(listOf(configuration))
+            val restored = persistence.load().single()
+
+            assertEquals(configuration, restored)
+            assertFalse(restored.allowPersonalData)
+        } finally {
+            isolatedFilesDir.deleteRecursively()
+        }
+    }
+
     @Test
     fun personalDataSharingSettingPersistsTheOwnersExplicitChoice() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
