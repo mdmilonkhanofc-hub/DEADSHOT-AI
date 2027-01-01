@@ -78,6 +78,23 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithContentDescription(description).assertIsDisplayed()
     }
 
+    private fun waitForAccessibleControl(vararg descriptions: String) {
+        require(descriptions.isNotEmpty()) { "At least one accessible label is required." }
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            descriptions.any { description ->
+                compose.onAllNodesWithContentDescription(description)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        val visibleDescription = descriptions.first { description ->
+            compose.onAllNodesWithContentDescription(description)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription(visibleDescription)
+            .assertIsDisplayed()
+            .assertHasClickAction()
+    }
+
     @Test(timeout = 90_000)
     fun drawerNavigatesBetweenChatHistoryAndSettings() {
         waitForText("Chat")
@@ -265,8 +282,9 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithContentDescription("Open navigation")
             .assertIsDisplayed()
             .assertHasClickAction()
-        waitForContentDescription("Turn voice mode on")
-        compose.onNodeWithContentDescription("Turn voice mode on").assertHasClickAction()
+        // The toggle's accessible name reflects the persisted owner preference.
+        // Verify the currently exposed state instead of assuming a fresh OFF state.
+        waitForAccessibleControl("Turn voice mode on", "Turn voice mode off")
         waitForContentDescription("Send message")
     }
 }
