@@ -36,17 +36,17 @@ class NavigationAccessibilitySmokeTest {
 
     @Before
     fun pauseContinuousProductMotionForDeterministicUiTests() {
-        // Freeze only the app-owned frame loop and Compose-driven drawer transitions
-        // for instrumentation. Production motion settings are never changed.
+        // Stop the app-owned perpetual frame loop and make drawer transitions
+        // instantaneous, while leaving Compose's test clock advancing normally.
+        // Scroll semantics and finite MotionEntrance effects must be allowed to settle.
         MotionTestOverrides.deterministic = true
-        compose.mainClock.autoAdvance = false
-        repeat(75) { compose.mainClock.advanceTimeByFrame() }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
     }
 
     private fun settleMotionTransitions() {
-        // Step the frame clock rather than jumping the clock once. A destination's
-        // LaunchedEffect may only subscribe to its first frame after the click recomposes.
-        repeat(90) { compose.mainClock.advanceTimeByFrame() }
+        // Compose auto-advances finite entrance and scroll animations. Drawer motion
+        // is already zero-scaled by MotionTestOverrides in instrumentation.
     }
 
     private fun openWorkspace(title: String) {
@@ -65,7 +65,6 @@ class NavigationAccessibilitySmokeTest {
 
     private fun waitForText(text: String) {
         compose.waitUntil(timeoutMillis = 5_000L) {
-            compose.mainClock.advanceTimeByFrame()
             compose.onAllNodesWithText(text, substring = false).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onAllNodesWithText(text, substring = false)[0].assertIsDisplayed()
@@ -115,7 +114,7 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithText("GitHub personal access token").assertIsDisplayed()
     }
 
-    @Test
+    @Test(timeout = 90_000)
     fun browserAndDocumentStudioAreContextualSurfacesWithBackNavigation() {
         openWorkspace("Browser")
         waitForText("HTTPS address")
@@ -135,7 +134,7 @@ class NavigationAccessibilitySmokeTest {
         waitForText("Chat")
     }
 
-    @Test
+    @Test(timeout = 90_000)
     fun creatorStudioOpensSavedTimelineBrowserAndReturnsToChat() {
         openWorkspace("Creator Studio")
         waitForText("CREATOR STUDIO")
@@ -234,7 +233,7 @@ class NavigationAccessibilitySmokeTest {
         waitForText("Chat")
     }
 
-    @Test
+    @Test(timeout = 45_000)
     fun homeOrbAndNavigationControlExposeAccessibleNames() {
         waitForContentDescription("DEADSHOT প্রস্তুত")
         compose.onNodeWithContentDescription("Open navigation")

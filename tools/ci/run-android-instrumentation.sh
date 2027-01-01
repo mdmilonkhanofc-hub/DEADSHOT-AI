@@ -21,6 +21,10 @@ capture_diagnostics() {
     APP_PID="$(adb shell pidof com.deadshot.ai 2>/dev/null | tr -d '\r')"
     if [ -n "$APP_PID" ]; then
       adb shell kill -3 "$APP_PID" 2>/dev/null || true
+      # SIGQUIT thread dumps are asynchronous; keep logcat alive until ART writes it.
+      sleep 3
+      adb shell dumpsys meminfo "$APP_PID" > "$DIAG_DIR/meminfo.txt" 2>&1
+      adb shell ps -T -p "$APP_PID" > "$DIAG_DIR/threads.txt" 2>&1
     fi
   fi
   kill "$LOGCAT_PID" >/dev/null 2>&1 || true
