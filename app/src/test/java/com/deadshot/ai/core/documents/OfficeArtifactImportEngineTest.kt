@@ -146,6 +146,39 @@ class OfficeArtifactImportEngineTest {
         }
     }
 
+    @Test fun rejectsOfficeArchiveExpansionWhenLiveStorageReserveLeavesNoHeadroom() {
+        val root = createTempDirectory()
+        val archive = File(root, "low-storage.docx")
+        try {
+            ZipOutputStream(FileOutputStream(archive)).use { zip ->
+                zip.putNextEntry(ZipEntry("word/document.xml"))
+                zip.write(
+                    """<w:document xmlns:w="urn:test"><w:body><w:p><w:r><w:t>Insufficient storage</w:t></w:r></w:p></w:body></w:document>"""
+                        .toByteArray(Charsets.UTF_8)
+                )
+                zip.closeEntry()
+            }
+
+            val failure = assertThrows(IllegalArgumentException::class.java) {
+                FileInputStream(archive).use { input ->
+                    OfficeArtifactImportEngine.importStream(
+                        input,
+                        OfficeArtifactFormat.DOCX.mimeType,
+                        "low-storage.docx",
+                        root,
+                        Long.MAX_VALUE
+                    )
+                }
+            }
+            assertTrue(failure.message.orEmpty().contains("safe storage budget"))
+            assertFalse(root.listFiles().orEmpty().any {
+                it.isDirectory && it.name.startsWith("deadshot-office-import-")
+            })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun rejectsZipPathTraversalAndCleansTemporaryFiles() {
         val root = createTempDirectory()
         val archive = File(root, "unsafe.docx")
