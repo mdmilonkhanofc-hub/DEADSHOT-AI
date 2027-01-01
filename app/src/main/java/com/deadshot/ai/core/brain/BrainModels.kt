@@ -238,17 +238,10 @@ data class ModelMedia(
 
         val SUPPORTED_MIME_TYPES = setOf(
             "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif",
-            "audio/wav", "audio/mpeg", "audio/mp3", "audio/x-aac", "audio/flac",
-            "audio/m4a", "audio/mpga", "audio/mp4", "audio/ogg", "audio/pcm", "audio/webm",
-            "video/mp4", "video/mpeg", "video/mpegs", "video/mpg", "video/mov", "video/quicktime", "video/avi",
-            "video/x-flv", "video/webm", "video/wmv", "video/3gpp", "video/mpegps",
-            "application/pdf",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "application/vnd.oasis.opendocument.text",
-            "application/vnd.oasis.opendocument.spreadsheet",
-            "application/vnd.oasis.opendocument.presentation"
+            "audio/wav", "audio/mp3", "audio/aiff", "audio/aac", "audio/ogg", "audio/flac",
+            "video/mp4", "video/mpeg", "video/mov", "video/avi", "video/x-flv",
+            "video/mpg", "video/webm", "video/wmv", "video/3gpp",
+            "application/pdf"
         )
     }
 }
@@ -273,7 +266,9 @@ data class ModelRequest(
     /** Optional host-approved cloud provider host allowlist; empty leaves general chat routing unchanged. */
     val allowedProviderOrigins: Set<String> = emptySet(),
     /** App-private, memory-budgeted multimodal input; providers must opt in per MIME type. */
-    val media: List<ModelMedia> = emptyList()
+    val media: List<ModelMedia> = emptyList(),
+    /** Stable per-logical-request identifier propagated through provider failover and streaming. */
+    val correlationId: String = UUID.randomUUID().toString()
 )
 
 data class PendingSkillApproval(
@@ -292,7 +287,9 @@ data class ModelResponse(
     val pendingApprovals: List<PendingSkillApproval> = emptyList(),
     /** Provider-reported usage only. Null means that the API did not expose this field. */
     val inputTokens: Long? = null,
-    val outputTokens: Long? = null
+    val outputTokens: Long? = null,
+    /** Correlates this provider result to its host-created inference request. */
+    val correlationId: String? = null
 )
 
 /** Independent review is advisory; it is not a Skill verifier or a production acceptance receipt. */
