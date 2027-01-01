@@ -327,25 +327,7 @@ class ChatViewModel(
         ownerAssistantCommandRouter?.presenceStates ?: MutableStateFlow(emptyMap())
     val personalAgentBoardroomState: StateFlow<AgentBoardroomSessionState> =
         ownerAssistantCommandRouter?.boardroomState ?: MutableStateFlow(AgentBoardroomSessionState())
-    private val mutableAgentGalleryVisible = MutableStateFlow(false)
-    val agentGalleryVisible: StateFlow<Boolean> = mutableAgentGalleryVisible.asStateFlow()
-
-    fun openAgentGallery() { mutableAgentGalleryVisible.value = true }
-    fun closeAgentGallery() { mutableAgentGalleryVisible.value = false }
-
     fun personalAgentProfile(agentId: String) = ownerAssistantCommandRouter?.profile(agentId)
-    fun personalAgentProfiles() = ownerAssistantCommandRouter?.allProfiles().orEmpty()
-
-    fun summonPersonalAgent(agentId: String) {
-        viewModelScope.launch {
-            val reply = ownerAssistantCommandRouter?.summonAgent(
-                agentId = agentId,
-                speakReply = voiceModeEnabled.value
-            ) ?: return@launch
-            chats.add("assistant", reply.text, reply.source)
-            if (voiceModeEnabled.value && !reply.voiceCompleted) speakIfVoiceEnabled(reply.text)
-        }
-    }
 
     fun dismissActivePersonalAgent() {
         viewModelScope.launch {
@@ -1177,12 +1159,6 @@ class ChatViewModel(
     ): Boolean {
         val input = text.trim()
         if ((input.isBlank() && attachmentUris.isEmpty() && retrySourceMessageId == null) || busy.value) return false
-        if (retrySourceMessageId == null && attachmentUris.isEmpty() &&
-            input.equals("Open Personal Agent Center", ignoreCase = true)
-        ) {
-            openAgentGallery()
-            return true
-        }
         if (!recoveryReady.value) {
             val reason = recoveryError.value
             viewModelScope.launch {
@@ -3346,7 +3322,6 @@ private fun ChatScreen(
     val activeAgentId by vm.activePersonalAgentId.collectAsStateWithLifecycle()
     val personalAgentPresence by vm.personalAgentPresenceStates.collectAsStateWithLifecycle()
     val boardroomUiState by vm.personalAgentBoardroomState.collectAsStateWithLifecycle()
-    val agentGalleryVisible by vm.agentGalleryVisible.collectAsStateWithLifecycle()
     val activeAgentProfile = activeAgentId?.let(vm::personalAgentProfile)
     var autoStartPermissionRequested by rememberSaveable { mutableStateOf(false) }
     var autoModelsInstallAttempted by rememberSaveable { mutableStateOf(false) }
@@ -3505,7 +3480,7 @@ private fun ChatScreen(
                         hasActiveAgent = activeAgentId != null,
                         onToggleVoice = { vm.setVoiceModeEnabled(!voiceModeEnabled) },
                         onStopTask = vm::stopCurrentTask,
-                        onOpenAgents = vm::openAgentGallery,
+                        onOpenAgents = { vm.send("List my agents") },
                         onOpenBoardroom = { vm.send("Full Board Meeting ডাকো") },
                         onDismissAgent = vm::dismissActivePersonalAgent
                     )
@@ -3513,7 +3488,7 @@ private fun ChatScreen(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        AssistChip(onClick = vm::openAgentGallery, label = { Text("Agents") })
+                        AssistChip(onClick = { vm.send("List my agents") }, label = { Text("Roster") })
                         AssistChip(onClick = { vm.send("Full Board Meeting ডাকো") }, label = { Text("Full Board") })
                         AssistChip(onClick = { vm.send("Open System Dashboard") }, label = { Text("System") })
                         AssistChip(onClick = { vm.send("Open Browser") }, label = { Text("Browser") })
@@ -3526,14 +3501,6 @@ private fun ChatScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-            }
-            if (agentGalleryVisible) {
-                item(key = "agent-gallery-inline") {
-                    PersonalAgentGalleryScreen(
-                        vm = vm,
-                        onClose = vm::closeAgentGallery
-                    )
                 }
             }
             if (activeAgentProfile != null) {
