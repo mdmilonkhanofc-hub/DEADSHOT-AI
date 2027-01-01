@@ -32,6 +32,16 @@ class VerifyAndroidApkTest(unittest.TestCase):
         with self.assertRaises(ApkValidationError):
             validate_apk_entries(entries, "arm64-v8a")
 
+    def test_rejects_desktop_app_bundle_payload(self):
+        entries = self.valid_entries() + ["assets/NativeRunner.app/Contents/Info.plist"]
+        with self.assertRaises(ApkValidationError):
+            validate_apk_entries(entries, "arm64-v8a")
+
+    def test_rejects_linux_runtime_resources(self):
+        entries = self.valid_entries() + ["assets/sherpa/linux-x64/libhelper.so"]
+        with self.assertRaises(ApkValidationError):
+            validate_apk_entries(entries, "arm64-v8a")
+
     def test_rejects_non_android_architecture_resource_outside_lib_directory(self):
         entries = self.valid_entries() + ["assets/native/x86_64/runtime.dat"]
         with self.assertRaises(ApkValidationError):
