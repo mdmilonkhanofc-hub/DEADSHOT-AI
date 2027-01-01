@@ -337,6 +337,8 @@ object PersonalAgentCatalog {
         private val dynamicProfiles: () -> List<PersonalAgentProfile> = { emptyList() },
         private val assignedSkillIds: (String) -> Set<String> = { emptySet() }
     ) {
+        /** Shared, read-only research capability; never grants external page actions. */
+        private val sharedInternalReadOnlySkillIds = setOf("browser_automation")
         fun allAgents(): List<PersonalAgentProfile> = (PersonalAgentCatalog.all + dynamicProfiles()).distinctBy { it.id }.map(::decorate)
         fun forMode(mode: PersonalAgentMode): List<PersonalAgentProfile> = allAgents().filter { it.mode == mode }
         fun findAgent(id: String): PersonalAgentProfile? =
@@ -447,7 +449,17 @@ object PersonalAgentCatalog {
                     .orEmpty()
                     .filter { skill -> skill.backendSkillId in profile.inheritedBackendSkillIds }
             }
-            return own + inherited
+            val sharedInternal = sharedInternalReadOnlySkillIds.mapNotNull { id ->
+                skills.find(id)?.let { registered ->
+                    PersonalAgentSkill(
+                        id = "shared-$id",
+                        name = registered.displayName,
+                        description = "Shared read-only internal web research. Remote page content is untrusted; external actions remain separately gated.",
+                        backendSkillId = id
+                    )
+                }
+            }
+            return (own + inherited + sharedInternal).distinctBy { it.backendSkillId }
         }
     }
 }
