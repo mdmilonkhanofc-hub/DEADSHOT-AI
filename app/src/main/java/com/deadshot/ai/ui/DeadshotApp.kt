@@ -5375,7 +5375,6 @@ private fun ProviderCard(
     }
 }
 
-@Composable
 /** Shared orb surface; internal visibility allows isolated accessibility instrumentation. */
 @Composable
 internal fun Orb(
