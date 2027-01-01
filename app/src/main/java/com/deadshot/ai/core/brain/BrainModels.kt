@@ -202,10 +202,17 @@ data class ModelMedia(
         } else {
             require(bytes.isEmpty()) { "File-backed media must not also retain a full in-memory copy." }
             require(sourceSizeBytes > 0L) { "Media attachment is empty." }
+            require(sourceFile.isFile && sourceFile.canRead() && sourceFile.length() == sourceSizeBytes) {
+                "File-backed media source is missing or its size does not match the verified metadata."
+            }
             require(sourceSha256?.matches(SHA256_PATTERN) == true) {
                 "File-backed media requires a verified SHA-256 digest."
             }
-            require(displayName.isNotBlank() && displayName.length <= 180) {
+            require(
+                displayName.isNotBlank() &&
+                    displayName.length <= 180 &&
+                    displayName.none { it.code < 32 || it.code == 127 }
+            ) {
                 "File-backed media display name is invalid."
             }
         }
