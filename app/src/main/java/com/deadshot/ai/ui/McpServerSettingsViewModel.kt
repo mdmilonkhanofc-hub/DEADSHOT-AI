@@ -17,6 +17,8 @@ data class McpServerSettingsState(
     val approvedToolIds: String = "",
     val readOnlyToolIds: String = "",
     val lowRiskToolIds: String = "",
+    /** Explicit owner consent; disabled by default for least-privilege MCP sharing. */
+    val allowPersonalData: Boolean = false,
     val servers: List<McpServerConfiguration> = emptyList(),
     val connectedTools: List<McpAvailableTool> = emptyList(),
     val busy: Boolean = false,
@@ -46,6 +48,9 @@ class McpServerSettingsViewModel(
     fun setApprovedToolIds(value: String) { mutableState.value = mutableState.value.copy(approvedToolIds = value) }
     fun setReadOnlyToolIds(value: String) { mutableState.value = mutableState.value.copy(readOnlyToolIds = value) }
     fun setLowRiskToolIds(value: String) { mutableState.value = mutableState.value.copy(lowRiskToolIds = value) }
+    fun setAllowPersonalData(value: Boolean) {
+        mutableState.value = mutableState.value.copy(allowPersonalData = value)
+    }
 
     fun refresh() {
         mutableState.value = mutableState.value.copy(
@@ -77,7 +82,7 @@ class McpServerSettingsViewModel(
                     approvedToolIds = approved,
                     readOnlyToolIds = readOnly,
                     lowRiskToolIds = lowRisk,
-                    allowPersonalData = true
+                    allowPersonalData = snapshot.allowPersonalData
                 )
                 val tools = manager.connect(snapshot.serverId.trim())
                 mutableState.value = mutableState.value.copy(
