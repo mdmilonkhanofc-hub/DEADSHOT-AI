@@ -34,6 +34,11 @@ class VerifyAndroidApkTest(unittest.TestCase):
         with self.assertRaises(ApkValidationError):
             validate_apk_entries(entries, "arm64-v8a")
 
+    def test_rejects_non_android_architecture_resource_outside_lib_directory(self):
+        entries = self.valid_entries() + ["assets/native/x86_64/runtime.dat"]
+        with self.assertRaises(ApkValidationError):
+            validate_apk_entries(entries, "arm64-v8a")
+
     def test_rejects_native_library_outside_abi_directory(self):
         entries = self.valid_entries() + ["assets/libhelper.so"]
         with self.assertRaises(ApkValidationError):

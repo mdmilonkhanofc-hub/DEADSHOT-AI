@@ -1347,7 +1347,8 @@ class ChatViewModel(
 
                 motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.ACTION_STARTED))
                 val reply = execution.handle(effectiveInput, connectivity.value)
-                val answer = if (reply.requiresModel) {
+                val attachmentsRequireModel = attachmentUris.isNotEmpty() && !reply.verified
+                val answer = if (reply.requiresModel || attachmentsRequireModel) {
                     val screenContext = LiveScreenShareSession.assistantContext()
                     commandExecutor.handle(
                         ownerCommand = effectiveInput,

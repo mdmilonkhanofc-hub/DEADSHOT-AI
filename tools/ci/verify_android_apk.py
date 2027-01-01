@@ -55,8 +55,14 @@ def validate_apk_entries(entries: Iterable[str], expected_abi: str) -> None:
         name for name in names
         if desktop_path_markers.intersection(part.lower() for part in name.split("/"))
     ]
-    if desktop_payloads or desktop_resource_paths:
-        sample = ", ".join((desktop_payloads + desktop_resource_paths)[:8])
+    non_android_architecture_markers = {"x86", "x86_64", "armeabi-v7a", "mips", "mips64"}
+    non_android_architecture_paths = [
+        name for name in names
+        if non_android_architecture_markers.intersection(part.lower() for part in name.split("/"))
+        and not name.startswith("lib/")
+    ]
+    if desktop_payloads or desktop_resource_paths or non_android_architecture_paths:
+        sample = ", ".join((desktop_payloads + desktop_resource_paths + non_android_architecture_paths)[:8])
         raise ApkValidationError(f"Desktop-only runtime/resource payload(s) found in APK: {sample}")
     non_android_abis = {"x86", "x86_64", "armeabi-v7a", "mips", "mips64"}
     for name in names:

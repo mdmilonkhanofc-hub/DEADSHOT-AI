@@ -89,7 +89,8 @@ android {
         }
         jniLibs {
             excludes += setOf(
-                "**/darwin/**", "**/windows/**", "**/*.dll", "**/*.dylib", "**/*.exe"
+                "**/darwin/**", "**/macos/**", "**/windows/**", "**/win32/**", "**/win64/**",
+                "**/*.dll", "**/*.dylib", "**/*.exe"
             )
         }
     }
