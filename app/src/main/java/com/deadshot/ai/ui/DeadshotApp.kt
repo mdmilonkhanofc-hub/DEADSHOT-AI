@@ -2503,6 +2503,7 @@ private fun StudioScreen(modifier: Modifier) {
                     OfficeArtifactFormat.PDF -> OfficeArtifactEngine.createPdfBytes(title, body)
                     OfficeArtifactFormat.DOCX -> OfficeArtifactEngine.createDocxBytes(title, body)
                     OfficeArtifactFormat.XLSX -> OfficeArtifactEngine.createXlsxBytes(title, body)
+                    OfficeArtifactFormat.PPTX -> OfficeArtifactEngine.createPptxBytes(title, body)
                 }
                 val output = context.contentResolver.openOutputStream(uri, "w")
                     ?: throw IllegalStateException("Android could not open the selected output location.")
@@ -2579,6 +2580,9 @@ private fun StudioScreen(modifier: Modifier) {
     val xlsxLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(OfficeArtifactFormat.XLSX.mimeType)
     ) { uri -> scope.launch { export(uri, OfficeArtifactFormat.XLSX) } }
+    val pptxLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(OfficeArtifactFormat.PPTX.mimeType)
+    ) { uri -> scope.launch { export(uri, OfficeArtifactFormat.PPTX) } }
 
     Column(
         modifier.fillMaxSize().background(Color(0xFF080E18)).padding(16.dp),
@@ -2649,6 +2653,7 @@ private fun StudioScreen(modifier: Modifier) {
                             arrayOf(
                                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                                 "text/csv",
                                 "text/plain"
                             )
@@ -2659,13 +2664,14 @@ private fun StudioScreen(modifier: Modifier) {
                 ) {
                     Icon(Icons.Default.Description, contentDescription = null)
                     Spacer(Modifier.width(7.dp))
-                    Text("Import DOCX, XLSX, CSV or TXT")
+                    Text("Import DOCX, XLSX, PPTX, CSV or TXT")
                 }
                 Text(
                     when (format) {
                         OfficeArtifactFormat.PDF -> "PDF: paginated document with title, page footer and wrapped text."
                         OfficeArtifactFormat.DOCX -> "DOCX: editable WordprocessingML document with styles and paragraphs."
                         OfficeArtifactFormat.XLSX -> "XLSX: editable worksheet. CSV values remain text unless they are safe numeric cells; formulas are not evaluated."
+                        OfficeArtifactFormat.PPTX -> "PPTX: editable PowerPoint presentation; long content is split across slides."
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2681,6 +2687,7 @@ private fun StudioScreen(modifier: Modifier) {
                             OfficeArtifactFormat.PDF -> pdfLauncher.launch(filename)
                             OfficeArtifactFormat.DOCX -> docxLauncher.launch(filename)
                             OfficeArtifactFormat.XLSX -> xlsxLauncher.launch(filename)
+                            OfficeArtifactFormat.PPTX -> pptxLauncher.launch(filename)
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
