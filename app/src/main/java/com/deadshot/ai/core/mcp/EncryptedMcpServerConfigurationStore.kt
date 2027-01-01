@@ -8,6 +8,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
+ * Schema 1 always wrote allowPersonalData=true without an owner-facing consent control.
+ * That legacy value is not an explicit opt-in; require a fresh choice on schema 2+.
+ */
+internal object McpConfigurationCompatibility {
+    fun personalDataConsent(schemaVersion: Int, storedValue: Boolean): Boolean {
+        require(schemaVersion in 1..2) { "Unsupported MCP configuration schema version." }
+        return schemaVersion >= 2 && storedValue
+    }
+}
+
+/**
  * Encrypted, atomic persistence for MCP server metadata and owner risk scopes.
  * Bearer credentials are deliberately not stored here; they remain in ApiKeyVault.
  */
@@ -42,7 +53,8 @@ class EncryptedMcpServerConfigurationStore(
         try {
             McpRuntimeMemoryBudget.requireBytes(plaintext.size.toLong(), "Decrypted MCP configuration")
             val root = JSONObject(String(plaintext, Charsets.UTF_8))
-            require(root.optInt("schemaVersion", -1) == SCHEMA_VERSION) {
+            val schemaVersion = root.optInt("schemaVersion", -1)
+            require(schemaVersion in 1..SCHEMA_VERSION) {
                 "MCP server configuration schema is unsupported."
             }
             val rows = root.optJSONArray("servers") ?: JSONArray()
@@ -57,7 +69,10 @@ class EncryptedMcpServerConfigurationStore(
                     enabled = item.optBoolean("enabled", false),
                     readOnlyToolIds = stringSet(item.optJSONArray("readOnlyToolIds")),
                     lowRiskToolIds = stringSet(item.optJSONArray("lowRiskToolIds")),
-                    allowPersonalData = item.optBoolean("allowPersonalData", false)
+                    allowPersonalData = McpConfigurationCompatibility.personalDataConsent(
+                        schemaVersion = schemaVersion,
+                        storedValue = item.optBoolean("allowPersonalData", false)
+                    )
                 )
                 require(result.none { it.serverId == configuration.serverId }) {
                     "Duplicate MCP server ID in the encrypted configuration."
@@ -148,7 +163,7 @@ class EncryptedMcpServerConfigurationStore(
     private companion object {
         // AtomicFile wrappers are instance-local; serialize all wrappers for this path.
         val STORE_LOCK = Any()
-        const val SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = 2
         const val MIN_ENCRYPTED_STORE_BYTES = 30
     }
 }
