@@ -182,6 +182,9 @@ class DeadshotAudioCaptureService : Service() {
     }
 
     @Synchronized private fun startCapture(): Boolean {
+        // ACTION_STOP cancels startup before taking this same service monitor. Do not
+        // let a just-finished model preflight reopen the microphone after owner stop.
+        if (startupJob?.isCancelled == true) return false
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             failService("Microphone permission is not granted. Enable RECORD_AUDIO before starting capture.")
             return false
