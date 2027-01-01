@@ -10,12 +10,37 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.coroutineScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class ApiKeyVaultInstrumentedTest {
+    @Test
+    fun apiKeysRoundTripThroughEncryptedVaultAndCanBeRemoved() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val vault = ApiKeyVault(context)
+        val providerId = "test." + UUID.randomUUID().toString().replace("-", "")
+        val secret = "test-secret-" + UUID.randomUUID().toString()
+
+        try {
+            vault.put(providerId, secret)
+
+            assertEquals(secret, vault.getForAdapter(providerId))
+            assertTrue(vault.listProviderIds().contains(providerId))
+
+            vault.remove(providerId)
+
+            assertNull(vault.getForAdapter(providerId))
+            assertFalse(vault.listProviderIds().contains(providerId))
+        } finally {
+            vault.remove(providerId)
+        }
+    }
+
     @Test
     fun concurrentProviderKeyWritesDoNotLoseEntries() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
