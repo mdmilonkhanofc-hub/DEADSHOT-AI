@@ -84,7 +84,7 @@ internal class InferenceEngineImpl private constructor(
      */
     private external fun init(nativeLibDir: String)
 
-    private external fun load(modelPath: String, contextLengthOverride: Int): Int
+    private external fun load(modelPath: String, contextLengthOverride: Int, applyQwenContextOverride: Boolean): Int
 
     private external fun getLoadProgress(): Float
 
@@ -150,7 +150,7 @@ internal class InferenceEngineImpl private constructor(
     /**
      * Load the LLM
      */
-    override suspend fun loadModel(pathToModel: String, contextLengthOverride: Int) =
+    override suspend fun loadModel(pathToModel: String, contextLengthOverride: Int, applyQwenContextOverride: Boolean) =
         withContext(llamaDispatcher) {
             check(_state.value is InferenceEngine.State.Initialized) {
                 "Cannot load model in ${_state.value.javaClass.simpleName}!"
@@ -178,7 +178,7 @@ internal class InferenceEngineImpl private constructor(
                     }
                 }
                 try {
-                    when (val loadResult = load(pathToModel, contextLengthOverride)) {
+                    when (val loadResult = load(pathToModel, contextLengthOverride, applyQwenContextOverride)) {
                         0 -> Unit
                         2 -> throw IllegalArgumentException("Unsupported local model context override.")
                         3 -> throw IOException(

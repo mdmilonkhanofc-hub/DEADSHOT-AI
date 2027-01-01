@@ -21,7 +21,11 @@ interface InferenceEngine {
      *
      * @throws UnsupportedArchitectureException if model architecture not supported
      */
-    suspend fun loadModel(pathToModel: String, contextLengthOverride: Int = 0)
+    suspend fun loadModel(
+        pathToModel: String,
+        contextLengthOverride: Int = 0,
+        applyQwenContextOverride: Boolean = false
+    )
 
     /**
      * Sends a system prompt to the loaded model

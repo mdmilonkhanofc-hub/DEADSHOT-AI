@@ -435,47 +435,31 @@ class LocalLlamaRuntime private constructor(
             "Android has entered low-memory mode. Close unused apps and stop background workloads before loading the local text model."
         }
 
-        // Qwen2.5 receives the exact largest context admitted by current free RAM,
-        // up to its model-native 32K window. Imported GGUF models retain a conservative
-        // 4K ceiling until their metadata and memory profiles are independently validated.
+        // Select the largest context admitted by live free RAM for every GGUF.
+        // Qwen uses its Q8_0 KV layout; unknown imported architectures use a
+        // conservative 64 KiB/token estimate. llama.cpp clamps to native model context.
         val isPinnedQwen = selectedModelId == MODEL_ID_QWEN25
-        val selectedContextTokens = if (isPinnedQwen) {
-            LocalModelMemoryBudget.largestAdmissibleContextTokens(
-                availableRamBytes = memoryInfo.availMem,
-                modelBytes = model.length(),
-                concurrentAudioWorkers = activeAudioWorkers
-            )
+        val contextBytesPerToken = if (isPinnedQwen) {
+            LocalModelMemoryBudget.QWEN_Q8_CONTEXT_BYTES_PER_TOKEN
         } else {
-            val importedContext = LocalModelMemoryBudget.MAX_IMPORTED_CONTEXT_TOKENS
-            if (LocalModelMemoryBudget.canAdmit(
-                    availableRamBytes = memoryInfo.availMem,
-                    modelBytes = model.length(),
-                    contextTokens = importedContext,
-                    concurrentAudioWorkers = activeAudioWorkers,
-                    contextBytesPerToken = LocalModelMemoryBudget.IMPORTED_CONTEXT_BYTES_PER_TOKEN
-                )
-            ) importedContext else 0
+            LocalModelMemoryBudget.IMPORTED_CONTEXT_BYTES_PER_TOKEN
         }
+        val selectedContextTokens = LocalModelMemoryBudget.largestAdmissibleContextTokens(
+            availableRamBytes = memoryInfo.availMem,
+            modelBytes = model.length(),
+            concurrentAudioWorkers = activeAudioWorkers,
+            modelMaxContextTokens = if (isPinnedQwen) LocalModelMemoryBudget.MAX_CONTEXT_TOKENS else Int.MAX_VALUE,
+            contextBytesPerToken = contextBytesPerToken
+        )
         if (selectedContextTokens == 0) {
-            val minimumContext = if (isPinnedQwen) {
-                LocalModelMemoryBudget.MIN_CONTEXT_TOKENS
-            } else {
-                LocalModelMemoryBudget.MAX_IMPORTED_CONTEXT_TOKENS
-            }
-            val contextEstimate = if (isPinnedQwen) {
-                LocalModelMemoryBudget.QWEN_Q8_CONTEXT_BYTES_PER_TOKEN
-            } else {
-                LocalModelMemoryBudget.IMPORTED_CONTEXT_BYTES_PER_TOKEN
-            }
             val minimumRequiredRam = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
                 modelBytes = model.length(),
-                contextTokens = minimumContext,
+                contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
                 concurrentAudioWorkers = activeAudioWorkers,
-                contextBytesPerToken = contextEstimate
+                contextBytesPerToken = contextBytesPerToken
             )
-            val profileLabel = if (isPinnedQwen) "2K Qwen" else "4K imported-model"
             throw IllegalStateException(
-                "Not enough free RAM for the $profileLabel profile. Android reports " +
+                "Not enough free RAM for the minimum viable local-model context. Android reports " +
                     "${memoryInfo.availMem / (1024L * 1024L)} MB available; about " +
                     "${minimumRequiredRam / (1024L * 1024L)} MB is required while preserving UI and skill reserves."
             )
@@ -491,7 +475,8 @@ class LocalLlamaRuntime private constructor(
         }
         engine.loadModel(
             model.absolutePath,
-            contextLengthOverride = if (isPinnedQwen) selectedContextTokens else 0
+            contextLengthOverride = selectedContextTokens,
+            applyQwenContextOverride = isPinnedQwen
         )
         val systemPrompt =
             "You are DEADSHOT, powered locally by Qwen2.5-1.5B-Instruct. You are the single Master Brain for this device. " +

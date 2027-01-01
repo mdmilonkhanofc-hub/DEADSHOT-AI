@@ -131,10 +131,30 @@ class LocalModelMemoryBudgetTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun rejectsContextBelowNativeMinimum() {
+    fun rejectsNegativeContextSize() {
         LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
             1_000L,
-            contextTokens = 68
+            contextTokens = -1
+        )
+    }
+
+    @Test
+    fun supportsImportedNativeContextBeyondFormerFourKCeiling() {
+        val modelBytes = 1_200L * 1024L * 1024L
+        val contextTokens = 48_321
+        val required = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = contextTokens,
+            contextBytesPerToken = LocalModelMemoryBudget.IMPORTED_CONTEXT_BYTES_PER_TOKEN
+        )
+        assertEquals(
+            contextTokens,
+            LocalModelMemoryBudget.largestAdmissibleContextTokens(
+                availableRamBytes = required,
+                modelBytes = modelBytes,
+                modelMaxContextTokens = Int.MAX_VALUE,
+                contextBytesPerToken = LocalModelMemoryBudget.IMPORTED_CONTEXT_BYTES_PER_TOKEN
+            )
         )
     }
 

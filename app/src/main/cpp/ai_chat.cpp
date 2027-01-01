@@ -71,7 +71,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_load(
-        JNIEnv *env, jobject, jstring jmodel_path, jint context_length_override) {
+        JNIEnv *env, jobject, jstring jmodel_path, jint context_length_override, jboolean apply_qwen_context_override) {
     llama_model_params model_params = llama_model_default_params();
     // Keep model weights file-backed and reclaimable under Android memory pressure.
     // The pinned llama.cpp API replaced use_mmap/use_mlock with load_mode/lazy_mode.
@@ -81,14 +81,14 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(
     const auto *model_path = env->GetStringUTFChars(jmodel_path, nullptr);
     if (model_path == nullptr) return 1;
 
-    // A positive override is used only for the pinned Qwen2.5 GGUF. Other imported
-    // models retain their own metadata and are clamped to the 4K safe mobile profile.
+    // Qwen needs a GGUF metadata override. Imported architectures use the
+    // requested count only as a runtime context allocation target.
     llama_model_kv_override context_overrides[2]{};
-    if (context_length_override > 0) {
-        if (context_length_override < MIN_NATIVE_CONTEXT_TOKENS) {
-            env->ReleaseStringUTFChars(jmodel_path, model_path);
-            return 2;
-        }
+    if (context_length_override > 0 && context_length_override < MIN_NATIVE_CONTEXT_TOKENS) {
+        env->ReleaseStringUTFChars(jmodel_path, model_path);
+        return 2;
+    }
+    if (context_length_override > 0 && apply_qwen_context_override == JNI_TRUE) {
         context_overrides[0].tag = LLAMA_KV_OVERRIDE_TYPE_INT;
         std::strncpy(
             context_overrides[0].key,
@@ -109,7 +109,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(
 
     g_model = model;
     const int trained_context_size = llama_model_n_ctx_train(g_model);
-    if (context_length_override > 0 && trained_context_size != context_length_override) {
+    if (context_length_override > 0 && apply_qwen_context_override == JNI_TRUE && trained_context_size != context_length_override) {
         LOGe("Qwen context metadata override was not applied (expected %d, got %d).",
              context_length_override, trained_context_size);
         llama_model_free(g_model);
@@ -118,7 +118,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(
         return 3;
     }
     g_context_size = context_length_override > 0
-            ? context_length_override
+            ? std::min(context_length_override, trained_context_size)
             : trained_context_size;
     if (g_context_size <= OVERFLOW_HEADROOM + 64) {
         llama_model_free(g_model);

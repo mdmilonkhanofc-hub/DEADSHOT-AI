@@ -39,8 +39,8 @@ internal object LocalModelMemoryBudget {
         contextBytesPerToken: Long = QWEN_Q8_CONTEXT_BYTES_PER_TOKEN
     ): Long {
         require(modelBytes > 0L) { "Model file size must be positive." }
-        require(contextTokens in 0..MAX_CONTEXT_TOKENS) {
-            "Context must be between zero and the model-supported $MAX_CONTEXT_TOKENS tokens."
+        require(contextTokens >= 0) {
+            "Context token count cannot be negative."
         }
         require(concurrentAudioWorkers in 0..4) {
             "Audio worker count must be between zero and four."
@@ -85,8 +85,8 @@ internal object LocalModelMemoryBudget {
         contextBytesPerToken: Long = QWEN_Q8_CONTEXT_BYTES_PER_TOKEN
     ): Int {
         require(availableRamBytes >= 0L) { "Available RAM cannot be negative." }
-        require(modelMaxContextTokens in MIN_CONTEXT_TOKENS..MAX_CONTEXT_TOKENS) {
-            "Model context window must be within the validated Qwen model capability."
+        require(modelMaxContextTokens >= MIN_CONTEXT_TOKENS) {
+            "Model-native context window is below the minimum viable native context."
         }
         require(contextBytesPerToken > 0L) { "Context memory estimate must be positive." }
         val fixedRequiredBytes = requiredRamBytesWithRuntimePressure(
@@ -118,5 +118,4 @@ internal object LocalModelMemoryBudget {
 
     const val MIN_CONTEXT_TOKENS = 69
     const val MAX_CONTEXT_TOKENS = 32_768 // Qwen2.5 model-native maximum, not an app-imposed limit
-    const val MAX_IMPORTED_CONTEXT_TOKENS = 4_096
 }
