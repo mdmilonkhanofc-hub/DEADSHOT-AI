@@ -113,6 +113,15 @@ jobs:
             exit 1
           fi
 
+      - name: Validate generated Room schema v2
+        if: steps.build_verify.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SCHEMA="app/schemas/com.deadshot.ai.core.data.DeadshotDatabase/2.json"
+          test -s "$SCHEMA"
+          python3 tools/ci/verify_room_schema.py "$SCHEMA"
+
       - name: Generate and validate debug APK checksum
         if: always()
         shell: bash
@@ -146,6 +155,7 @@ jobs:
           path: |
             app/build/reports/tests/testDebugUnitTest/**
             app/build/test-results/testDebugUnitTest/**
+            app/schemas/**
             app/build/reports/lint-results-debug.html
             app/build/reports/lint-results-debug.xml
             build/gradle-verification.log
