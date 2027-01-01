@@ -134,8 +134,8 @@ class DeadshotAudioCaptureService : Service() {
         }
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("DEADSHOT Audio is active")
-            .setContentText("Owner-started microphone listening is active. Tap Stop in DEADSHOT to disable it.")
+            .setContentTitle("Preparing DEADSHOT voice")
+            .setContentText("Verifying offline Wake Word and Whisper readiness before microphone capture starts.")
             .setOngoing(true)
             .build()
 
@@ -144,6 +144,17 @@ class DeadshotAudioCaptureService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+    }
+
+    private fun showListeningNotification() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("DEADSHOT Audio is listening")
+            .setContentText("Verified Wake Word and Whisper pipeline is active. Tap Stop in DEADSHOT to disable it.")
+            .setOngoing(true)
+            .build()
+        manager.notify(NOTIFICATION_ID, notification)
     }
 
     /**
@@ -225,6 +236,7 @@ class DeadshotAudioCaptureService : Service() {
                     "Android did not enter the recording state."
                 }
                 AudioCaptureController.markActive(true)
+                showListeningNotification()
                 AudioUiStateStore.armed()
                 while (running.get() && !Thread.currentThread().isInterrupted) {
                     renewCpuWakeLockIfNeeded()
