@@ -1,5 +1,8 @@
 package com.deadshot.ai
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
@@ -16,8 +19,18 @@ class LocalLlamaModelRemovalInstrumentedTest {
     @Test
     fun ownerRemovalUnloadsSelectionAndDeletesManagedQwenFiles() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val preferences = context.getSharedPreferences("deadshot_local_model", android.content.Context.MODE_PRIVATE)
-        val directory = File(context.filesDir, "models")
+        val namespace = "local-brain-removal-" + System.nanoTime()
+        val isolatedFilesDir = File(context.cacheDir, namespace)
+        assertTrue(isolatedFilesDir.mkdirs())
+
+        val isolatedContext = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): File = isolatedFilesDir
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                context.getSharedPreferences("$namespace.$name", mode)
+        }
+        val preferences = isolatedContext.getSharedPreferences("deadshot_local_model", Context.MODE_PRIVATE)
+        val directory = File(isolatedFilesDir, "models")
         assertTrue(directory.exists() || directory.mkdirs())
 
         val model = File(directory, "qwen2.5-1.5b-instruct-q5_k_m.gguf")
@@ -26,7 +39,7 @@ class LocalLlamaModelRemovalInstrumentedTest {
         val tombstone = File(directory, "qwen2.5-1.5b-instruct-q5_k_m.gguf.removing")
 
         try {
-            model.writeBytes(byteArrayOf('G'.code.toByte(), 'G'.code.toByte(), 'U'.code.toByte(), 'F'.code.toByte()))
+            model.writeBytes(byteArrayOf(71, 71, 85, 70)) // GGUF header; native loading is not exercised.
             partial.writeBytes(byteArrayOf(1, 2, 3))
             previous.writeBytes(byteArrayOf(4, 5, 6))
             assertTrue(
@@ -37,7 +50,10 @@ class LocalLlamaModelRemovalInstrumentedTest {
                     .commit()
             )
 
-            val runtime = LocalLlamaRuntime.getInstance(context)
+            val runtime = LocalLlamaRuntime.createIsolatedForTest(
+                isolatedContext,
+                "deadshot_local_model"
+            )
             assertTrue(runtime.isQwen25Installed)
 
             assertTrue(runtime.removeQwen25())
@@ -52,12 +68,8 @@ class LocalLlamaModelRemovalInstrumentedTest {
             assertNull(preferences.getString("selected_model_id", null))
             assertNull(preferences.getString("selected_model_display_name", null))
         } finally {
-            // Keep the singleton and private preference namespace clean for later tests.
             preferences.edit().clear().commit()
-            model.delete()
-            partial.delete()
-            previous.delete()
-            tombstone.delete()
+            isolatedFilesDir.deleteRecursively()
         }
     }
 }
