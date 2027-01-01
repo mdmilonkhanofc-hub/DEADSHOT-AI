@@ -64,7 +64,8 @@ internal class GeminiStreamState(
             "error" -> {
                 throw failureFromError(
                     json.optJSONObject("error"),
-                    "Gemini Interactions stream returned an error event."
+                    "Gemini Interactions stream returned an error event.",
+                    httpStatus
                 )
             }
             "interaction.status_update" -> {
@@ -110,7 +111,8 @@ internal class GeminiStreamState(
                     val firstError = errors?.optJSONObject(0)
                     throw failureFromError(
                         firstError,
-                        "Gemini interaction completed with terminal status $status."
+                        "Gemini interaction completed with terminal status $status.",
+                        httpStatus
                     )
                 }
                 completed = true
@@ -128,7 +130,11 @@ internal class GeminiStreamState(
         }
     }
 
-    private fun failureFromError(error: JSONObject?, fallbackMessage: String): ProviderRequestException {
+    private fun failureFromError(
+        error: JSONObject?,
+        fallbackMessage: String,
+        httpStatus: Int?
+    ): ProviderRequestException {
         val rawCode = error?.optString("code")
             ?.takeIf { it.isNotBlank() && it != "null" }
             .orEmpty()
@@ -156,7 +162,7 @@ internal class GeminiStreamState(
             ?.takeIf { it.isNotBlank() && it != "null" }
             ?.take(240)
             ?: fallbackMessage
-        return ProviderRequestException(type, null, message)
+        return ProviderRequestException(type, httpStatus, message)
     }
 
     private fun extractTokenCount(json: JSONObject, fields: List<String>): Long? {
