@@ -195,6 +195,18 @@ class OfficeArtifactImportEngineTest {
         val archive = File(root, "sheet.xlsx")
         try {
             ZipOutputStream(FileOutputStream(archive)).use { zip ->
+                zip.putNextEntry(ZipEntry("xl/workbook.xml"))
+                zip.write(
+                    """<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"""
+                        .toByteArray(Charsets.UTF_8)
+                )
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("xl/_rels/workbook.xml.rels"))
+                zip.write(
+                    """<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"""
+                        .toByteArray(Charsets.UTF_8)
+                )
+                zip.closeEntry()
                 zip.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml"))
                 zip.write(
                     """<?xml version="1.0"?><worksheet xmlns="urn:test"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Value</t></is></c><c r="B1"><f>SUM(1,2)</f><v>3</v></c></row></sheetData></worksheet>"""
