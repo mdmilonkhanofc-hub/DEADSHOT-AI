@@ -281,14 +281,14 @@ internal fun PersonalAgentGalleryScreen(
                 onDismiss = vm::dismissActivePersonalAgent
             )
         }
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            item { Text("NORMAL TEAM · 3", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
-            items(profiles.filter { it.mode == PersonalAgentMode.NORMAL }, key = { it.id }) { profile ->
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("NORMAL TEAM · 3", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            profiles.filter { it.mode == PersonalAgentMode.NORMAL }.forEach { profile ->
                 AgentGalleryCard(profile, activeId == profile.id, presence[profile.id] ?: AgentPresenceState.IDLE,
                     { vm.summonPersonalAgent(profile.id) }, vm::dismissActivePersonalAgent)
             }
-            item { Text("DARK TEAM · 3", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge) }
-            items(profiles.filter { it.mode == PersonalAgentMode.DARK }, key = { it.id }) { profile ->
+            Text("DARK TEAM · 3", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
+            profiles.filter { it.mode == PersonalAgentMode.DARK }.forEach { profile ->
                 AgentGalleryCard(profile, activeId == profile.id, presence[profile.id] ?: AgentPresenceState.IDLE,
                     { vm.summonPersonalAgent(profile.id) }, vm::dismissActivePersonalAgent)
             }
