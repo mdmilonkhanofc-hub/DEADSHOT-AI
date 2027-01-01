@@ -1133,28 +1133,41 @@ class ChatViewModel(
                     val store = requireNotNull(chatAttachmentStore) {
                         "Chat attachment storage is not configured."
                     }
-                    for (uri in attachmentUris) {
-                        val attachment = store.importUri(userMessageId, uri)
-                        savedAttachmentNames += attachment.displayName
-                        val extension = attachment.displayName.substringAfterLast('.', "").lowercase()
-                        val isTextDocument = extension in setOf("txt", "csv", "md") ||
-                            attachment.mimeType in setOf("text/plain", "text/csv", "text/markdown", "text/x-markdown")
-                        val isPdf = extension == "pdf" ||
-                            attachment.mimeType.equals("application/pdf", ignoreCase = true)
-                        if (isTextDocument || isPdf) {
-                            try {
-                                extractedDocuments += attachment to store.extractText(attachment)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (extractionFailure: Exception) {
-                                if (!isPdf) throw extractionFailure
+                    try {
+                        for (uri in attachmentUris) {
+                            val attachment = store.importUri(userMessageId, uri)
+                            savedAttachmentNames += attachment.displayName
+                            val extension = attachment.displayName.substringAfterLast('.', "").lowercase()
+                            val isTextDocument = extension in setOf("txt", "csv", "md") ||
+                                attachment.mimeType in setOf("text/plain", "text/csv", "text/markdown", "text/x-markdown")
+                            val isPdf = extension == "pdf" ||
+                                attachment.mimeType.equals("application/pdf", ignoreCase = true)
+                            if (isTextDocument || isPdf) {
+                                try {
+                                    extractedDocuments += attachment to store.extractText(attachment)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (extractionFailure: Exception) {
+                                    if (!isPdf) throw extractionFailure
+                                    multimodalInputs += store.readMedia(attachment)
+                                }
+                            } else {
                                 multimodalInputs += store.readMedia(attachment)
                             }
-                        } else {
-                            multimodalInputs += store.readMedia(attachment)
                         }
+                        chats.updateContent(userMessageId, userText + "\n\nসংযুক্ত ফাইল: " + savedAttachmentNames.joinToString(", "))
+                    } catch (failure: Throwable) {
+                        try {
+                            store.deleteForMessage(userMessageId)
+                        } catch (cleanupFailure: Throwable) {
+                            failure.addSuppressed(cleanupFailure)
+                        }
+                        chats.updateContent(
+                            userMessageId,
+                            userText + "\n\nসংযুক্তি সম্পূর্ণভাবে সংরক্ষণ করা যায়নি; ফাইলগুলো এই message থেকে rollback করা হয়েছে।"
+                        )
+                        throw failure
                     }
-                    chats.updateContent(userMessageId, userText + "\n\nসংযুক্ত ফাইল: " + savedAttachmentNames.joinToString(", "))
                 }
                 val effectiveInput = buildString {
                     append(userText)

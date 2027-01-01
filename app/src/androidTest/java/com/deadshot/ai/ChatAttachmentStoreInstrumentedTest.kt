@@ -17,6 +17,49 @@ import java.io.ByteArrayInputStream
 
 @RunWith(AndroidJUnit4::class)
 class ChatAttachmentStoreInstrumentedTest {
+
+    @Test
+    fun deleteForMessageRemovesEveryPrivateBlobAndMetadataRow() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(
+            context,
+            DeadshotDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val messageId = "batch-cleanup-message"
+        try {
+            database.messages().insert(
+                ChatMessageEntity(
+                    id = messageId,
+                    conversationId = "default",
+                    role = "user",
+                    content = "Import batch",
+                    createdAt = 1L,
+                    source = "chat"
+                )
+            )
+            val store = ChatAttachmentStore(context, database.attachments())
+            val first = store.importStream(
+                messageId, "first.txt", "text/plain",
+                ByteArrayInputStream("one".toByteArray())
+            )
+            val second = store.importStream(
+                messageId, "second.txt", "text/plain",
+                ByteArrayInputStream("two".toByteArray())
+            )
+            val firstFile = java.io.File(context.filesDir, "chat-attachments/" + first.relativePath)
+            val secondFile = java.io.File(context.filesDir, "chat-attachments/" + second.relativePath)
+
+            store.deleteForMessage(messageId)
+
+            assertTrue(store.listForMessage(messageId).isEmpty())
+            assertFalse(firstFile.exists())
+            assertFalse(secondFile.exists())
+            assertNotNull(database.messages().loadConversationHistory().single())
+        } finally {
+            database.close()
+        }
+    }
+
     @Test
     fun rejectsAttachmentWhosePrivateFileWasModifiedAfterImport() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
