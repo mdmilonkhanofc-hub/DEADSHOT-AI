@@ -72,9 +72,13 @@ class AndroidSpeechOutput(
     private val playbackMutex = Mutex()
     private val playbackGate = SpeechPlaybackGate()
     private val activePlayback = AtomicReference<CompletableDeferred<Boolean>?>(null)
+    private val activeInitialization = AtomicReference<CompletableDeferred<Int>?>(null)
     private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var initializedStatus: Int? = null
     private val tts = TextToSpeech(appContext) { status ->
-        if (!initResult.isCompleted) initResult.complete(status)
+        initializedStatus = status
+        initResult.complete(status)
+        activeInitialization.get()?.complete(status)
     }
     @Volatile private var closed = false
 
@@ -120,8 +124,18 @@ class AndroidSpeechOutput(
         ) {
             return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Invalid character or voice profile.")
         }
+        val initWait = CompletableDeferred<Int>()
+        activeInitialization.set(initWait)
+        initializedStatus?.let { initWait.complete(it) }
+        if (!playbackGate.isCurrent(requestGeneration)) {
+            activeInitialization.compareAndSet(initWait, null)
+            return@withLock SpeechPlaybackResult(
+                false, languageTag = languageTag,
+                reason = "Speech playback was cancelled during Android TTS initialization."
+            )
+        }
         val initStatus = try {
-            withTimeout(INIT_TIMEOUT_MS) { initResult.await() }
+            withTimeout(INIT_TIMEOUT_MS) { initWait.await() }
         } catch (cancelled: CancellationException) {
             // Distinguish a local initialization timeout from owner/caller cancellation.
             currentCoroutineContext().ensureActive()
@@ -130,6 +144,15 @@ class AndroidSpeechOutput(
         } catch (_: Exception) {
             onState(SpeechOutputState.UNAVAILABLE)
             return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Android TTS did not initialize.")
+        } finally {
+            activeInitialization.compareAndSet(initWait, null)
+        }
+        if (!playbackGate.isCurrent(requestGeneration)) {
+            onState(SpeechOutputState.IDLE)
+            return@withLock SpeechPlaybackResult(
+                false, languageTag = languageTag,
+                reason = "Speech playback was cancelled during Android TTS initialization."
+            )
         }
         if (closed || initStatus != TextToSpeech.SUCCESS) {
             onState(SpeechOutputState.UNAVAILABLE)
@@ -446,6 +469,7 @@ class AndroidSpeechOutput(
     /** Stops the active utterance; the TTS listener emits INTERRUPTED for its exact speaker. */
     fun stopPlayback() {
         playbackGate.invalidate()
+        activeInitialization.getAndSet(null)?.complete(TextToSpeech.ERROR)
         activePlayback.getAndSet(null)?.complete(false)
         // Serialize platform calls on Android's main looper. A stop posted while speak()
         // is queueing utterances runs immediately after that Main.immediate block and stops
@@ -463,7 +487,9 @@ class AndroidSpeechOutput(
             closed = true
             initResult.complete(TextToSpeech.ERROR)
             playbackGate.invalidate()
+            activeInitialization.getAndSet(null)?.complete(TextToSpeech.ERROR)
             activePlayback.getAndSet(null)?.complete(false)
+            initializedStatus = TextToSpeech.ERROR
             val release = {
                 runCatching { tts.stop() }
                 runCatching { tts.shutdown() }
