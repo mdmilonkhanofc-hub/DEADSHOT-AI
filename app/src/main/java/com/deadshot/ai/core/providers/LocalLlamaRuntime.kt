@@ -463,6 +463,61 @@ class LocalLlamaRuntime private constructor(context: Context) {
     }
 
     /**
+     * Removes only the application-managed, SHA-pinned Qwen2.5 model. Imported owner GGUF
+     * files are not touched. The native engine is unloaded before the private file is renamed
+     * out of its active path; preferences are cleared transactionally before final deletion.
+     */
+    suspend fun removeQwen25(): Boolean =
+        modelFileMutex.withLock { engineMutex.withLock { withContext(Dispatchers.IO) {
+            require(selectedModelId == MODEL_ID_QWEN25) {
+                "Only the managed Qwen2.5 model can be removed by this action."
+            }
+            if (engineDelegate.isInitialized() && engine.state.value.isModelLoaded) {
+                engine.cleanUp()
+            }
+
+            val modelFile = File(modelDirectory, QWEN25_FILE_NAME)
+            val tombstone = File(modelDirectory, "$QWEN25_FILE_NAME.removing")
+            val partial = File(modelDirectory, "$QWEN25_FILE_NAME.part")
+            val backup = File(modelDirectory, "$QWEN25_FILE_NAME.previous")
+
+            if (tombstone.exists() && !tombstone.delete()) {
+                throw IOException("A previous interrupted Qwen removal could not be reconciled.")
+            }
+            val hadModel = modelFile.exists()
+            if (hadModel && !modelFile.renameTo(tombstone)) {
+                throw IOException("Could not move the Qwen model out of active storage before removal.")
+            }
+
+            val selectionCleared = preferences.edit()
+                .remove(KEY_MODEL_PATH)
+                .remove(KEY_MODEL_ID)
+                .remove(KEY_MODEL_DISPLAY_NAME)
+                .commit()
+            if (!selectionCleared) {
+                if (hadModel && tombstone.exists() && !tombstone.renameTo(modelFile)) {
+                    throw IOException(
+                        "Model selection could not be cleared and the Qwen file could not be restored."
+                    )
+                }
+                throw IOException("Could not clear the Qwen model selection; the model was restored.")
+            }
+
+            if (tombstone.exists() && !tombstone.delete()) {
+                throw IOException(
+                    "Qwen was removed from active selection, but its private file remains pending cleanup."
+                )
+            }
+            if (partial.exists() && !partial.delete()) {
+                throw IOException("Qwen model removed, but the interrupted download partial could not be deleted.")
+            }
+            if (backup.exists() && !backup.delete()) {
+                throw IOException("Qwen model removed, but an old replacement backup could not be deleted.")
+            }
+            true
+        } } }
+
+    /**
      * Keeps load and generation under the same engine lock so a memory-trim callback
      * cannot unload the model between lazy-load completion and the inference call.
      */
