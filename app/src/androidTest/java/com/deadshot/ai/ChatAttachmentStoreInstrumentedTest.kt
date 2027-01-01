@@ -63,6 +63,49 @@ class ChatAttachmentStoreInstrumentedTest {
     }
 
     @Test
+    fun reconciliationRemovesOrphanBlobsAndPreservesTrackedAttachments() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(
+            context,
+            DeadshotDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val messageId = "orphan-reconciliation-message"
+        try {
+            database.messages().insert(
+                ChatMessageEntity(
+                    id = messageId,
+                    conversationId = "default",
+                    role = "user",
+                    content = "Reconcile files",
+                    createdAt = 1L,
+                    source = "chat"
+                )
+            )
+            val store = ChatAttachmentStore(context, database.attachments())
+            val tracked = store.importStream(
+                messageId,
+                "tracked.txt",
+                "text/plain",
+                ByteArrayInputStream("tracked".toByteArray())
+            )
+            val directory = java.io.File(context.filesDir, "chat-attachments")
+            val orphan = java.io.File(directory, "interrupted-import.blob")
+            val pending = java.io.File(directory, ".interrupted-import.pending")
+            orphan.writeText("orphan")
+            pending.writeText("partial")
+
+            store.reconcileOrphanFiles()
+
+            assertTrue(java.io.File(directory, tracked.relativePath).isFile)
+            assertFalse(orphan.exists())
+            assertFalse(pending.exists())
+            assertEquals(listOf(tracked.id), store.listForMessage(messageId).map { it.id })
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun rejectsAttachmentWhosePrivateFileWasModifiedAfterImport() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(
