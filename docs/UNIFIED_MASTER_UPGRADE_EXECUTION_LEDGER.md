@@ -16,8 +16,12 @@
 | Orb Roster | Long-press surface displays six registered Personal Agents and their identity metadata | Included in source commit |
 | Fullboard | No Fullboard UI or replacement is introduced | Must remain absent |
 | Browser UI | Removed Browser contextual destination and owner-facing command route; internal Browser service/skill is retained | Included in source commit |
-| Browser backend | Existing internal browser transport/skill remains; independent backend research flow and source provenance still require further integration/verification | In progress |
-| Tests | Agent avatar/voice identity invariants extended | Included in source commit |
+| Browser backend | Internal read-only search and exact-URL inspection; shared with all six Personal Agents; external page text remains untrusted | Source integration added; live research quality still pending |
+| Chat routing | Ordinary conversation bypasses the large tool planner; provider group derives from raw owner intent and media modality | Source integration added; real provider/device test pending |
+| Provider model state | Discovered Gemini model catalogue is persisted and restored; replacement credentials invalidate the cached catalogue | Source integration and instrumentation test added |
+| Provider health | Aggregate health, cooldown and usage counters persist without prompts, output or secrets | Source integration and instrumentation test added |
+| Generation health UI | Settings exposes a real provider generation test with separate busy state | Source integration added; live key test pending |
+| Tests | Agent identity, shared Browser, search contract, routing and provider persistence assertions added | CI pending |
 | Build | Must be run on the resulting exact branch head | Pending CI |
 
 ## Phase gates
