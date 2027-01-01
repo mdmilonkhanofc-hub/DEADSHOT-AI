@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -28,6 +29,17 @@ import com.deadshot.ai.core.brain.ModelMedia
  * a temporary file rename before the metadata row is inserted. No arbitrary upload-byte ceiling
  * is imposed; the store preserves a dynamic free-space reserve instead.
  */
+
+internal fun attachmentStorageReserveBytes(availableBytes: Long): Long =
+    if (availableBytes <= 0L) ChatAttachmentStore.STORAGE_RESERVE_BYTES
+    else maxOf(ChatAttachmentStore.STORAGE_RESERVE_BYTES, availableBytes / 1_000L)
+
+internal fun hasAttachmentStorageHeadroom(availableBytes: Long, incomingChunkBytes: Long): Boolean {
+    if (availableBytes <= 0L || incomingChunkBytes <= 0L) return false
+    val reserveBytes = attachmentStorageReserveBytes(availableBytes)
+    return availableBytes > reserveBytes && incomingChunkBytes < availableBytes - reserveBytes
+}
+
 class ChatAttachmentStore(
     context: Context,
     private val dao: ChatAttachmentDao
@@ -63,6 +75,32 @@ class ChatAttachmentStore(
                 throw failure
             }
         }
+
+    /**
+     * Imports a selected multi-file batch atomically from the chat's perspective. Cancellation
+     * cannot interrupt cleanup of blobs already committed earlier in the batch.
+     */
+    suspend fun importUris(messageId: String, uris: List<Uri>): List<ChatAttachmentEntity> {
+        require(messageId.isNotBlank()) { "Attachment batch requires a persisted chat message." }
+        require(uris.isNotEmpty()) { "Attachment batch is empty." }
+        val imported = mutableListOf<ChatAttachmentEntity>()
+        try {
+            for (uri in uris) {
+                currentCoroutineContext().ensureActive()
+                imported += importUri(messageId, uri)
+            }
+            return imported
+        } catch (failure: Throwable) {
+            withContext(NonCancellable) {
+                try {
+                    deleteForMessage(messageId)
+                } catch (cleanupFailure: Throwable) {
+                    failure.addSuppressed(cleanupFailure)
+                }
+            }
+            throw failure
+        }
+    }
 
     suspend fun importStream(
         messageId: String,
@@ -107,7 +145,7 @@ class ChatAttachmentStore(
                         if (read < 0) break
                         if (read == 0) continue
                         val available = directory.usableSpace
-                        require(available > STORAGE_RESERVE_BYTES + read) {
+                        require(hasAttachmentStorageHeadroom(available, read.toLong())) {
                             "Attachment import stopped to preserve free device storage."
                         }
                         digest.update(buffer, 0, read)
@@ -279,7 +317,7 @@ class ChatAttachmentStore(
                         mimeType = attachment.mimeType,
                         fileName = attachment.displayName,
                         cacheDirectory = appContext.cacheDir,
-                        storageReserveBytes = STORAGE_RESERVE_BYTES,
+                        storageReserveBytes = attachmentStorageReserveBytes(appContext.cacheDir.usableSpace),
                         isCancelled = { !operationContext.isActive }
                     )
                 }

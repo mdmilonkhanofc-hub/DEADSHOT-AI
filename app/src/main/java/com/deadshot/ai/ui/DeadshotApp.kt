@@ -1161,8 +1161,8 @@ class ChatViewModel(
                         "Chat attachment storage is not configured."
                     }
                     try {
-                        for (uri in attachmentUris) {
-                            val attachment = store.importUri(userMessageId, uri)
+                        val importedAttachments = store.importUris(userMessageId, attachmentUris)
+                        for (attachment in importedAttachments) {
                             savedAttachmentNames += attachment.displayName
                             val extension = attachment.displayName.substringAfterLast('.', "").lowercase()
                             val isTextDocument = extension in setOf("txt", "csv", "md") ||
@@ -1190,15 +1190,21 @@ class ChatViewModel(
                         }
                         chats.updateContent(userMessageId, userText + "\n\nসংযুক্ত ফাইল: " + savedAttachmentNames.joinToString(", "))
                     } catch (failure: Throwable) {
-                        try {
-                            store.deleteForMessage(userMessageId)
-                        } catch (cleanupFailure: Throwable) {
-                            failure.addSuppressed(cleanupFailure)
+                        withContext(NonCancellable) {
+                            try {
+                                store.deleteForMessage(userMessageId)
+                            } catch (cleanupFailure: Throwable) {
+                                failure.addSuppressed(cleanupFailure)
+                            }
+                            try {
+                                chats.updateContent(
+                                    userMessageId,
+                                    userText + "\n\nসংযুক্তি সম্পূর্ণভাবে সংরক্ষণ করা যায়নি; ফাইলগুলো এই message থেকে rollback করা হয়েছে।"
+                                )
+                            } catch (messageCleanupFailure: Throwable) {
+                                failure.addSuppressed(messageCleanupFailure)
+                            }
                         }
-                        chats.updateContent(
-                            userMessageId,
-                            userText + "\n\nসংযুক্তি সম্পূর্ণভাবে সংরক্ষণ করা যায়নি; ফাইলগুলো এই message থেকে rollback করা হয়েছে।"
-                        )
                         throw failure
                     }
                 }

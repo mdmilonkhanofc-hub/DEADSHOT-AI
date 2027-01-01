@@ -36,6 +36,8 @@
 - Chat Plus tray has distinct Images, Videos, Audio and Documents pickers; selected URIs are collected into one chat attachment send.
 - Room schema version 2 adds `chat_attachments`, message relation and a v1-to-v2 migration.
 - File-backed attachment store uses app-private storage, streamed import, cancellation checks, SHA-256 integrity and orphan reconciliation.
+- Multi-URI imports are now treated as one logical batch; rollback and message cleanup run in a `NonCancellable` section so cancellation cannot interrupt cleanup. A regression test exercises second-URI failure after the first blob has committed.
+- Attachment storage preserves a dynamic minimum-free-space reserve (minimum 16 MiB or 0.1% of currently available storage, whichever is greater); policy tests verify the reserve boundary. Room close/reopen coverage verifies attachment metadata and private file bytes remain associated.
 - PDF extraction uses sequential page rendering and on-device OCR with heap-aware bitmap/output budgets.
 - The Office importer explicitly handles OOXML/CSV/TXT/Markdown only; the Chat attachment layer routes PDF to the dedicated on-device PDF extractor.
 - DOCX/XLSX extraction is routed through the Office import engine; PPTX slide XML extraction was added with numeric slide ordering, bounded text output, duplicate/path validation and staging cleanup.
@@ -49,7 +51,7 @@
 - Existing Settings already exposes provider and Local Brain controls, live RAM/storage values, MCP settings and YouTube connector setup.
 
 ### Remaining blockers
-- Run migration and attachment tests; test process restart, cancellation, low storage, corrupt files and orphan cleanup.
+- Execute migration, attachment rollback/reopen, corruption, orphan-cleanup and storage-budget tests on the exact branch head; verify cancellation during an active URI import on Android.
 - Validate all advertised formats on real fixtures and target Android. Do not infer that MIME acceptance is equivalent to successful end-to-end provider interpretation.
 - Verify video keyframe/audio-track analysis and audio transcription workflows; current source forwards supported media to capable cloud providers but does not establish a complete local media-intelligence pipeline.
 - Verify attachment association is transactionally safe if an import fails part-way through a multi-file send.

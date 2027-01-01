@@ -1,5 +1,7 @@
 # Phase 1–2 Source Audit Findings
 
+> **Historical baseline snapshot — superseded.** This document records the early PR #26 source state. Its Room-v1, single-image, missing-attachment-tray and PDF-disabled observations are not current branch facts. Use `docs/THREE_PHASE_PARALLEL_EXECUTION_AUDIT.md` and `docs/PHASE_1_CHAT_VOICE_STATUS.md` for the current implementation/status. Do not use this file as a current completion checklist.
+
 Audit date: 2027-01-01  
 Audited ref: `upgrade/android-phone-first-three-phase-2027-01` at baseline `32bdaaaadc3fa2145bbfbd248e03400265b80be8`.
 

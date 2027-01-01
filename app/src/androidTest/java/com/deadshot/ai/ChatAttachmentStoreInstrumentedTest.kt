@@ -1,6 +1,7 @@
 package com.deadshot.ai
 
 import androidx.room.Room
+import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.deadshot.ai.core.data.ChatAttachmentStore
@@ -289,6 +290,76 @@ class ChatAttachmentStoreInstrumentedTest {
             }
         } finally {
             database.close()
+        }
+    }
+
+    @Test
+    fun multiUriImportRollsBackEarlierBlobsWhenLaterUriCannotBeOpened() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, DeadshotDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val messageId = "attachment-batch-rollback-" + System.nanoTime()
+        val firstSource = java.io.File(context.cacheDir, "$messageId-first.txt")
+        val missingSource = java.io.File(context.cacheDir, "$messageId-missing.txt")
+        firstSource.writeText("first attachment")
+        missingSource.delete()
+        val directory = java.io.File(context.filesDir, "chat-attachments")
+        val previousBlobs = directory.listFiles().orEmpty().filter { it.name.endsWith(".blob") }
+            .map { it.name }.toSet()
+        val store = ChatAttachmentStore(context, database.attachments())
+        try {
+            database.messages().insert(ChatMessageEntity(
+                id = messageId, conversationId = "default", role = "user",
+                content = "Import batch", createdAt = System.currentTimeMillis(), source = "chat"
+            ))
+            val result = runCatching {
+                store.importUris(messageId, listOf(Uri.fromFile(firstSource), Uri.fromFile(missingSource)))
+            }
+            assertTrue("The second URI must fail to open.", result.isFailure)
+            assertTrue("No partial metadata may survive.", store.listForMessage(messageId).isEmpty())
+            val newBlobs = directory.listFiles().orEmpty().filter { it.name.endsWith(".blob") }
+                .map { it.name }.filterNot(previousBlobs::contains)
+            assertTrue("No blob from the failed batch may remain.", newBlobs.isEmpty())
+        } finally {
+            runCatching { store.deleteForMessage(messageId) }
+            firstSource.delete()
+            missingSource.delete()
+            database.close()
+        }
+    }
+
+    @Test
+    fun roomDatabaseReopenPreservesAttachmentMetadataAndPrivateBlob() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "deadshot-attachment-reopen-" + System.nanoTime() + ".db"
+        val messageId = "attachment-reopen-" + System.nanoTime()
+        val bytes = "persisted attachment after database reopen".toByteArray(Charsets.UTF_8)
+        val original = Room.databaseBuilder(context, DeadshotDatabase::class.java, databaseName).build()
+        var reopened: DeadshotDatabase? = null
+        var relativePath: String? = null
+        try {
+            original.messages().insert(ChatMessageEntity(
+                id = messageId, conversationId = "default", role = "user",
+                content = "Reopen attachment storage", createdAt = System.currentTimeMillis(), source = "chat"
+            ))
+            val imported = ChatAttachmentStore(context, original.attachments()).importStream(
+                messageId, "reopen.txt", "text/plain", ByteArrayInputStream(bytes)
+            )
+            relativePath = imported.relativePath
+            original.close()
+            val reopenedDatabase = Room.databaseBuilder(context, DeadshotDatabase::class.java, databaseName).build()
+            reopened = reopenedDatabase
+            val restored = reopenedDatabase.attachments().listForMessage(messageId).single()
+            assertEquals(imported.sha256, restored.sha256)
+            assertEquals(imported.sizeBytes, restored.sizeBytes)
+            ChatAttachmentStore(context, reopenedDatabase.attachments()).open(restored).use { input ->
+                assertEquals(String(bytes, Charsets.UTF_8), String(input.readBytes(), Charsets.UTF_8))
+            }
+        } finally {
+            runCatching { original.close() }
+            reopened?.close()
+            relativePath?.let { java.io.File(context.filesDir, "chat-attachments/$it").delete() }
+            context.deleteDatabase(databaseName)
         }
     }
 
