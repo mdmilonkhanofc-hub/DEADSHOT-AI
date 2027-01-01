@@ -240,7 +240,6 @@ private enum class ContextualSurface(val title: String) {
     BROWSER("Browser"),
     DOCUMENT_STUDIO("Document Studio"),
     CREATOR_STUDIO("Creator Studio"),
-    PERSONAL_AGENTS("Personal Agent Center"),
 }
 
 /**
@@ -284,10 +283,6 @@ private object ContextualSurfaceCommandParser {
             target.contains("creator studio") || target.contains("ক্রিয়েটর স্টুডিও") ||
                 target.contains("ক্রিয়েটর স্টুডিও") ->
                 ContextualSurface.CREATOR_STUDIO
-            target.contains("personal agent center") || target == "agent center" ||
-                target == "agents" || target.contains("ব্যক্তিগত এজেন্ট") ||
-                target.contains("এজেন্ট সেন্টার") ->
-                ContextualSurface.PERSONAL_AGENTS
             else -> null
         }
     }
@@ -332,6 +327,11 @@ class ChatViewModel(
         ownerAssistantCommandRouter?.presenceStates ?: MutableStateFlow(emptyMap())
     val personalAgentBoardroomState: StateFlow<AgentBoardroomSessionState> =
         ownerAssistantCommandRouter?.boardroomState ?: MutableStateFlow(AgentBoardroomSessionState())
+    private val mutableAgentGalleryVisible = MutableStateFlow(false)
+    val agentGalleryVisible: StateFlow<Boolean> = mutableAgentGalleryVisible.asStateFlow()
+
+    fun openAgentGallery() { mutableAgentGalleryVisible.value = true }
+    fun closeAgentGallery() { mutableAgentGalleryVisible.value = false }
 
     fun personalAgentProfile(agentId: String) = ownerAssistantCommandRouter?.profile(agentId)
     fun personalAgentProfiles() = ownerAssistantCommandRouter?.allProfiles().orEmpty()
@@ -1177,6 +1177,12 @@ class ChatViewModel(
     ): Boolean {
         val input = text.trim()
         if ((input.isBlank() && attachmentUris.isEmpty() && retrySourceMessageId == null) || busy.value) return false
+        if (retrySourceMessageId == null && attachmentUris.isEmpty() &&
+            input.equals("Open Personal Agent Center", ignoreCase = true)
+        ) {
+            openAgentGallery()
+            return true
+        }
         if (!recoveryReady.value) {
             val reason = recoveryError.value
             viewModelScope.launch {
@@ -2363,7 +2369,6 @@ fun DeadshotApp(container: AppContainer) {
                         )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
                         ContextualSurface.CREATOR_STUDIO -> CreatorStudioScreen(container, Modifier.padding(padding))
-                        ContextualSurface.PERSONAL_AGENTS -> PersonalAgentGalleryScreen(chat, Modifier.padding(padding))
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
@@ -3341,6 +3346,7 @@ private fun ChatScreen(
     val activeAgentId by vm.activePersonalAgentId.collectAsStateWithLifecycle()
     val personalAgentPresence by vm.personalAgentPresenceStates.collectAsStateWithLifecycle()
     val boardroomUiState by vm.personalAgentBoardroomState.collectAsStateWithLifecycle()
+    val agentGalleryVisible by vm.agentGalleryVisible.collectAsStateWithLifecycle()
     val activeAgentProfile = activeAgentId?.let(vm::personalAgentProfile)
     var autoStartPermissionRequested by rememberSaveable { mutableStateOf(false) }
     var autoModelsInstallAttempted by rememberSaveable { mutableStateOf(false) }
@@ -3499,7 +3505,7 @@ private fun ChatScreen(
                         hasActiveAgent = activeAgentId != null,
                         onToggleVoice = { vm.setVoiceModeEnabled(!voiceModeEnabled) },
                         onStopTask = vm::stopCurrentTask,
-                        onOpenAgents = { vm.send("Open Personal Agent Center") },
+                        onOpenAgents = vm::openAgentGallery,
                         onOpenBoardroom = { vm.send("Full Board Meeting ডাকো") },
                         onDismissAgent = vm::dismissActivePersonalAgent
                     )
@@ -3507,11 +3513,10 @@ private fun ChatScreen(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        AssistChip(onClick = { vm.send("Open Personal Agent Center") }, label = { Text("Agents") })
+                        AssistChip(onClick = vm::openAgentGallery, label = { Text("Agents") })
                         AssistChip(onClick = { vm.send("Full Board Meeting ডাকো") }, label = { Text("Full Board") })
                         AssistChip(onClick = { vm.send("Open System Dashboard") }, label = { Text("System") })
                         AssistChip(onClick = { vm.send("Open Browser") }, label = { Text("Browser") })
-                        AssistChip(onClick = { vm.send("Open Creator Studio") }, label = { Text("Creator") })
                     }
                     if (messages.isEmpty()) {
                         Text("কীভাবে সাহায্য করতে পারি?", style = MaterialTheme.typography.titleLarge)
@@ -3521,6 +3526,14 @@ private fun ChatScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+            }
+            if (agentGalleryVisible) {
+                item(key = "agent-gallery-inline") {
+                    PersonalAgentGalleryScreen(
+                        vm = vm,
+                        onClose = vm::closeAgentGallery
+                    )
                 }
             }
             if (activeAgentProfile != null) {
