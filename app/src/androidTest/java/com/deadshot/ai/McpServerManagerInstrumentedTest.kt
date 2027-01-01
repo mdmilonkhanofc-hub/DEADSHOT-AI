@@ -13,12 +13,17 @@ import com.deadshot.ai.core.mcp.McpServerManager
 import com.deadshot.ai.core.mcp.McpServerRegistry
 import com.deadshot.ai.core.mcp.McpSecretProvider
 import com.deadshot.ai.core.mcp.McpAuditSink
+import com.deadshot.ai.core.mcp.McpAuditOutcome
+import com.deadshot.ai.core.mcp.MCP_OAUTH_STATE_PREFIX
+import com.deadshot.ai.core.mcp.McpCredentialRevoker
+import com.deadshot.ai.core.mcp.EncryptedMcpAuditStore
 import com.deadshot.ai.core.mcp.McpToolGateway
 import com.deadshot.ai.core.security.ApiKeyVault
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -169,6 +174,96 @@ class McpServerManagerInstrumentedTest {
             assertNotNull("The injected persistent configuration failure must be reported.", failure)
             assertEquals(previousConfiguration, registry.get(serverId))
             assertEquals(previousSecret, vault.getForAdapter(credentialId))
+        } finally {
+            vault.remove(credentialId)
+        }
+    }
+
+    @Test
+    fun removeRevokesOAuthRefreshTokenBeforeDeletingLocalCredential() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val vault = ApiKeyVault(context)
+        val serverId = "mcp-oauth-revoke-test"
+        val credentialId = McpCredentialId.forServer(serverId)
+        val registry = McpServerRegistry()
+        registry.approve(
+            McpServerConfiguration(
+                serverId = serverId,
+                endpoint = "https://example.com/mcp",
+                approvedToolIds = setOf("read"),
+                ownerApprovedAtEpochMs = System.currentTimeMillis(),
+                enabled = true,
+                readOnlyToolIds = setOf("read")
+            )
+        )
+        vault.put(credentialId, MCP_OAUTH_STATE_PREFIX + "encrypted-test-state")
+        val auditStore = EncryptedMcpAuditStore(context)
+        var revokedServer: String? = null
+        val gateway = McpToolGateway(registry, McpSecretProvider { null }, McpAuditSink { })
+        val manager = McpServerManager(
+            registry,
+            gateway,
+            vault,
+            auditStore,
+            McpCredentialRevoker { requestedServer ->
+                revokedServer = requestedServer
+                true
+            }
+        )
+
+        try {
+            manager.remove(serverId)
+            assertEquals(serverId, revokedServer)
+            assertEquals(null, registry.get(serverId))
+            assertEquals(null, vault.getForAdapter(credentialId))
+            assertTrue(
+                auditStore.recent(50).any {
+                    it.serverId == serverId && it.outcome == McpAuditOutcome.TOKEN_REVOKED
+                }
+            )
+        } finally {
+            vault.remove(credentialId)
+        }
+    }
+
+    @Test
+    fun removalMarksStaticBearerAsNotRemotelyRevokedButDeletesLocalSecret() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val vault = ApiKeyVault(context)
+        val serverId = "mcp-static-remove-test"
+        val credentialId = McpCredentialId.forServer(serverId)
+        val registry = McpServerRegistry()
+        registry.approve(
+            McpServerConfiguration(
+                serverId = serverId,
+                endpoint = "https://example.com/mcp",
+                approvedToolIds = setOf("read"),
+                ownerApprovedAtEpochMs = System.currentTimeMillis(),
+                enabled = true,
+                readOnlyToolIds = setOf("read")
+            )
+        )
+        vault.put(credentialId, "static-owner-bearer-token-12345")
+        val auditStore = EncryptedMcpAuditStore(context)
+        val gateway = McpToolGateway(registry, McpSecretProvider { null }, McpAuditSink { })
+        val manager = McpServerManager(
+            registry,
+            gateway,
+            vault,
+            auditStore,
+            McpCredentialRevoker { false }
+        )
+
+        try {
+            manager.remove(serverId)
+            assertEquals(null, registry.get(serverId))
+            assertEquals(null, vault.getForAdapter(credentialId))
+            assertTrue(
+                auditStore.recent(50).any {
+                    it.serverId == serverId &&
+                        it.outcome == McpAuditOutcome.TOKEN_REVOCATION_UNAVAILABLE
+                }
+            )
         } finally {
             vault.remove(credentialId)
         }
