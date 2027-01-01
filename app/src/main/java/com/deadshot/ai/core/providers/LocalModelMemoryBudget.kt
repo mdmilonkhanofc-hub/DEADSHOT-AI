@@ -116,7 +116,7 @@ internal object LocalModelMemoryBudget {
         )
     }
 
-    const val MIN_CONTEXT_TOKENS = 2_048
+    const val MIN_CONTEXT_TOKENS = 69
     const val MAX_CONTEXT_TOKENS = 32_768 // Qwen2.5 model-native maximum, not an app-imposed limit
     const val MAX_IMPORTED_CONTEXT_TOKENS = 4_096
 }

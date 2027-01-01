@@ -36,7 +36,7 @@ constexpr int   N_THREADS_HEADROOM      = 2;
 static int g_context_size = 0;
 static std::atomic<float> g_model_load_progress{0.0f};
 constexpr int   OVERFLOW_HEADROOM       = 4;
-constexpr int   DEFAULT_IMPORTED_CONTEXT_TOKENS = 4096;
+constexpr int   MIN_NATIVE_CONTEXT_TOKENS = 69;
 
 static bool model_load_progress_callback(float progress, void *) {
     g_model_load_progress.store(std::clamp(progress, 0.0f, 1.0f), std::memory_order_relaxed);
@@ -85,11 +85,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(
     // models retain their own metadata and are clamped to the 4K safe mobile profile.
     llama_model_kv_override context_overrides[2]{};
     if (context_length_override > 0) {
-        if (context_length_override != 2048 &&
-            context_length_override != 4096 &&
-            context_length_override != 8192 &&
-            context_length_override != 16384 &&
-            context_length_override != 32768) {
+        if (context_length_override < MIN_NATIVE_CONTEXT_TOKENS) {
             env->ReleaseStringUTFChars(jmodel_path, model_path);
             return 2;
         }
@@ -123,7 +119,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(
     }
     g_context_size = context_length_override > 0
             ? context_length_override
-            : std::min(trained_context_size, DEFAULT_IMPORTED_CONTEXT_TOKENS);
+            : trained_context_size;
     if (g_context_size <= OVERFLOW_HEADROOM + 64) {
         llama_model_free(g_model);
         g_model = nullptr;
@@ -131,7 +127,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(
         return 2;
     }
     g_model_load_progress.store(1.0f, std::memory_order_relaxed);
-    LOGi("Using a %d-token native context profile.", g_context_size);
+    LOGi("Using a %d-token native context window (model-native maximum %d).", g_context_size, trained_context_size);
     return 0;
 }
 

@@ -54,19 +54,7 @@ jobs:
         run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
 
       - name: Fetch pinned llama.cpp native source
-        shell: bash
-        env:
-          LLAMA_CPP_SHA: 2d69dd657e5ef863759e435e42feed3bcbf01dff
-        run: |
-          set -euo pipefail
-          LLAMA_DIR="$GITHUB_WORKSPACE/.ci/llama.cpp"
-          mkdir -p "$LLAMA_DIR"
-          git -C "$LLAMA_DIR" init
-          git -C "$LLAMA_DIR" remote add origin https://github.com/ggml-org/llama.cpp.git
-          git -C "$LLAMA_DIR" fetch --depth 1 origin "$LLAMA_CPP_SHA"
-          git -C "$LLAMA_DIR" checkout --detach FETCH_HEAD
-          test -f "$LLAMA_DIR/CMakeLists.txt"
-          test "$(git -C "$LLAMA_DIR" rev-parse HEAD)" = "$LLAMA_CPP_SHA"
+        run: bash tools/ci/bootstrap_llama_cpp.sh
 
       - name: Generate local model metadata without bundling GGUF files
         run: python3 tools/ci/bundle_model_assets.py --app-module app

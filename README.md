@@ -53,14 +53,16 @@ Trusted Creator media imports and delivery packaging use streaming file I/O, che
 - Android NDK 29.0.13113456
 - CMake 3.31.6
 - Python 3.12 and the pinned CI audio preprocessing requirements for the wake-word keyword asset
+- The pinned llama.cpp source checkout, prepared with `bash tools/ci/bootstrap_llama_cpp.sh` before the first native build
 
 The normal local build defaults to `arm64-v8a`. CI also builds `x86_64` so it can install and run Android API 30 emulator instrumentation tests; this CI-only ABI setting does not change the default phone-build ABI.
 
 ## Build and test
 
-From the repository root:
+From the repository root, bootstrap the exact llama.cpp revision used by CI, then build and test:
 
 ```bash
+bash tools/ci/bootstrap_llama_cpp.sh
 ./gradlew --no-daemon :app:testDebugUnitTest
 ./gradlew --no-daemon :app:assembleDebug
 ./gradlew --no-daemon :app:connectedDebugAndroidTest

@@ -131,10 +131,10 @@ class LocalModelMemoryBudgetTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun rejectsUnsupportedContextSize() {
+    fun rejectsContextBelowNativeMinimum() {
         LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
             1_000L,
-            contextTokens = 1_024
+            contextTokens = 68
         )
     }
 

@@ -664,12 +664,10 @@ object OfficeArtifactImportEngine {
                 }
             }
 
-            fun requireNonEmptySheet() {
-                require(rowCount > 0 && output.isNotBlank()) { "The worksheet is empty." }
-            }
         }
         parseSecureXml(input, handler)
-        handler.requireNonEmptySheet()
+        // Empty worksheets are valid OOXML parts; the workbook-level check rejects
+        // a workbook only when all worksheet content is empty.
         return output.toString()
     }
 

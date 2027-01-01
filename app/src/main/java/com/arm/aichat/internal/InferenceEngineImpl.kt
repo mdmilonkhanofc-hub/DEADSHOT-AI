@@ -51,7 +51,7 @@ internal class InferenceEngineImpl private constructor(
 
     companion object {
         private val TAG = InferenceEngineImpl::class.java.simpleName
-        private val SUPPORTED_CONTEXT_OVERRIDES = setOf(2_048, 4_096, 8_192, 16_384, 32_768)
+        private const val MIN_NATIVE_CONTEXT_TOKENS = 69
 
         @Volatile
         private var instance: InferenceEngine? = null
@@ -163,8 +163,8 @@ internal class InferenceEngineImpl private constructor(
                     require(it.isFile) { "Not a valid file" }
                     require(it.canRead()) { "Cannot read file" }
                 }
-                require(contextLengthOverride == 0 || contextLengthOverride in SUPPORTED_CONTEXT_OVERRIDES) {
-                    "Unsupported local model context override: $contextLengthOverride."
+                require(contextLengthOverride == 0 || contextLengthOverride >= MIN_NATIVE_CONTEXT_TOKENS) {
+                    "Local model context must be at least $MIN_NATIVE_CONTEXT_TOKENS tokens."
                 }
 
                 Log.i(TAG, "Loading model... \n$pathToModel")
