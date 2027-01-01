@@ -63,14 +63,14 @@ data class ChatMessageWithAttachments(
 
 @Dao
 interface ChatMessageDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(item: ChatMessageEntity)
 
     @Query("SELECT * FROM chat_messages ORDER BY createdAt DESC, rowid DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<ChatMessageEntity>>
 
     @Transaction
-    @Query("SELECT * FROM chat_messages ORDER BY createdAt DESC LIMIT :limit")
+    @Query("SELECT * FROM chat_messages ORDER BY createdAt DESC, rowid DESC LIMIT :limit")
     fun observeRecentWithAttachments(limit: Int): Flow<List<ChatMessageWithAttachments>>
 
     /** Full chronological conversation history for model context; no fixed row-count cap. */
