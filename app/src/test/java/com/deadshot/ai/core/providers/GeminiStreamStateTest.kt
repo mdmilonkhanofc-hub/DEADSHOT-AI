@@ -11,7 +11,7 @@ import org.junit.Test
 class GeminiStreamStateTest {
     @Test
     fun boundedSseReaderHandlesCrLfBlankLinesAndFinalLineWithoutNewline() {
-        val reader = BufferedReader(StringReader("data: first\\r\\n\\nlast"))
+        val reader = BufferedReader(StringReader("data: first\r\n\nlast"))
         assertEquals("data: first", readBoundedSseLine(reader, 64, 200))
         assertEquals("", readBoundedSseLine(reader, 64, 200))
         assertEquals("last", readBoundedSseLine(reader, 64, 200))
@@ -20,7 +20,7 @@ class GeminiStreamStateTest {
 
     @Test
     fun boundedSseReaderRejectsAnOversizedProviderEventLine() {
-        val reader = BufferedReader(StringReader("12345\\n"))
+        val reader = BufferedReader(StringReader("12345\n"))
         val failure = assertThrows(ProviderRequestException::class.java) {
             readBoundedSseLine(reader, 4, 200)
         }
