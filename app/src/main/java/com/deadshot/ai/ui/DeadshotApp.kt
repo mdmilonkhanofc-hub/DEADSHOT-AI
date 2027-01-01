@@ -486,6 +486,7 @@ class ChatViewModel(
         if (!recoveryReady.value) return
         val request = pendingApproval.value ?: return
         if (busy.value) return
+        if (!sendAdmissionGate.tryAcquire()) return
         activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             mutableBusy.value = true
             val scheduleId = request.scheduleId
@@ -576,6 +577,7 @@ class ChatViewModel(
             } finally {
                 mutableBusy.value = false
                 activeSendJob = null
+                sendAdmissionGate.release()
             }
         }
         activeSendJob?.start()
@@ -585,6 +587,7 @@ class ChatViewModel(
         if (!recoveryReady.value) return
         val request = pendingApproval.value ?: return
         if (busy.value) return
+        if (!sendAdmissionGate.tryAcquire()) return
         viewModelScope.launch {
             mutableBusy.value = true
             try {
@@ -612,6 +615,7 @@ class ChatViewModel(
                 )
             } finally {
                 mutableBusy.value = false
+                sendAdmissionGate.release()
             }
         }
     }
@@ -620,6 +624,7 @@ class ChatViewModel(
         if (!recoveryReady.value) return
         val recovery = recoveryReview.value ?: return
         if (busy.value) return
+        if (!sendAdmissionGate.tryAcquire()) return
         viewModelScope.launch {
             mutableBusy.value = true
             try {
@@ -651,6 +656,7 @@ class ChatViewModel(
                 )
             } finally {
                 mutableBusy.value = false
+                sendAdmissionGate.release()
             }
         }
     }
