@@ -124,6 +124,32 @@ class OfficeArtifactImportEngineTest {
         }
     }
 
+    @Test fun generatedPptxPreservesEmojiWhenLongParagraphCrossesSlideBoundary() {
+        val root = createTempDirectory()
+        val archive = File(root, "unicode-presentation.pptx")
+        try {
+            val emoji = "\uD83D\uDE80"
+            val body = "a".repeat(2_399) + emoji + "b".repeat(2_500)
+            FileOutputStream(archive).use { output ->
+                output.write(OfficeArtifactEngine.createPptxBytes("Unicode", body))
+            }
+
+            val imported = FileInputStream(archive).use { input ->
+                OfficeArtifactImportEngine.importStream(
+                    input,
+                    OfficeArtifactFormat.PPTX.mimeType,
+                    "unicode-presentation.pptx",
+                    root,
+                    0L
+                )
+            }
+            assertTrue(imported.body.contains(emoji))
+            assertFalse(imported.body.contains("\uFFFD"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun importsPptxSlidesInNumericOrder() {
         val root = createTempDirectory()
         val archive = File(root, "presentation.pptx")
