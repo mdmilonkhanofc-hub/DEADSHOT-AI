@@ -24,6 +24,8 @@ class PersonalAgentCatalogTest {
         assertTrue(PersonalAgentCatalog.all.all { it.skillGroups.size >= 2 })
         assertEquals(6, PersonalAgentCatalog.all.map { it.displayName }.distinct().size)
         assertEquals(6, PersonalAgentCatalog.all.map { it.avatarMonogram }.distinct().size)
+        assertEquals(6, PersonalAgentCatalog.all.map { it.avatarAssetId }.distinct().size)
+        assertEquals(6, PersonalAgentCatalog.all.map { it.avatarArchetype }.distinct().size)
         assertEquals(6, PersonalAgentCatalog.all.map { it.voiceCharacterId }.distinct().size)
         assertTrue(PersonalAgentCatalog.all.all { it.personality.isNotBlank() && it.boardroomStyle.isNotBlank() })
     }

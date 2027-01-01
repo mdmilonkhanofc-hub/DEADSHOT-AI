@@ -38,6 +38,7 @@ import java.security.MessageDigest
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.CheckCircle
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -230,7 +232,6 @@ private enum class Destination(val title: String) {
 private enum class ContextualSurface(val title: String) {
     NONE(""),
     SYSTEM_DASHBOARD("System Dashboard"),
-    BROWSER("Browser"),
     DOCUMENT_STUDIO("Document Studio"),
     CREATOR_STUDIO("Creator Studio"),
 }
@@ -268,8 +269,6 @@ private object ContextualSurfaceCommandParser {
             target.contains("system dashboard") || target == "dashboard" ||
                 target.contains("সিস্টেম ড্যাশবোর্ড") || target == "ড্যাশবোর্ড" ->
                 ContextualSurface.SYSTEM_DASHBOARD
-            target == "browser" || target.contains("web browser") || target == "ব্রাউজার" ->
-                ContextualSurface.BROWSER
             target.contains("document studio") || target == "documents" ||
                 target.contains("ডকুমেন্ট স্টুডিও") ->
                 ContextualSurface.DOCUMENT_STUDIO
@@ -2086,16 +2085,8 @@ fun DeadshotApp(container: AppContainer) {
     var contextualSurface by rememberSaveable { mutableStateOf(ContextualSurface.NONE) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val sharedBrowserView = remember(container) { WebView(context) }
     val motionIntensity = rememberMotionIntensity()
     val motionFrames = rememberMotionFrameClock(motionIntensity)
-    DisposableEffect(container.browserSessionController, sharedBrowserView) {
-        container.browserSessionController.attach(sharedBrowserView)
-        onDispose {
-            container.browserSessionController.detach(sharedBrowserView, destroy = true)
-        }
-    }
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
     LaunchedEffect(chat) {
         chat.contextualSurfaceRequests.collect { requestedId ->
@@ -2300,7 +2291,10 @@ fun DeadshotApp(container: AppContainer) {
                         ContextualSurface.NONE -> ChatScreen(
                             chat,
                             Modifier.padding(padding),
-                            audioVm = audioSettings
+                            audioVm = audioSettings,
+                            onOpenSystemDashboard = {
+                                contextualSurface = ContextualSurface.SYSTEM_DASHBOARD
+                            }
                         )
                         ContextualSurface.SYSTEM_DASHBOARD -> SystemDashboardScreen(
                             chat, settings, audioSettings, memorySettings, mcpSettings, dashboard,
@@ -2312,11 +2306,6 @@ fun DeadshotApp(container: AppContainer) {
                                 memorySettings.refresh()
                                 mcpSettings.refresh()
                             }
-                        )
-                        ContextualSurface.BROWSER -> BrowserScreen(
-                            container.browserSessionController,
-                            sharedBrowserView,
-                            Modifier.padding(padding)
                         )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
                         ContextualSurface.CREATOR_STUDIO -> CreatorStudioScreen(container, Modifier.padding(padding))
@@ -3278,7 +3267,8 @@ private fun DashboardStatusRow(
 private fun ChatScreen(
     vm: ChatViewModel,
     modifier: Modifier,
-    audioVm: AudioRuntimeViewModel
+    audioVm: AudioRuntimeViewModel,
+    onOpenSystemDashboard: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val messages by vm.messages.collectAsStateWithLifecycle()
@@ -3295,6 +3285,7 @@ private fun ChatScreen(
     val network by vm.connectivity.collectAsStateWithLifecycle()
     var autoStartPermissionRequested by rememberSaveable { mutableStateOf(false) }
     var autoModelsInstallAttempted by rememberSaveable { mutableStateOf(false) }
+    var orbControlSurfaceVisible by rememberSaveable { mutableStateOf(false) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -3433,7 +3424,14 @@ private fun ChatScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Orb(motion, audioState.mode, characterMode)
+                        Orb(
+                            state = motion,
+                            audioMode = audioState.mode,
+                            characterMode = characterMode,
+                            modifier = Modifier.pointerInput(Unit) {
+                                detectTapGestures(onLongPress = { orbControlSurfaceVisible = true })
+                            }.testTag("chat-ai-orb")
+                        )
                         Text("কীভাবে সাহায্য করতে পারি?", style = MaterialTheme.typography.titleLarge)
                         Text(
                             "বাংলা, English অথবা Banglish-এ লিখুন বা ভয়েস কমান্ড দিন।",
@@ -3690,6 +3688,15 @@ private fun ChatScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+    if (orbControlSurfaceVisible) {
+        OrbControlSurface(
+            onDismiss = { orbControlSurfaceVisible = false },
+            onOpenSystem = {
+                orbControlSurfaceVisible = false
+                onOpenSystemDashboard()
+            }
+        )
     }
 
 }
@@ -5966,7 +5973,8 @@ private fun ProviderCard(
 internal fun Orb(
     state: MotionState,
     audioMode: AudioUiMode = AudioUiMode.IDLE,
-    characterMode: AssistantCharacterMode = AssistantCharacterMode.NORMAL
+    characterMode: AssistantCharacterMode = AssistantCharacterMode.NORMAL,
+    modifier: Modifier = Modifier
 ) {
     val motionFrame by LocalMotionFrame.current
     val pulsePeriod = when (audioMode) {
@@ -5979,7 +5987,7 @@ internal fun Orb(
     val pulse = 0.94f + motionFrame.oscillation(pulsePeriod) * 0.12f
     val orbitSpeed = if (audioMode == AudioUiMode.LISTENING || audioMode == AudioUiMode.SPEAKING) 540f else 360f
     val rotation = motionFrame.rotation(18_000L, orbitSpeed)
-    OrbCanvas(state, audioMode, characterMode, pulse, rotation)
+    OrbCanvas(state, audioMode, characterMode, pulse, rotation, modifier)
 }
 
 @Composable
@@ -5988,7 +5996,8 @@ private fun OrbCanvas(
     audioMode: AudioUiMode,
     characterMode: AssistantCharacterMode,
     scale: Float,
-    rotation: Float
+    rotation: Float,
+    modifier: Modifier = Modifier
 ) {
     val angle = Math.toRadians(rotation.toDouble())
     val reverseRotation = -rotation * 1.37f
@@ -6021,7 +6030,7 @@ private fun OrbCanvas(
     val coreShell = Color(characterTheme.surfaceArgb)
     val coreHighlight = Color(characterTheme.elevatedSurfaceArgb)
     val orbOnSurface = MaterialTheme.colorScheme.onSurface
-    Canvas(Modifier.size(148.dp).semantics {
+    Canvas(modifier.size(148.dp).semantics {
         contentDescription = when (audioMode) {
             AudioUiMode.LISTENING -> "DEADSHOT শুনছে"
             AudioUiMode.SPEAKING -> "DEADSHOT কথা বলছে"

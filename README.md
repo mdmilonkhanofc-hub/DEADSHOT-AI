@@ -88,3 +88,8 @@ The latest full repository completeness audit, CI failure/fix history, missing i
 API credentials are stored outside source control and protected by the app's encrypted vault/Android Keystore boundary. Android backup is disabled for the app data store, cleartext network traffic is disabled, and media/screen/microphone services use explicit Android permission and foreground-service boundaries. Imported repository, document, webpage, provider and MCP content is untrusted input.
 
 See [`SECURITY.md`](SECURITY.md), [`docs/OWNER_DATA_SHARING_AND_CREATOR_MEDIA_POLICY.md`](docs/OWNER_DATA_SHARING_AND_CREATOR_MEDIA_POLICY.md) and [`docs/THIRD_PARTY_COMPONENTS_AND_RELEASE_GATES.md`](docs/THIRD_PARTY_COMPONENTS_AND_RELEASE_GATES.md). A root `LICENSE` file has not yet been established; do not infer a redistribution licence from the presence of source code or third-party notices.
+
+
+## Unified master upgrade
+
+The consolidated architecture, implementation workstreams, acceptance gates and execution ledger are maintained in [docs/UNIFIED_MASTER_UPGRADE_PLAN_BN.md](docs/UNIFIED_MASTER_UPGRADE_PLAN_BN.md) and [docs/UNIFIED_MASTER_UPGRADE_EXECUTION_LEDGER.md](docs/UNIFIED_MASTER_UPGRADE_EXECUTION_LEDGER.md).
