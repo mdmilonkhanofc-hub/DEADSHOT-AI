@@ -43,6 +43,45 @@ class ChatRepositoryInstrumentedTest {
     }
 
     @Test
+    fun persistedConversationSurvivesDatabaseCloseAndReopen() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "deadshot-chat-reopen-" + System.nanoTime() + ".db"
+        var database: com.deadshot.ai.core.data.DeadshotDatabase? = null
+
+        try {
+            database = Room.databaseBuilder(
+                context,
+                DeadshotDatabase::class.java,
+                databaseName
+            ).addMigrations(DeadshotDatabase.MIGRATION_1_2).build()
+
+            val repository = ChatRepository(database.messages())
+            repository.add("user", "persist this request", "chat")
+            delay(2)
+            repository.add("assistant", "persist this response", "assistant-response")
+            database.close()
+            database = null
+
+            database = Room.databaseBuilder(
+                context,
+                DeadshotDatabase::class.java,
+                databaseName
+            ).addMigrations(DeadshotDatabase.MIGRATION_1_2).build()
+
+            val restored = ChatRepository(database.messages())
+            val history = restored.fullConversationHistory()
+            assertTrue(history.indexOf("[USER] persist this request") < history.indexOf("[ASSISTANT] persist this response"))
+            assertEquals(
+                listOf("persist this request", "persist this response"),
+                restored.observeRecent(limit = 10).first().map { it.content }
+            )
+        } finally {
+            database?.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun fullModelHistoryIsNotTruncatedByTheRecentUiWindow() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(
