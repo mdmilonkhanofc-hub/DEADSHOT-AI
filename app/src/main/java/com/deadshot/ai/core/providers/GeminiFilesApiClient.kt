@@ -49,6 +49,25 @@ internal fun validateGeminiUploadedFileUri(raw: String): String {
     return raw
 }
 
+internal fun expectedGeminiUploadStatus(isFinalChunk: Boolean): String =
+    if (isFinalChunk) "final" else "active"
+
+internal fun isGeminiUploadChunkAccepted(
+    uploadStatus: String?,
+    isFinalChunk: Boolean
+): Boolean =
+    uploadStatus.equals(expectedGeminiUploadStatus(isFinalChunk), ignoreCase = true)
+
+internal fun shouldRetryGeminiUploadChunk(
+    uploadStatus: String?,
+    attempt: Int,
+    maximumAttempts: Int
+): Boolean {
+    require(maximumAttempts > 0) { "Maximum upload attempts must be positive." }
+    require(attempt in 0 until maximumAttempts) { "Upload attempt is outside its configured retry range." }
+    return uploadStatus.isNullOrBlank() && attempt < maximumAttempts - 1
+}
+
 /**
  * Streaming, resumable upload adapter for Gemini Files API.
  *
@@ -235,7 +254,7 @@ internal class GeminiFilesApiClient(
                         // Match the official Google GenAI client behaviour: transient upload
                         // responses without an upload-status header are retried at the same
                         // offset, with bounded exponential backoff.
-                        if (attempt == MAX_CHUNK_UPLOAD_ATTEMPTS - 1) {
+                        if (!shouldRetryGeminiUploadChunk(uploadStatus, attempt, MAX_CHUNK_UPLOAD_ATTEMPTS)) {
                             throw httpFailure(
                                 connection,
                                 httpStatus,
@@ -251,8 +270,8 @@ internal class GeminiFilesApiClient(
                                 "Gemini rejected a resumable file-upload chunk."
                             )
                         }
-                        val expectedStatus = if (isFinalChunk) "final" else "active"
-                        require(uploadStatus.equals(expectedStatus, ignoreCase = true)) {
+                        val expectedStatus = expectedGeminiUploadStatus(isFinalChunk)
+                        require(isGeminiUploadChunkAccepted(uploadStatus, isFinalChunk)) {
                             "Gemini returned upload status '$uploadStatus'; expected '$expectedStatus'."
                         }
                         if (isFinalChunk) {
