@@ -50,9 +50,20 @@ def validate_apk_entries(entries: Iterable[str], expected_abi: str) -> None:
         name for name in names
         if Path(name).suffix.lower() in DESKTOP_RUNTIME_SUFFIXES
     ]
-    if desktop_payloads:
-        sample = ", ".join(desktop_payloads[:8])
-        raise ApkValidationError(f"Desktop-only runtime payload(s) found in APK: {sample}")
+    desktop_path_markers = {"darwin", "macos", "macosx", "osx", "windows", "win32", "win64"}
+    desktop_resource_paths = [
+        name for name in names
+        if desktop_path_markers.intersection(part.lower() for part in name.split("/"))
+    ]
+    if desktop_payloads or desktop_resource_paths:
+        sample = ", ".join((desktop_payloads + desktop_resource_paths)[:8])
+        raise ApkValidationError(f"Desktop-only runtime/resource payload(s) found in APK: {sample}")
+    non_android_abis = {"x86", "x86_64", "armeabi-v7a", "mips", "mips64"}
+    for name in names:
+        parts = name.split("/")
+        if expected_abi == "arm64-v8a" and parts[0] == "lib" and len(parts) > 1:
+            if parts[1] in non_android_abis:
+                raise ApkValidationError(f"Non-phone ABI payload found in ARM64 APK: {name}")
 
 
 def main() -> int:

@@ -79,6 +79,9 @@ interface ChatAttachmentDao {
     @Query("SELECT * FROM chat_attachments WHERE messageId = :messageId ORDER BY createdAt ASC")
     suspend fun listForMessage(messageId: String): List<ChatAttachmentEntity>
 
+    @Query("SELECT * FROM chat_attachments")
+    suspend fun listAll(): List<ChatAttachmentEntity>
+
     @Query("SELECT * FROM chat_attachments WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): ChatAttachmentEntity?
 

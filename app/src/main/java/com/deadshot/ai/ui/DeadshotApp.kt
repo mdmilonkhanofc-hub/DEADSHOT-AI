@@ -329,6 +329,19 @@ class ChatViewModel(
     val busy = mutableBusy.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            try {
+                chatAttachmentStore?.reconcileOrphanFiles()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                chats.add(
+                    "assistant",
+                    "সংযুক্ত ফাইল recovery-তে সমস্যা হয়েছে: " + (failure.message ?: failure.javaClass.simpleName),
+                    "attachment-recovery-error"
+                )
+            }
+        }
         // Restore an approval only from the encrypted, hash-bound checkpoint.
         // The action is never executed automatically during process recreation.
         viewModelScope.launch {
@@ -1110,6 +1123,7 @@ class ChatViewModel(
                     else userText + "\n\nসংযুক্ত document: " + attachmentUris.size,
                     "chat"
                 )
+                val savedAttachmentNames = mutableListOf<String>()
                 val extractedDocuments = mutableListOf<Pair<com.deadshot.ai.core.data.ChatAttachmentEntity, com.deadshot.ai.core.documents.ImportedOfficeDocument>>()
                 val multimodalInputs = mutableListOf<ModelMedia>()
                 if (attachmentUris.isNotEmpty()) {
@@ -1118,6 +1132,7 @@ class ChatViewModel(
                     }
                     for (uri in attachmentUris) {
                         val attachment = store.importUri(userMessageId, uri)
+                        savedAttachmentNames += attachment.displayName
                         val extension = attachment.displayName.substringAfterLast('.', "").lowercase()
                         val isTextDocument = extension in setOf("txt", "csv", "md") ||
                             attachment.mimeType in setOf("text/plain", "text/csv", "text/markdown", "text/x-markdown")
@@ -1127,9 +1142,7 @@ class ChatViewModel(
                             multimodalInputs += store.readMedia(attachment)
                         }
                     }
-                    val names = extractedDocuments.map { it.first.displayName } +
-                        (multimodalInputs.size.takeIf { it > 0 }?.let { listOf("$it multimodal file(s)") } ?: emptyList())
-                    chats.updateContent(userMessageId, userText + "\n\nসংযুক্ত ফাইল: " + names.joinToString(", "))
+                    chats.updateContent(userMessageId, userText + "\n\nসংযুক্ত ফাইল: " + savedAttachmentNames.joinToString(", "))
                 }
                 val effectiveInput = buildString {
                     append(userText)

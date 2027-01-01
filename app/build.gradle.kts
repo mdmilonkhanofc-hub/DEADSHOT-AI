@@ -79,7 +79,18 @@ android {
     }
     packaging {
         resources {
-            excludes += setOf("/META-INF/AL2.0", "/META-INF/LGPL2.1")
+            excludes += setOf(
+                "/META-INF/AL2.0", "/META-INF/LGPL2.1",
+                "**/darwin/**", "**/macos/**", "**/macosx/**", "**/osx/**",
+                "**/windows/**", "**/win32/**", "**/win64/**",
+                "**/*.dll", "**/*.dylib", "**/*.exe", "**/*.msi",
+                "**/*.bat", "**/*.cmd", "**/*.ps1", "**/*.pyd"
+            )
+        }
+        jniLibs {
+            excludes += setOf(
+                "**/darwin/**", "**/windows/**", "**/*.dll", "**/*.dylib", "**/*.exe"
+            )
         }
     }
 }

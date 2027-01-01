@@ -136,6 +136,22 @@ class ChatAttachmentStore(
     suspend fun listForMessage(messageId: String): List<ChatAttachmentEntity> =
         dao.listForMessage(messageId)
 
+    /**
+     * Remove temporary imports and unreferenced blobs after a process death between file commit
+     * and Room insertion. Every referenced attachment is preserved.
+     */
+    suspend fun reconcileOrphanFiles() = withContext(Dispatchers.IO) {
+        if (!directory.exists()) return@withContext
+        val tracked = dao.listAll().map { it.relativePath }.toSet()
+        directory.listFiles()?.forEach { file ->
+            val abandoned = file.name.endsWith(".pending") ||
+                (file.name.endsWith(".blob") && file.name !in tracked)
+            if (abandoned && file.exists()) {
+                check(file.delete()) { "Could not clean an interrupted attachment import." }
+            }
+        }
+    }
+
     suspend fun open(attachment: ChatAttachmentEntity): InputStream = withContext(Dispatchers.IO) {
         val file = resolveOwnedFile(attachment.relativePath)
         require(file.isFile && file.length() == attachment.sizeBytes) {
