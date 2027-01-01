@@ -253,14 +253,28 @@ class ChatAttachmentStore(
         attachment: ChatAttachmentEntity
     ): ImportedOfficeDocument = withContext(Dispatchers.IO) {
         fileMutex.withLock {
-            openVerifiedFile(attachment).use { input ->
-                OfficeArtifactImportEngine.importStream(
-                    input = input,
-                    mimeType = attachment.mimeType,
-                    fileName = attachment.displayName,
-                    cacheDirectory = appContext.cacheDir,
-                    storageReserveBytes = STORAGE_RESERVE_BYTES
-                )
+            val file = resolveOwnedFile(attachment.relativePath)
+            require(file.isFile && file.length() == attachment.sizeBytes) {
+                "The attachment file is missing or has changed."
+            }
+            require(sha256(file).equals(attachment.sha256, ignoreCase = true)) {
+                "The attachment failed its SHA-256 integrity check."
+            }
+            val isPdf = attachment.mimeType.equals("application/pdf", ignoreCase = true) ||
+                attachment.displayName.substringAfterLast('.', "").equals("pdf", ignoreCase = true)
+            if (isPdf) {
+                com.deadshot.ai.core.documents.PdfAttachmentTextExtractor(appContext)
+                    .extract(file, attachment.displayName)
+            } else {
+                openVerifiedFile(attachment).use { input ->
+                    OfficeArtifactImportEngine.importStream(
+                        input = input,
+                        mimeType = attachment.mimeType,
+                        fileName = attachment.displayName,
+                        cacheDirectory = appContext.cacheDir,
+                        storageReserveBytes = STORAGE_RESERVE_BYTES
+                    )
+                }
             }
         }
     }
