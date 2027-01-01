@@ -4144,6 +4144,7 @@ private fun McpServerSettingsCard(
     onDisable: (String) -> Unit,
     onRemove: (String) -> Unit
 ) {
+    val oauthContext = androidx.compose.ui.platform.LocalContext.current
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("MCP CONNECTORS", style = MaterialTheme.typography.titleMedium)
@@ -4245,7 +4246,7 @@ private fun McpServerSettingsCard(
                 style = MaterialTheme.typography.labelSmall
             )
             OutlinedButton(
-                onClick = { onAuthorizeOAuth(androidx.compose.ui.platform.LocalContext.current) },
+                onClick = { onAuthorizeOAuth(oauthContext) },
                 enabled = !state.busy && state.serverId.isNotBlank() && state.endpoint.isNotBlank() &&
                     state.approvedToolIds.isNotBlank() &&
                     (state.oauthClientId.isNotBlank() || state.oauthClientMetadataUrl.isNotBlank())
