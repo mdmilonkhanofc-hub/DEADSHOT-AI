@@ -83,6 +83,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.deadshot.ai.core.agent.OwnerAssistantCommandRouter
+import com.deadshot.ai.core.agent.PersonalAgentCatalog
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiMode
@@ -1302,8 +1303,17 @@ class ChatViewModel(
                     speakAgentReplies = voiceModeEnabled.value
                 )
                 if (ownerCommand != null) {
-                    chats.add("assistant", ownerCommand.text, ownerCommand.source)
-                    if (!ownerCommand.voiceCompleted) speakIfVoiceEnabled(ownerCommand.text)
+                    val messageSource = ownerCommand.agentId?.let { ownerCommand.source + ":" + it }
+                        ?: ownerCommand.source
+                    chats.add("assistant", ownerCommand.text, messageSource)
+                    if (!ownerCommand.voiceCompleted) {
+                        if (ownerCommand.agentId != null) {
+                            mutableFailureNotice.value = ownerCommand.voiceReason
+                                ?: "এই Agent-এর নির্ধারিত voice এখন available নয়; অন্য Agent-এর voice ব্যবহার করা হয়নি।"
+                        } else {
+                            speakIfVoiceEnabled(ownerCommand.text)
+                        }
+                    }
                     mutableStreamingText.value = ""
                     motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
                     return@launch
@@ -4363,19 +4373,34 @@ private fun ScreenIntelligenceCard(state: LiveScreenShareSnapshot) {
 @Composable
 private fun MessageBubble(message: ChatMessage) {
     val user = message.role == "user"
+    val agentProfile = message.source
+        .takeIf { it.startsWith("agent-conversation:") }
+        ?.substringAfter(':')
+        ?.let(PersonalAgentCatalog::find)
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = if (user) Arrangement.End else Arrangement.Start
+        horizontalArrangement = if (user) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Top
     ) {
+        if (agentProfile != null) {
+            AgentAvatar(profile = agentProfile, size = 40.dp)
+            Spacer(Modifier.width(8.dp))
+        }
         Surface(
             color = if (user) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth(0.88f)
+            modifier = if (agentProfile != null) Modifier.weight(1f)
+                else Modifier.fillMaxWidth(0.88f)
         ) {
             Column(
                 Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
+                Text(
+                    if (user) "You" else agentProfile?.displayName ?: "DEADSHOT",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (user) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
+                )
                 Text(
                     message.content,
                     color = if (user) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
@@ -4448,11 +4473,21 @@ private fun HistoryScreen(vm: ChatViewModel, modifier: Modifier) {
             items(filteredMessages, key = { it.id }) { message ->
                 MotionEntrance(key = "history-message-" + message.id) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            if (message.role == "user") "You" else "DEADSHOT",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        val agentProfile = message.source
+                            .takeIf { it.startsWith("agent-conversation:") }
+                            ?.substringAfter(':')
+                            ?.let(PersonalAgentCatalog::find)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (agentProfile != null) {
+                                AgentAvatar(profile = agentProfile, size = 28.dp)
+                                Spacer(Modifier.width(7.dp))
+                            }
+                            Text(
+                                if (message.role == "user") "You" else agentProfile?.displayName ?: "DEADSHOT",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         Text(message.content)
                         message.attachments.forEach { attachment ->
                             Text(

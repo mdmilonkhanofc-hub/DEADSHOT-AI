@@ -12,7 +12,9 @@ sealed interface OwnerAssistantCommand {
 data class OwnerAssistantCommandReply(
     val text: String,
     val source: String,
-    val voiceCompleted: Boolean = false
+    val voiceCompleted: Boolean = false,
+    val agentId: String? = null,
+    val voiceReason: String? = null
 )
 
 /** Deterministic parser for owner roster, Board and named-Agent commands. */
@@ -220,7 +222,9 @@ class OwnerAssistantCommandRouter(
             OwnerAssistantCommandReply(
                 text = profile.displayName + ": " + response.text,
                 source = "agent-conversation",
-                voiceCompleted = response.voiceCompleted
+                voiceCompleted = response.voiceCompleted,
+                agentId = profile.id,
+                voiceReason = response.voiceReason
             )
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
