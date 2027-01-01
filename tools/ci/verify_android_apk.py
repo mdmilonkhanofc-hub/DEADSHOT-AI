@@ -36,8 +36,8 @@ def validate_apk_entries(entries: Iterable[str], expected_abi: str) -> None:
     for name in names:
         if (
             name.startswith("/")
-            or "\\\\" in name
-            or "\\x00" in name
+            or "\\" in name
+            or "\x00" in name
             or any(part in {".", ".."} for part in name.split("/"))
         ):
             raise ApkValidationError(f"APK contains an unsafe archive path: {name}")
