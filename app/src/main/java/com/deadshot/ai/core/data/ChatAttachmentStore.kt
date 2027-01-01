@@ -316,10 +316,13 @@ class ChatAttachmentStore(
         fileMutex.withLock {
             val attachment = dao.findById(attachmentId) ?: return@withLock false
             val file = resolveOwnedFile(attachment.relativePath)
-            if (file.exists()) {
-                check(file.delete()) { "Could not delete the app-private attachment file." }
-            }
+            // Remove the reference first. If the process dies before the blob is deleted,
+            // startup reconciliation can safely remove the now-unreferenced file. Deleting
+            // the file first could leave a durable Room row pointing at missing content.
             dao.deleteById(attachmentId)
+            if (file.exists()) {
+                check(file.delete()) { "Attachment metadata was removed, but its private blob could not be deleted; startup reconciliation will retry." }
+            }
             true
         }
     }
@@ -327,13 +330,15 @@ class ChatAttachmentStore(
     suspend fun deleteForMessage(messageId: String) = withContext(Dispatchers.IO) {
         fileMutex.withLock {
             val attachments = dao.listForMessage(messageId)
+            // Commit metadata deletion before unlinking files so a process death can only
+            // leave harmless orphan blobs, never message attachments with missing payloads.
+            dao.deleteForMessage(messageId)
             attachments.forEach { attachment ->
                 val file = resolveOwnedFile(attachment.relativePath)
                 if (file.exists()) {
-                    check(file.delete()) { "Could not delete an attachment file for the chat message." }
+                    check(file.delete()) { "Attachment metadata was removed, but a private blob could not be deleted; startup reconciliation will retry." }
                 }
             }
-            dao.deleteForMessage(messageId)
         }
     }
 
