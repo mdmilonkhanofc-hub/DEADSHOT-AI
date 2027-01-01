@@ -182,42 +182,42 @@ class PersonalAgentBoardroomRuntime(
             persistSession(session)
             for (round in 1..rounds) {
                 if (stopRequested) break
-                // Each member independently analyses the same previous-round context.
-                // Run at most three provider requests concurrently, then report in roster order.
-                val context = session.turns.takeLast(participants.size * 2).joinToString("\n\n") {
-                    it.agentName + ": " + it.statement
-                }
+                // Speakers are sequential. Every later member sees actual prior turns
+                // from this round and must respond to the preceding arguments.
                 session = session.copy(activeAgentId = null, activeAgentState = AgentPresenceState.THINKING)
                 mutableState.value = AgentBoardroomSessionState(
                     session = session,
-                    message = "Board members are analysing this round."
+                    message = "Board members are taking turns and responding to the discussion."
                 )
-                val generatedRound = coroutineScope {
-                    participants.chunked(3).flatMap { group ->
-                        group.map { profile ->
-                            async {
-                                val prompt = PersonalAgentPromptComposer.boardroom(
-                                    profile = profile,
-                                    topic = session.topic,
-                                    previousTurns = context,
-                                    round = round,
-                                    totalRounds = rounds
-                                )
-                                val generated = brain.generate(
-                                    ModelRequest(
-                                        prompt = prompt,
-                                        sensitivity = DataSensitivity.PERSONAL,
-                                        providerMode = ProviderMode.AUTO
-                                    )
-                                ).getOrThrow()
-                                profile to generated.text.trim()
-                            }
-                        }.awaitAll()
-                    }
-                }
 
-                for ((profile, statement) in generatedRound) {
+                for (profile in participants) {
                     if (stopRequested) break
+                    val dialogueContext = session.turns.takeLast(12).joinToString("\n\n") {
+                        it.agentName + ": " + it.statement
+                    }
+                    val prompt = PersonalAgentPromptComposer.boardroom(
+                        profile = profile,
+                        topic = session.topic,
+                        previousTurns = dialogueContext,
+                        round = round,
+                        totalRounds = rounds
+                    )
+                    session = session.copy(
+                        activeAgentId = profile.id,
+                        activeAgentState = AgentPresenceState.THINKING
+                    )
+                    mutableState.value = AgentBoardroomSessionState(
+                        session = session,
+                        message = profile.displayName + " is preparing a response to preceding members."
+                    )
+                    val generated = brain.generate(
+                        ModelRequest(
+                            prompt = prompt,
+                            sensitivity = DataSensitivity.PERSONAL,
+                            providerMode = ProviderMode.AUTO
+                        )
+                    ).getOrThrow()
+                    val statement = generated.text.trim()
                     require(statement.isNotBlank()) {
                         profile.displayName + " returned an empty Boardroom contribution."
                     }
@@ -325,6 +325,14 @@ class PersonalAgentBoardroomRuntime(
         } finally {
             if (activeMeetingJob === currentCoroutineContext()[Job]) activeMeetingJob = null
         }
+    }
+
+    fun hideCompletedSession() {
+        val current = mutableState.value.session ?: return
+        if (current.status == AgentBoardroomStatus.DISCUSSING ||
+            current.status == AgentBoardroomStatus.SUMMARIZING
+        ) return
+        mutableState.value = AgentBoardroomSessionState()
     }
 
     fun stop() {
