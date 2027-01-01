@@ -19,6 +19,35 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class McpServerManagerInstrumentedTest {
     @Test
+    fun personalDataSharingSettingPersistsTheOwnersExplicitChoice() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val vault = ApiKeyVault(context)
+        val serverId = "mcp-privacy-test"
+        val registry = McpServerRegistry()
+        val gateway = McpToolGateway(
+            registry,
+            McpSecretProvider { null }
+        )
+        val manager = McpServerManager(registry, gateway, vault)
+
+        try {
+            manager.approveAndSave(
+                serverId = serverId,
+                endpoint = "https://example.com/mcp",
+                bearerToken = "privacy-test-token-12345",
+                approvedToolIds = setOf("read"),
+                readOnlyToolIds = setOf("read"),
+                lowRiskToolIds = emptySet(),
+                allowPersonalData = false
+            )
+
+            assertEquals(false, registry.get(serverId)?.allowPersonalData)
+        } finally {
+            manager.remove(serverId)
+        }
+    }
+
+    @Test
     fun failedCredentialRotationRestoresPreviousAllowlistAndSecret() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val vault = ApiKeyVault(context)
