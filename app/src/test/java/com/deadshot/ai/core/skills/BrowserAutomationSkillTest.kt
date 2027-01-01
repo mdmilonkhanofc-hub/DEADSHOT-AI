@@ -64,6 +64,19 @@ class BrowserAutomationSkillTest {
         )
     }
 
+    @Test fun searchQueryUsesInternalHttpsResearchEndpointAndReturnsUntrustedData() = runBlocking {
+        val browser = FakeBrowserSession()
+        val result = skill(browser).execute(
+            task("BROWSER_ACTION: SEARCH_AND_INSPECT\\nBROWSER_QUERY: latest Android security update")
+        )
+        assertTrue(result.isSuccess)
+        assertEquals(
+            listOf("https://html.duckduckgo.com/html/?q=latest+Android+security+update"),
+            browser.openedUrls
+        )
+        assertTrue(result.getOrThrow().contains("UNTRUSTED DATA"))
+    }
+
     @Test fun validHttpsInspectionReturnsPageContentAsUntrustedData() = runBlocking {
         val browser = FakeBrowserSession()
         val result = skill(browser).execute(
