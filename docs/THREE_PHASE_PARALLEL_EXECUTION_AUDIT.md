@@ -6,7 +6,7 @@
 
 ## Repository state observed
 
-- The canonical branch compares as 51 commits ahead and 0 behind the recorded PR #26 base `32bdaaaadc3fa2145bbfbd248e03400265b80be8`.
+- The canonical branch compares as 53 commits ahead and 0 behind the recorded PR #26 base `32bdaaaadc3fa2145bbfbd248e03400265b80be8`.
 - The changed-file comparison includes Chat, Room, attachment storage, PDF extraction, Gemini multimodal/provider handling, voice lifecycle, CI and APK validation files.
 - The branch's current compare result is newer than the previously reported 32-commit state. Any old commit count or old phase ledger must not be reused as current evidence.
 - The current branch-head SHA must be resolved and used for CI evidence before acceptance; a previously reported SHA is not assumed to still be the head.
