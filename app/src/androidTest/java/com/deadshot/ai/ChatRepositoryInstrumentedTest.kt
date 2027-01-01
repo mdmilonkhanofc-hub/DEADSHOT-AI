@@ -1,0 +1,81 @@
+package com.deadshot.ai
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.deadshot.ai.core.data.ChatMessageEntity
+import com.deadshot.ai.core.data.ChatRepository
+import com.deadshot.ai.core.data.DeadshotDatabase
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ChatRepositoryInstrumentedTest {
+    @Test
+    fun userAndAssistantTurnsArePersistedAndReadChronologically() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(
+            context,
+            DeadshotDatabase::class.java
+        ).allowMainThreadQueries().build()
+
+        try {
+            val repository = ChatRepository(database.messages())
+            repository.add("user", "first request", "chat")
+            delay(2)
+            repository.add("assistant", "provider response", "assistant-response")
+
+            val history = repository.fullConversationHistory()
+            assertTrue(history.indexOf("[USER] first request") < history.indexOf("[ASSISTANT] provider response"))
+            assertEquals(
+                listOf("first request", "provider response"),
+                repository.observeRecent(limit = 10).first().map { it.content }
+            )
+            assertEquals(2, database.messages().loadConversationHistory().size)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun fullModelHistoryIsNotTruncatedByTheRecentUiWindow() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(
+            context,
+            DeadshotDatabase::class.java
+        ).allowMainThreadQueries().build()
+
+        try {
+            val dao = database.messages()
+            repeat(320) { index ->
+                dao.insert(
+                    ChatMessageEntity(
+                        id = "message-%03d".format(index),
+                        conversationId = "default",
+                        role = if (index % 2 == 0) "user" else "assistant",
+                        content = "message-$index",
+                        createdAt = index.toLong() + 1L,
+                        source = "instrumented-test"
+                    )
+                )
+            }
+
+            val repository = ChatRepository(dao)
+            val history = repository.fullConversationHistory()
+            assertTrue(history.contains("[USER] message-0"))
+            assertTrue(history.contains("[ASSISTANT] message-319"))
+            assertEquals(320, dao.loadConversationHistory().size)
+            assertEquals(
+                (70..319).map { "message-$it" },
+                repository.observeRecent(limit = 250).first().map { it.content }
+            )
+        } finally {
+            database.close()
+        }
+    }
+}
