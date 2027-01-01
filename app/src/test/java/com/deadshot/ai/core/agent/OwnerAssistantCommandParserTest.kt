@@ -112,6 +112,13 @@ class OwnerAssistantCommandParserTest {
     }
 
     @Test
+    fun completeBoardMeetingAlsoDefaultsToMixed() {
+        val complete = OwnerAssistantCommandParser.parse("Complete Board Meeting ডাকো", profiles)
+            as OwnerAssistantCommand.ConveneBoard
+        assertEquals(AgentBoardroomMode.MIXED, complete.requestedMode)
+    }
+
+    @Test
     fun parsesDismissActiveAgentCommand() {
         assertTrue(OwnerAssistantCommandParser.parse("Dismiss Active Agent", profiles) is
             OwnerAssistantCommand.DismissActiveAgent)
