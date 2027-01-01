@@ -319,6 +319,8 @@ class ChatViewModel(
     private val mutableBusy = MutableStateFlow(false)
     private val mutableStreamingText = MutableStateFlow("")
     val streamingText = mutableStreamingText.asStateFlow()
+    private val mutableRetryableInput = MutableStateFlow<String?>(null)
+    val retryableInput = mutableRetryableInput.asStateFlow()
     private val mutableRecoveryReady = MutableStateFlow(false)
     private val mutableRecoveryError = MutableStateFlow<String?>(null)
     val recoveryReady = mutableRecoveryReady.asStateFlow()
@@ -475,6 +477,12 @@ class ChatViewModel(
                 speakerId = profile?.speakerId ?: "speaker.$characterId"
             )
         }
+    }
+
+    /** Re-submit the last failed text-only request as a new, explicit chat turn. */
+    fun retryLastFailedRequest() {
+        val request = mutableRetryableInput.value ?: return
+        if (request.isNotBlank()) send(request, emptyList())
     }
 
     /** Stop the active foreground command. Cancellation is reported as cancellation, never success. */
@@ -1123,6 +1131,7 @@ class ChatViewModel(
         if (!sendAdmissionGate.tryAcquire()) return
         activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             mutableBusy.value = true
+            if (mutableRetryableInput.value != input) mutableRetryableInput.value = null
             mutableStreamingText.value = ""
             val streamedResponse = StringBuilder()
             val taskId = UUID.randomUUID().toString()
@@ -1413,6 +1422,7 @@ class ChatViewModel(
                     "assistant", answer,
                     if (reply.verified) "verified-local-execution" else "assistant-response"
                 )
+                mutableRetryableInput.value = null
                 speakIfVoiceEnabled(answer)
                 mutableStreamingText.value = ""
                 if (reply.verified) {
@@ -1429,6 +1439,9 @@ class ChatViewModel(
                     )
                 }
             } catch (failure: Exception) {
+                mutableRetryableInput.value = input.takeIf {
+                    attachmentUris.isEmpty() && it.isNotBlank()
+                }
                 // Preserve an actionable, non-secret diagnostic instead of attributing every
                 // provider, network, model, and persistence failure to storage/permission.
                 val diagnostic = failure.message
@@ -3177,6 +3190,7 @@ private fun ChatScreen(
     val messages by vm.messages.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val streamingText by vm.streamingText.collectAsStateWithLifecycle()
+    val retryableInput by vm.retryableInput.collectAsStateWithLifecycle()
     val motion by vm.motion.collectAsStateWithLifecycle()
     val motionSource by vm.motionSource.collectAsStateWithLifecycle()
     val audioState by vm.audioState.collectAsStateWithLifecycle()
@@ -3419,6 +3433,25 @@ private fun ChatScreen(
                         }) { Text("Remove") }
                     }
                 }
+            }
+        }
+        if (!retryableInput.isNullOrBlank()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End
+            ) {
+                Text(
+                    "শেষ text request ব্যর্থ হয়েছে",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+                TextButton(
+                    enabled = !busy,
+                    onClick = { vm.retryLastFailedRequest() },
+                    modifier = Modifier.testTag("chat-retry-last-request")
+                ) { Text("Retry") }
             }
         }
         Surface(
