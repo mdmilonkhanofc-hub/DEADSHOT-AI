@@ -35,13 +35,14 @@ class McpServerManager(
         lowRiskToolIds: Set<String>,
         allowPersonalData: Boolean
     ) {
-        val credentialId = McpCredentialId.forServer(serverId)
+        val normalizedServerId = serverId.trim()
+        val credentialId = McpCredentialId.forServer(normalizedServerId)
         val previousSecret = vault.getForAdapter(credentialId)
-        val previousConfiguration = registry.get(serverId.trim())
+        val previousConfiguration = registry.get(normalizedServerId)
         val secret = bearerToken.trim()
         require(secret.isEmpty() || secret.length >= 8) { "Bearer token must be blank or contain at least 8 characters." }
         val configuration = McpServerConfiguration(
-            serverId = serverId.trim(),
+            serverId = normalizedServerId,
             endpoint = endpoint.trim(),
             approvedToolIds = approvedToolIds,
             ownerApprovedAtEpochMs = System.currentTimeMillis(),
@@ -53,17 +54,17 @@ class McpServerManager(
         try {
             if (secret.isBlank()) vault.remove(credentialId) else vault.put(credentialId, secret)
             registry.approve(configuration)
-            gateway.disconnect(serverId)
+            gateway.disconnect(normalizedServerId)
         } catch (cancelled: CancellationException) {
             // A cancelled settings coroutine must not leave a half-rotated secret.
             // Restore the previous credential before allowing cancellation to escape.
             rollbackApprovalState(
-                serverId.trim(), credentialId, previousSecret, previousConfiguration, cancelled
+                normalizedServerId, credentialId, previousSecret, previousConfiguration, cancelled
             )
             throw cancelled
         } catch (failure: Exception) {
             rollbackApprovalState(
-                serverId.trim(), credentialId, previousSecret, previousConfiguration, failure
+                normalizedServerId, credentialId, previousSecret, previousConfiguration, failure
             )
             throw failure
         }
