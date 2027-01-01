@@ -136,8 +136,17 @@ class DeadshotAudioCaptureService : Service() {
         captureReady.set(false)
         running.set(false)
         AudioCaptureController.markActive(false)
-        runCatching { intelligenceSession?.close() }
+        captureThread?.interrupt()
+        captureThread = null
+        val activeRecorder = recorder
+        recorder = null
+        if (activeRecorder != null) {
+            runCatching { activeRecorder.stop() }
+            runCatching { activeRecorder.release() }
+        }
+        val session = intelligenceSession
         intelligenceSession = null
+        runCatching { session?.close() }
         releaseCpuWakeLock()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         AudioUiStateStore.error(message)
@@ -245,7 +254,7 @@ class DeadshotAudioCaptureService : Service() {
             return false
         }
         recorder = audioRecord
-        captureThread = Thread({
+        val captureWorker = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val pcm = ShortArray(FRAME_SAMPLES)
             var captureErrorReported = false
@@ -286,6 +295,7 @@ class DeadshotAudioCaptureService : Service() {
                 runCatching { audioRecord.stop() }
                 audioRecord.release()
                 if (recorder === audioRecord) recorder = null
+                if (captureThread === Thread.currentThread()) captureThread = null
                 releaseCpuWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 if (endedUnexpectedly && !captureErrorReported) {
@@ -293,7 +303,14 @@ class DeadshotAudioCaptureService : Service() {
                 }
                 stopSelf()
             }
-        }, "Deadshot-AudioCapture").apply { start() }
+        }, "Deadshot-AudioCapture")
+        captureThread = captureWorker
+        try {
+            captureWorker.start()
+        } catch (failure: Exception) {
+            failService("Android could not start the audio capture thread: ${failure.message ?: failure.javaClass.simpleName}")
+            return false
+        }
         return true
     }
 
