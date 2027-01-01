@@ -1543,6 +1543,7 @@ data class ProviderUiState(
     val unifiedProviderSlots: List<ProviderSlotSnapshot> = emptyList(),
     val geminiModelsBySlot: Map<String, List<GeminiAvailableModel>> = emptyMap(),
     val geminiDiscoveryBusyId: String? = null,
+    val generationTestBusyId: String? = null,
     val groqModels: List<GroqAvailableModel> = emptyList(),
     val groqModelsBusy: Boolean = false,
     val providerHealth: List<ProviderHealthSnapshot> = emptyList()
@@ -1711,6 +1712,7 @@ class ProviderSettingsViewModel(
     }
 
     fun testProvider(id: String) {
+        if (mutableState.value.generationTestBusyId != null || mutableState.value.busyId != null) return
         val slot = UnifiedProviderConfiguration.GEMINI_SLOTS.firstOrNull { it.id == id }
         val group = slot?.group ?: BrainGroup.GENERAL
         val purpose = if (id == "gemini-slot-03") {
@@ -1734,7 +1736,7 @@ class ProviderSettingsViewModel(
         }
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(
-                busyId = id,
+                generationTestBusyId = id,
                 message = "Testing $id with a minimal public prompt…"
             )
             val started = System.nanoTime()
@@ -1767,7 +1769,7 @@ class ProviderSettingsViewModel(
                     message = "$id connection test failed: " + (failure.message ?: failure.javaClass.simpleName)
                 )
             } finally {
-                mutableState.value = mutableState.value.copy(busyId = null)
+                mutableState.value = mutableState.value.copy(generationTestBusyId = null)
             }
         }
     }
@@ -5154,6 +5156,8 @@ private fun SettingsScreen(
                         geminiDiscoveryBusy = state.geminiDiscoveryBusyId == provider.id,
                         onDiscoverGemini = { vm.discoverGeminiModels(provider.id) },
                         onSelectGeminiModel = { vm.setUnifiedProviderModel(provider.id, it) },
+                        generationTestBusy = state.generationTestBusyId == provider.id,
+                        onTestProvider = { vm.testProvider(provider.id) },
                         groqModels = state.groqModels,
                         groqModelsBusy = state.groqModelsBusy,
                         onRefreshGroqModels = { vm.refreshGroqModels() },
@@ -5579,6 +5583,8 @@ private fun UnifiedProviderControls(
     geminiDiscoveryBusy: Boolean = false,
     onDiscoverGemini: () -> Unit = {},
     onSelectGeminiModel: (String) -> Unit = {},
+    generationTestBusy: Boolean = false,
+    onTestProvider: () -> Unit = {},
     groqModels: List<GroqAvailableModel> = emptyList(),
     groqModelsBusy: Boolean = false,
     onRefreshGroqModels: () -> Unit = {},
@@ -5742,6 +5748,17 @@ private fun UnifiedProviderControls(
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
             )
+            Button(
+                modifier = Modifier.fillMaxWidth().testTag("provider-generation-test"),
+                enabled = keySaved && slot.enabled && hasApprovedModel && !generationTestBusy,
+                onClick = onTestProvider
+            ) {
+                if (generationTestBusy) {
+                    MotionSpinner(Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(if (generationTestBusy) "Running generation test…" else "Run real generation test")
+            }
             TextButton(
                 onClick = onResetProviderHealth,
                 enabled = health?.hardBlocked == true || health?.inCooldown == true
