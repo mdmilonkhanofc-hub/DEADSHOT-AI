@@ -102,10 +102,10 @@ object OfficeArtifactImportEngine {
                             parseDocx(slideInput, isCancelled, remainingChars)
                         }
                         if (slideText.isNotBlank()) {
-                            val prefix = if (output.isEmpty()) "" else "\\n\\n"
+                            val prefix = if (output.isEmpty()) "" else "\n\n"
                             appendBounded(
                                 output,
-                                prefix + "SLIDE $slideNumber\\n" + slideText,
+                                prefix + "SLIDE $slideNumber\n" + slideText,
                                 MAX_TEXT_BUFFER_CHARS
                             )
                         }
@@ -355,8 +355,8 @@ object OfficeArtifactImportEngine {
                 checkSaxCancelled(isCancelled)
                 when (xmlLocalName(localName, qName)) {
                     "t" -> captureText = true
-                    "tab" -> appendBounded(output, "\t")
-                    "br", "cr" -> appendBounded(output, "\n")
+                    "tab" -> appendBounded(output, "\t", maximumChars)
+                    "br", "cr" -> appendBounded(output, "\n", maximumChars)
                 }
             }
 
@@ -371,7 +371,7 @@ object OfficeArtifactImportEngine {
                 checkSaxCancelled(isCancelled)
                 when (xmlLocalName(localName, qName)) {
                     "t" -> captureText = false
-                    "p" -> appendBounded(output, "\n")
+                    "p" -> appendBounded(output, "\n", maximumChars)
                 }
             }
         }
