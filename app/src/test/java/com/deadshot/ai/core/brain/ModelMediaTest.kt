@@ -2,6 +2,7 @@ package com.deadshot.ai.core.brain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelMediaTest {
@@ -28,17 +29,18 @@ class ModelMediaTest {
     fun fileBackedMediaKeepsTheSourceOnDiskWithoutAnInlineByteArray() {
         val file = java.io.File.createTempFile("deadshot-media-", ".blob")
         try {
+            file.writeBytes(ByteArray(1_024) { it.toByte() })
             val sha256 = "a".repeat(64)
             val media = ModelMedia.fromPrivateFile(
                 mimeType = "video/mp4",
                 file = file,
-                sizeBytes = 5_000_000_000L,
+                sizeBytes = file.length(),
                 sha256 = sha256,
                 displayName = "large-video.mp4"
             )
 
             assertEquals("video", media.interactionType)
-            assertEquals(5_000_000_000L, media.sizeBytes)
+            assertEquals(1_024L, media.sizeBytes)
             assertEquals(0, media.bytes.size)
             assertEquals(file, media.sourceFile)
             assertEquals(sha256, media.sourceSha256)
@@ -46,6 +48,38 @@ class ModelMediaTest {
             assertEquals(true, media.isFileBacked)
         } finally {
             file.delete()
+        }
+    }
+
+    @Test
+    fun fileBackedMediaRejectsMissingSourceAndControlCharacters() {
+        val missing = java.io.File.createTempFile("deadshot-missing-source-", ".blob")
+        val name = missing.absolutePath
+        assertTrue(missing.delete())
+        assertThrows(IllegalArgumentException::class.java) {
+            ModelMedia.fromPrivateFile(
+                mimeType = "application/pdf",
+                file = java.io.File(name),
+                sizeBytes = 1L,
+                sha256 = "e".repeat(64),
+                displayName = "report.pdf"
+            )
+        }
+
+        val source = java.io.File.createTempFile("deadshot-control-name-", ".blob")
+        try {
+            source.writeBytes(byteArrayOf(1))
+            assertThrows(IllegalArgumentException::class.java) {
+                ModelMedia.fromPrivateFile(
+                    mimeType = "application/pdf",
+                    file = source,
+                    sizeBytes = 1L,
+                    sha256 = "f".repeat(64),
+                    displayName = "report\n.pdf"
+                )
+            }
+        } finally {
+            source.delete()
         }
     }
 
