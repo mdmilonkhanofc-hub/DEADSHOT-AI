@@ -47,6 +47,7 @@ class NavigationAccessibilitySmokeTest {
     private fun settleMotionTransitions() {
         // Compose auto-advances finite entrance and scroll animations. Drawer motion
         // is already zero-scaled by MotionTestOverrides in instrumentation.
+        compose.waitForIdle()
     }
 
     private fun openWorkspace(title: String) {
@@ -70,16 +71,8 @@ class NavigationAccessibilitySmokeTest {
         compose.onAllNodesWithText(text, substring = false)[0].assertIsDisplayed()
     }
 
-    private fun waitForTag(tag: String) {
-        compose.waitUntil(timeoutMillis = 5_000L) {
-            compose.mainClock.advanceTimeByFrame()
-            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-        }
-    }
-
     private fun waitForContentDescription(description: String) {
         compose.waitUntil(timeoutMillis = 5_000L) {
-            compose.mainClock.advanceTimeByFrame()
             compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription(description).assertIsDisplayed()
