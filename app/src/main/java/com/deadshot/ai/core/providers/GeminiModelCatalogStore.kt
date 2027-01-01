@@ -37,9 +37,7 @@ class GeminiModelCatalogStore(context: Context) {
                     .put("supportedMethods", methods)
             )
         }
-        check(preferences.edit().putString(key(slotId), payload.toString()).commit()) {
-            "Could not persist the discovered Gemini model catalogue."
-        }
+        preferences.edit().putString(key(slotId), payload.toString()).apply()
     }
 
     fun load(slotId: String): List<GeminiAvailableModel> {
@@ -77,9 +75,7 @@ class GeminiModelCatalogStore(context: Context) {
 
     fun clear(slotId: String) {
         require(isGeminiSlot(slotId)) { "Unknown Gemini provider slot." }
-        check(preferences.edit().remove(key(slotId)).commit()) {
-            "Could not clear the cached Gemini model catalogue."
-        }
+        preferences.edit().remove(key(slotId)).apply()
     }
 
     private fun isGeminiSlot(slotId: String): Boolean =

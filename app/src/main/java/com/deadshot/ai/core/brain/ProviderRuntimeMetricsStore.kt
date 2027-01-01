@@ -54,9 +54,7 @@ class ProviderRuntimeMetricsStore(context: Context) {
                     .put("totalOutputTokens", snapshot.totalOutputTokens ?: JSONObject.NULL)
             )
         }
-        check(preferences.edit().putString(SNAPSHOTS_KEY, root.toString()).commit()) {
-            "Could not persist provider health metrics."
-        }
+        preferences.edit().putString(SNAPSHOTS_KEY, root.toString()).apply()
     }
 
     private fun JSONObject.toSnapshot(providerId: String): ProviderHealthSnapshot? = runCatching {
