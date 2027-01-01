@@ -2,6 +2,9 @@ name: DEADSHOT AI — Android CI, verification and supply-chain checks
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "upgrade/**"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:

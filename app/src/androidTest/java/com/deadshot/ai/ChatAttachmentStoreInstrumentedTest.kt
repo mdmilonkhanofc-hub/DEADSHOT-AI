@@ -18,6 +18,48 @@ import java.io.ByteArrayInputStream
 @RunWith(AndroidJUnit4::class)
 class ChatAttachmentStoreInstrumentedTest {
     @Test
+    fun rejectsAttachmentWhosePrivateFileWasModifiedAfterImport() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(
+            context,
+            DeadshotDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val messageId = "tamper-test-message"
+        try {
+            database.messages().insert(
+                ChatMessageEntity(
+                    id = messageId,
+                    conversationId = "default",
+                    role = "user",
+                    content = "Check integrity",
+                    createdAt = 1L,
+                    source = "chat"
+                )
+            )
+            val store = ChatAttachmentStore(context, database.attachments())
+            val attachment = store.importStream(
+                messageId,
+                "evidence.txt",
+                "text/plain",
+                ByteArrayInputStream("original".toByteArray())
+            )
+            val file = java.io.File(
+                context.filesDir,
+                "chat-attachments/" + attachment.relativePath
+            )
+            file.writeText("tampered")
+            try {
+                store.open(attachment).use { it.readBytes() }
+                throw AssertionError("Tampered attachment must not be opened.")
+            } catch (expected: IllegalArgumentException) {
+                assertTrue(expected.message.orEmpty().contains("SHA-256"))
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun streamsAttachmentToPrivateFileAndPersistsMetadata() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(

@@ -21,6 +21,16 @@ class OfficeArtifactImportEngineTest {
         assertEquals("Name,Amount\nAlice,125", imported.body)
     }
 
+    @Test fun importsMarkdownAsUtf8TextWithoutStrippingMarkup() {
+        val imported = OfficeArtifactImportEngine.importBytes(
+            "# DEADSHOT notes\n\n**Secure local storage**".toByteArray(Charsets.UTF_8),
+            "text/markdown",
+            "readme.md"
+        )
+        assertEquals("readme", imported.title)
+        assertEquals("# DEADSHOT notes\n\n**Secure local storage**", imported.body)
+    }
+
     @Test fun importsPlainTextFromStream() {
         val root = createTempDirectory()
         try {
