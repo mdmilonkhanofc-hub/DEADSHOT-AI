@@ -435,8 +435,9 @@ class LocalLlamaRuntime private constructor(
             "Android has entered low-memory mode. Close unused apps and stop background workloads before loading the local text model."
         }
 
-        // Qwen2.5 gets the largest supported context admitted by the current RAM snapshot.
-        // Arbitrary imported GGUF models retain a conservative 4K native context ceiling.
+        // Qwen2.5 receives the exact largest context admitted by current free RAM,
+        // up to its model-native 32K window. Imported GGUF models retain a conservative
+        // 4K ceiling until their metadata and memory profiles are independently validated.
         val isPinnedQwen = selectedModelId == MODEL_ID_QWEN25
         val selectedContextTokens = if (isPinnedQwen) {
             LocalModelMemoryBudget.largestAdmissibleContextTokens(
