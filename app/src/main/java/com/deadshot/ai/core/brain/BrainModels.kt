@@ -186,9 +186,10 @@ data class ModelMedia(val mimeType: String, val bytes: ByteArray) {
 
     companion object {
         val SUPPORTED_MIME_TYPES = setOf(
-            "image/jpeg", "image/png", "image/webp", "image/heic",
-            "audio/wav", "audio/mpeg", "audio/mp3",
-            "video/mp4", "video/mpeg", "video/mpg", "video/mov", "video/avi",
+            "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif",
+            "audio/wav", "audio/mpeg", "audio/mp3", "audio/x-aac", "audio/flac",
+            "audio/m4a", "audio/mpga", "audio/mp4", "audio/ogg", "audio/pcm", "audio/webm",
+            "video/mp4", "video/mpeg", "video/mpegs", "video/mpg", "video/mov", "video/quicktime", "video/avi",
             "video/x-flv", "video/webm", "video/wmv", "video/3gpp", "video/mpegps",
             "application/pdf",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

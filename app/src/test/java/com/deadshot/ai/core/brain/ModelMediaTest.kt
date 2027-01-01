@@ -14,6 +14,17 @@ class ModelMediaTest {
     }
 
     @Test
+    fun acceptsDocumentedGeminiAudioAndVideoMimeTypes() {
+        listOf(
+            "audio/x-aac", "audio/flac", "audio/m4a", "audio/mpga",
+            "audio/mp4", "audio/ogg", "audio/pcm", "audio/webm",
+            "video/quicktime", "video/mpegs", "image/heif"
+        ).forEach { mime ->
+            ModelMedia(mime, byteArrayOf(1))
+        }
+    }
+
+    @Test
     fun rejectsUnknownMediaTypesBeforeProviderRouting() {
         assertThrows(IllegalArgumentException::class.java) {
             ModelMedia("application/x-unknown", byteArrayOf(1))

@@ -88,6 +88,9 @@ jobs:
       - name: Run audio CI helper tests
         run: python3 -m unittest discover -s tools/ci -p 'test_*.py' -v
 
+      - name: Run Android APK packaging validator tests
+        run: python3 tools/ci/test_verify_android_apk.py -v
+
       - name: Build APK, run JVM tests and Android Lint, and generate SBOM
         id: build_verify
         shell: bash

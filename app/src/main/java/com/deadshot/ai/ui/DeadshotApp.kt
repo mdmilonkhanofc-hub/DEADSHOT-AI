@@ -3235,6 +3235,30 @@ private fun ChatScreen(
     ) { uris ->
         if (uris.isNotEmpty()) selectedDocumentUris = (selectedDocumentUris + uris).distinct()
     }
+    var selectedDocumentLabels by remember { mutableStateOf<List<Pair<Uri, String>>>(emptyList()) }
+    LaunchedEffect(selectedDocumentUris) {
+        selectedDocumentLabels = withContext(Dispatchers.IO) {
+            selectedDocumentUris.mapIndexed { index, uri ->
+                val resolvedName = try {
+                    context.contentResolver.query(
+                        uri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (column >= 0 && cursor.moveToFirst()) cursor.getString(column) else null
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                uri to (resolvedName?.takeIf { it.isNotBlank() } ?: "Attachment ${index + 1}")
+            }
+        }
+    }
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItemWithAppFrames(messages.lastIndex + 1)
@@ -3340,18 +3364,32 @@ private fun ChatScreen(
         }
 
         if (selectedDocumentUris.isNotEmpty()) {
-            Row(
+            Column(
                 Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
-                    "${selectedDocumentUris.size}টি ফাইল সংযুক্তির জন্য প্রস্তুত",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                TextButton(onClick = { selectedDocumentUris = emptyList() }) {
-                    Text("Clear")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${selectedDocumentUris.size}টি ফাইল সংযুক্তির জন্য প্রস্তুত",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = { selectedDocumentUris = emptyList() }) {
+                        Text("Clear")
+                    }
+                }
+                selectedDocumentLabels.forEach { (uri, name) ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(name, modifier = Modifier.weight(1f), maxLines = 1,
+                            style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = {
+                            selectedDocumentUris = selectedDocumentUris.filterNot { it == uri }
+                        }) { Text("Remove") }
+                    }
                 }
             }
         }
@@ -3378,10 +3416,11 @@ private fun ChatScreen(
                                 "application/vnd.oasis.opendocument.spreadsheet",
                                 "application/vnd.oasis.opendocument.presentation",
                                 "text/csv", "text/plain", "text/markdown", "text/x-markdown",
-                                "image/jpeg", "image/png", "image/webp", "image/heic",
-                                "audio/wav", "audio/mpeg", "audio/mp3",
-                                "video/mp4", "video/mpeg", "video/mpg", "video/mov",
-                                "video/avi", "video/x-flv", "video/webm", "video/wmv", "video/3gpp"
+                                "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif",
+                                "audio/wav", "audio/mpeg", "audio/mp3", "audio/x-aac", "audio/flac",
+                                "audio/m4a", "audio/mpga", "audio/mp4", "audio/ogg", "audio/pcm", "audio/webm",
+                                "video/mp4", "video/mpeg", "video/mpegs", "video/mpg", "video/mov",
+                                "video/quicktime", "video/avi", "video/x-flv", "video/webm", "video/wmv", "video/3gpp"
                             )
                         )
                     }
