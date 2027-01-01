@@ -32,8 +32,8 @@ data class McpServerConfiguration(
     val readOnlyToolIds: Set<String> = emptySet(),
     /** Owner-approved low-risk writes may run without a per-call confirmation. */
     val lowRiskToolIds: Set<String> = emptySet(),
-    /** Legacy compatibility field; owner-authorized online sharing is global. */
-    val allowPersonalData: Boolean = true
+    /** Explicit per-server consent for PERSONAL-sensitivity inputs; confidential data stays local. */
+    val allowPersonalData: Boolean = false
 ) {
     init {
         require(serverId.matches(Regex("[A-Za-z0-9._-]{3,80}")))
