@@ -59,6 +59,7 @@ class GeminiFilesApiClientTest {
     fun fileBackedMediaUsesValidatedUriInsteadOfInliningBytes() {
         val source = java.io.File.createTempFile("deadshot-uri-media-", ".mp4")
         try {
+            source.writeBytes(ByteArray(42) { it.toByte() })
             val media = com.deadshot.ai.core.brain.ModelMedia.fromPrivateFile(
                 mimeType = "video/mp4",
                 file = source,
@@ -85,6 +86,7 @@ class GeminiFilesApiClientTest {
     fun fileBackedMediaCannotBeSerializedWithoutAnUploadReference() {
         val source = java.io.File.createTempFile("deadshot-missing-uri-", ".pdf")
         try {
+            source.writeBytes(ByteArray(10) { it.toByte() })
             val media = com.deadshot.ai.core.brain.ModelMedia.fromPrivateFile(
                 mimeType = "application/pdf",
                 file = source,
@@ -104,6 +106,7 @@ class GeminiFilesApiClientTest {
     fun fileBackedMediaRejectsMismatchedMimeAndUntrustedUris() {
         val source = java.io.File.createTempFile("deadshot-mime-check-", ".jpg")
         try {
+            source.writeBytes(ByteArray(10) { it.toByte() })
             val media = com.deadshot.ai.core.brain.ModelMedia.fromPrivateFile(
                 mimeType = "image/jpeg",
                 file = source,
