@@ -6,6 +6,8 @@ import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelMedia
 import com.deadshot.ai.core.brain.BrainGroup
 import com.deadshot.ai.core.brain.ProviderGroupClassifier
+import com.deadshot.ai.core.agent.AgentRequestIntent
+import com.deadshot.ai.core.agent.PersonalAgentRequestClassifier
 import com.deadshot.ai.core.brain.ProviderPurpose
 import com.deadshot.ai.core.brain.ProviderWorkItem
 import com.deadshot.ai.core.brain.ParallelTaskStatus
@@ -166,6 +168,44 @@ class CommandDrivenWorkflowExecutor(
         if (mutablePendingApproval.value != null) {
             return CommandDrivenResponse(
                 "একটি high-risk action approval-এর অপেক্ষায় আছে। সেটি approve/reject না করা পর্যন্ত নতুন execution শুরু করিনি।"
+            )
+        }
+
+        // Ordinary conversation bypasses the large tool-planner prompt entirely. This
+        // prevents planner vocabulary from changing provider-group routing and reduces
+        // latency/token use for greetings, questions and normal dialogue.
+        if (allowedSkillIds == null && media.isEmpty() &&
+            PersonalAgentRequestClassifier.classify(command) == AgentRequestIntent.CONVERSATION
+        ) {
+            val directPrompt = buildAnalysisContext(
+                localDataset.plannerSafeCommand,
+                screenContext,
+                characterDirective,
+                conversationHistory
+            )
+            val group = ProviderGroupClassifier.classifyOwnerRequest(
+                localDataset.plannerSafeCommand,
+                hasMedia = false
+            )
+            val response = if (onStream == null) {
+                brain.respond(
+                    prompt = directPrompt,
+                    sensitivity = sensitivity,
+                    providerMode = ProviderMode.AUTO,
+                    group = group
+                )
+            } else {
+                brain.respondStream(
+                    prompt = directPrompt,
+                    onText = onStream,
+                    sensitivity = sensitivity,
+                    providerMode = ProviderMode.AUTO,
+                    group = group
+                )
+            }
+            return CommandDrivenResponse(
+                text = response.text,
+                retryable = response.failureReason != null
             )
         }
 
