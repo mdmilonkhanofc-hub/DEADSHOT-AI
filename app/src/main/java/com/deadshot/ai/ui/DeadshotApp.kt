@@ -4020,6 +4020,7 @@ private fun McpServerSettingsCard(
     onApprovedTools: (String) -> Unit,
     onReadOnlyTools: (String) -> Unit,
     onLowRiskTools: (String) -> Unit,
+    onAllowPersonalData: (Boolean) -> Unit,
     onSaveAndConnect: () -> Unit,
     onConnect: (String) -> Unit,
     onDisable: (String) -> Unit,
@@ -4079,8 +4080,32 @@ private fun McpServerSettingsCard(
                 minLines = 1,
                 supportingText = { Text("Unclassified tools remain high-risk and require exact owner approval.") }
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Allow personal data", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (state.allowPersonalData) {
+                            "Owner-approved personal context may be sent to this server."
+                        } else {
+                            "Disabled by default. Personal context is blocked from MCP tool routing."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = state.allowPersonalData,
+                    onCheckedChange = onAllowPersonalData,
+                    enabled = !state.busy,
+                    modifier = Modifier.testTag("mcp-allow-personal-data")
+                )
+            }
             Text(
-                "Owner-authorized conversation and project context may be shared with this enabled server through its exact tool allowlist. API keys remain in secure local storage; high-risk actions still require exact owner approval.",
+                "Bearer credentials remain in Android Keystore-backed storage. Only exact allowlisted tools are callable; high-risk actions still require payload-bound owner approval.",
                 style = MaterialTheme.typography.labelSmall
             )
             Button(
@@ -4116,6 +4141,15 @@ private fun McpServerSettingsCard(
                         Text(
                             "Approved: ${server.approvedToolIds.size} · Read-only: ${server.readOnlyToolIds.size} · Low-risk: ${server.lowRiskToolIds.size}",
                             style = MaterialTheme.typography.labelSmall
+                        )
+                        Text(
+                            if (server.allowPersonalData) "Personal data: ALLOWED" else "Personal data: BLOCKED",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (server.allowPersonalData) {
+                                Color(CharacterStatusColorTokens.warningArgb)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             OutlinedButton(enabled = !state.busy, onClick = { onConnect(server.serverId) }) { Text("Connect") }
@@ -4740,6 +4774,7 @@ private fun SettingsScreen(
                 onApprovedTools = mcpVm::setApprovedToolIds,
                 onReadOnlyTools = mcpVm::setReadOnlyToolIds,
                 onLowRiskTools = mcpVm::setLowRiskToolIds,
+                onAllowPersonalData = mcpVm::setAllowPersonalData,
                 onSaveAndConnect = mcpVm::saveAndConnect,
                 onConnect = mcpVm::connect,
                 onDisable = mcpVm::disable,
