@@ -41,7 +41,8 @@ data class ImportedOfficeDocument(
  */
 object OfficeArtifactImportEngine {
     const val MAX_ZIP_ENTRIES = 1_024
-    const val MAX_STAGED_PARTS = 2
+    const val MAX_WORKSHEETS = 128
+    const val MAX_STAGED_PARTS = MAX_WORKSHEETS + 2
     const val MAX_TEXT_BUFFER_CHARS = OfficeArtifactEngine.MAX_SPREADSHEET_CSV_CHARS
     const val MAX_SHARED_STRING_CHARS = OfficeArtifactEngine.MAX_SPREADSHEET_CSV_CHARS
     const val STORAGE_RESERVE_BYTES = 16L * 1024L * 1024L
@@ -125,16 +126,48 @@ object OfficeArtifactImportEngine {
                     )
                 }
             extension == "xlsx" || mime == OfficeArtifactFormat.XLSX.mimeType ->
-                withStagedPackage(input, cacheDirectory, storageReserveBytes, isCancelled) { parts ->
-                    val sheet = requireNotNull(parts["xl/worksheets/sheet1.xml"]) {
-                        "The workbook has no first worksheet at the expected OOXML path."
+                withStagedPackage(
+                    input,
+                    cacheDirectory,
+                    storageReserveBytes,
+                    isCancelled,
+                    includeWorksheetParts = true
+                ) { parts ->
+                    val worksheetFiles = parts.entries.mapNotNull { (name, file) ->
+                        WORKSHEET_ENTRY.matchEntire(name)?.groupValues?.get(1)?.toIntOrNull()
+                            ?.let { sheetNumber -> sheetNumber to file }
+                    }.sortedBy { it.first }
+                    require(worksheetFiles.isNotEmpty()) {
+                        "The workbook has no supported worksheet XML parts."
+                    }
+                    require(worksheetFiles.size <= MAX_WORKSHEETS) {
+                        "The workbook exceeds the supported $MAX_WORKSHEETS worksheet safety budget."
                     }
                     val sharedStrings = parts["xl/sharedStrings.xml"]?.let { file ->
                         parseSharedStrings(FileInputStream(file), isCancelled)
                     }.orEmpty()
+                    val output = StringBuilder()
+                    worksheetFiles.forEach { (sheetNumber, sheetFile) ->
+                        checkNotInterrupted(isCancelled)
+                        if (output.isNotEmpty()) appendBounded(output, "\n\n")
+                        appendBounded(output, "SHEET $sheetNumber\n")
+                        val remainingChars = MAX_TEXT_BUFFER_CHARS - output.length
+                        require(remainingChars > 0) {
+                            "Imported workbook exceeds the current editor text budget."
+                        }
+                        val sheetText = FileInputStream(sheetFile).use { sheetInput ->
+                            parseXlsxAsCsv(
+                                input = sheetInput,
+                                sharedStrings = sharedStrings,
+                                isCancelled = isCancelled,
+                                maximumChars = remainingChars
+                            )
+                        }
+                        appendBounded(output, sheetText)
+                    }
                     ImportedOfficeDocument(
                         title = title,
-                        body = parseXlsxAsCsv(FileInputStream(sheet), sharedStrings, isCancelled),
+                        body = output.toString(),
                         suggestedFormat = OfficeArtifactFormat.XLSX
                     )
                 }
@@ -254,12 +287,14 @@ object OfficeArtifactImportEngine {
     }
 
     private val PPTX_SLIDE_ENTRY = Regex("^ppt/slides/slide([1-9][0-9]{0,5})\\.xml$")
+    private val WORKSHEET_ENTRY = Regex("^xl/worksheets/sheet([1-9][0-9]{0,5})\\.xml$")
 
     private fun <T> withStagedPackage(
         input: InputStream,
         cacheDirectory: File,
         storageReserveBytes: Long,
         isCancelled: () -> Boolean,
+        includeWorksheetParts: Boolean = false,
         block: (Map<String, File>) -> T
     ): T {
         val tempDirectory = File(cacheDirectory, TEMP_DIRECTORY_PREFIX + UUID.randomUUID().toString())
@@ -268,9 +303,10 @@ object OfficeArtifactImportEngine {
             val staged = stageSelectedZipParts(
                 input = input,
                 stagingDirectory = tempDirectory,
-                wanted = setOf("word/document.xml", "xl/worksheets/sheet1.xml", "xl/sharedStrings.xml"),
+                wanted = setOf("word/document.xml", "xl/sharedStrings.xml"),
                 storageReserveBytes = storageReserveBytes,
-                isCancelled = isCancelled
+                isCancelled = isCancelled,
+                includeWorksheetParts = includeWorksheetParts
             )
             block(staged)
         } finally {
@@ -283,7 +319,8 @@ object OfficeArtifactImportEngine {
         stagingDirectory: File,
         wanted: Set<String>,
         storageReserveBytes: Long,
-        isCancelled: () -> Boolean
+        isCancelled: () -> Boolean,
+        includeWorksheetParts: Boolean = false
     ): Map<String, File> {
         val staged = LinkedHashMap<String, File>()
         val seenEntries = HashSet<String>()
@@ -305,7 +342,9 @@ object OfficeArtifactImportEngine {
                     "The Office archive contains a duplicate ZIP entry: $normalizedName"
                 }
 
-                val outputFile = if (normalizedName in wanted) {
+                val isWorksheetPart = includeWorksheetParts &&
+                    WORKSHEET_ENTRY.matches(normalizedName)
+                val outputFile = if (normalizedName in wanted || isWorksheetPart) {
                     val slot = staged.size
                     require(slot < MAX_STAGED_PARTS) {
                         "The Office package contains more selected XML parts than this importer supports."
@@ -402,7 +441,8 @@ object OfficeArtifactImportEngine {
     private fun parseXlsxAsCsv(
         input: InputStream,
         sharedStrings: List<String>,
-        isCancelled: () -> Boolean
+        isCancelled: () -> Boolean,
+        maximumChars: Int = MAX_TEXT_BUFFER_CHARS
     ): String {
         val output = StringBuilder()
         val handler = object : DefaultHandler() {
@@ -480,10 +520,11 @@ object OfficeArtifactImportEngine {
                         require(columnCount <= OfficeArtifactEngine.MAX_SPREADSHEET_COLUMNS) {
                             "Imported worksheet exceeds the current 200-column editor budget."
                         }
-                        if (output.isNotEmpty()) appendBounded(output, "\n")
+                        if (output.isNotEmpty()) appendBounded(output, "\n", maximumChars)
                         appendBounded(
                             output,
-                            (0 until columnCount).joinToString(",") { index -> csvEscape(row[index].orEmpty()) }
+                            (0 until columnCount).joinToString(",") { index -> csvEscape(row[index].orEmpty()) },
+                            maximumChars
                         )
                         currentRow = null
                     }
