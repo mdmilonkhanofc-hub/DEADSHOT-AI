@@ -3337,6 +3337,10 @@ private fun ChatScreen(
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     val voiceModeEnabled by vm.voiceModeEnabled.collectAsStateWithLifecycle()
     val network by vm.connectivity.collectAsStateWithLifecycle()
+    val activeAgentId by vm.activePersonalAgentId.collectAsStateWithLifecycle()
+    val personalAgentPresence by vm.personalAgentPresenceStates.collectAsStateWithLifecycle()
+    val boardroomUiState by vm.personalAgentBoardroomState.collectAsStateWithLifecycle()
+    val activeAgentProfile = activeAgentId?.let(vm::personalAgentProfile)
     var autoStartPermissionRequested by rememberSaveable { mutableStateOf(false) }
     var autoModelsInstallAttempted by rememberSaveable { mutableStateOf(false) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
@@ -3463,21 +3467,52 @@ private fun ChatScreen(
             contentPadding = PaddingValues(top = 10.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item(key = "chat-welcome") {
-                if (messages.isEmpty()) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 26.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+            item(key = "chat-orb-command-center") {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("DEADSHOT AI", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        "PERSONAL INTELLIGENCE COMMAND CENTER",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Orb(
+                        state = motion,
+                        audioMode = audioState.mode,
+                        characterMode = characterMode,
+                        visualState = OrbStateReducer.resolve(
+                            OrbStateInput(
+                                audioMode = audioState.mode,
+                                motionState = motion,
+                                generatingResponse = streamingText.isNotBlank(),
+                                taskBusy = busy,
+                                awaitingApproval = pendingApproval != null,
+                                offline = network == ConnectivityState.OFFLINE_LOCAL
+                            )
+                        ),
+                        voiceEnabled = voiceModeEnabled,
+                        taskBusy = busy,
+                        hasActiveAgent = activeAgentId != null,
+                        onToggleVoice = { vm.setVoiceModeEnabled(!voiceModeEnabled) },
+                        onStopTask = vm::stopCurrentTask,
+                        onOpenAgents = { vm.send("Open Personal Agent Center") },
+                        onOpenBoardroom = { vm.send("Full Board Meeting ডাকো") },
+                        onDismissAgent = vm::dismissActivePersonalAgent
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Spacer(Modifier.height(10.dp))
-                        Text("DEADSHOT AI", style = MaterialTheme.typography.headlineMedium)
-                        Text(
-                            "PERSONAL INTELLIGENCE SYSTEM",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Orb(motion, audioState.mode, characterMode)
+                        AssistChip(onClick = { vm.send("Open Personal Agent Center") }, label = { Text("Agents") })
+                        AssistChip(onClick = { vm.send("Full Board Meeting ডাকো") }, label = { Text("Full Board") })
+                        AssistChip(onClick = { vm.send("Open System Dashboard") }, label = { Text("System") })
+                        AssistChip(onClick = { vm.send("Open Browser") }, label = { Text("Browser") })
+                        AssistChip(onClick = { vm.send("Open Creator Studio") }, label = { Text("Creator") })
+                    }
+                    if (messages.isEmpty()) {
                         Text("কীভাবে সাহায্য করতে পারি?", style = MaterialTheme.typography.titleLarge)
                         Text(
                             "বাংলা, English অথবা Banglish-এ লিখুন বা ভয়েস কমান্ড দিন।",
@@ -3485,6 +3520,34 @@ private fun ChatScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+            }
+            if (activeAgentProfile != null) {
+                item(key = "summoned-agent-" + activeAgentProfile.id) {
+                    AgentPresenceStage(
+                        profile = activeAgentProfile,
+                        presence = personalAgentPresence[activeAgentProfile.id] ?: AgentPresenceState.IDLE,
+                        onDismiss = vm::dismissActivePersonalAgent
+                    )
+                }
+            }
+            boardroomUiState.session?.let { session ->
+                item(key = "personal-agent-boardroom-" + session.id) {
+                    PersonalAgentBoardroomStage(
+                        session = session,
+                        onStop = vm::stopPersonalAgentBoardroom,
+                        onHide = vm::hidePersonalAgentBoardroom
+                    )
+                }
+            }
+            item(key = "chat-welcome") {
+                if (messages.isEmpty()) {
+                    Text(
+                        "Orb tap করলে Voice Mode নিয়ন্ত্রণ করতে পারবেন; long-press করলে Agent ও Boardroom quick controls খুলবে।",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             if (motion != MotionState.IDLE) {
