@@ -83,13 +83,18 @@ android {
                 "/META-INF/AL2.0", "/META-INF/LGPL2.1",
                 "**/darwin/**", "**/macos/**", "**/macosx/**", "**/osx/**",
                 "**/windows/**", "**/win32/**", "**/win64/**",
+                "**/linux/**", "**/linux-x86/**", "**/linux-x86_64/**",
+                "**/linux-x64/**", "**/linux-aarch64/**", "**/linux-arm64/**", "**/linux-amd64/**",
                 "**/*.dll", "**/*.dylib", "**/*.exe", "**/*.msi",
-                "**/*.bat", "**/*.cmd", "**/*.ps1", "**/*.pyd"
+                "**/*.bat", "**/*.cmd", "**/*.ps1", "**/*.pyd",
+                "**/*.app/**", "**/*.framework/**", "**/*.desktop"
             )
         }
         jniLibs {
             excludes += setOf(
                 "**/darwin/**", "**/macos/**", "**/windows/**", "**/win32/**", "**/win64/**",
+                "**/linux/**", "**/linux-x86/**", "**/linux-x86_64/**", "**/linux-x64/**",
+                "**/linux-aarch64/**", "**/linux-arm64/**", "**/linux-amd64/**",
                 "**/*.dll", "**/*.dylib", "**/*.exe"
             )
         }
