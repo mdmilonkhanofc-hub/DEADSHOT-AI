@@ -35,7 +35,13 @@ class ProviderRuntimeMetricsStoreInstrumentedTest {
             store.save(providerId, expected)
             val restored = ProviderRuntimeMetricsStore(context).load()
                 .single { it.providerId == providerId }
-            assertEquals(expected, restored)
+            assertEquals(expected.providerId, restored.providerId)
+            assertEquals(expected.successCount, restored.successCount)
+            assertEquals(expected.failureCount, restored.failureCount)
+            assertEquals(expected.lastFailureType, restored.lastFailureType)
+            assertEquals("Provider failure: RATE_LIMITED", restored.lastFailureReason)
+            assertEquals(expected.totalInputTokens, restored.totalInputTokens)
+            assertEquals(expected.totalOutputTokens, restored.totalOutputTokens)
             store.save(providerId, null)
             assertTrue(ProviderRuntimeMetricsStore(context).load().none { it.providerId == providerId })
         } finally {

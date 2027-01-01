@@ -49,7 +49,10 @@ class ProviderRuntimeMetricsStore(context: Context) {
                     .put("cooldownUntilEpochMillis", snapshot.cooldownUntilEpochMillis.coerceAtLeast(0L))
                     .put("hardBlocked", snapshot.hardBlocked)
                     .put("lastFailureType", snapshot.lastFailureType?.name ?: JSONObject.NULL)
-                    .put("lastFailureReason", snapshot.lastFailureReason?.take(300) ?: JSONObject.NULL)
+                    .put(
+                        "lastFailureReason",
+                        snapshot.lastFailureType?.let { "Provider failure: ${it.name}" } ?: JSONObject.NULL
+                    )
                     .put("totalInputTokens", snapshot.totalInputTokens ?: JSONObject.NULL)
                     .put("totalOutputTokens", snapshot.totalOutputTokens ?: JSONObject.NULL)
             )
