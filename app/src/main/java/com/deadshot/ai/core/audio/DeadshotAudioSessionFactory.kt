@@ -47,7 +47,10 @@ class DeadshotAudioSessionFactory(
                 }
             } else null
 
-            val onCommandComplete = { coordinator?.finishCommand() }
+            val onCommandComplete: () -> Unit = {
+                coordinator?.finishCommand()
+                Unit
+            }
             val transcriptHandler: suspend (OfflineTranscription) -> Unit = { transcription ->
                 val id = AudioUiStateStore.transcript(transcription.text)
                 scope.launch {
@@ -92,7 +95,10 @@ class DeadshotAudioSessionFactory(
             val wakeProcessor = SherpaWakeWordProcessor(
                 modelConfig = wake.config,
                 keywordsFile = wake.keywordsFile.absolutePath,
-                onWakeWord = { detected -> coordinator?.onWakeWordDetected(detected) }
+                onWakeWord = { detected ->
+                    coordinator?.onWakeWordDetected(detected)
+                    Unit
+                }
             )
             ownedResources += wakeProcessor
 
