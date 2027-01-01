@@ -209,8 +209,16 @@ class ChatAttachmentStore(
         val usedBytes = runtime.totalMemory() - runtime.freeMemory()
         val headroomBytes = (runtime.maxMemory() - usedBytes).coerceAtLeast(0L)
         val safeSourceBytes = headroomBytes / 12L
-        require(attachment.sizeBytes <= safeSourceBytes && attachment.sizeBytes <= Int.MAX_VALUE.toLong()) {
-            "The selected media file exceeds the current Android memory budget for inline provider serialization. The original file remains saved in this chat."
+        if (attachment.sizeBytes > safeSourceBytes || attachment.sizeBytes > Int.MAX_VALUE.toLong()) {
+            // Keep large media file-backed. The Gemini provider uploads it in bounded chunks
+            // through its temporary Files API instead of rejecting it or loading it into RAM.
+            return@withLock ModelMedia.fromPrivateFile(
+                mimeType = mimeType,
+                file = file,
+                sizeBytes = attachment.sizeBytes,
+                sha256 = attachment.sha256,
+                displayName = attachment.displayName
+            )
         }
         val output = java.io.ByteArrayOutputStream(attachment.sizeBytes.toInt())
         FileInputStream(file).use { input ->
