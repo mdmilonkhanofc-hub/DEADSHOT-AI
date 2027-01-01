@@ -2,9 +2,11 @@ package com.deadshot.ai.core.providers
 
 import com.deadshot.ai.core.brain.ModelMedia
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
@@ -128,10 +130,14 @@ internal class GeminiFilesApiClient(
             awaitActive(uploaded, apiKey)
             return uploaded
         } catch (cancelled: CancellationException) {
-            createdFileName?.let { runCatching { delete(it, apiKey) } }
+            createdFileName?.let { name ->
+                withContext(NonCancellable) { runCatching { delete(name, apiKey) } }
+            }
             throw cancelled
         } catch (failure: Exception) {
-            createdFileName?.let { runCatching { delete(it, apiKey) } }
+            createdFileName?.let { name ->
+                withContext(NonCancellable) { runCatching { delete(name, apiKey) } }
+            }
             throw failure
         }
     }
