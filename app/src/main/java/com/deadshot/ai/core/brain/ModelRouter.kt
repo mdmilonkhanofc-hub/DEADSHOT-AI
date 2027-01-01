@@ -113,6 +113,7 @@ class ModelRouter(
     ): Boolean {
         if (!provider.isReady || !performanceMetrics.isEligible(provider.id)) return false
         if (request.image != null && !provider.supportsImages) return false
+        if (request.media.any { media -> !provider.supportsMedia(media.mimeType) }) return false
         if (purpose == ProviderPurpose.INDEPENDENT_REVIEW &&
             (provider !is GroupAwareModelProvider ||
                 provider.purpose != ProviderPurpose.INDEPENDENT_REVIEW)
@@ -192,6 +193,8 @@ class ModelRouter(
         return when {
             request.image != null ->
                 "No ready image-capable provider is permitted for this group and data scope."
+            request.media.isNotEmpty() ->
+                "No ready provider supports every attached media MIME type for this request."
             request.providerMode == ProviderMode.LOCAL_ONLY &&
                 snapshot.none { it.isLocal && it.isReady } ->
                 "No local model is loaded. Cloud inference is not used because Local-only mode was requested."

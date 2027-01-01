@@ -15,6 +15,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import com.deadshot.ai.core.documents.ImportedOfficeDocument
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
+import com.deadshot.ai.core.brain.ModelMedia
 
 /**
  * File-backed attachment persistence.
@@ -144,6 +145,76 @@ class ChatAttachmentStore(
             "The attachment failed its SHA-256 integrity check."
         }
         FileInputStream(file)
+    }
+
+    /**
+     * Materializes a provider-inline part only when the current Android heap has room for
+     * the source bytes plus Base64/JSON serialization. Large files remain safely stored;
+     * they are never silently truncated or partially submitted.
+     */
+    suspend fun readMedia(attachment: ChatAttachmentEntity): ModelMedia = withContext(Dispatchers.IO) {
+        val file = resolveOwnedFile(attachment.relativePath)
+        require(file.isFile && file.length() == attachment.sizeBytes) {
+            "The attachment file is missing or has changed."
+        }
+        require(sha256(file).equals(attachment.sha256, ignoreCase = true)) {
+            "The attachment failed its SHA-256 integrity check."
+        }
+        val mimeType = normalizedMediaMimeType(attachment)
+        require(mimeType in ModelMedia.SUPPORTED_MIME_TYPES) {
+            "This file type is stored, but there is no verified provider media mapping for $mimeType."
+        }
+        val runtime = Runtime.getRuntime()
+        val usedBytes = runtime.totalMemory() - runtime.freeMemory()
+        val headroomBytes = (runtime.maxMemory() - usedBytes).coerceAtLeast(0L)
+        val safeSourceBytes = headroomBytes / 12L
+        require(attachment.sizeBytes <= safeSourceBytes && attachment.sizeBytes <= Int.MAX_VALUE.toLong()) {
+            "The selected media file exceeds the current Android memory budget for inline provider serialization. The original file remains saved in this chat."
+        }
+        val output = java.io.ByteArrayOutputStream(attachment.sizeBytes.toInt())
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(BUFFER_BYTES)
+            var copied = 0L
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val count = input.read(buffer)
+                if (count < 0) break
+                copied += count
+                require(copied <= attachment.sizeBytes) { "The attachment grew while it was being read." }
+                output.write(buffer, 0, count)
+            }
+            require(copied == attachment.sizeBytes) { "The attachment changed while it was being read." }
+        }
+        ModelMedia(mimeType, output.toByteArray())
+    }
+
+    private fun normalizedMediaMimeType(attachment: ChatAttachmentEntity): String {
+        val supplied = attachment.mimeType.trim().lowercase()
+        if (supplied in ModelMedia.SUPPORTED_MIME_TYPES) return supplied
+        return when (attachment.displayName.substringAfterLast('.', "").lowercase()) {
+            "pdf" -> "application/pdf"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            "odt" -> "application/vnd.oasis.opendocument.text"
+            "ods" -> "application/vnd.oasis.opendocument.spreadsheet"
+            "odp" -> "application/vnd.oasis.opendocument.presentation"
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "heic" -> "image/heic"
+            "wav" -> "audio/wav"
+            "mp3" -> "audio/mp3"
+            "mp4" -> "video/mp4"
+            "mov" -> "video/mov"
+            "mpeg", "mpg" -> "video/mpeg"
+            "avi" -> "video/avi"
+            "flv" -> "video/x-flv"
+            "webm" -> "video/webm"
+            "wmv" -> "video/wmv"
+            "3gp" -> "video/3gpp"
+            else -> supplied
+        }
     }
 
     /** Extract supported text documents from the verified private copy, never from a stale URI. */

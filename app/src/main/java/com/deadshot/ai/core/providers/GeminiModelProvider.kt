@@ -5,6 +5,7 @@ import com.deadshot.ai.core.brain.BrainGroup
 import com.deadshot.ai.core.brain.GroupAwareModelProvider
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ModelMedia
 import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.brain.ProviderFamily
 import com.deadshot.ai.core.brain.ProviderPurpose
@@ -217,6 +218,9 @@ class GeminiModelProvider(
             configuration.allowsImageData(id) &&
             configuration.modelId(id) in IMAGE_CAPABLE_MODEL_IDS
 
+    override fun supportsMedia(mimeType: String): Boolean =
+        supportsImages && mimeType in ModelMedia.SUPPORTED_MIME_TYPES
+
     override val isLocal: Boolean = false
 
     override val isReady: Boolean
@@ -254,6 +258,16 @@ class GeminiModelProvider(
         }
         require(request.image == null || supportsImages) {
             "The selected Gemini model does not support image input."
+        }
+        val unsupportedMedia = request.media.map { it.mimeType }.distinct().filterNot(::supportsMedia)
+        require(unsupportedMedia.isEmpty()) {
+            "The selected Gemini model does not support attachment type(s): " + unsupportedMedia.joinToString()
+        }
+        val inlineMediaBytes = request.media.sumOf { it.bytes.size.toLong() } +
+            (request.image?.bytes?.size?.toLong() ?: 0L)
+        val mediaBufferBudget = ProviderResponseMemoryBudget.maximumBufferedResponseBytes() / 2L
+        require(inlineMediaBytes <= mediaBufferBudget) {
+            "Combined media attachments exceed the current Android serialization memory budget."
         }
         val secret = apiKey()?.trim().orEmpty()
         if (secret.isBlank()) {
@@ -329,6 +343,14 @@ class GeminiModelProvider(
                     .put("type", "image")
                     .put("data", Base64.encodeToString(image.bytes, Base64.NO_WRAP))
                     .put("mime_type", image.mimeType)
+            )
+        }
+        request.media.forEach { media ->
+            content.put(
+                JSONObject()
+                    .put("type", media.interactionType)
+                    .put("data", Base64.encodeToString(media.bytes, Base64.NO_WRAP))
+                    .put("mime_type", media.mimeType)
             )
         }
         val payload = JSONObject()

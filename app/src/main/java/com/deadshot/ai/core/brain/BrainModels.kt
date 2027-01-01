@@ -164,6 +164,43 @@ data class ModelImage(val mimeType: String, val bytes: ByteArray) {
     }
 }
 
+/**
+ * One owner-selected inline media attachment. Bytes must originate from the app-private
+ * attachment store; MIME families are explicit and unknown types never reach providers.
+ */
+data class ModelMedia(val mimeType: String, val bytes: ByteArray) {
+    val interactionType: String
+        get() = when {
+            mimeType.startsWith("image/") -> "image"
+            mimeType.startsWith("audio/") -> "audio"
+            mimeType.startsWith("video/") -> "video"
+            else -> "document"
+        }
+
+    init {
+        require(mimeType in SUPPORTED_MIME_TYPES) {
+            "The selected media type is not supported by the configured multimodal provider."
+        }
+        require(bytes.isNotEmpty()) { "Media attachment is empty." }
+    }
+
+    companion object {
+        val SUPPORTED_MIME_TYPES = setOf(
+            "image/jpeg", "image/png", "image/webp", "image/heic",
+            "audio/wav", "audio/mpeg", "audio/mp3",
+            "video/mp4", "video/mpeg", "video/mpg", "video/mov", "video/avi",
+            "video/x-flv", "video/webm", "video/wmv", "video/3gpp", "video/mpegps",
+            "application/pdf",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.oasis.opendocument.text",
+            "application/vnd.oasis.opendocument.spreadsheet",
+            "application/vnd.oasis.opendocument.presentation"
+        )
+    }
+}
+
 enum class ProviderPurpose { PRIMARY, INDEPENDENT_REVIEW }
 
 enum class ProviderMode { AUTO, LOCAL_ONLY, CLOUD_ONLY }
@@ -183,6 +220,8 @@ data class ModelRequest(
     val purpose: ProviderPurpose = ProviderPurpose.PRIMARY,
     /** Optional host-approved cloud provider host allowlist; empty leaves general chat routing unchanged. */
     val allowedProviderOrigins: Set<String> = emptySet()
+    /** App-private, memory-budgeted multimodal input; providers must opt in per MIME type. */
+    val media: List<ModelMedia> = emptyList()
 )
 
 data class PendingSkillApproval(
@@ -226,6 +265,8 @@ interface ModelProvider {
 
     /** True only when the provider can genuinely interpret attached image bytes. */
     val supportsImages: Boolean get() = false
+    /** Exact MIME capability; unsupported providers must never receive raw attachment bytes. */
+    fun supportsMedia(mimeType: String): Boolean = false
 
     /** True only when inference stays on this Android device. */
     val isLocal: Boolean get() = false

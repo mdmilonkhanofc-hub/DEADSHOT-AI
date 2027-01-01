@@ -3,6 +3,7 @@ package com.deadshot.ai.core.workflow
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ModelMedia
 import com.deadshot.ai.core.brain.BrainGroup
 import com.deadshot.ai.core.brain.ProviderPurpose
 import com.deadshot.ai.core.brain.ProviderWorkItem
@@ -130,6 +131,7 @@ class CommandDrivenWorkflowExecutor(
         originatingScheduleId: String? = null,
         characterDirective: String = "",
         conversationHistory: String = "",
+        media: List<ModelMedia> = emptyList(),
         onStream: (suspend (String) -> Unit)? = null,
         /**
          * Optional host-owned allowlist. When supplied (for example by a Personal Agent),
@@ -342,7 +344,8 @@ class CommandDrivenWorkflowExecutor(
         val modelRequest = ModelRequest(
             prompt = prompt,
             sensitivity = sensitivity,
-            providerMode = ProviderMode.AUTO
+            providerMode = ProviderMode.AUTO,
+            media = media
         )
         val generatedResult = if (onStream == null) {
             brain.generate(modelRequest)
