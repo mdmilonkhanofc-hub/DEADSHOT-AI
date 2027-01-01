@@ -66,7 +66,7 @@ interface ChatMessageDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: ChatMessageEntity)
 
-    @Query("SELECT * FROM chat_messages ORDER BY createdAt DESC LIMIT :limit")
+    @Query("SELECT * FROM chat_messages ORDER BY createdAt DESC, rowid DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<ChatMessageEntity>>
 
     @Transaction
@@ -74,7 +74,7 @@ interface ChatMessageDao {
     fun observeRecentWithAttachments(limit: Int): Flow<List<ChatMessageWithAttachments>>
 
     /** Full chronological conversation history for model context; no fixed row-count cap. */
-    @Query("SELECT * FROM chat_messages WHERE conversationId = 'default' ORDER BY createdAt ASC")
+    @Query("SELECT * FROM chat_messages WHERE conversationId = 'default' ORDER BY createdAt ASC, rowid ASC")
     suspend fun loadConversationHistory(): List<ChatMessageEntity>
 
     @Query("UPDATE chat_messages SET content = :content WHERE id = :id")
