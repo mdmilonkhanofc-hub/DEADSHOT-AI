@@ -86,7 +86,10 @@ class MasterBrain(
             " correlation_id=" + correlationId +
             " provider_id=" + (providerId ?: "none") +
             " failure_type=" + (failure?.javaClass?.simpleName ?: "none")
-        if (failure == null) Log.i(BRAIN_TRACE_TAG, line) else Log.w(BRAIN_TRACE_TAG, line)
+        // Android logging stubs throw in local JVM tests; diagnostics must never break inference.
+        runCatching {
+            if (failure == null) Log.i(BRAIN_TRACE_TAG, line) else Log.w(BRAIN_TRACE_TAG, line)
+        }
     }
 
     fun health(): BrainHealth = BrainHealth(

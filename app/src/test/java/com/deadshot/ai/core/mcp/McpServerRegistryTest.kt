@@ -22,6 +22,7 @@ class McpServerRegistryTest {
         enabled = true,
         readOnlyToolIds = setOf("channel.read"),
         lowRiskToolIds = setOf("draft.create"),
+        allowPersonalData = true,
     )
 
     @Test
@@ -77,7 +78,7 @@ class McpServerRegistryTest {
         )
 
         assertEquals(150, configuration.approvedToolIds.size)
-        assertTrue(configuration.allowPersonalData)
+        assertFalse(configuration.allowPersonalData)
     }
 
     @Test

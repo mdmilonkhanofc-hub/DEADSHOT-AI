@@ -50,6 +50,11 @@ jobs:
         with:
           packages: platform-tools
 
+      - name: Accept Android SDK licences
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses
+
       - name: Install Android platform, NDK and CMake
         run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
 
@@ -319,6 +324,16 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: platform-tools
+      - name: Accept Android SDK licences
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses
+      - name: Install Android platform, NDK and CMake
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
       # SBOM generation is intentionally independent of Kotlin/native compilation.
       # A compiler failure must not silently suppress the dependency vulnerability audit.
       - name: Generate dependency SBOM

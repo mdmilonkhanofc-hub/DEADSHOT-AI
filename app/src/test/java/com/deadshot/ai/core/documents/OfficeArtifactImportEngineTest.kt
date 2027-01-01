@@ -217,7 +217,7 @@ class OfficeArtifactImportEngineTest {
             val imported = FileInputStream(archive).use { input ->
                 OfficeArtifactImportEngine.importStream(input, OfficeArtifactFormat.XLSX.mimeType, "sheet.xlsx", root, 0L)
             }
-            assertEquals("Value,\"=SUM(1,2)\"", imported.body)
+            assertEquals("SHEET Sheet1\nValue,\"=SUM(1,2)\"", imported.body)
         } finally {
             root.deleteRecursively()
         }

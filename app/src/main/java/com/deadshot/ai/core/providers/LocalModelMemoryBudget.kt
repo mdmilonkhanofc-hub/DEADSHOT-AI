@@ -33,7 +33,7 @@ internal object LocalModelMemoryBudget {
 
     fun requiredRamBytesWithRuntimePressure(
         modelBytes: Long,
-        contextTokens: Int = MIN_CONTEXT_TOKENS,
+        contextTokens: Int = DEFAULT_CONTEXT_TOKENS,
         concurrentAudioWorkers: Int = 0,
         uiReserveBytes: Long = DEFAULT_UI_RESERVE_BYTES,
         contextBytesPerToken: Long = QWEN_Q8_CONTEXT_BYTES_PER_TOKEN
@@ -105,7 +105,7 @@ internal object LocalModelMemoryBudget {
     fun canAdmit(
         availableRamBytes: Long,
         modelBytes: Long,
-        contextTokens: Int = MIN_CONTEXT_TOKENS,
+        contextTokens: Int = DEFAULT_CONTEXT_TOKENS,
         concurrentAudioWorkers: Int = 0,
         uiReserveBytes: Long = DEFAULT_UI_RESERVE_BYTES,
         contextBytesPerToken: Long = QWEN_Q8_CONTEXT_BYTES_PER_TOKEN
@@ -116,6 +116,7 @@ internal object LocalModelMemoryBudget {
         )
     }
 
+    const val DEFAULT_CONTEXT_TOKENS = 2_048
     const val MIN_CONTEXT_TOKENS = 69
     const val MAX_CONTEXT_TOKENS = 32_768 // Qwen2.5 model-native maximum, not an app-imposed limit
 }
