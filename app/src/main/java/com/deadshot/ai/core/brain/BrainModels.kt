@@ -219,7 +219,7 @@ data class ModelRequest(
     /** Explicit lane for primary generation or a dedicated independent-review provider. */
     val purpose: ProviderPurpose = ProviderPurpose.PRIMARY,
     /** Optional host-approved cloud provider host allowlist; empty leaves general chat routing unchanged. */
-    val allowedProviderOrigins: Set<String> = emptySet()
+    val allowedProviderOrigins: Set<String> = emptySet(),
     /** App-private, memory-budgeted multimodal input; providers must opt in per MIME type. */
     val media: List<ModelMedia> = emptyList()
 )

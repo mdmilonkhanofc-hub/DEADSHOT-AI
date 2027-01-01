@@ -22,43 +22,43 @@ class ChatAttachmentMigrationInstrumentedTest {
         try {
             legacy.execSQL(
                 """
-                CREATE TABLE IF NOT EXISTS \`chat_messages\` (
-                    \`id\` TEXT NOT NULL,
-                    \`conversationId\` TEXT NOT NULL,
-                    \`role\` TEXT NOT NULL,
-                    \`content\` TEXT NOT NULL,
-                    \`createdAt\` INTEGER NOT NULL,
-                    \`source\` TEXT NOT NULL,
-                    PRIMARY KEY(\`id\`)
+                CREATE TABLE IF NOT EXISTS `chat_messages` (
+                    `id` TEXT NOT NULL,
+                    `conversationId` TEXT NOT NULL,
+                    `role` TEXT NOT NULL,
+                    `content` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    `source` TEXT NOT NULL,
+                    PRIMARY KEY(`id`)
                 )
                 """.trimIndent()
             )
-            legacy.execSQL("CREATE INDEX IF NOT EXISTS \`index_chat_messages_createdAt\` ON \`chat_messages\` (\`createdAt\`)")
+            legacy.execSQL("CREATE INDEX IF NOT EXISTS `index_chat_messages_createdAt` ON `chat_messages` (`createdAt`)")
             legacy.execSQL(
                 """
-                CREATE TABLE IF NOT EXISTS \`local_notes\` (
-                    \`id\` TEXT NOT NULL,
-                    \`content\` TEXT NOT NULL,
-                    \`createdAt\` INTEGER NOT NULL,
-                    PRIMARY KEY(\`id\`)
+                CREATE TABLE IF NOT EXISTS `local_notes` (
+                    `id` TEXT NOT NULL,
+                    `content` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
                 )
                 """.trimIndent()
             )
-            legacy.execSQL("CREATE INDEX IF NOT EXISTS \`index_local_notes_createdAt\` ON \`local_notes\` (\`createdAt\`)")
+            legacy.execSQL("CREATE INDEX IF NOT EXISTS `index_local_notes_createdAt` ON `local_notes` (`createdAt`)")
             legacy.execSQL(
                 """
-                CREATE TABLE IF NOT EXISTS \`execution_receipts\` (
-                    \`taskId\` TEXT NOT NULL,
-                    \`capabilityId\` TEXT NOT NULL,
-                    \`status\` TEXT NOT NULL,
-                    \`evidence\` TEXT NOT NULL,
-                    \`createdAt\` INTEGER NOT NULL,
-                    PRIMARY KEY(\`taskId\`)
+                CREATE TABLE IF NOT EXISTS `execution_receipts` (
+                    `taskId` TEXT NOT NULL,
+                    `capabilityId` TEXT NOT NULL,
+                    `status` TEXT NOT NULL,
+                    `evidence` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`taskId`)
                 )
                 """.trimIndent()
             )
             legacy.execSQL(
-                "INSERT INTO \`chat_messages\` VALUES ('legacy-message', 'default', 'user', 'keep this history', 1, 'legacy')"
+                "INSERT INTO `chat_messages` VALUES ('legacy-message', 'default', 'user', 'keep this history', 1, 'legacy')"
             )
             legacy.version = 1
         } finally {
