@@ -44,6 +44,26 @@ class VerifyAndroidApkTest(unittest.TestCase):
         with self.assertRaises(ApkValidationError):
             validate_apk_entries(entries, "arm64-v8a")
 
+    def test_rejects_duplicate_zip_entry_names(self):
+        entries = self.valid_entries() + ["classes.dex"]
+        with self.assertRaises(ApkValidationError):
+            validate_apk_entries(entries, "arm64-v8a")
+
+    def test_rejects_unsafe_archive_paths(self):
+        entries = self.valid_entries() + ["assets/../private/key.dat"]
+        with self.assertRaises(ApkValidationError):
+            validate_apk_entries(entries, "arm64-v8a")
+
+    def test_rejects_backslash_archive_paths(self):
+        entries = self.valid_entries() + ["assets\\private\\key.dat"]
+        with self.assertRaises(ApkValidationError):
+            validate_apk_entries(entries, "arm64-v8a")
+
+    def test_rejects_nested_native_library_paths(self):
+        entries = self.valid_entries() + ["lib/arm64-v8a/nested/libunexpected.so"]
+        with self.assertRaises(ApkValidationError):
+            validate_apk_entries(entries, "arm64-v8a")
+
     def test_requires_android_manifest_and_dex(self):
         with self.assertRaises(ApkValidationError):
             validate_apk_entries(["lib/arm64-v8a/libdeadshot.so"], "arm64-v8a")
