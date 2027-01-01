@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -31,6 +33,7 @@ class ChatAttachmentStore(
 ) {
     private val appContext = context.applicationContext
     private val directory = File(appContext.filesDir, DIRECTORY_NAME)
+    private val fileMutex = Mutex()
 
     suspend fun importUri(messageId: String, uri: Uri): ChatAttachmentEntity =
         withContext(Dispatchers.IO) {
@@ -50,7 +53,9 @@ class ChatAttachmentStore(
                 ?: "application/octet-stream"
             val input = appContext.contentResolver.openInputStream(uri)
                 ?: throw IllegalArgumentException("Android could not open the selected attachment.")
-            importStreamInternal(messageId, displayName, mimeType, input)
+            fileMutex.withLock {
+                importStreamInternal(messageId, displayName, mimeType, input)
+            }
         }
 
     suspend fun importStream(
@@ -59,7 +64,9 @@ class ChatAttachmentStore(
         mimeType: String,
         input: InputStream
     ): ChatAttachmentEntity = withContext(Dispatchers.IO) {
-        importStreamInternal(messageId, displayName, mimeType, input)
+        fileMutex.withLock {
+            importStreamInternal(messageId, displayName, mimeType, input)
+        }
     }
 
     private suspend fun importStreamInternal(
@@ -141,18 +148,24 @@ class ChatAttachmentStore(
      * and Room insertion. Every referenced attachment is preserved.
      */
     suspend fun reconcileOrphanFiles() = withContext(Dispatchers.IO) {
-        if (!directory.exists()) return@withContext
-        val tracked = dao.listAll().map { it.relativePath }.toSet()
-        directory.listFiles()?.forEach { file ->
-            val abandoned = file.name.endsWith(".pending") ||
-                (file.name.endsWith(".blob") && file.name !in tracked)
-            if (abandoned && file.exists()) {
-                check(file.delete()) { "Could not clean an interrupted attachment import." }
+        fileMutex.withLock {
+            if (!directory.exists()) return@withLock
+            val tracked = dao.listAll().map { it.relativePath }.toSet()
+            directory.listFiles()?.forEach { file ->
+                val abandoned = file.name.endsWith(".pending") ||
+                    (file.name.endsWith(".blob") && file.name !in tracked)
+                if (abandoned && file.exists()) {
+                    check(file.delete()) { "Could not clean an interrupted attachment import." }
+                }
             }
         }
     }
 
     suspend fun open(attachment: ChatAttachmentEntity): InputStream = withContext(Dispatchers.IO) {
+        fileMutex.withLock { openVerifiedFile(attachment) }
+    }
+
+    private fun openVerifiedFile(attachment: ChatAttachmentEntity): FileInputStream {
         val file = resolveOwnedFile(attachment.relativePath)
         require(file.isFile && file.length() == attachment.sizeBytes) {
             "The attachment file is missing or has changed."
@@ -160,7 +173,7 @@ class ChatAttachmentStore(
         require(sha256(file).equals(attachment.sha256, ignoreCase = true)) {
             "The attachment failed its SHA-256 integrity check."
         }
-        FileInputStream(file)
+        return FileInputStream(file)
     }
 
     /**
@@ -169,6 +182,7 @@ class ChatAttachmentStore(
      * they are never silently truncated or partially submitted.
      */
     suspend fun readMedia(attachment: ChatAttachmentEntity): ModelMedia = withContext(Dispatchers.IO) {
+        fileMutex.withLock {
         val file = resolveOwnedFile(attachment.relativePath)
         require(file.isFile && file.length() == attachment.sizeBytes) {
             "The attachment file is missing or has changed."
@@ -202,6 +216,7 @@ class ChatAttachmentStore(
             require(copied == attachment.sizeBytes) { "The attachment changed while it was being read." }
         }
         ModelMedia(mimeType, output.toByteArray())
+        }
     }
 
     private fun normalizedMediaMimeType(attachment: ChatAttachmentEntity): String {
@@ -237,14 +252,16 @@ class ChatAttachmentStore(
     suspend fun extractText(
         attachment: ChatAttachmentEntity
     ): ImportedOfficeDocument = withContext(Dispatchers.IO) {
-        open(attachment).use { input ->
-            OfficeArtifactImportEngine.importStream(
-                input = input,
-                mimeType = attachment.mimeType,
-                fileName = attachment.displayName,
-                cacheDirectory = appContext.cacheDir,
-                storageReserveBytes = STORAGE_RESERVE_BYTES
-            )
+        fileMutex.withLock {
+            openVerifiedFile(attachment).use { input ->
+                OfficeArtifactImportEngine.importStream(
+                    input = input,
+                    mimeType = attachment.mimeType,
+                    fileName = attachment.displayName,
+                    cacheDirectory = appContext.cacheDir,
+                    storageReserveBytes = STORAGE_RESERVE_BYTES
+                )
+            }
         }
     }
 
@@ -262,24 +279,28 @@ class ChatAttachmentStore(
     }
 
     suspend fun delete(attachmentId: String): Boolean = withContext(Dispatchers.IO) {
-        val attachment = dao.findById(attachmentId) ?: return@withContext false
-        val file = resolveOwnedFile(attachment.relativePath)
-        if (file.exists()) {
-            check(file.delete()) { "Could not delete the app-private attachment file." }
+        fileMutex.withLock {
+            val attachment = dao.findById(attachmentId) ?: return@withLock false
+            val file = resolveOwnedFile(attachment.relativePath)
+            if (file.exists()) {
+                check(file.delete()) { "Could not delete the app-private attachment file." }
+            }
+            dao.deleteById(attachmentId)
+            true
         }
-        dao.deleteById(attachmentId)
-        true
     }
 
     suspend fun deleteForMessage(messageId: String) = withContext(Dispatchers.IO) {
-        val attachments = dao.listForMessage(messageId)
-        attachments.forEach { attachment ->
-            val file = resolveOwnedFile(attachment.relativePath)
-            if (file.exists()) {
-                check(file.delete()) { "Could not delete an attachment file for the chat message." }
+        fileMutex.withLock {
+            val attachments = dao.listForMessage(messageId)
+            attachments.forEach { attachment ->
+                val file = resolveOwnedFile(attachment.relativePath)
+                if (file.exists()) {
+                    check(file.delete()) { "Could not delete an attachment file for the chat message." }
+                }
             }
+            dao.deleteForMessage(messageId)
         }
-        dao.deleteForMessage(messageId)
     }
 
     private fun resolveOwnedFile(relativePath: String): File {
