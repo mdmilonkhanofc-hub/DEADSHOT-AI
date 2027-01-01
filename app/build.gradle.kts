@@ -145,6 +145,9 @@ tasks.configureEach {
             check(file(requireNotNull(releaseKeystorePath)).isFile) {
                 "Release keystore file does not exist at DEADSHOT_RELEASE_KEYSTORE_FILE."
             }
+            check(configuredAndroidAbis == listOf("arm64-v8a")) {
+                "Release APK/AAB must be ARM64-only. Set DEADSHOT_ANDROID_ABIS=arm64-v8a for release tasks."
+            }
         }
     }
 }
