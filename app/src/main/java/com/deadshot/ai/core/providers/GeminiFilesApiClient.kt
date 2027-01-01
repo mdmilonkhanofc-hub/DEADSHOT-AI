@@ -1,6 +1,5 @@
 package com.deadshot.ai.core.providers
 
-import android.util.Base64
 import com.deadshot.ai.core.brain.ModelMedia
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -338,11 +337,6 @@ internal class GeminiFilesApiClient(
                 output.write(buffer, 0, count)
             }
             output.toByteArray()
-        }
-
-    private fun hexToBytes(value: String): ByteArray =
-        ByteArray(value.length / 2) { index ->
-            value.substring(index * 2, index * 2 + 2).toInt(16).toByte()
         }
 
     private companion object {
