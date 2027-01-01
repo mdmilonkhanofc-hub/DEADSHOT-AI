@@ -193,6 +193,55 @@ class ChatAttachmentStore(
         dao.listForMessage(messageId)
 
     /**
+     * Creates independent, integrity-verified private blobs for a retried message.
+     * The retry must not share mutable file paths or metadata rows with its source message.
+     */
+    suspend fun copyForMessage(
+        sourceMessageId: String,
+        targetMessageId: String
+    ): List<ChatAttachmentEntity> {
+        require(sourceMessageId.isNotBlank() && targetMessageId.isNotBlank()) {
+            "Attachment copy requires persisted source and target messages."
+        }
+        require(sourceMessageId != targetMessageId) {
+            "Attachment retry must use a different message ID."
+        }
+        val sourceAttachments = listForMessage(sourceMessageId)
+        if (sourceAttachments.isEmpty()) return emptyList()
+
+        val copied = mutableListOf<ChatAttachmentEntity>()
+        try {
+            for (attachment in sourceAttachments) {
+                currentCoroutineContext().ensureActive()
+                val copy = openVerifiedFile(attachment).use { input ->
+                    importStream(
+                        messageId = targetMessageId,
+                        displayName = attachment.displayName,
+                        mimeType = attachment.mimeType,
+                        input = input
+                    )
+                }
+                require(copy.sizeBytes == attachment.sizeBytes &&
+                    copy.sha256.equals(attachment.sha256, ignoreCase = true)
+                ) {
+                    "Copied attachment failed its source integrity check."
+                }
+                copied += copy
+            }
+            return copied
+        } catch (failure: Throwable) {
+            withContext(NonCancellable) {
+                try {
+                    deleteForMessage(targetMessageId)
+                } catch (cleanupFailure: Throwable) {
+                    failure.addSuppressed(cleanupFailure)
+                }
+            }
+            throw failure
+        }
+    }
+
+    /**
      * Remove temporary imports and unreferenced blobs after a process death between file commit
      * and Room insertion. Every referenced attachment is preserved.
      */
