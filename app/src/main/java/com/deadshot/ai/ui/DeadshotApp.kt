@@ -101,6 +101,7 @@ import com.deadshot.ai.core.data.ChatRepository
 import com.deadshot.ai.core.data.ChatAttachmentStore
 import com.deadshot.ai.core.brain.ModelMedia
 import com.deadshot.ai.core.execution.ExecutionController
+import com.deadshot.ai.core.execution.ChatSendAdmissionGate
 import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.board.BoardTeamId
 import com.deadshot.ai.core.board.BoardAgendaItem
@@ -323,6 +324,7 @@ class ChatViewModel(
     val recoveryReady = mutableRecoveryReady.asStateFlow()
     val recoveryError = mutableRecoveryError.asStateFlow()
     private var activeSendJob: Job? = null
+    private val sendAdmissionGate = ChatSendAdmissionGate()
     private var activeTaskId: String? = null
     private var activeBoardJob: Job? = null
     private var activeBoardMeetingId: String? = null
@@ -1111,6 +1113,8 @@ class ChatViewModel(
             }
             return
         }
+        // busy is set inside the lazy Job; use an atomic gate to close the rapid-tap race.
+        if (!sendAdmissionGate.tryAcquire()) return
         activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             mutableBusy.value = true
             mutableStreamingText.value = ""
@@ -1445,6 +1449,7 @@ class ChatViewModel(
                 mutableBusy.value = false
                 if (activeTaskId == taskId) activeTaskId = null
                 activeSendJob = null
+                sendAdmissionGate.release()
             }
         }
         activeSendJob?.start()
