@@ -17,6 +17,10 @@ import kotlinx.coroutines.withTimeout
 import java.io.Closeable
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import android.os.Handler
+import android.os.Looper
 
 enum class SpeechOutputState { IDLE, SPEAKING, UNAVAILABLE, ERROR }
 
@@ -46,6 +50,17 @@ data class SpeechPlaybackEvent(
     val voiceName: String? = null
 )
 
+/**
+ * Invalidates pending and active playback requests when the owner presses Stop.
+ * A request captures one generation before waiting on the playback mutex.
+ */
+internal class SpeechPlaybackGate {
+    private val generation = AtomicLong(0L)
+    fun capture(): Long = generation.get()
+    fun invalidate(): Long = generation.incrementAndGet()
+    fun isCurrent(token: Long): Boolean = generation.get() == token
+}
+
 /** Android platform TTS output that selects installed offline voices only. */
 class AndroidSpeechOutput(
     context: Context,
@@ -55,6 +70,9 @@ class AndroidSpeechOutput(
     private val appContext = context.applicationContext
     private val initResult = CompletableDeferred<Int>()
     private val playbackMutex = Mutex()
+    private val playbackGate = SpeechPlaybackGate()
+    private val activePlayback = AtomicReference<CompletableDeferred<Boolean>?>(null)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val tts = TextToSpeech(appContext) { status ->
         if (!initResult.isCompleted) initResult.complete(status)
     }
@@ -82,7 +100,15 @@ class AndroidSpeechOutput(
         speakerId: String = "speaker.$characterId",
         boardRoleId: String? = null,
         playbackGuard: () -> Boolean = { true }
-    ): SpeechPlaybackResult = playbackMutex.withLock {
+    ): SpeechPlaybackResult {
+        val requestGeneration = playbackGate.capture()
+        return playbackMutex.withLock {
+        if (closed || !playbackGate.isCurrent(requestGeneration)) {
+            return@withLock SpeechPlaybackResult(
+                false, languageTag = languageTag,
+                reason = "Speech playback was cancelled before it could start."
+            )
+        }
         val normalized = text.trim()
         if (normalized.isBlank()) {
             return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Speech text is empty.")
@@ -161,7 +187,11 @@ class AndroidSpeechOutput(
             }
         }
         val started = withContext(Dispatchers.Main.immediate) {
-            if (!playbackGuard()) {
+            if (closed || !playbackGate.isCurrent(requestGeneration) || !playbackGuard()) {
+                rejectedByPlaybackGuard = true
+                return@withContext null
+            }
+            if (closed || !playbackGate.isCurrent(requestGeneration)) {
                 rejectedByPlaybackGuard = true
                 return@withContext null
             }
@@ -185,6 +215,7 @@ class AndroidSpeechOutput(
             runCatching { tts.setPitch(prosody.pitch) }
             runCatching { tts.setSpeechRate(prosody.speechRate) }
             val complete = CompletableDeferred<Boolean>()
+            activePlayback.set(complete)
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String) {
                     if (id == firstChunkId) {
@@ -219,9 +250,10 @@ class AndroidSpeechOutput(
                 }
             })
             speechChunks.forEachIndexed { index, chunk ->
-                if (!playbackGuard()) {
+                if (closed || !playbackGate.isCurrent(requestGeneration) || !playbackGuard()) {
                     rejectedByPlaybackGuard = true
                     complete.complete(false)
+                    activePlayback.compareAndSet(complete, null)
                     runCatching { tts.stop() }
                     onState(SpeechOutputState.IDLE)
                     return@withContext null
@@ -230,6 +262,7 @@ class AndroidSpeechOutput(
                 val status = tts.speak(chunk, queueMode, Bundle(), chunkIds[index])
                 if (status != TextToSpeech.SUCCESS) {
                     complete.complete(false)
+                    activePlayback.compareAndSet(complete, null)
                     runCatching { tts.stop() }
                     onState(SpeechOutputState.ERROR)
                     emitPlayback(SpeechPlaybackPhase.FAILED, selected.name)
@@ -270,7 +303,11 @@ class AndroidSpeechOutput(
             if (!terminalEventEmitted) emitPlayback(SpeechPlaybackPhase.INTERRUPTED, voice.name)
             false
         } finally {
+            activePlayback.compareAndSet(deferred, null)
             onState(SpeechOutputState.IDLE)
+        }
+        if (!completed && !terminalEventEmitted) {
+            emitPlayback(SpeechPlaybackPhase.INTERRUPTED, voice.name)
         }
         SpeechPlaybackResult(
             started = completed,
@@ -278,13 +315,10 @@ class AndroidSpeechOutput(
             languageTag = voice.locale.toLanguageTag(),
             reason = if (completed) null else "Offline TTS playback did not finish successfully."
         )
+        }
     }
 
-    fun stop() {
-        if (closed) return
-        runCatching { tts?.stop() }
-        onState(SpeechOutputState.IDLE)
-    }
+    fun stop() = stopPlayback()
 
     private fun splitSpeechText(text: String, platformMaximum: Int): List<String> {
         val maximum = platformMaximum.takeIf { it > 0 } ?: FALLBACK_UTTERANCE_CHARS
@@ -414,15 +448,24 @@ class AndroidSpeechOutput(
 
     /** Stops the active utterance; the TTS listener emits INTERRUPTED for its exact speaker. */
     fun stopPlayback() {
-        runCatching { tts.stop() }
+        playbackGate.invalidate()
+        activePlayback.getAndSet(null)?.complete(false)
+        // Serialize platform calls on Android's main looper. A stop posted while speak()
+        // is queueing utterances runs immediately after that Main.immediate block and stops
+        // anything it just queued.
+        mainHandler.post { runCatching { tts.stop() } }
         onState(SpeechOutputState.IDLE)
     }
 
     override fun close() {
         if (!closed) {
             closed = true
-            runCatching { tts.stop() }
-            runCatching { tts.shutdown() }
+            playbackGate.invalidate()
+            activePlayback.getAndSet(null)?.complete(false)
+            mainHandler.post {
+                runCatching { tts.stop() }
+                runCatching { tts.shutdown() }
+            }
             onState(SpeechOutputState.IDLE)
         }
     }
