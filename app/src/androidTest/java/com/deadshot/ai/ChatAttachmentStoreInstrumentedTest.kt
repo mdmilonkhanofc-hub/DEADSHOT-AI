@@ -153,6 +153,49 @@ class ChatAttachmentStoreInstrumentedTest {
     }
 
     @Test
+    fun largeMediaReferenceStaysFileBackedAndHashVerified() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(
+            context,
+            DeadshotDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val messageId = "file-backed-media-reference"
+        try {
+            database.messages().insert(
+                ChatMessageEntity(
+                    id = messageId,
+                    conversationId = "default",
+                    role = "user",
+                    content = "Inspect this video",
+                    createdAt = 1L,
+                    source = "chat"
+                )
+            )
+            val store = ChatAttachmentStore(context, database.attachments())
+            val bytes = ByteArray(256 * 1024) { (it % 251).toByte() }
+            val attachment = store.importStream(
+                messageId,
+                "sample.mp4",
+                "video/mp4",
+                ByteArrayInputStream(bytes)
+            )
+
+            val media = store.referenceMedia(attachment)
+
+            assertTrue(media.isFileBacked)
+            assertTrue(media.bytes.isEmpty())
+            assertEquals(attachment.sizeBytes, media.sizeBytes)
+            assertEquals(attachment.sha256, media.sourceSha256)
+            assertEquals(
+                java.io.File(context.filesDir, "chat-attachments").canonicalPath,
+                media.sourceFile?.parentFile?.canonicalPath
+            )
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun duplicateMessageInsertCannotCascadeDeleteExistingAttachments() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(
