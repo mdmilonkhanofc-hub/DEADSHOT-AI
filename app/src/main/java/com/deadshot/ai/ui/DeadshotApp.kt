@@ -1107,11 +1107,12 @@ class ChatViewModel(
     }
 
     /** Source-compatible entry point for existing text-only callers. */
-    fun send(text: String) = send(text, emptyList())
+    fun send(text: String): Boolean = send(text, emptyList())
 
-    fun send(text: String, attachmentUris: List<Uri>) {
+    /** Returns true only when the request Job was admitted and started. */
+    fun send(text: String, attachmentUris: List<Uri>): Boolean {
         val input = text.trim()
-        if ((input.isBlank() && attachmentUris.isEmpty()) || busy.value) return
+        if ((input.isBlank() && attachmentUris.isEmpty()) || busy.value) return false
         if (!recoveryReady.value) {
             val reason = recoveryError.value
             viewModelScope.launch {
@@ -1125,10 +1126,10 @@ class ChatViewModel(
                     "startup-recovery-gate"
                 )
             }
-            return
+            return false
         }
         // busy is set inside the lazy Job; use an atomic gate to close the rapid-tap race.
-        if (!sendAdmissionGate.tryAcquire()) return
+        if (!sendAdmissionGate.tryAcquire()) return false
         activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             mutableBusy.value = true
             if (mutableRetryableInput.value != input) mutableRetryableInput.value = null
@@ -1472,6 +1473,7 @@ class ChatViewModel(
         }
         activeSendJob?.invokeOnCompletion { sendAdmissionGate.release() }
         activeSendJob?.start()
+        return true
     }
 }
 
@@ -3536,9 +3538,10 @@ private fun ChatScreen(
                     shape = RoundedCornerShape(18.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = {
-                        vm.send(draft, selectedDocumentUris)
-                        draft = ""
-                        selectedDocumentUris = emptyList()
+                        if (vm.send(draft, selectedDocumentUris)) {
+                            draft = ""
+                            selectedDocumentUris = emptyList()
+                        }
                     }),
                     colors = OutlinedTextFieldDefaults.colors(
                         unfocusedBorderColor = Color.Transparent,
@@ -3552,8 +3555,7 @@ private fun ChatScreen(
                     onClick = {
                         if (busy) {
                             vm.stopCurrentTask()
-                        } else {
-                            vm.send(draft, selectedDocumentUris)
+                        } else if (vm.send(draft, selectedDocumentUris)) {
                             draft = ""
                             selectedDocumentUris = emptyList()
                         }
