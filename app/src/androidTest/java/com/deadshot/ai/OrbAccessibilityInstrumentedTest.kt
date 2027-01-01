@@ -3,6 +3,9 @@ package com.deadshot.ai
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performLongClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.deadshot.ai.core.audio.AudioUiMode
 import com.deadshot.ai.core.character.AssistantCharacterMode
@@ -31,5 +34,27 @@ class OrbAccessibilityInstrumentedTest {
         }
 
         compose.onNodeWithContentDescription("DEADSHOT প্রস্তুত").assertIsDisplayed()
+    }
+
+    @Test
+    fun orbTapTogglesVoiceAndLongPressOpensQuickControls() {
+        var voiceToggled = false
+        var agentsOpened = false
+        compose.setContent {
+            DeadshotTheme {
+                Orb(
+                    state = MotionState.IDLE,
+                    audioMode = AudioUiMode.IDLE,
+                    characterMode = AssistantCharacterMode.NORMAL,
+                    onToggleVoice = { voiceToggled = true },
+                    onOpenAgents = { agentsOpened = true }
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("DEADSHOT প্রস্তুত").performClick()
+        assert(voiceToggled)
+        compose.onNodeWithContentDescription("DEADSHOT প্রস্তুত").performLongClick()
+        compose.onNodeWithText("AGENTS").assertIsDisplayed().performClick()
+        assert(agentsOpened)
     }
 }
