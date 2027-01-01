@@ -133,9 +133,8 @@ class PersonalAgentBoardroomRuntime(
     }
     private val mutableHistory = MutableStateFlow(restoredSessions)
     val sessionHistory: StateFlow<List<AgentBoardroomSession>> = mutableHistory.asStateFlow()
-    private val mutableState = MutableStateFlow(
-        AgentBoardroomSessionState(session = restoredSessions.lastOrNull())
-    )
+    // Restored meetings remain in encrypted history; they are never visually re-summoned on app launch.
+    private val mutableState = MutableStateFlow(AgentBoardroomSessionState())
     val state: StateFlow<AgentBoardroomSessionState> = mutableState.asStateFlow()
 
     init {
