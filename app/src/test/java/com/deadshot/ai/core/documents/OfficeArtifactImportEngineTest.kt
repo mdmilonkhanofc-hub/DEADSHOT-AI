@@ -85,6 +85,46 @@ class OfficeArtifactImportEngineTest {
         }
     }
 
+    @Test fun importsPptxSlidesInNumericOrder() {
+        val root = createTempDirectory()
+        val archive = File(root, "presentation.pptx")
+        try {
+            ZipOutputStream(FileOutputStream(archive)).use { zip ->
+                // Deliberately write slide 2 first; the importer must sort by slide number.
+                zip.putNextEntry(ZipEntry("ppt/slides/slide2.xml"))
+                zip.write(
+                    """<?xml version="1.0"?><p:sld xmlns:p="urn:ppt" xmlns:a="urn:drawing"><p:cSld><a:p><a:r><a:t>Second slide</a:t></a:r></a:p></p:cSld></p:sld>"""
+                        .toByteArray(Charsets.UTF_8)
+                )
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("ppt/slides/slide1.xml"))
+                zip.write(
+                    """<?xml version="1.0"?><p:sld xmlns:p="urn:ppt" xmlns:a="urn:drawing"><p:cSld><a:p><a:r><a:t>First slide</a:t></a:r></a:p></p:cSld></p:sld>"""
+                        .toByteArray(Charsets.UTF_8)
+                )
+                zip.closeEntry()
+            }
+
+            val imported = FileInputStream(archive).use { input ->
+                OfficeArtifactImportEngine.importStream(
+                    input,
+                    OfficeArtifactFormat.PPTX.mimeType,
+                    "presentation.pptx",
+                    root,
+                    0L
+                )
+            }
+            assertEquals(OfficeArtifactFormat.PPTX, imported.suggestedFormat)
+            assertTrue(imported.body.indexOf("SLIDE 1") < imported.body.indexOf("SLIDE 2"))
+            assertTrue(imported.body.indexOf("First slide") < imported.body.indexOf("Second slide"))
+            assertFalse(root.listFiles().orEmpty().any {
+                it.isDirectory && it.name.startsWith("deadshot-office-import-")
+            })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun importsXlsxFormulaAsLiteralTextWithoutEvaluatingIt() {
         val root = createTempDirectory()
         val archive = File(root, "sheet.xlsx")
