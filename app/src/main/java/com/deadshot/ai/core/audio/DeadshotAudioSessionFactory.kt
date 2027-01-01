@@ -34,71 +34,92 @@ class DeadshotAudioSessionFactory(
         // Check real available RAM after releasing the local LLM, before loading voice processors.
         asr.requireInferenceHeadroom()
         val silero = installer.installedSileroVadModelOrNull()
-        val environment = if (AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) {
-            installer.installedEnvironmentalSoundModelOrNull()?.let { model ->
-                SherpaEnvironmentalSoundProcessor(
-                    modelPath = model.modelFile.absolutePath,
-                    labelsPath = model.labelsFile.absolutePath,
-                    onEvents = onEnvironmentEvents
-                )
-            }
-        } else null
+        val ownedResources = mutableListOf<Closeable>()
+        var coordinatorCreated = false
+        try {
+            val environment = if (AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) {
+                installer.installedEnvironmentalSoundModelOrNull()?.let { model ->
+                    SherpaEnvironmentalSoundProcessor(
+                        modelPath = model.modelFile.absolutePath,
+                        labelsPath = model.labelsFile.absolutePath,
+                        onEvents = onEnvironmentEvents
+                    ).also(ownedResources::add)
+                }
+            } else null
 
-        lateinit var coordinator: AudioIntelligenceCoordinator
-        val onCommandComplete = { coordinator.finishCommand() }
-        val transcriptHandler: suspend (OfflineTranscription) -> Unit = { transcription ->
-            val id = AudioUiStateStore.transcript(transcription.text)
-            scope.launch {
-                try {
-                    val response = onTranscript(transcription)
-                    AudioUiStateStore.response(id, response)
-                } catch (cancelled: CancellationException) {
-                    AudioUiStateStore.thinkingFinished("Voice request cancelled.")
-                    throw cancelled
-                } catch (failure: Exception) {
-                    AudioUiStateStore.error(
-                        "Voice request failed: " + (failure.message ?: failure.javaClass.simpleName)
-                    )
+            lateinit var coordinator: AudioIntelligenceCoordinator
+            val onCommandComplete = { coordinator.finishCommand() }
+            val transcriptHandler: suspend (OfflineTranscription) -> Unit = { transcription ->
+                val id = AudioUiStateStore.transcript(transcription.text)
+                scope.launch {
+                    try {
+                        val response = onTranscript(transcription)
+                        AudioUiStateStore.response(id, response)
+                    } catch (cancelled: CancellationException) {
+                        AudioUiStateStore.thinkingFinished("Voice request cancelled.")
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        AudioUiStateStore.error(
+                            "Voice request failed: " + (failure.message ?: failure.javaClass.simpleName)
+                        )
+                    }
                 }
             }
-        }
-        val onError: (Throwable) -> Unit = { failure ->
-            AudioUiStateStore.error(
-                "Voice capture or transcription failed: " + (failure.message ?: failure.javaClass.simpleName)
+            val onError: (Throwable) -> Unit = { failure ->
+                AudioUiStateStore.error(
+                    "Voice capture or transcription failed: " + (failure.message ?: failure.javaClass.simpleName)
+                )
+            }
+            val commandProcessor: AudioFrameProcessor = if (silero != null) {
+                SileroVadCommandTranscriber(
+                    modelPath = silero.modelFile.absolutePath,
+                    asr = asr,
+                    scope = scope,
+                    onTranscript = transcriptHandler,
+                    onError = onError,
+                    onCommandComplete = onCommandComplete
+                )
+            } else {
+                SharedStreamCommandTranscriber(
+                    asr = asr,
+                    scope = scope,
+                    onTranscript = transcriptHandler,
+                    onError = onError,
+                    onCommandComplete = onCommandComplete
+                )
+            }
+            (commandProcessor as? Closeable)?.let(ownedResources::add)
+
+            val wakeProcessor = SherpaWakeWordProcessor(
+                modelConfig = wake.config,
+                keywordsFile = wake.keywordsFile.absolutePath,
+                onWakeWord = { coordinator.onWakeWordDetected(it) }
             )
-        }
-        val commandProcessor: AudioFrameProcessor = if (silero != null) {
-            SileroVadCommandTranscriber(
-                modelPath = silero.modelFile.absolutePath,
-                asr = asr,
-                scope = scope,
-                onTranscript = transcriptHandler,
-                onError = onError,
-                onCommandComplete = onCommandComplete
+            ownedResources += wakeProcessor
+
+            coordinator = AudioIntelligenceCoordinator(
+                wakeWordProcessor = wakeProcessor,
+                commandVadProcessor = commandProcessor,
+                environmentProcessor = environment,
+                onWakeWord = { AudioUiStateStore.listening() }
             )
-        } else {
-            SharedStreamCommandTranscriber(
-                asr = asr,
-                scope = scope,
-                onTranscript = transcriptHandler,
-                onError = onError,
-                onCommandComplete = onCommandComplete
-            )
+            coordinatorCreated = true
+            coordinator.attach()
+            coordinator.setEnvironmentMonitoring(environment != null)
+
+            // Ownership transfers to the coordinator only after successful attachment.
+            ownedResources.clear()
+            return coordinator
+        } catch (failure: Throwable) {
+            if (coordinatorCreated) {
+                runCatching { coordinator.close() }
+            } else {
+                ownedResources.asReversed().forEach { resource ->
+                    runCatching { resource.close() }
+                }
+            }
+            throw failure
         }
-        val wakeProcessor = SherpaWakeWordProcessor(
-            modelConfig = wake.config,
-            keywordsFile = wake.keywordsFile.absolutePath,
-            onWakeWord = { coordinator.onWakeWordDetected(it) }
-        )
-        coordinator = AudioIntelligenceCoordinator(
-            wakeWordProcessor = wakeProcessor,
-            commandVadProcessor = commandProcessor,
-            environmentProcessor = environment,
-            onWakeWord = { AudioUiStateStore.listening() }
-        )
-        coordinator.attach()
-        coordinator.setEnvironmentMonitoring(environment != null)
-        return coordinator
     }
 }
 
