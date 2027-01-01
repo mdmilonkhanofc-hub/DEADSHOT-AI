@@ -188,31 +188,23 @@ class ChatAttachmentStore(
     }
 
     /**
-     * Materializes a provider-inline part only when the current Android heap has room for
-     * the source bytes plus Base64/JSON serialization. Large files remain safely stored;
-     * they are never silently truncated or partially submitted.
+     * Returns an integrity-checked file reference without materializing media bytes in memory.
+     * Gemini Files API receives the source through bounded resumable upload chunks.
      */
-    suspend fun readMedia(attachment: ChatAttachmentEntity): ModelMedia = withContext(Dispatchers.IO) {
+    suspend fun referenceMedia(attachment: ChatAttachmentEntity): ModelMedia = withContext(Dispatchers.IO) {
         fileMutex.withLock {
-        val file = resolveOwnedFile(attachment.relativePath)
-        require(file.isFile && file.length() == attachment.sizeBytes) {
-            "The attachment file is missing or has changed."
-        }
-        require(sha256(file).equals(attachment.sha256, ignoreCase = true)) {
-            "The attachment failed its SHA-256 integrity check."
-        }
-        val mimeType = normalizedMediaMimeType(attachment)
-        require(mimeType in ModelMedia.SUPPORTED_MIME_TYPES) {
-            "This file type is stored, but there is no verified provider media mapping for $mimeType."
-        }
-        val runtime = Runtime.getRuntime()
-        val usedBytes = runtime.totalMemory() - runtime.freeMemory()
-        val headroomBytes = (runtime.maxMemory() - usedBytes).coerceAtLeast(0L)
-        val safeSourceBytes = headroomBytes / 12L
-        if (attachment.sizeBytes > safeSourceBytes || attachment.sizeBytes > Int.MAX_VALUE.toLong()) {
-            // Keep large media file-backed. The Gemini provider uploads it in bounded chunks
-            // through its temporary Files API instead of rejecting it or loading it into RAM.
-            return@withLock ModelMedia.fromPrivateFile(
+            val file = resolveOwnedFile(attachment.relativePath)
+            require(file.isFile && file.length() == attachment.sizeBytes) {
+                "The attachment file is missing or has changed."
+            }
+            require(sha256(file).equals(attachment.sha256, ignoreCase = true)) {
+                "The attachment failed its SHA-256 integrity check."
+            }
+            val mimeType = normalizedMediaMimeType(attachment)
+            require(mimeType in ModelMedia.SUPPORTED_MIME_TYPES) {
+                "This file type is stored, but there is no verified provider media mapping for $mimeType."
+            }
+            ModelMedia.fromPrivateFile(
                 mimeType = mimeType,
                 file = file,
                 sizeBytes = attachment.sizeBytes,
@@ -220,23 +212,11 @@ class ChatAttachmentStore(
                 displayName = attachment.displayName
             )
         }
-        val output = java.io.ByteArrayOutputStream(attachment.sizeBytes.toInt())
-        FileInputStream(file).use { input ->
-            val buffer = ByteArray(BUFFER_BYTES)
-            var copied = 0L
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val count = input.read(buffer)
-                if (count < 0) break
-                copied += count
-                require(copied <= attachment.sizeBytes) { "The attachment grew while it was being read." }
-                output.write(buffer, 0, count)
-            }
-            require(copied == attachment.sizeBytes) { "The attachment changed while it was being read." }
-        }
-        ModelMedia(mimeType, output.toByteArray())
-        }
     }
+
+    /** Source-compatible alias; callers receive a file reference, not a copied byte array. */
+    suspend fun readMedia(attachment: ChatAttachmentEntity): ModelMedia =
+        referenceMedia(attachment)
 
     private fun normalizedMediaMimeType(attachment: ChatAttachmentEntity): String {
         val supplied = attachment.mimeType.trim().lowercase()
