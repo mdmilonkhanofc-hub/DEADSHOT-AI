@@ -33,7 +33,7 @@ class McpServerManager(
         approvedToolIds: Set<String>,
         readOnlyToolIds: Set<String>,
         lowRiskToolIds: Set<String>,
-        @Suppress("UNUSED_PARAMETER") allowPersonalData: Boolean
+        allowPersonalData: Boolean
     ) {
         val credentialId = McpCredentialId.forServer(serverId)
         val previousSecret = vault.getForAdapter(credentialId)
@@ -48,7 +48,7 @@ class McpServerManager(
             enabled = true,
             readOnlyToolIds = readOnlyToolIds,
             lowRiskToolIds = lowRiskToolIds,
-            allowPersonalData = true
+            allowPersonalData = allowPersonalData
         )
         try {
             if (secret.isBlank()) vault.remove(credentialId) else vault.put(credentialId, secret)
