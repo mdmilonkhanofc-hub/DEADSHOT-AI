@@ -62,13 +62,9 @@ internal class GeminiStreamState(
 
         when (eventType) {
             "error" -> {
-                val message = json.optJSONObject("error")
-                    ?.optString("message")
-                    ?.takeIf { it.isNotBlank() && it != "null" }
-                    ?.take(240)
-                    ?: "Gemini Interactions stream returned an error event."
-                throw ProviderRequestException(
-                    ProviderFailureType.INVALID_RESPONSE, httpStatus, message
+                throw failureFromError(
+                    json.optJSONObject("error"),
+                    "Gemini Interactions stream returned an error event."
                 )
             }
             "interaction.status_update" -> {
@@ -103,10 +99,18 @@ internal class GeminiStreamState(
                         "Gemini emitted duplicate interaction completion events."
                     )
                 }
-                if (json.optJSONObject("interaction") == null) {
-                    throw ProviderRequestException(
+                val interaction = json.optJSONObject("interaction")
+                    ?: throw ProviderRequestException(
                         ProviderFailureType.INVALID_RESPONSE, httpStatus,
                         "Gemini completion event did not include its interaction."
+                    )
+                val status = interaction.optString("status").lowercase()
+                if (status in TERMINAL_FAILURE_STATUSES) {
+                    val errors = interaction.optJSONArray("errors")
+                    val firstError = errors?.optJSONObject(0)
+                    throw failureFromError(
+                        firstError,
+                        "Gemini interaction completed with terminal status $status."
                     )
                 }
                 completed = true
@@ -122,6 +126,36 @@ internal class GeminiStreamState(
                 "Gemini stream ended before interaction.completed; partial output was discarded."
             )
         }
+    }
+
+    private fun failureFromError(error: JSONObject?, fallbackMessage: String): ProviderRequestException {
+        val rawCode = error?.optString("code")
+            ?.takeIf { it.isNotBlank() && it != "null" }
+            .orEmpty()
+        // Google may encode the error kind as a URI; normalize its final segment.
+        val code = rawCode.substringAfterLast('/').lowercase()
+            .replace('-', '_')
+            .replace('.', '_')
+        val type = when (code) {
+            "invalid_request", "invalid_argument" -> ProviderFailureType.INVALID_REQUEST
+            "unauthenticated", "invalid_api_key", "api_key_invalid" ->
+                ProviderFailureType.INVALID_CREDENTIAL
+            "permission_denied" -> ProviderFailureType.PERMISSION_DENIED
+            "billing_disabled", "quota_exceeded", "payment_required" ->
+                ProviderFailureType.BILLING_OR_QUOTA
+            "resource_exhausted", "rate_limit_exceeded", "too_many_requests" ->
+                ProviderFailureType.RATE_LIMITED
+            "unavailable", "deadline_exceeded", "timeout", "network_error" ->
+                ProviderFailureType.TRANSIENT_NETWORK
+            "internal", "internal_error", "api_error", "server_error" ->
+                ProviderFailureType.SERVER_ERROR
+            else -> ProviderFailureType.UNKNOWN
+        }
+        val message = error?.optString("message")
+            ?.takeIf { it.isNotBlank() && it != "null" }
+            ?.take(240)
+            ?: fallbackMessage
+        return ProviderRequestException(type, null, message)
     }
 
     private fun extractTokenCount(json: JSONObject, fields: List<String>): Long? {
