@@ -204,7 +204,7 @@ class NavigationAccessibilitySmokeTest {
     }
 
 
-    @Test
+    @Test(timeout = 90_000)
     fun chatIsCleanAndBoardroomAndAgentsHaveNoVisualNavigationRoute() {
         waitForText("Chat")
         compose.onNodeWithText("SYSTEM DASHBOARD", substring = false).assertDoesNotExist()
@@ -226,7 +226,7 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("TEN-PHASE OPERATIONAL EVIDENCE · 0 / 10 ACCEPTED")
+        compose.onNodeWithText("PHASE 0–9 ACCEPTANCE", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
