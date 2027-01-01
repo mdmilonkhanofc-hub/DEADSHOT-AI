@@ -48,8 +48,11 @@ abstract class StripDesktopRuntimeAssetsTask : DefaultTask() {
                         "Could not create filtered asset directory: $target"
                     }
                 } else {
-                    check(target.parentFile?.mkdirs() != false) {
-                        "Could not create filtered asset parent directory: $target"
+                    val parent = requireNotNull(target.parentFile) {
+                        "Filtered asset output has no parent directory: $target"
+                    }
+                    check(parent.mkdirs() || parent.isDirectory) {
+                        "Could not create filtered asset parent directory: $parent"
                     }
                     source.copyTo(target, overwrite = true)
                 }
