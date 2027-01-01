@@ -11,7 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,6 +24,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -34,14 +35,21 @@ class NavigationAccessibilitySmokeTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
+    private var previousDeterministicMotion = false
+
     @Before
     fun pauseContinuousProductMotionForDeterministicUiTests() {
-        // Stop the app-owned perpetual frame loop and make drawer transitions
-        // instantaneous, while leaving Compose's test clock advancing normally.
-        // Scroll semantics and finite MotionEntrance effects must be allowed to settle.
+        // Restore the process-global test override after each test; otherwise later
+        // instrumentation classes can accidentally inherit zero-scaled app motion.
+        previousDeterministicMotion = MotionTestOverrides.deterministic
         MotionTestOverrides.deterministic = true
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
+    }
+
+    @After
+    fun restoreProductMotionAfterUiTest() {
+        MotionTestOverrides.deterministic = previousDeterministicMotion
     }
 
     private fun settleMotionTransitions() {
@@ -67,32 +75,40 @@ class NavigationAccessibilitySmokeTest {
     }
 
     private fun waitForText(text: String) {
-        compose.waitUntil(timeoutMillis = 5_000L) {
-            compose.onAllNodesWithText(text, substring = false).fetchSemanticsNodes().isNotEmpty()
+        compose.waitUntil(timeoutMillis = 15_000L) {
+            val matches = compose.onAllNodesWithText(text, substring = false)
+            matches.fetchSemanticsNodes().indices.any { index ->
+                runCatching { matches[index].assertIsDisplayed() }.isSuccess
+            }
         }
-        compose.onAllNodesWithText(text, substring = false)[0].assertIsDisplayed()
     }
 
     private fun waitForContentDescription(description: String) {
         compose.waitUntil(timeoutMillis = 15_000L) {
-            compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+            val matches = compose.onAllNodesWithContentDescription(description)
+            matches.fetchSemanticsNodes().indices.any { index ->
+                runCatching {
+                    matches[index].assertIsDisplayed().assertHasClickAction()
+                }.isSuccess
+            }
         }
-        compose.onNodeWithContentDescription(description).assertIsDisplayed()
     }
 
     private fun waitForAccessibleControl(vararg descriptions: String) {
         require(descriptions.isNotEmpty()) { "At least one accessible label is required." }
-        compose.waitUntil(timeoutMillis = 5_000L) {
-            descriptions.any { description ->
-                compose.onAllNodesWithContentDescription(description)
-                    .fetchSemanticsNodes().isNotEmpty()
+        var visibleDescription: String? = null
+        compose.waitUntil(timeoutMillis = 15_000L) {
+            visibleDescription = descriptions.firstOrNull { description ->
+                val matches = compose.onAllNodesWithContentDescription(description)
+                matches.fetchSemanticsNodes().indices.any { index ->
+                    runCatching {
+                        matches[index].assertIsDisplayed().assertHasClickAction()
+                    }.isSuccess
+                }
             }
+            visibleDescription != null
         }
-        val visibleDescription = descriptions.first { description ->
-            compose.onAllNodesWithContentDescription(description)
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithContentDescription(visibleDescription)
+        compose.onNodeWithContentDescription(requireNotNull(visibleDescription))
             .assertIsDisplayed()
             .assertHasClickAction()
     }

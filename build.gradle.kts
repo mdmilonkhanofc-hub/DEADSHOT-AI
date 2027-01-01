@@ -4,3 +4,8 @@ plugins {
     id("com.google.devtools.ksp") version "2.2.10-2.0.2" apply false
     id("org.cyclonedx.bom") version "3.6.1"
 }
+
+allprojects {
+    group = "com.deadshot.ai"
+    version = "0.1.0-foundation"
+}
