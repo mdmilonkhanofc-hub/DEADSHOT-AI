@@ -1322,7 +1322,7 @@ class ChatViewModel(
                 // Preserve an actionable, non-secret diagnostic instead of attributing every
                 // provider, network, model, and persistence failure to storage/permission.
                 val diagnostic = failure.message
-                    ?.replace(Regex("(?i)(api[_-]?key|access[_-]?token|authorization|bearer)\\s*[:=]\\s*[^\\s,;]+"), "$1=[REDACTED]")
+                    ?.replace(Regex("(?i)(api[_-]?key|access[_-]?token|authorization|bearer)\\s*[:=]\\s*[^\\s,;]+"), "[REDACTED]")
                     ?.replace(Regex("https?://[^\\s]+"), "[remote endpoint]")
                     ?.replace(Regex("\\s+"), " ")
                     ?.trim()
