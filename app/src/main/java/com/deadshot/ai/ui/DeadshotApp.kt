@@ -1443,6 +1443,8 @@ data class ProviderUiState(
     val localModelName: String = "No local model",
     val localModelBusy: Boolean = false,
     val localAvailableRamBytes: Long = 0L,
+    val localAvailableStorageBytes: Long = 0L,
+    val localModelSizeBytes: Long = 0L,
     val unifiedProviderSlots: List<ProviderSlotSnapshot> = emptyList(),
     val geminiModelsBySlot: Map<String, List<GeminiAvailableModel>> = emptyMap(),
     val geminiDiscoveryBusyId: String? = null,
@@ -1836,7 +1838,9 @@ class ProviderSettingsViewModel(
             localModelInstalled = localRuntime.isQwen25Installed,
             localModelLoaded = localRuntime.isModelLoaded,
             localModelName = localRuntime.selectedModelDisplayName,
-            localAvailableRamBytes = memory.availMem
+            localAvailableRamBytes = memory.availMem,
+            localAvailableStorageBytes = android.os.StatFs(appContext.filesDir.absolutePath).availableBytes,
+            localModelSizeBytes = localRuntime.selectedModel?.length() ?: 0L
         )
     }
 
@@ -4929,10 +4933,21 @@ private fun SettingsScreen(
                     )
                     if (state.localAvailableRamBytes > 0L) {
                         Text(
-                            "Android currently reports " + (state.localAvailableRamBytes / (1024L * 1024L)) + " MiB available RAM. Native load may still fail under real memory pressure.",
+                            "Available RAM: " + (state.localAvailableRamBytes / (1024L * 1024L)) +
+                                " MiB. Qwen admission reserves memory for Android, UI, other Skills and audio workers before native load.",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
+                    Text(
+                        "Private model storage: " +
+                            (state.localModelSizeBytes / (1024L * 1024L)) + " MiB used · " +
+                            (state.localAvailableStorageBytes / (1024L * 1024L)) + " MiB currently free.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedButton(
+                        enabled = !state.localModelBusy,
+                        onClick = { vm.refreshLocalModel() }
+                    ) { Text("Refresh device resources") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Button(
                             enabled = !state.localModelBusy && !state.localModelLoaded,
