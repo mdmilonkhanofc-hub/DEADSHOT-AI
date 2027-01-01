@@ -31,7 +31,9 @@ import com.deadshot.ai.core.skills.McpToolGatewaySkill
 
 data class CommandDrivenResponse(
     val text: String,
-    val execution: WorkflowExecutionResult? = null
+    val execution: WorkflowExecutionResult? = null,
+    /** True only when provider/planning failed before any workflow plan was executed. */
+    val retryable: Boolean = false
 )
 
 data class PendingWorkflowApproval(
@@ -392,8 +394,9 @@ class CommandDrivenWorkflowExecutor(
                 // provider router; the failed slot/family has already been health-gated.
                 brain.generate(modelRequest).getOrElse { retryFailure ->
                     return CommandDrivenResponse(
-                        "Workflow planning stream failed before a visible answer. " +
-                            (retryFailure.message ?: failure.message ?: failure.javaClass.simpleName)
+                        text = "Workflow planning stream failed before a visible answer. " +
+                            (retryFailure.message ?: failure.message ?: failure.javaClass.simpleName),
+                        retryable = true
                     )
                 }
             } else if (onStream == null) {
@@ -404,8 +407,9 @@ class CommandDrivenWorkflowExecutor(
                 )
             } else {
                 return CommandDrivenResponse(
-                    "উত্তরের stream মাঝপথে ব্যর্থ হয়েছে। আগের আংশিক লেখা সম্পূর্ণ উত্তর নয়। " +
-                        (failure.message ?: failure.javaClass.simpleName)
+                    text = "উত্তরের stream মাঝপথে ব্যর্থ হয়েছে। আগের আংশিক লেখা সম্পূর্ণ উত্তর নয়। " +
+                        (failure.message ?: failure.javaClass.simpleName),
+                    retryable = true
                 )
             }
         }
@@ -515,8 +519,9 @@ class CommandDrivenWorkflowExecutor(
         )
         val result = brain.generateWithIndependentReview(request).getOrElse { failure ->
             return CommandDrivenResponse(
-                "স্বাধীন পর্যালোচনাসহ উত্তর তৈরি করা যায়নি। কোনো যাচাই সফল হয়েছে বলে দাবি করছি না। কারণ: " +
-                    (failure.message ?: failure.javaClass.simpleName)
+                text = "স্বাধীন পর্যালোচনাসহ উত্তর তৈরি করা যায়নি। কোনো যাচাই সফল হয়েছে বলে দাবি করছি না। কারণ: " +
+                    (failure.message ?: failure.javaClass.simpleName),
+                retryable = true
             )
         }
         return CommandDrivenResponse(buildString {
