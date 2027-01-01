@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +32,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deadshot.ai.core.agent.AgentBoardroomMode
 import com.deadshot.ai.core.agent.AgentBoardroomSession
 import com.deadshot.ai.core.agent.AgentBoardroomStatus
@@ -244,85 +242,6 @@ internal fun PersonalAgentBoardroomStage(
                     TextButton(onClick = onHide) { Text("HIDE") }
                 }
             }
-        }
-    }
-}
-
-@Composable
-internal fun PersonalAgentGalleryScreen(
-    vm: ChatViewModel,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val activeId by vm.activePersonalAgentId.collectAsStateWithLifecycle()
-    val presence by vm.personalAgentPresenceStates.collectAsStateWithLifecycle()
-    val profiles = vm.personalAgentProfiles()
-    val activeProfile = profiles.firstOrNull { it.id == activeId }
-    Column(modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "PERSONAL AGENT CENTER",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-            TextButton(onClick = onClose) { Text("CLOSE") }
-        }
-        Text(
-            "ছয়জন Core Agent backend-এ registered থাকে। এখানে summon করলে শুধু নির্বাচিত Agent-এর visual presence ও conversation সক্রিয় হয়।",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        if (activeProfile != null) {
-            AgentPresenceStage(
-                profile = activeProfile,
-                presence = presence[activeProfile.id] ?: AgentPresenceState.IDLE,
-                onDismiss = vm::dismissActivePersonalAgent
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("NORMAL TEAM · 3", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-            profiles.filter { it.mode == PersonalAgentMode.NORMAL }.forEach { profile ->
-                AgentGalleryCard(profile, activeId == profile.id, presence[profile.id] ?: AgentPresenceState.IDLE,
-                    { vm.summonPersonalAgent(profile.id) }, vm::dismissActivePersonalAgent)
-            }
-            Text("DARK TEAM · 3", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
-            profiles.filter { it.mode == PersonalAgentMode.DARK }.forEach { profile ->
-                AgentGalleryCard(profile, activeId == profile.id, presence[profile.id] ?: AgentPresenceState.IDLE,
-                    { vm.summonPersonalAgent(profile.id) }, vm::dismissActivePersonalAgent)
-            }
-        }
-    }
-}
-
-@Composable
-private fun AgentGalleryCard(
-    profile: PersonalAgentProfile,
-    active: Boolean,
-    presence: AgentPresenceState,
-    onSummon: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val accent = Color(profile.avatarAccentArgb)
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
-        containerColor = if (active) accent.copy(alpha = 0.13f) else MaterialTheme.colorScheme.surfaceVariant
-    )) {
-        Row(
-            Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(Modifier.size(42.dp), color = accent, shape = CircleShape) {
-                Box(contentAlignment = Alignment.Center) { Text(profile.avatarMonogram, color = Color.White, fontWeight = FontWeight.Bold) }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(profile.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(profile.domain, style = MaterialTheme.typography.bodySmall)
-                Text(if (active) presence.name else "DORMANT · BACKEND REGISTERED",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (active) TextButton(onClick = onDismiss) { Text("DISMISS") }
-            else Button(onClick = onSummon) { Text("SUMMON") }
         }
     }
 }
