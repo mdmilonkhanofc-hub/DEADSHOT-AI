@@ -85,6 +85,45 @@ class OfficeArtifactImportEngineTest {
         }
     }
 
+    @Test fun generatedPptxIsAnEditableMultiSlidePackageAndCanBeReimported() {
+        val root = createTempDirectory()
+        val archive = File(root, "generated.pptx")
+        try {
+            val body = "Opening paragraph\n" + "Editable presentation content ".repeat(180)
+            val bytes = OfficeArtifactEngine.createPptxBytes("DEADSHOT presentation", body)
+            assertTrue(bytes.size > 1_000)
+            FileOutputStream(archive).use { it.write(bytes) }
+
+            java.util.zip.ZipFile(archive).use { zip ->
+                assertTrue(zip.getEntry("[Content_Types].xml") != null)
+                assertTrue(zip.getEntry("ppt/presentation.xml") != null)
+                assertTrue(zip.getEntry("ppt/slides/slide1.xml") != null)
+                assertTrue(zip.getEntry("ppt/slides/slide2.xml") != null)
+                assertTrue(zip.getEntry("ppt/slides/_rels/slide1.xml.rels") != null)
+            }
+
+            val imported = FileInputStream(archive).use { input ->
+                OfficeArtifactImportEngine.importStream(
+                    input,
+                    OfficeArtifactFormat.PPTX.mimeType,
+                    "generated.pptx",
+                    root,
+                    0L
+                )
+            }
+            assertEquals(OfficeArtifactFormat.PPTX, imported.suggestedFormat)
+            assertTrue(imported.body.contains("DEADSHOT presentation"))
+            assertTrue(imported.body.contains("Opening paragraph"))
+            assertTrue(imported.body.contains("Editable presentation content"))
+            assertTrue(imported.body.indexOf("SLIDE 1") < imported.body.indexOf("SLIDE 2"))
+            assertFalse(root.listFiles().orEmpty().any {
+                it.isDirectory && it.name.startsWith("deadshot-office-import-")
+            })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun importsPptxSlidesInNumericOrder() {
         val root = createTempDirectory()
         val archive = File(root, "presentation.pptx")
