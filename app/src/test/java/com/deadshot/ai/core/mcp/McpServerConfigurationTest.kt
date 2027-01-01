@@ -7,6 +7,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class McpServerConfigurationTest {
+    @Test fun legacySchemaDoesNotCountImplicitPersonalDataSharingAsConsent() {
+        assertFalse(McpConfigurationCompatibility.personalDataConsent(1, true))
+        assertFalse(McpConfigurationCompatibility.personalDataConsent(2, false))
+        assertTrue(McpConfigurationCompatibility.personalDataConsent(2, true))
+    }
+
     @Test fun rejectsHttpAndEmbeddedCredentials() {
         assertThrows(IllegalArgumentException::class.java) {
             McpServerConfiguration("sample-server", "http://example.com/mcp", setOf("read"), 1L, true)
