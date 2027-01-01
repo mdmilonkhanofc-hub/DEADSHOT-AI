@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
  */
 class DeadshotAudioCaptureService : Service() {
     private val running = AtomicBoolean(false)
+    private val ownerStopRequested = AtomicBoolean(false)
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var intelligenceSession: Closeable? = null
     @Volatile private var startupJob: Job? = null
@@ -50,12 +51,14 @@ class DeadshotAudioCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            ownerStopRequested.set(true)
             startupJob?.cancel(CancellationException("Listening stopped by owner during startup."))
             stopCapture()
             AudioUiStateStore.idle("Microphone listening stopped by owner.")
             stopSelf()
             return START_NOT_STICKY
         }
+        ownerStopRequested.set(false)
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             failService("Microphone permission is not granted. Enable RECORD_AUDIO in Android Settings before starting DEADSHOT listening.")
             return START_NOT_STICKY
@@ -195,7 +198,7 @@ class DeadshotAudioCaptureService : Service() {
     @Synchronized private fun startCapture(): Boolean {
         // ACTION_STOP cancels startup before taking this same service monitor. Do not
         // let a just-finished model preflight reopen the microphone after owner stop.
-        if (startupJob?.isCancelled == true) return false
+        if (ownerStopRequested.get() || startupJob?.isCancelled == true) return false
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             failService("Microphone permission is not granted. Enable RECORD_AUDIO before starting capture.")
             return false
@@ -285,6 +288,7 @@ class DeadshotAudioCaptureService : Service() {
     }
 
     override fun onDestroy() {
+        ownerStopRequested.set(true)
         startupJob?.cancel(CancellationException("Audio service destroyed."))
         stopCapture()
         intelligenceSession?.close()
