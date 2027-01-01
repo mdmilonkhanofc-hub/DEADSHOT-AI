@@ -212,16 +212,22 @@ class AppContainer(context: Context) {
         EncryptedMcpServerConfigurationStore(context.applicationContext)
     )
     val mcpAuditStore = EncryptedMcpAuditStore(context.applicationContext)
+    val mcpOAuthTokenProvider = McpOAuthTokenProvider(
+        context.applicationContext,
+        apiKeyVault,
+        mcpServerRegistry
+    )
     val mcpToolGateway = McpToolGateway(
         registry = mcpServerRegistry,
-        secretProvider = McpOAuthTokenProvider(context.applicationContext, apiKeyVault, mcpServerRegistry),
+        secretProvider = mcpOAuthTokenProvider,
         auditSink = mcpAuditStore
     )
     val mcpServerManager = McpServerManager(
         mcpServerRegistry,
         mcpToolGateway,
         apiKeyVault,
-        mcpAuditStore
+        mcpAuditStore,
+        mcpOAuthTokenProvider
     )
     // Disable any saved legacy OpenRouter preference, but do not instantiate or expose that provider.
     private val legacyOpenRouterPreferenceDisabled: Unit =
