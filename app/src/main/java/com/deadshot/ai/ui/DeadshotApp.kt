@@ -38,6 +38,8 @@ import java.security.MessageDigest
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.CheckCircle
@@ -85,6 +87,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.deadshot.ai.core.agent.OwnerAssistantCommandRouter
+import com.deadshot.ai.core.agent.AgentPresenceState
+import com.deadshot.ai.core.agent.AgentBoardroomSessionState
+import com.deadshot.ai.core.orb.OrbVisualState
+import com.deadshot.ai.core.orb.OrbStateInput
+import com.deadshot.ai.core.orb.OrbStateReducer
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiMode
@@ -233,6 +240,7 @@ private enum class ContextualSurface(val title: String) {
     BROWSER("Browser"),
     DOCUMENT_STUDIO("Document Studio"),
     CREATOR_STUDIO("Creator Studio"),
+    PERSONAL_AGENTS("Personal Agent Center"),
 }
 
 /**
@@ -276,6 +284,10 @@ private object ContextualSurfaceCommandParser {
             target.contains("creator studio") || target.contains("ক্রিয়েটর স্টুডিও") ||
                 target.contains("ক্রিয়েটর স্টুডিও") ->
                 ContextualSurface.CREATOR_STUDIO
+            target.contains("personal agent center") || target == "agent center" ||
+                target == "agents" || target.contains("ব্যক্তিগত এজেন্ট") ||
+                target.contains("এজেন্ট সেন্টার") ->
+                ContextualSurface.PERSONAL_AGENTS
             else -> null
         }
     }
@@ -314,6 +326,37 @@ class ChatViewModel(
     val characterMode = characterModeStore.mode
     val boardMeetings = boardMeetingController.sessionSnapshots
     val voiceModeEnabled: StateFlow<Boolean> = voiceModeStore?.enabled ?: MutableStateFlow(false)
+    val activePersonalAgentId: StateFlow<String?> =
+        ownerAssistantCommandRouter?.activeAgentId ?: MutableStateFlow<String?>(null)
+    val personalAgentPresenceStates: StateFlow<Map<String, AgentPresenceState>> =
+        ownerAssistantCommandRouter?.presenceStates ?: MutableStateFlow(emptyMap())
+    val personalAgentBoardroomState: StateFlow<AgentBoardroomSessionState> =
+        ownerAssistantCommandRouter?.boardroomState ?: MutableStateFlow(AgentBoardroomSessionState())
+
+    fun personalAgentProfile(agentId: String) = ownerAssistantCommandRouter?.profile(agentId)
+    fun personalAgentProfiles() = ownerAssistantCommandRouter?.allProfiles().orEmpty()
+
+    fun summonPersonalAgent(agentId: String) {
+        viewModelScope.launch {
+            val reply = ownerAssistantCommandRouter?.summonAgent(
+                agentId = agentId,
+                speakReply = voiceModeEnabled.value
+            ) ?: return@launch
+            chats.add("assistant", reply.text, reply.source)
+            if (voiceModeEnabled.value && !reply.voiceCompleted) speakIfVoiceEnabled(reply.text)
+        }
+    }
+
+    fun dismissActivePersonalAgent() {
+        viewModelScope.launch {
+            val dismissed = ownerAssistantCommandRouter?.dismissActiveAgent()
+            if (dismissed != null) chats.add("assistant", "$dismissed-কে বিদায় জানানো হয়েছে।", "agent-dismissed")
+        }
+    }
+
+    fun hidePersonalAgentBoardroom() = ownerAssistantCommandRouter?.hideBoardroomPanel()
+    fun stopPersonalAgentBoardroom() = ownerAssistantCommandRouter?.stopBoardroom()
+
     private val contextualSurfaceChannel = Channel<String>(Channel.BUFFERED)
     val contextualSurfaceRequests = contextualSurfaceChannel.receiveAsFlow()
     private val mutableBusy = MutableStateFlow(false)
@@ -2320,6 +2363,7 @@ fun DeadshotApp(container: AppContainer) {
                         )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
                         ContextualSurface.CREATOR_STUDIO -> CreatorStudioScreen(container, Modifier.padding(padding))
+                        ContextualSurface.PERSONAL_AGENTS -> PersonalAgentGalleryScreen(chat, Modifier.padding(padding))
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
