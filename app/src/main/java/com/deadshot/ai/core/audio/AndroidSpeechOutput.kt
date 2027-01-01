@@ -191,10 +191,6 @@ class AndroidSpeechOutput(
                 rejectedByPlaybackGuard = true
                 return@withContext null
             }
-            if (closed || !playbackGate.isCurrent(requestGeneration)) {
-                rejectedByPlaybackGuard = true
-                return@withContext null
-            }
             val voices = tts.voices.orEmpty()
                 .filter { !it.isNetworkConnectionRequired && it.locale.language.equals(locale.language, true) }
                 .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency }.thenBy { it.name })
