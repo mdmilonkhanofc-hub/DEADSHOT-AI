@@ -26,6 +26,7 @@ internal object LocalModelMemoryBudget {
 
     // Qwen2.5's documented native model window is 32,768 tokens. This is a model
     // capability boundary, not an application profile ladder or a user-configured cap.
+    // Context below this ceiling is calculated continuously from live memory, never from fixed tiers.
 
     fun requiredRamBytes(modelBytes: Long): Long =
         requiredRamBytesWithRuntimePressure(modelBytes)
