@@ -137,6 +137,7 @@ internal class GeminiStreamState(
             .replace('-', '_')
             .replace('.', '_')
         val type = when (code) {
+            "" -> ProviderFailureType.INVALID_RESPONSE
             "invalid_request", "invalid_argument" -> ProviderFailureType.INVALID_REQUEST
             "unauthenticated", "invalid_api_key", "api_key_invalid" ->
                 ProviderFailureType.INVALID_CREDENTIAL
