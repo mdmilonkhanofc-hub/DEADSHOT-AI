@@ -133,10 +133,35 @@ object OfficeArtifactImportEngine {
                     isCancelled,
                     includeWorksheetParts = true
                 ) { parts ->
-                    val worksheetFiles = parts.entries.mapNotNull { (name, file) ->
-                        WORKSHEET_ENTRY.matchEntire(name)?.groupValues?.get(1)?.toIntOrNull()
-                            ?.let { sheetNumber -> sheetNumber to file }
-                    }.sortedBy { it.first }
+                    val workbookFile = requireNotNull(parts["xl/workbook.xml"]) {
+                        "The workbook is missing xl/workbook.xml."
+                    }
+                    val relationshipsFile = requireNotNull(parts["xl/_rels/workbook.xml.rels"]) {
+                        "The workbook is missing xl/_rels/workbook.xml.rels."
+                    }
+                    val workbookSheets = FileInputStream(workbookFile).use {
+                        parseXlsxWorkbookSheets(it, isCancelled)
+                    }
+                    val relationships = FileInputStream(relationshipsFile).use {
+                        parseXlsxWorkbookRelationships(it, isCancelled)
+                    }
+                    val worksheetFiles = workbookSheets.mapNotNull { sheet ->
+                        val relationship = requireNotNull(relationships[sheet.relationshipId]) {
+                            "Worksheet '${sheet.name}' references an unknown workbook relationship."
+                        }
+                        if (!relationship.type.endsWith("/worksheet", ignoreCase = true)) {
+                            null
+                        } else {
+                            require(!relationship.external) {
+                                "External workbook worksheet relationships are not allowed."
+                            }
+                            val partName = resolveXlsxWorksheetTarget(relationship.target)
+                            val file = requireNotNull(parts[partName]) {
+                                "Workbook worksheet '${sheet.name}' references a missing XML part."
+                            }
+                            sheet.name to file
+                        }
+                    }
                     require(worksheetFiles.isNotEmpty()) {
                         "The workbook has no supported worksheet XML parts."
                     }
@@ -147,10 +172,15 @@ object OfficeArtifactImportEngine {
                         parseSharedStrings(FileInputStream(file), isCancelled)
                     }.orEmpty()
                     val output = StringBuilder()
-                    worksheetFiles.forEach { (sheetNumber, sheetFile) ->
+                    worksheetFiles.forEach { (sheetName, sheetFile) ->
                         checkNotInterrupted(isCancelled)
                         if (output.isNotEmpty()) appendBounded(output, "\n\n")
-                        appendBounded(output, "SHEET $sheetNumber\n")
+                        val safeSheetName = sheetName
+                            .replace(Regex("[\\r\\n\\u0000-\\u001f]"), " ")
+                            .trim()
+                            .take(31)
+                            .ifBlank { "Worksheet" }
+                        appendBounded(output, "SHEET $safeSheetName\n")
                         val remainingChars = MAX_TEXT_BUFFER_CHARS - output.length
                         require(remainingChars > 0) {
                             "Imported workbook exceeds the current editor text budget."
@@ -303,7 +333,14 @@ object OfficeArtifactImportEngine {
             val staged = stageSelectedZipParts(
                 input = input,
                 stagingDirectory = tempDirectory,
-                wanted = setOf("word/document.xml", "xl/sharedStrings.xml"),
+                wanted = buildSet {
+                    add("word/document.xml")
+                    add("xl/sharedStrings.xml")
+                    if (includeWorksheetParts) {
+                        add("xl/workbook.xml")
+                        add("xl/_rels/workbook.xml.rels")
+                    }
+                },
                 storageReserveBytes = storageReserveBytes,
                 isCancelled = isCancelled,
                 includeWorksheetParts = includeWorksheetParts
@@ -436,6 +473,105 @@ object OfficeArtifactImportEngine {
         }
         parseSecureXml(input, handler)
         return output.toString().trim()
+    }
+
+    private data class XlsxSheetReference(val name: String, val relationshipId: String)
+    private data class XlsxWorksheetRelationship(
+        val type: String,
+        val target: String,
+        val external: Boolean
+    )
+
+    private fun parseXlsxWorkbookSheets(
+        input: InputStream,
+        isCancelled: () -> Boolean
+    ): List<XlsxSheetReference> {
+        val sheets = mutableListOf<XlsxSheetReference>()
+        val handler = object : DefaultHandler() {
+            override fun startElement(
+                uri: String?,
+                localName: String?,
+                qName: String?,
+                attributes: Attributes?
+            ) {
+                checkSaxCancelled(isCancelled)
+                if (xmlLocalName(localName, qName) != "sheet") return
+                val name = attributes?.getValue("name").orEmpty().trim()
+                val relationshipId = attributes?.getValue(
+                    "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+                    "id"
+                ) ?: attributes?.getValue("r:id").orEmpty()
+                require(name.isNotBlank() && relationshipId.isNotBlank()) {
+                    "The workbook contains a worksheet without a name or relationship ID."
+                }
+                sheets += XlsxSheetReference(name, relationshipId)
+                require(sheets.size <= MAX_WORKSHEETS) {
+                    "The workbook exceeds the supported $MAX_WORKSHEETS worksheet safety budget."
+                }
+            }
+        }
+        parseSecureXml(input, handler)
+        require(sheets.isNotEmpty()) { "The workbook contains no worksheet declarations." }
+        return sheets
+    }
+
+    private fun parseXlsxWorkbookRelationships(
+        input: InputStream,
+        isCancelled: () -> Boolean
+    ): Map<String, XlsxWorksheetRelationship> {
+        val relationships = LinkedHashMap<String, XlsxWorksheetRelationship>()
+        val handler = object : DefaultHandler() {
+            override fun startElement(
+                uri: String?,
+                localName: String?,
+                qName: String?,
+                attributes: Attributes?
+            ) {
+                checkSaxCancelled(isCancelled)
+                if (xmlLocalName(localName, qName) != "Relationship") return
+                val id = attributes?.getValue("Id").orEmpty().trim()
+                val type = attributes?.getValue("Type").orEmpty().trim()
+                val target = attributes?.getValue("Target").orEmpty().trim()
+                val targetMode = attributes?.getValue("TargetMode").orEmpty()
+                require(id.isNotBlank() && type.isNotBlank() && target.isNotBlank()) {
+                    "The workbook contains an incomplete relationship."
+                }
+                require(!relationships.containsKey(id)) {
+                    "The workbook contains a duplicate relationship ID."
+                }
+                relationships[id] = XlsxWorksheetRelationship(
+                    type = type,
+                    target = target,
+                    external = targetMode.equals("External", ignoreCase = true)
+                )
+            }
+        }
+        parseSecureXml(input, handler)
+        return relationships
+    }
+
+    /** Resolve only package-local worksheet paths; external and traversal targets fail closed. */
+    private fun resolveXlsxWorksheetTarget(rawTarget: String): String {
+        val target = rawTarget.trim()
+        require(
+            target.isNotBlank() &&
+                !target.contains('\\\\') &&
+                !target.contains('?') &&
+                !target.contains('#') &&
+                !Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(target)
+        ) {
+            "The workbook contains an invalid worksheet relationship target."
+        }
+        val packagePath = target.removePrefix("/")
+        val segments = packagePath.split('/')
+        require(segments.none { it.isBlank() || it == "." || it == ".." }) {
+            "The workbook worksheet relationship escapes its OOXML package path."
+        }
+        val resolved = if (packagePath.startsWith("xl/")) packagePath else "xl/$packagePath"
+        require(WORKSHEET_ENTRY.matches(resolved)) {
+            "The workbook relationship does not resolve to a supported worksheet XML part."
+        }
+        return resolved
     }
 
     private fun parseXlsxAsCsv(
