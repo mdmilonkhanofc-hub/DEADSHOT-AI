@@ -37,6 +37,7 @@ class McpServerManager(
     ) {
         val credentialId = McpCredentialId.forServer(serverId)
         val previousSecret = vault.getForAdapter(credentialId)
+        val previousConfiguration = registry.get(serverId.trim())
         val secret = bearerToken.trim()
         require(secret.isEmpty() || secret.length >= 8) { "Bearer token must be blank or contain at least 8 characters." }
         val configuration = McpServerConfiguration(
@@ -56,20 +57,14 @@ class McpServerManager(
         } catch (cancelled: CancellationException) {
             // A cancelled settings coroutine must not leave a half-rotated secret.
             // Restore the previous credential before allowing cancellation to escape.
-            withContext(NonCancellable) {
-                runCatching {
-                    if (previousSecret == null) vault.remove(credentialId)
-                    else vault.put(credentialId, previousSecret)
-                }
-            }
+            rollbackApprovalState(
+                serverId.trim(), credentialId, previousSecret, previousConfiguration, cancelled
+            )
             throw cancelled
         } catch (failure: Exception) {
-            withContext(NonCancellable) {
-                runCatching {
-                    if (previousSecret == null) vault.remove(credentialId)
-                    else vault.put(credentialId, previousSecret)
-                }
-            }
+            rollbackApprovalState(
+                serverId.trim(), credentialId, previousSecret, previousConfiguration, failure
+            )
             throw failure
         }
     }
@@ -87,9 +82,48 @@ class McpServerManager(
     }
 
     suspend fun remove(serverId: String) {
-        gateway.disconnect(serverId)
-        registry.remove(serverId)
-        vault.remove(McpCredentialId.forServer(serverId))
+        val normalizedServerId = serverId.trim()
+        val credentialId = McpCredentialId.forServer(normalizedServerId)
+        val previousConfiguration = registry.get(normalizedServerId)
+        val previousSecret = vault.getForAdapter(credentialId)
+        try {
+            gateway.disconnect(normalizedServerId)
+            registry.remove(normalizedServerId)
+            vault.remove(credentialId)
+        } catch (cancelled: CancellationException) {
+            rollbackApprovalState(
+                normalizedServerId, credentialId, previousSecret, previousConfiguration, cancelled
+            )
+            throw cancelled
+        } catch (failure: Exception) {
+            rollbackApprovalState(
+                normalizedServerId, credentialId, previousSecret, previousConfiguration, failure
+            )
+            throw failure
+        }
+    }
+
+    /**
+     * A credential and its encrypted owner allowlist are one logical approval record.
+     * Roll back both sides on failure/cancellation and attach any rollback failure so
+     * the caller cannot mistake an inconsistent security state for a normal operation error.
+     */
+    private suspend fun rollbackApprovalState(
+        serverId: String,
+        credentialId: String,
+        previousSecret: String?,
+        previousConfiguration: McpServerConfiguration?,
+        originalFailure: Exception
+    ) = withContext(NonCancellable) {
+        runCatching {
+            if (previousSecret == null) vault.remove(credentialId)
+            else vault.put(credentialId, previousSecret)
+        }.onFailure(originalFailure::addSuppressed)
+
+        runCatching {
+            if (previousConfiguration == null) registry.remove(serverId)
+            else registry.approve(previousConfiguration)
+        }.onFailure(originalFailure::addSuppressed)
     }
 
     fun availableTools(): List<McpAvailableTool> = gateway.availableTools()
