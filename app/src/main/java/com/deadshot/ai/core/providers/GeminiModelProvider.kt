@@ -219,6 +219,28 @@ internal class GeminiStreamState(
     }
 }
 
+internal fun buildGeminiMediaContentBlock(
+    media: ModelMedia,
+    uploaded: GeminiUploadedFileReference?
+): JSONObject {
+    val part = JSONObject()
+        .put("type", media.interactionType)
+        .put("mime_type", media.mimeType)
+    if (uploaded != null) {
+        require(uploaded.mimeType.equals(media.mimeType, ignoreCase = true)) {
+            "Uploaded media MIME type does not match the private attachment."
+        }
+        validateGeminiUploadedFileUri(uploaded.uri)
+        part.put("uri", uploaded.uri)
+    } else {
+        check(!media.isFileBacked) {
+            "A file-backed attachment was not uploaded; refusing to serialize an empty media payload."
+        }
+        part.put("data", Base64.encodeToString(media.bytes, Base64.NO_WRAP))
+    }
+    return part
+}
+
 class GeminiModelProvider(
     override val id: String,
     private val apiKey: suspend () -> String?,
@@ -396,19 +418,7 @@ class GeminiModelProvider(
             )
         }
         request.media.forEachIndexed { index, media ->
-            val part = JSONObject()
-                .put("type", media.interactionType)
-                .put("mime_type", media.mimeType)
-            val uploaded = uploadedMedia[index]
-            if (uploaded != null) {
-                part.put("uri", uploaded.uri)
-            } else {
-                check(!media.isFileBacked) {
-                    "A file-backed attachment was not uploaded; refusing to serialize an empty media payload."
-                }
-                part.put("data", Base64.encodeToString(media.bytes, Base64.NO_WRAP))
-            }
-            content.put(part)
+            content.put(buildGeminiMediaContentBlock(media, uploadedMedia[index]))
         }
         val payload = JSONObject()
             .put("model", model)
