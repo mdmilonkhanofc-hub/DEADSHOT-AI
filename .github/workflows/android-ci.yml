@@ -102,7 +102,7 @@ jobs:
             2>&1 | tee build/gradle-verification.log
 
           test -s build/reports/cyclonedx/bom.json
-          if grep -Eq '\\[CycloneDX\\] (Project group or version are not set|The SBOM cannot describe a dependency)' build/gradle-verification.log; then
+          if grep -Eq '\[CycloneDX\] (Project group or version are not set|The SBOM cannot describe a dependency)' build/gradle-verification.log; then
             echo "CycloneDX SBOM is incomplete; resolve all missing dependency metadata before accepting CI." >&2
             exit 1
           fi
