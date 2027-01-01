@@ -133,6 +133,7 @@ class DeadshotAudioCaptureService : Service() {
     }
 
     private fun failService(message: String) {
+        captureReady.set(false)
         running.set(false)
         AudioCaptureController.markActive(false)
         runCatching { intelligenceSession?.close() }
