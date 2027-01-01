@@ -115,7 +115,7 @@ class GeminiStreamStateTest {
                 )
             }
             assertEquals(expectedType, failure.type)
-            assertEquals(null, failure.httpStatus)
+            assertEquals(200, failure.httpStatus)
         }
     }
 
