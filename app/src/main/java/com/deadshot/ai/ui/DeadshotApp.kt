@@ -1175,10 +1175,10 @@ class ChatViewModel(
                                     throw cancelled
                                 } catch (extractionFailure: Exception) {
                                     if (!isPdf) throw extractionFailure
-                                    multimodalInputs += store.readMedia(attachment)
+                                    multimodalInputs += store.referenceMedia(attachment)
                                 }
                             } else {
-                                multimodalInputs += store.readMedia(attachment)
+                                multimodalInputs += store.referenceMedia(attachment)
                             }
                         }
                         chats.updateContent(userMessageId, userText + "\n\nসংযুক্ত ফাইল: " + savedAttachmentNames.joinToString(", "))
