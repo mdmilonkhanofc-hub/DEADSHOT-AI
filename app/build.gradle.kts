@@ -238,7 +238,7 @@ dependencies {
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     // Bounded TAR/BZip2 model-pack extraction; never extract untrusted paths.
     implementation("org.apache.commons:commons-compress:1.27.1")
-    implementation("org.json:json:20250517")
+    implementation("org.json:json:20260719")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     debugImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
