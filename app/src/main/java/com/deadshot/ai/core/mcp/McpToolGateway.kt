@@ -83,7 +83,9 @@ class McpToolGateway(
                 }
                 return listAvailable(configuration, previous)
             }
-            return listAvailable(configuration, runtime)
+            val available = listAvailable(configuration, runtime)
+            runCatching { recordAudit(serverId, McpAuditOutcome.CONNECTED) }
+            return available
         } catch (failure: Exception) {
             try {
                 client.closeSession()
@@ -91,6 +93,10 @@ class McpToolGateway(
                 if (failure !is CancellationException) throw cancelled
             } catch (_: Exception) {
                 // Preserve the original connection failure; cleanup is best-effort.
+            }
+            withContext(NonCancellable) {
+                runCatching { recordAudit(serverId, McpAuditOutcome.CONNECTION_FAILED) }
+                    .onFailure(failure::addSuppressed)
             }
             throw failure
         }
