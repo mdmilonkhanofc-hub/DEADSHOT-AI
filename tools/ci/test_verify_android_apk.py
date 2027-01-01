@@ -38,7 +38,7 @@ class VerifyAndroidApkTest(unittest.TestCase):
             validate_apk_entries(entries, "arm64-v8a")
 
     def test_rejects_linux_runtime_resources(self):
-        entries = self.valid_entries() + ["assets/sherpa/linux-x64/libhelper.so"]
+        entries = self.valid_entries() + ["assets/sherpa/linux-x64/model.dat"]
         with self.assertRaises(ApkValidationError):
             validate_apk_entries(entries, "arm64-v8a")
 
