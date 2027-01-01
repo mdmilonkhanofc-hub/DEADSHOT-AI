@@ -31,6 +31,8 @@ class DeadshotAudioSessionFactory(
         // Whisper Tiny and a local LLM must not compete for the same limited mobile RAM.
         // Only release the GGUF model after all mandatory voice prerequisites are ready.
         releaseLocalModelForAudio()
+        // Check real available RAM after releasing the local LLM, before loading voice processors.
+        asr.requireInferenceHeadroom()
         val silero = installer.installedSileroVadModelOrNull()
         val environment = if (AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) {
             installer.installedEnvironmentalSoundModelOrNull()?.let { model ->
@@ -96,7 +98,6 @@ class DeadshotAudioSessionFactory(
         )
         coordinator.attach()
         coordinator.setEnvironmentMonitoring(environment != null)
-        AudioUiStateStore.armed()
         return coordinator
     }
 }
