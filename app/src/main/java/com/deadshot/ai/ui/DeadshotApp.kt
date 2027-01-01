@@ -321,6 +321,12 @@ class ChatViewModel(
     val streamingText = mutableStreamingText.asStateFlow()
     private val mutableRetryableInput = MutableStateFlow<String?>(null)
     val retryableInput = mutableRetryableInput.asStateFlow()
+    private val mutableFailureNotice = MutableStateFlow<String?>(null)
+    val failureNotice = mutableFailureNotice.asStateFlow()
+
+    fun dismissFailureNotice() {
+        mutableFailureNotice.value = null
+    }
     private val mutableRecoveryReady = MutableStateFlow(false)
     private val mutableRecoveryError = MutableStateFlow<String?>(null)
     val recoveryReady = mutableRecoveryReady.asStateFlow()
@@ -1132,6 +1138,7 @@ class ChatViewModel(
         if (!sendAdmissionGate.tryAcquire()) return false
         activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             mutableBusy.value = true
+            mutableFailureNotice.value = null
             if (mutableRetryableInput.value != input) mutableRetryableInput.value = null
             mutableStreamingText.value = ""
             val streamedResponse = StringBuilder()
@@ -1462,12 +1469,20 @@ class ChatViewModel(
                     append(failure.javaClass.simpleName)
                     if (diagnostic != null) append(": ").append(diagnostic)
                 }
-                runCatching {
-                    chats.add(
-                        "assistant",
-                        "কাজটি সম্পন্ন করা যায়নি। সফলতার দাবি করছি না। ত্রুটির ধরন: $detail",
-                        "execution-error"
-                    )
+                val failureMessage =
+                    "কাজটি সম্পন্ন করা যায়নি। সফলতার দাবি করছি না। ত্রুটির ধরন: $detail"
+                var failureMessagePersisted = false
+                try {
+                    chats.add("assistant", failureMessage, "execution-error")
+                    failureMessagePersisted = true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The persistence error must remain visible even when Room is unavailable.
+                }
+                if (!failureMessagePersisted) {
+                    mutableFailureNotice.value =
+                        failureMessage + " Chat history-তেও error লেখা যায়নি; এটি শুধু বর্তমান screen-এ দেখানো হচ্ছে।"
                 }
                 motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.FAILED))
             } finally {
@@ -3230,6 +3245,7 @@ private fun ChatScreen(
     val busy by vm.busy.collectAsStateWithLifecycle()
     val streamingText by vm.streamingText.collectAsStateWithLifecycle()
     val retryableInput by vm.retryableInput.collectAsStateWithLifecycle()
+    val failureNotice by vm.failureNotice.collectAsStateWithLifecycle()
     val motion by vm.motion.collectAsStateWithLifecycle()
     val motionSource by vm.motionSource.collectAsStateWithLifecycle()
     val audioState by vm.audioState.collectAsStateWithLifecycle()
@@ -3444,6 +3460,26 @@ private fun ChatScreen(
             }
         }
 
+        failureNotice?.let { notice ->
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        notice,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    TextButton(onClick = vm::dismissFailureNotice) { Text("Dismiss") }
+                }
+            }
+        }
         if (selectedDocumentUris.isNotEmpty()) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp),
