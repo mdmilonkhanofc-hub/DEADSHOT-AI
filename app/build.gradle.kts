@@ -149,6 +149,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 1
         versionName = "0.1.0-foundation"
+        manifestPlaceholders["appAuthRedirectScheme"] = "com.deadshot.ai.mcp.oauth"
     }
     externalNativeBuild {
         cmake {
@@ -221,6 +222,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
     // Google Identity Services OAuth authorization used by GoogleYouTubeOAuthSession.
     implementation("com.google.android.gms:play-services-auth:22.0.0")
+    // Native browser-based OAuth 2.1 authorization-code + PKCE client for MCP connectors.
+    implementation("net.openid:appauth:0.11.1")
     // Durable, OS-managed scheduled execution for owner-authored commands.
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("androidx.room:room-runtime:2.8.5")
