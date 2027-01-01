@@ -1,6 +1,6 @@
 package com.deadshot.ai.core.mcp
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -23,7 +23,7 @@ import net.openid.appauth.ResponseTypeValues
  * system browser/Custom Tab through AppAuth; no WebView, embedded client secret or refresh token
  * is used. The authorization and token requests both carry the MCP resource indicator.
  */
-class McpOAuthAuthorizationActivity : Activity() {
+class McpOAuthAuthorizationActivity : ComponentActivity() {
     private var service: AuthorizationService? = null
     private var pendingRequest: AuthorizationRequest? = null
     private var pendingDiscovery: McpOAuthDiscovery? = null
@@ -154,6 +154,10 @@ class McpOAuthAuthorizationActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_AUTHORIZATION) return
+        if (resultCode != RESULT_OK || data == null) {
+            finishWithError("MCP OAuth authorization was cancelled or rejected.")
+            return
+        }
         val response = AuthorizationResponse.fromIntent(data)
         val exception = AuthorizationException.fromIntent(data)
         if (response == null) {
