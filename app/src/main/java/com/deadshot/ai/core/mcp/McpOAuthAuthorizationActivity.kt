@@ -53,6 +53,7 @@ class McpOAuthAuthorizationActivity : Activity() {
                     issuer = savedInstanceState.getString(STATE_ISSUER).orEmpty(),
                     authorizationEndpoint = savedInstanceState.getString(STATE_AUTH_ENDPOINT).orEmpty(),
                     tokenEndpoint = savedInstanceState.getString(STATE_TOKEN_ENDPOINT).orEmpty(),
+                    revocationEndpoint = savedInstanceState.getString(STATE_REVOCATION_ENDPOINT),
                     scopes = savedInstanceState.getStringArrayList(STATE_SCOPES).orEmpty(),
                     clientIdMetadataDocumentSupported = savedInstanceState.getBoolean(STATE_CIMD),
                     authorizationResponseIssuerSupported = savedInstanceState.getBoolean(STATE_ISS_REQUIRED)
@@ -142,6 +143,7 @@ class McpOAuthAuthorizationActivity : Activity() {
             outState.putString(STATE_ISSUER, value.issuer)
             outState.putString(STATE_AUTH_ENDPOINT, value.authorizationEndpoint)
             outState.putString(STATE_TOKEN_ENDPOINT, value.tokenEndpoint)
+            outState.putString(STATE_REVOCATION_ENDPOINT, value.revocationEndpoint)
             outState.putStringArrayList(STATE_SCOPES, ArrayList(value.scopes))
             outState.putBoolean(STATE_CIMD, value.clientIdMetadataDocumentSupported)
             outState.putBoolean(STATE_ISS_REQUIRED, value.authorizationResponseIssuerSupported)
@@ -269,6 +271,7 @@ class McpOAuthAuthorizationActivity : Activity() {
         private const val STATE_ISSUER = "oauth.state.issuer"
         private const val STATE_AUTH_ENDPOINT = "oauth.state.auth_endpoint"
         private const val STATE_TOKEN_ENDPOINT = "oauth.state.token_endpoint"
+        private const val STATE_REVOCATION_ENDPOINT = "oauth.state.revocation_endpoint"
         private const val STATE_SCOPES = "oauth.state.scopes"
         private const val STATE_CIMD = "oauth.state.cimd"
         private const val STATE_ISS_REQUIRED = "oauth.state.iss_required"
