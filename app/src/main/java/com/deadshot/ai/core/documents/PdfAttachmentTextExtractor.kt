@@ -37,34 +37,39 @@ class PdfAttachmentTextExtractor(context: Context) {
             val runtime = Runtime.getRuntime()
 
             LocalScreenOcrEngine(appContext).use { ocr ->
-                ParcelFileDescriptor.open(source, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
-                    PdfRenderer(descriptor).use { renderer ->
-                        require(renderer.pageCount > 0) { "The PDF contains no pages." }
-                        for (pageIndex in 0 until renderer.pageCount) {
-                            currentCoroutineContext().ensureActive()
-                            renderer.openPage(pageIndex).use { page ->
-                                val bitmap = renderWithinBudget(page.width, page.height, runtime)
-                                try {
-                                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                    val jpeg = encodeForLocalOcr(bitmap)
-                                    val recognized = ocr.recognize(jpeg).text.trim()
-                                    if (recognized.isNotBlank()) {
-                                        val separator = if (output.isEmpty()) "" else "\n\n"
-                                        val pageText = "PAGE ${pageIndex + 1}\n$recognized"
-                                        val usedBytes = runtime.totalMemory() - runtime.freeMemory()
-                                        val headroom = (runtime.maxMemory() - usedBytes).coerceAtLeast(0L)
-                                        val resultBudget = headroom / OUTPUT_HEADROOM_DIVISOR
-                                        require(resultBudget >= MINIMUM_OUTPUT_BUDGET_BYTES) {
-                                            "Insufficient Android heap headroom to continue PDF text extraction safely."
-                                        }
-                                        require((output.length.toLong() + separator.length + pageText.length) * 2L <= resultBudget) {
-                                            "PDF text extraction reached the current Android memory budget at page ${pageIndex + 1}. The source PDF remains saved; process smaller page ranges."
-                                        }
-                                        output.append(separator).append(pageText)
+                val descriptor = ParcelFileDescriptor.open(source, ParcelFileDescriptor.MODE_READ_ONLY)
+                val renderer = try {
+                    PdfRenderer(descriptor)
+                } catch (failure: Throwable) {
+                    runCatching { descriptor.close() }
+                    throw failure
+                }
+                renderer.use { pdfRenderer ->
+                    require(pdfRenderer.pageCount > 0) { "The PDF contains no pages." }
+                    for (pageIndex in 0 until pdfRenderer.pageCount) {
+                        currentCoroutineContext().ensureActive()
+                        pdfRenderer.openPage(pageIndex).use { page ->
+                            val bitmap = renderWithinBudget(page.width, page.height, runtime)
+                            try {
+                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val jpeg = encodeForLocalOcr(bitmap)
+                                val recognized = ocr.recognize(jpeg).text.trim()
+                                if (recognized.isNotBlank()) {
+                                    val separator = if (output.isEmpty()) "" else "\n\n"
+                                    val pageText = "PAGE ${pageIndex + 1}\n$recognized"
+                                    val usedBytes = runtime.totalMemory() - runtime.freeMemory()
+                                    val headroom = (runtime.maxMemory() - usedBytes).coerceAtLeast(0L)
+                                    val resultBudget = headroom / OUTPUT_HEADROOM_DIVISOR
+                                    require(resultBudget >= MINIMUM_OUTPUT_BUDGET_BYTES) {
+                                        "Insufficient Android heap headroom to continue PDF text extraction safely."
                                     }
-                                } finally {
-                                    bitmap.recycle()
+                                    require((output.length.toLong() + separator.length + pageText.length) * 2L <= resultBudget) {
+                                        "PDF text extraction reached the current Android memory budget at page ${pageIndex + 1}. The source PDF remains saved; process smaller page ranges."
+                                    }
+                                    output.append(separator).append(pageText)
                                 }
+                            } finally {
+                                bitmap.recycle()
                             }
                         }
                     }

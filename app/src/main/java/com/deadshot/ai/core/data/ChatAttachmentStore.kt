@@ -53,8 +53,13 @@ class ChatAttachmentStore(
                 ?: "application/octet-stream"
             val input = appContext.contentResolver.openInputStream(uri)
                 ?: throw IllegalArgumentException("Android could not open the selected attachment.")
-            fileMutex.withLock {
-                importStreamInternal(messageId, displayName, mimeType, input)
+            try {
+                fileMutex.withLock {
+                    importStreamInternal(messageId, displayName, mimeType, input)
+                }
+            } catch (failure: Throwable) {
+                runCatching { input.close() }
+                throw failure
             }
         }
 
@@ -64,8 +69,13 @@ class ChatAttachmentStore(
         mimeType: String,
         input: InputStream
     ): ChatAttachmentEntity = withContext(Dispatchers.IO) {
-        fileMutex.withLock {
-            importStreamInternal(messageId, displayName, mimeType, input)
+        try {
+            fileMutex.withLock {
+                importStreamInternal(messageId, displayName, mimeType, input)
+            }
+        } catch (failure: Throwable) {
+            runCatching { input.close() }
+            throw failure
         }
     }
 
