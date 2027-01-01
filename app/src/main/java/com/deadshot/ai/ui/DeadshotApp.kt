@@ -1306,7 +1306,7 @@ class ChatViewModel(
                     val messageSource = ownerCommand.agentId?.let { ownerCommand.source + ":" + it }
                         ?: ownerCommand.source
                     chats.add("assistant", ownerCommand.text, messageSource)
-                    if (!ownerCommand.voiceCompleted) {
+                    if (!ownerCommand.voiceCompleted && voiceModeEnabled.value) {
                         if (ownerCommand.agentId != null) {
                             mutableFailureNotice.value = ownerCommand.voiceReason
                                 ?: "এই Agent-এর নির্ধারিত voice এখন available নয়; অন্য Agent-এর voice ব্যবহার করা হয়নি।"
