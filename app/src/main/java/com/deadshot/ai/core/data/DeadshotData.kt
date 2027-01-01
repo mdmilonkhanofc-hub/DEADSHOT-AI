@@ -66,6 +66,9 @@ interface ChatMessageDao {
     /** Full chronological conversation history for model context; no fixed row-count cap. */
     @Query("SELECT * FROM chat_messages WHERE conversationId = 'default' ORDER BY createdAt ASC")
     suspend fun loadConversationHistory(): List<ChatMessageEntity>
+
+    @Query("UPDATE chat_messages SET content = :content WHERE id = :id")
+    suspend fun updateContent(id: String, content: String)
 }
 
 @Dao
@@ -190,10 +193,11 @@ class ChatRepository(private val dao: ChatMessageDao) {
             }
         )
 
-    suspend fun add(role: String, content: String, source: String) {
+    suspend fun add(role: String, content: String, source: String): String {
+        val id = UUID.randomUUID().toString()
         dao.insert(
             ChatMessageEntity(
-                id = UUID.randomUUID().toString(),
+                id = id,
                 conversationId = "default",
                 role = role,
                 content = content,
@@ -201,6 +205,11 @@ class ChatRepository(private val dao: ChatMessageDao) {
                 source = source
             )
         )
+        return id
+    }
+
+    suspend fun updateContent(id: String, content: String) {
+        dao.updateContent(id, content)
     }
 }
 

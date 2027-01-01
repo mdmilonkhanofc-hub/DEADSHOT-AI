@@ -129,11 +129,17 @@ object OfficeArtifactImportEngine {
                     decodeUtf8Bounded(input, isCancelled),
                     OfficeArtifactFormat.DOCX
                 )
+            extension == "md" || mime == "text/markdown" || mime == "text/x-markdown" ->
+                ImportedOfficeDocument(
+                    title,
+                    decodeUtf8Bounded(input, isCancelled),
+                    OfficeArtifactFormat.DOCX
+                )
             extension == "pdf" || mime == "application/pdf" ->
                 throw UnsupportedOperationException(
                     "PDF import requires a registered on-device OCR/text extraction engine. PDF export is supported; PDF import is not enabled on this build."
                 )
-            else -> throw IllegalArgumentException("Supported imports are DOCX, XLSX, CSV and TXT.")
+            else -> throw IllegalArgumentException("Supported imports are DOCX, XLSX, CSV, TXT and Markdown.")
         }.also { imported ->
             require(imported.body.isNotBlank()) { "The imported document contains no readable text." }
             require(imported.body.length <= MAX_TEXT_BUFFER_CHARS) {

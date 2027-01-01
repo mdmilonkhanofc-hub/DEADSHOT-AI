@@ -728,7 +728,8 @@ class AppContainer(context: Context) {
                 speechOutput = speechOutput,
                 voiceModeStore = voiceModeStore,
                 characterRegistry = characterRegistry,
-                ownerAssistantCommandRouter = ownerAssistantCommandRouter
+                ownerAssistantCommandRouter = ownerAssistantCommandRouter,
+                chatAttachmentStore = chatAttachmentStore
 )
     }
     val settingsFactory = factory {

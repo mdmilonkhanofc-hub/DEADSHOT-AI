@@ -13,6 +13,8 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.UUID
+import com.deadshot.ai.core.documents.ImportedOfficeDocument
+import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
 
 /**
  * File-backed attachment persistence.
@@ -138,7 +140,38 @@ class ChatAttachmentStore(
         require(file.isFile && file.length() == attachment.sizeBytes) {
             "The attachment file is missing or has changed."
         }
+        require(sha256(file).equals(attachment.sha256, ignoreCase = true)) {
+            "The attachment failed its SHA-256 integrity check."
+        }
         FileInputStream(file)
+    }
+
+    /** Extract supported text documents from the verified private copy, never from a stale URI. */
+    suspend fun extractText(
+        attachment: ChatAttachmentEntity
+    ): ImportedOfficeDocument = withContext(Dispatchers.IO) {
+        open(attachment).use { input ->
+            OfficeArtifactImportEngine.importStream(
+                input = input,
+                mimeType = attachment.mimeType,
+                fileName = attachment.displayName,
+                cacheDirectory = appContext.cacheDir,
+                storageReserveBytes = STORAGE_RESERVE_BYTES
+            )
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(BUFFER_BYTES)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     suspend fun delete(attachmentId: String): Boolean = withContext(Dispatchers.IO) {
