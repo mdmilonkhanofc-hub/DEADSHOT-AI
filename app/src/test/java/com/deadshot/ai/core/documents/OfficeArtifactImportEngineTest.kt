@@ -205,7 +205,47 @@ class OfficeArtifactImportEngineTest {
             val imported = FileInputStream(archive).use { input ->
                 OfficeArtifactImportEngine.importStream(input, OfficeArtifactFormat.XLSX.mimeType, "sheet.xlsx", root, 0L)
             }
-            assertEquals("Value,\"=SUM(1,2)\"", imported.body)
+            assertEquals("SHEET 1\nValue,\"=SUM(1,2)\"", imported.body)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun importsEveryXlsxWorksheetInNumericOrder() {
+        val root = createTempDirectory()
+        val archive = File(root, "multi-sheet.xlsx")
+        try {
+            ZipOutputStream(FileOutputStream(archive)).use { zip ->
+                // Deliberately write sheet 2 first; every worksheet must be staged and returned.
+                zip.putNextEntry(ZipEntry("xl/worksheets/sheet2.xml"))
+                zip.write(
+                    """<?xml version="1.0"?><worksheet xmlns="urn:test"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Second sheet value</t></is></c></row></sheetData></worksheet>"""
+                        .toByteArray(Charsets.UTF_8)
+                )
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml"))
+                zip.write(
+                    """<?xml version="1.0"?><worksheet xmlns="urn:test"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>First sheet value</t></is></c></row></sheetData></worksheet>"""
+                        .toByteArray(Charsets.UTF_8)
+                )
+                zip.closeEntry()
+            }
+
+            val imported = FileInputStream(archive).use { input ->
+                OfficeArtifactImportEngine.importStream(
+                    input,
+                    OfficeArtifactFormat.XLSX.mimeType,
+                    "multi-sheet.xlsx",
+                    root,
+                    0L
+                )
+            }
+
+            assertTrue(imported.body.indexOf("SHEET 1") < imported.body.indexOf("SHEET 2"))
+            assertTrue(imported.body.indexOf("First sheet value") < imported.body.indexOf("Second sheet value"))
+            assertFalse(root.listFiles().orEmpty().any {
+                it.isDirectory && it.name.startsWith("deadshot-office-import-")
+            })
         } finally {
             root.deleteRecursively()
         }
