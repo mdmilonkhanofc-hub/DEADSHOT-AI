@@ -76,6 +76,7 @@ class LocalLlamaRuntime private constructor(
 
     init {
         if (registerMemoryCallbacks) appContext.registerComponentCallbacks(memoryCallbacks)
+        reconcileInterruptedQwenRemoval()
         // Retire a previously selected LFM3 model without deleting any private user files.
         if (preferences.getString(KEY_MODEL_ID, null) == LEGACY_LFM3_MODEL_ID) {
             check(
@@ -85,6 +86,49 @@ class LocalLlamaRuntime private constructor(
                     .remove(KEY_MODEL_DISPLAY_NAME)
                     .commit()
             ) { "Could not clear the retired multimodal model selection." }
+        }
+    }
+
+    /**
+     * Reconcile an owner removal interrupted between tombstone rename, preference commit and
+     * final unlink. If preferences still point to Qwen, restore the renamed model; if they were
+     * cleared, finish deleting the tombstone and its associated resumable/backup files.
+     */
+    private fun reconcileInterruptedQwenRemoval() {
+        val modelFile = File(modelDirectory, QWEN25_FILE_NAME)
+        val tombstone = File(modelDirectory, "$QWEN25_FILE_NAME.removing")
+        val partial = File(modelDirectory, "$QWEN25_FILE_NAME.part")
+        val backup = File(modelDirectory, "$QWEN25_FILE_NAME.previous")
+        if (!tombstone.exists()) return
+
+        val selectedQwen = preferences.getString(KEY_MODEL_ID, null) == MODEL_ID_QWEN25 &&
+            preferences.getString(KEY_MODEL_PATH, null) == QWEN25_FILE_NAME
+
+        if (selectedQwen && !modelFile.exists() && tombstone.length() > 0L) {
+            check(tombstone.renameTo(modelFile)) {
+                "An interrupted Qwen removal could not restore the previously selected model."
+            }
+            return
+        }
+
+        if (selectedQwen && !modelFile.exists() && tombstone.length() == 0L) {
+            check(
+                preferences.edit()
+                    .remove(KEY_MODEL_PATH)
+                    .remove(KEY_MODEL_ID)
+                    .remove(KEY_MODEL_DISPLAY_NAME)
+                    .commit()
+            ) { "Could not finish clearing a Qwen removal that had no model file to restore." }
+        }
+
+        check(tombstone.delete()) { "Could not remove an interrupted Qwen model-removal tombstone." }
+        if (!preferences.getString(KEY_MODEL_ID, null).equals(MODEL_ID_QWEN25)) {
+            if (partial.exists()) {
+                check(partial.delete()) { "Could not finish cleaning an interrupted Qwen download." }
+            }
+            if (backup.exists()) {
+                check(backup.delete()) { "Could not finish cleaning the previous Qwen model backup." }
+            }
         }
     }
 
@@ -489,8 +533,12 @@ class LocalLlamaRuntime private constructor(
                 throw IOException("A previous interrupted Qwen removal could not be reconciled.")
             }
             val hadModel = modelFile.exists()
-            if (hadModel && !modelFile.renameTo(tombstone)) {
-                throw IOException("Could not move the Qwen model out of active storage before removal.")
+            if (hadModel) {
+                if (!modelFile.renameTo(tombstone)) {
+                    throw IOException("Could not move the Qwen model out of active storage before removal.")
+                }
+            } else if (!tombstone.createNewFile()) {
+                throw IOException("Could not create a recovery marker for the interrupted Qwen removal.")
             }
 
             val selectionCleared = preferences.edit()
@@ -504,19 +552,22 @@ class LocalLlamaRuntime private constructor(
                         "Model selection could not be cleared and the Qwen file could not be restored."
                     )
                 }
+                if (!hadModel) tombstone.delete()
                 throw IOException("Could not clear the Qwen model selection; the model was restored.")
             }
 
+            // Keep the tombstone until all sibling files are gone. If the process dies during
+            // cleanup, initialization sees the marker and completes the rest on next startup.
+            if (partial.exists() && !partial.delete()) {
+                throw IOException("Qwen was deselected, but its interrupted download partial remains pending cleanup.")
+            }
+            if (backup.exists() && !backup.delete()) {
+                throw IOException("Qwen was deselected, but its previous model backup remains pending cleanup.")
+            }
             if (tombstone.exists() && !tombstone.delete()) {
                 throw IOException(
                     "Qwen was removed from active selection, but its private file remains pending cleanup."
                 )
-            }
-            if (partial.exists() && !partial.delete()) {
-                throw IOException("Qwen model removed, but the interrupted download partial could not be deleted.")
-            }
-            if (backup.exists() && !backup.delete()) {
-                throw IOException("Qwen model removed, but an old replacement backup could not be deleted.")
             }
             true
         } } }
