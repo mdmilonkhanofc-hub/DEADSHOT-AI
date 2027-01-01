@@ -172,14 +172,7 @@ object OfficeArtifactImportEngine {
                     val output = StringBuilder()
                     worksheetFiles.forEach { (sheetName, sheetFile) ->
                         checkNotInterrupted(isCancelled)
-                        if (output.isNotEmpty()) appendBounded(output, "\n\n")
-                        val safeName = sheetName
-                            .replace(Regex("[\\r\\n\\u0000-\\u001f]"), " ")
-                            .trim()
-                            .take(31)
-                            .ifBlank { "Worksheet" }
-                        appendBounded(output, "SHEET $safeName\n")
-                        val remainingChars = MAX_TEXT_BUFFER_CHARS - output.length
+                        val remainingChars = (MAX_TEXT_BUFFER_CHARS - output.length).coerceAtLeast(0)
                         require(remainingChars > 0) {
                             "Imported workbook exceeds the current editor text budget."
                         }
@@ -191,7 +184,18 @@ object OfficeArtifactImportEngine {
                                 maximumChars = remainingChars
                             )
                         }
-                        appendBounded(output, sheetText)
+                        // Empty sheets are legal OOXML. Preserve populated sheets and
+                        // let the workbook-level non-empty check reject all-empty files.
+                        if (sheetText.isNotBlank()) {
+                            if (output.isNotEmpty()) appendBounded(output, "\n\n")
+                            val safeName = sheetName
+                                .replace(Regex("[\\r\\n\\u0000-\\u001f]"), " ")
+                                .trim()
+                                .take(31)
+                                .ifBlank { "Worksheet" }
+                            appendBounded(output, "SHEET $safeName\n")
+                            appendBounded(output, sheetText)
+                        }
                     }
                     ImportedOfficeDocument(
                         title = title,
