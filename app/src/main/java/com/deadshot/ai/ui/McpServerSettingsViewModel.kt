@@ -1,5 +1,8 @@
 package com.deadshot.ai.ui
 
+import android.content.Context
+import android.content.Intent
+import com.deadshot.ai.core.mcp.McpOAuthAuthorizationActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.deadshot.ai.core.mcp.McpAvailableTool
@@ -14,6 +17,8 @@ data class McpServerSettingsState(
     val serverId: String = "",
     val endpoint: String = "",
     val bearerToken: String = "",
+    val oauthClientId: String = "",
+    val oauthClientMetadataUrl: String = "",
     val approvedToolIds: String = "",
     val readOnlyToolIds: String = "",
     val lowRiskToolIds: String = "",
@@ -46,6 +51,8 @@ class McpServerSettingsViewModel(
     fun setServerId(value: String) { mutableState.value = mutableState.value.copy(serverId = value.take(80)) }
     fun setEndpoint(value: String) { mutableState.value = mutableState.value.copy(endpoint = value.take(2_000)) }
     fun setBearerToken(value: String) { mutableState.value = mutableState.value.copy(bearerToken = value) }
+    fun setOAuthClientId(value: String) { mutableState.value = mutableState.value.copy(oauthClientId = value.take(2_048)) }
+    fun setOAuthClientMetadataUrl(value: String) { mutableState.value = mutableState.value.copy(oauthClientMetadataUrl = value.take(2_048)) }
     fun setApprovedToolIds(value: String) { mutableState.value = mutableState.value.copy(approvedToolIds = value) }
     fun setReadOnlyToolIds(value: String) { mutableState.value = mutableState.value.copy(readOnlyToolIds = value) }
     fun setLowRiskToolIds(value: String) { mutableState.value = mutableState.value.copy(lowRiskToolIds = value) }
@@ -114,6 +121,76 @@ class McpServerSettingsViewModel(
                     busy = false,
                     bearerToken = "",
                     message = "MCP setup did not complete: ${error.message ?: error.javaClass.simpleName}"
+                )
+            }
+        }
+    }
+
+    /**
+     * Persist the owner allowlist first, then start system-browser OAuth. The authorization
+     * activity performs RFC 9728 discovery, PKCE S256 and encrypted AuthState persistence.
+     */
+    fun authorizeWithOAuth(context: Context) {
+        val snapshot = mutableState.value
+        if (snapshot.busy) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(busy = true, message = null)
+            try {
+                val approved = parseIds(snapshot.approvedToolIds)
+                val readOnly = parseIds(snapshot.readOnlyToolIds)
+                val lowRisk = parseIds(snapshot.lowRiskToolIds)
+                require(snapshot.serverId.isNotBlank() && snapshot.endpoint.isNotBlank()) {
+                    "MCP server ID and HTTPS endpoint are required."
+                }
+                require(approved.isNotEmpty()) {
+                    "At least one exact remote tool ID must be allowlisted before OAuth."
+                }
+                require(readOnly.all { it in approved } && lowRisk.all { it in approved }) {
+                    "Read-only and low-risk IDs must be members of the approved tool allowlist."
+                }
+                require(readOnly.intersect(lowRisk).isEmpty()) {
+                    "A tool cannot be classified as both read-only and low-risk write."
+                }
+                require(snapshot.oauthClientId.isNotBlank() || snapshot.oauthClientMetadataUrl.isNotBlank()) {
+                    "Enter a pre-registered OAuth client ID or a hosted Client ID Metadata Document URL."
+                }
+                manager.approveAndSave(
+                    serverId = snapshot.serverId.trim(),
+                    endpoint = snapshot.endpoint.trim(),
+                    bearerToken = "",
+                    approvedToolIds = approved,
+                    readOnlyToolIds = readOnly,
+                    lowRiskToolIds = lowRisk,
+                    allowPersonalData = snapshot.allowPersonalData
+                )
+                val intent = Intent(context, McpOAuthAuthorizationActivity::class.java)
+                    .putExtra(McpOAuthAuthorizationActivity.EXTRA_SERVER_ID, snapshot.serverId.trim())
+                    .putExtra(McpOAuthAuthorizationActivity.EXTRA_ENDPOINT, snapshot.endpoint.trim())
+                    .putExtra(McpOAuthAuthorizationActivity.EXTRA_CLIENT_ID, snapshot.oauthClientId.trim())
+                    .putExtra(
+                        McpOAuthAuthorizationActivity.EXTRA_CLIENT_METADATA_URL,
+                        snapshot.oauthClientMetadataUrl.trim()
+                    )
+                context.startActivity(intent)
+                mutableState.value = mutableState.value.copy(
+                    bearerToken = "",
+                    servers = manager.configurations(),
+                    busy = false,
+                    message = "Owner allowlist saved. Complete OAuth in the system browser to connect."
+                )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    busy = false,
+                    bearerToken = "",
+                    message = "MCP OAuth setup cancelled."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    servers = manager.configurations(),
+                    busy = false,
+                    bearerToken = "",
+                    message = "MCP OAuth setup could not start: ${failure.message ?: failure.javaClass.simpleName}"
                 )
             }
         }
