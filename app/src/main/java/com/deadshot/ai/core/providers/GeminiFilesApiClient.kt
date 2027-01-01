@@ -20,6 +20,35 @@ internal data class GeminiUploadedFileReference(
     val mimeType: String
 )
 
+/** Validate the server-issued resumable session capability before sending attachment bytes. */
+internal fun validateGeminiUploadSessionUrl(raw: String): URL {
+    val url = URL(raw)
+    require(
+        url.protocol.equals("https", ignoreCase = true) &&
+            url.host.equals("generativelanguage.googleapis.com", ignoreCase = true) &&
+            url.port in setOf(-1, 443) &&
+            url.userInfo == null &&
+            url.path == "/upload/v1beta/files" &&
+            url.query.orEmpty().isNotBlank() &&
+            url.ref == null
+    ) { "Gemini returned an upload URL outside the approved Files API origin." }
+    return url
+}
+
+/** Accept only the official Gemini Files API URI; never allow model/provider output to choose a host. */
+internal fun validateGeminiUploadedFileUri(raw: String): String {
+    val uri = URL(raw)
+    require(
+        uri.protocol.equals("https", ignoreCase = true) &&
+            uri.host.equals("generativelanguage.googleapis.com", ignoreCase = true) &&
+            uri.port in setOf(-1, 443) &&
+            uri.userInfo == null &&
+            uri.path.matches(Regex("^/v1beta/files/[a-z0-9-]{1,40}$")) &&
+            uri.ref == null
+    ) { "Gemini returned a file URI outside the approved Files API origin." }
+    return raw
+}
+
 /**
  * Streaming, resumable upload adapter for Gemini Files API.
  *
@@ -265,30 +294,11 @@ internal class GeminiFilesApiClient(
             setRequestProperty("Accept", "application/json")
         }
 
-    private fun validateUploadSessionUrl(raw: String): URL {
-        val url = URL(raw)
-        require(
-            url.protocol.equals("https", ignoreCase = true) &&
-                url.host.equals(GOOGLE_API_HOST, ignoreCase = true) &&
-                url.port in setOf(-1, 443) &&
-                url.userInfo == null &&
-                url.path == "/upload/v1beta/files" &&
-                url.query.orEmpty().isNotBlank() &&
-                url.ref == null
-        ) { "Gemini returned an upload URL outside the approved Files API origin." }
-        return url
-    }
+    private fun validateUploadSessionUrl(raw: String): URL =
+        validateGeminiUploadSessionUrl(raw)
 
     private fun validateFileUri(raw: String) {
-        val uri = URL(raw)
-        require(
-            uri.protocol.equals("https", ignoreCase = true) &&
-                uri.host.equals(GOOGLE_API_HOST, ignoreCase = true) &&
-                uri.port in setOf(-1, 443) &&
-                uri.userInfo == null &&
-                uri.path.startsWith("/v1beta/files/") &&
-                uri.ref == null
-        ) { "Gemini returned a file URI outside the approved Files API origin." }
+        validateGeminiUploadedFileUri(raw)
     }
 
     private fun httpFailure(
