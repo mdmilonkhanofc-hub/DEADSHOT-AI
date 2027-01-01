@@ -92,14 +92,26 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
             accept(result.accessToken, result.grantedScopes)
             connectedState.value
         }.getOrElse { error ->
-            token = null
-            scopes = emptySet()
-            scopesState.value = emptySet()
-            tokenExpiresAtMillis = 0L
-            connectedState.value = false
-            connected = false
-            statusState.value = "GOOGLE AUTHORIZATION FAILED: ${error.message ?: "Unknown error"}"
-            false
+            if (connected && SCOPE_YOUTUBE_READ in scopes &&
+                requestedScopes.any { it in OPTIONAL_SCOPES }
+            ) {
+                // Optional upload/manage/analytics consent must never destroy a working
+                // read-only session when the elevated-scope activity fails.
+                requestedScopes = READ_ONLY_SCOPES + scopes.intersect(OPTIONAL_SCOPES)
+                connectedState.value = true
+                statusState.value = "OPTIONAL SCOPE FAILED · EXISTING READ-ONLY SESSION RETAINED"
+                true
+            } else {
+                token = null
+                scopes = emptySet()
+                scopesState.value = emptySet()
+                tokenExpiresAtMillis = 0L
+                connectedState.value = false
+                connected = false
+                requestedScopes = READ_ONLY_SCOPES
+                statusState.value = "GOOGLE AUTHORIZATION FAILED: ${error.message ?: "Unknown error"}"
+                false
+            }
         }
     }
 
