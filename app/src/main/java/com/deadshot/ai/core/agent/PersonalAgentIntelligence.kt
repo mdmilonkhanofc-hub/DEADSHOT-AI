@@ -19,6 +19,12 @@ object PersonalAgentRequestClassifier {
     private val englishAction = Regex(
         """(?iu)^\s*(?:(?:please|kindly)\s+)?(?:create|build|make|prepare|plan|write|draft|edit|save|delete|move|rename|install|open|launch|send|publish|post|schedule|run|execute|scan|audit|test|deploy|commit|push|analyze|analyse|generate|convert|export|import|transcribe|summarize|summarise|research|search|download|upload|backup|restore|configure|change|set|automate|organize|organise|fix|refactor|review|inspect|check|read|compare|calculate|extract|translate|design|draw|render|package|release|archive|sort|monitor|track)\b|\b(?:I need you to|I want you to|please)\s+(?:create|build|write|draft|edit|save|delete|send|publish|post|run|execute|scan|audit|test|deploy|commit|push|generate|convert|export|import|research|search|download|upload|fix|refactor|review|design)\b|\b(?:can|could|would) you\s+(?:please\s+)?(?:create|build|write|draft|edit|save|delete|send|publish|post|run|execute|scan|audit|test|deploy|commit|push|generate|convert|export|import|research|search|download|upload|fix|refactor|review|design)\b"""
     )
+    private val externalResearch = Regex(
+        """(?iu)\\b(?:latest|current|recent|today'?s news|breaking news|news|price|pricing|market rate|weather|this week|this month|look up|search the web|web search|on the internet|online source|citation|citations)\\b|(?:সর্বশেষ|সাম্প্রতিক|বর্তমান|আজকের খবর|খবর|দাম|মূল্য|বাজারদর|আবহাওয়া|আবহাওয়া|ওয়েবে|ওয়েবে|ইন্টারনেটে|তথ্যসূত্র|সোর্স|লিংক|অনলাইনে|সাম্প্রতিক আপডেট)"""
+    )
+
+    private fun requiresExternalResearch(text: String): Boolean = externalResearch.containsMatchIn(text)
+
     private val bengaliAction = Regex(
         """(?u)(?:তৈরি\s+কর|করতে\s+পারবে|করে\s+দাও|করে\s+দিতে|দিয়ে\s+দাও|দিয়ে\s+দাও|বানাও|বানিয়ে\s+দাও|বানিয়ে\s+দাও|লিখে\s+দাও|উত্তর\s+দাও|রিপ্লাই\s+দাও|খুঁজে\s+দাও|খুলে\s+দেখ|দেখে\s+দাও|পড়ে\s+দেখ|পড়ে\s+দেখ|সারাংশ\s+কর|বিশ্লেষণ\s+কর|বিশ্লেষণ\s+করে\s+দাও|অ্যানালাইসিস\s+কর|পরিকল্পনা\s+কর|প্ল্যান\s+কর|পর্যালোচনা\s+কর|পরীক্ষা\s+কর|চেক\s+কর|যাচাই\s+কর|চালাও|চালিয়ে\s+দাও|চালিয়ে\s+দাও|ইনস্টল\s+কর|ডিলিট\s+কর|মুছে\s+দাও|সেভ\s+কর|পাঠিয়ে\s+দাও|পাঠিয়ে\s+দাও|প্রকাশ\s+কর|পোস্ট\s+কর|শিডিউল\s+কর|কমিট\s+কর|পুশ\s+কর|ডিপ্লয়\s+কর|ডিপ্লয়\s+কর|স্ক্যান\s+কর|অডিট\s+কর|টেস্ট\s+কর|কনফিগার\s+কর|পরিবর্তন\s+কর|সেট\s+কর|ব্যাকআপ\s+নাও|এক্সপোর্ট\s+কর|ইমপোর্ট\s+কর|রিসার্চ\s+কর|সংগ্রহ\s+কর|গুছিয়ে\s+দাও|গুছিয়ে\s+দাও|ঠিক\s+কর|ডিজাইন\s+কর|তুলনা\s+কর|হিসাব\s+কর)"""
     )
@@ -26,6 +32,7 @@ object PersonalAgentRequestClassifier {
     fun classify(text: String): AgentRequestIntent {
         val clean = text.trim()
         if (clean.isBlank()) return AgentRequestIntent.CONVERSATION
+        if (requiresExternalResearch(clean)) return AgentRequestIntent.EXECUTION
         val englishCapabilityQuestion = clean.contains("?") &&
             Regex(
                 """(?iu)^\s*(?:what can you|what do you|how can i|are you able to|do you know how to|can you help me understand|can you explain|could you explain|what are your)\b"""

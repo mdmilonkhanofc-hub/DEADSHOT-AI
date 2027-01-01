@@ -11,6 +11,8 @@ class PersonalAgentIntelligenceTest {
         assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("hi"))
         assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("hello"))
         assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("কেমন আছো?"))
+        assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("What is the latest Android security update?"))
+        assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("আজকের খবর কী?"))
     }
 
     @Test fun ordinaryQuestionsStayInDirectConversation() {

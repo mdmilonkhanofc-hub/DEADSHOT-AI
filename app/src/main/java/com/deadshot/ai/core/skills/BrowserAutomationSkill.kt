@@ -3,6 +3,8 @@ package com.deadshot.ai.core.skills
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.browser.BrowserSessionReader
 import kotlinx.coroutines.CancellationException
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 /**
  * Read-only browser adapter. Page text is always returned as untrusted data;
@@ -34,6 +36,15 @@ class BrowserAutomationSkill(
                 }
                 browser.openAndInspect(url)
             }
+            "SEARCH_AND_INSPECT" -> {
+                val query = QUERY.find(task.instruction)?.groupValues?.get(1)?.trim()
+                    ?: throw IllegalArgumentException("BROWSER_QUERY is required for internal web research.")
+                require(query.length in 3..180 && query.none { it.isISOControl() }) {
+                    "Browser research query is invalid or too long."
+                }
+                val encoded = URLEncoder.encode(query, StandardCharsets.UTF_8.name())
+                browser.openAndInspect("https://html.duckduckgo.com/html/?q=$encoded")
+            }
             else -> browser.inspectCurrentPage()
         }
         Result.success(
@@ -51,5 +62,6 @@ class BrowserAutomationSkill(
         const val MAX_RESULT_CHARS = 12_500
         val ACTION = Regex("(?im)^BROWSER_ACTION:\\s*([A-Z_]{1,32})\\s*$")
         val URL = Regex("(?im)^BROWSER_URL:\\s*(https://[^\\s]{1,2048})\\s*$")
+        val QUERY = Regex("(?im)^BROWSER_QUERY:\\s*([^\\r\\n]{3,180})\\s*$")
     }
 }
