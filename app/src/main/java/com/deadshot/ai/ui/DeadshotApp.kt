@@ -1090,7 +1090,10 @@ class ChatViewModel(
         }
     }
 
-    fun send(text: String, attachmentUris: List<Uri> = emptyList()) {
+    /** Source-compatible entry point for existing text-only callers. */
+    fun send(text: String) = send(text, emptyList())
+
+    fun send(text: String, attachmentUris: List<Uri>) {
         val input = text.trim()
         if ((input.isBlank() && attachmentUris.isEmpty()) || busy.value) return
         if (!recoveryReady.value) {
