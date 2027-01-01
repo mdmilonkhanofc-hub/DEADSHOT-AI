@@ -1979,6 +1979,37 @@ class ProviderSettingsViewModel(
         }
     }
 
+    fun removeLocalModel() {
+        if (mutableState.value.localModelBusy) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                localModelBusy = true,
+                message = "Unloading Qwen and removing its private model files."
+            )
+            try {
+                runCatchingCancellable { localRuntime.removeQwen25() }
+                    .onSuccess {
+                        mutableState.value = mutableState.value.copy(
+                            message = "Qwen local model and its resumable download files were removed from private storage."
+                        )
+                        refreshLocalModel()
+                    }
+                    .onFailure { failure ->
+                        mutableState.value = mutableState.value.copy(
+                            message = "Local model removal did not complete: " +
+                                (failure.message ?: failure.javaClass.simpleName)
+                        )
+                        refreshLocalModel()
+                    }
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(message = "Local model removal cancelled.")
+                throw cancelled
+            } finally {
+                mutableState.value = mutableState.value.copy(localModelBusy = false)
+            }
+        }
+    }
+
 }
 
 @Composable
