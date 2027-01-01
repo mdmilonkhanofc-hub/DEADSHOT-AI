@@ -4,9 +4,11 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.deadshot.ai.core.data.ChatAttachmentStore
+import com.deadshot.ai.core.data.ChatRepository
 import com.deadshot.ai.core.data.ChatMessageEntity
 import com.deadshot.ai.core.data.DeadshotDatabase
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -135,6 +137,8 @@ class ChatAttachmentStoreInstrumentedTest {
             assertEquals(bytes.size.toLong(), attachment.sizeBytes)
             assertEquals(64, attachment.sha256.length)
             assertEquals(listOf(attachment.id), store.listForMessage(messageId).map { it.id })
+            val recentMessage = ChatRepository(database.messages()).observeRecent().first().single()
+            assertEquals(listOf(".._unsafe_name.txt"), recentMessage.attachments.map { it.displayName })
             assertEquals(
                 bytes.toList(),
                 store.open(attachment).use { it.readBytes().toList() }

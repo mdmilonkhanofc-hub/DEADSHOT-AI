@@ -55,6 +55,12 @@ data class TaskReceiptEntity(
     val createdAt: Long
 )
 
+data class ChatMessageWithAttachments(
+    @Embedded val message: ChatMessageEntity,
+    @Relation(parentColumn = "id", entityColumn = "messageId")
+    val attachments: List<ChatAttachmentEntity>
+)
+
 @Dao
 interface ChatMessageDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -62,6 +68,10 @@ interface ChatMessageDao {
 
     @Query("SELECT * FROM chat_messages ORDER BY createdAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<ChatMessageEntity>>
+
+    @Transaction
+    @Query("SELECT * FROM chat_messages ORDER BY createdAt DESC LIMIT :limit")
+    fun observeRecentWithAttachments(limit: Int): Flow<List<ChatMessageWithAttachments>>
 
     /** Full chronological conversation history for model context; no fixed row-count cap. */
     @Query("SELECT * FROM chat_messages WHERE conversationId = 'default' ORDER BY createdAt ASC")
@@ -162,7 +172,8 @@ data class ChatMessage(
     val role: String,
     val content: String,
     val createdAt: Long,
-    val source: String
+    val source: String,
+    val attachments: List<ChatAttachmentEntity> = emptyList()
 )
 
 object ConversationHistoryFormatter {
@@ -178,9 +189,17 @@ object ConversationHistoryFormatter {
 
 class ChatRepository(private val dao: ChatMessageDao) {
     fun observeRecent(limit: Int = 250): Flow<List<ChatMessage>> =
-        dao.observeRecent(limit).map { rows ->
-            rows.asReversed().map {
-                ChatMessage(it.id, it.role, it.content, it.createdAt, it.source)
+        dao.observeRecentWithAttachments(limit).map { rows ->
+            rows.asReversed().map { row ->
+                val message = row.message
+                ChatMessage(
+                    message.id,
+                    message.role,
+                    message.content,
+                    message.createdAt,
+                    message.source,
+                    row.attachments
+                )
             }
         }
 

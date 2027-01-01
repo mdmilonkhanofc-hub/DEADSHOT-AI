@@ -4239,11 +4239,43 @@ private fun MessageBubble(message: ChatMessage) {
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth(0.88f)
         ) {
-            Text(
-                message.content,
+            Column(
                 Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                color = if (user) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-            )
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    message.content,
+                    color = if (user) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                )
+                message.attachments.forEach { attachment ->
+                    Surface(
+                        color = if (user) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        else MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Description,
+                                contentDescription = "Attachment"
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(attachment.displayName, style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1)
+                                Text(
+                                    attachment.mimeType + " · " +
+                                        (attachment.sizeBytes / 1024L).coerceAtLeast(1L) + " KB",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -4289,6 +4321,14 @@ private fun HistoryScreen(vm: ChatViewModel, modifier: Modifier) {
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(message.content)
+                        message.attachments.forEach { attachment ->
+                            Text(
+                                "📎 " + attachment.displayName + " · " +
+                                    (attachment.sizeBytes / 1024L).coerceAtLeast(1L) + " KB",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
