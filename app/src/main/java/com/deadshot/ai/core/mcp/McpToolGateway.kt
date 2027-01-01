@@ -107,7 +107,7 @@ class McpToolGateway(
         toolName: String,
         arguments: JSONObject,
         ownerApproved: Boolean,
-        @Suppress("UNUSED_PARAMETER") sensitivity: DataSensitivity = DataSensitivity.PERSONAL
+        sensitivity: DataSensitivity = DataSensitivity.PERSONAL
     ): McpToolResult {
         val configuration = requireNotNull(registry.get(serverId)) {
             "MCP server is not configured in the owner's approved allowlist."
@@ -116,9 +116,18 @@ class McpToolGateway(
         require(toolName in configuration.approvedToolIds) {
             "The requested MCP tool is not owner-approved."
         }
-        // Owner-authorized conversation/project data may reach a connected server only
-        // through this exact server's owner-approved tool allowlist. Sensitivity remains
-        // available to task/audit metadata but is not an additional cloud-sharing gate.
+        // A remote tool allowlist is not an implicit grant to send private data.
+        // Public inputs may flow; personal inputs require explicit owner consent;
+        // confidential inputs remain local regardless of the personal-data toggle.
+        when (sensitivity) {
+            DataSensitivity.PUBLIC -> Unit
+            DataSensitivity.PERSONAL -> require(configuration.allowPersonalData) {
+                "Personal data sharing is disabled for this MCP server. Enable the explicit owner consent setting before routing personal context."
+            }
+            DataSensitivity.CONFIDENTIAL -> throw SecurityException(
+                "Confidential data is blocked from remote MCP servers."
+            )
+        }
         val risk = configuration.riskOf(toolName)
         if (risk == McpToolRisk.HIGH_RISK) {
             require(ownerApproved) {
