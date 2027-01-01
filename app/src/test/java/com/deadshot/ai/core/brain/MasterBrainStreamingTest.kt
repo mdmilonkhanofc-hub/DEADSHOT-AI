@@ -54,15 +54,57 @@ class MasterBrainStreamingTest {
             connectivity = { ConnectivityState.ONLINE_READY }
         )
         val chunks = mutableListOf<String>()
+        val request = ModelRequest("একটি সাধারণ প্রশ্ন", sensitivity = DataSensitivity.PUBLIC)
 
-        val result = brain.generateStream(
-            ModelRequest("একটি সাধারণ প্রশ্ন", sensitivity = DataSensitivity.PUBLIC)
-        ) { chunks.add(it) }
+        val result = brain.generateStream(request) { chunks.add(it) }
 
         assertTrue(result.isSuccess)
         assertEquals(listOf("বাংলা ", "উত্তর"), chunks)
         assertEquals("বাংলা উত্তর", result.getOrThrow().text)
         assertEquals("gemini-slot-01", result.getOrThrow().providerId)
+        assertEquals(request.correlationId, result.getOrThrow().correlationId)
+    }
+
+    @Test
+    fun generatePropagatesCorrelationAndPreservesUsageAndPendingApprovals() = runBlocking {
+        val pending = PendingSkillApproval(
+            id = "approval-1",
+            skillId = "youtube.publish",
+            skillName = "YouTube Publish",
+            instruction = "Publish the approved draft",
+            actionKind = com.deadshot.ai.core.domain.ActionKind.PUBLISH_CONTENT,
+            risk = com.deadshot.ai.core.domain.ActionRisk.SENSITIVE_EXTERNAL,
+            reason = "External publishing requires owner approval."
+        )
+        val provider = object : ModelProvider, GroupAwareModelProvider {
+            override val id = "gemini-slot-01"
+            override val family = ProviderFamily.GEMINI
+            override val supportsPersonalData = true
+            override val supportedGroups = BrainGroup.entries.toSet()
+            override val isLocal = false
+            override val isReady = true
+            override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
+                Result.success(
+                    ModelResponse(
+                        text = "Draft ready",
+                        providerId = id,
+                        pendingApprovals = listOf(pending),
+                        inputTokens = 19,
+                        outputTokens = 7
+                    )
+                )
+        }
+        val brain = MasterBrain(
+            modelRouter = ModelRouter(listOf(provider)),
+            connectivity = { ConnectivityState.ONLINE_READY }
+        )
+        val request = ModelRequest("Prepare a video draft")
+        val response = brain.generate(request).getOrThrow()
+
+        assertEquals(request.correlationId, response.correlationId)
+        assertEquals(19L, response.inputTokens)
+        assertEquals(7L, response.outputTokens)
+        assertEquals(listOf(pending), response.pendingApprovals)
     }
 
     @Test fun geminiRateLimitSkipsSiblingKeysButCanUseGroq() = runBlocking {
