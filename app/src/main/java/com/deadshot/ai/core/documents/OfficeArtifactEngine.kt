@@ -196,7 +196,16 @@ $paragraphs
             if (size > PPTX_SLIDE_TEXT_CHARS) {
                 var offset = 0
                 while (offset < paragraph.length) {
-                    val end = (offset + PPTX_SLIDE_TEXT_CHARS).coerceAtMost(paragraph.length)
+                    var end = (offset + PPTX_SLIDE_TEXT_CHARS).coerceAtMost(paragraph.length)
+                    // Do not split a UTF-16 surrogate pair across separate slide text nodes.
+                    if (
+                        end < paragraph.length &&
+                        end > offset &&
+                        Character.isHighSurrogate(paragraph[end - 1]) &&
+                        Character.isLowSurrogate(paragraph[end])
+                    ) {
+                        end--
+                    }
                     val part = paragraph.substring(offset, end)
                     if (current.isNotEmpty()) {
                         slideChunks += current.toList()
