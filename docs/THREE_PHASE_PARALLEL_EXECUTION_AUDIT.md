@@ -37,6 +37,7 @@
 - Room schema version 2 adds `chat_attachments`, message relation and a v1-to-v2 migration.
 - File-backed attachment store uses app-private storage, streamed import, cancellation checks, SHA-256 integrity and orphan reconciliation.
 - PDF extraction uses sequential page rendering and on-device OCR with heap-aware bitmap/output budgets.
+- The Office importer explicitly handles OOXML/CSV/TXT/Markdown only; the Chat attachment layer routes PDF to the dedicated on-device PDF extractor.
 - DOCX/XLSX extraction is routed through the Office import engine; PPTX slide XML extraction was added with numeric slide ordering, bounded text output, duplicate/path validation and staging cleanup.
 - The Office import path now receives coroutine cancellation state.
 - Gemini request source accepts multiple `ModelMedia` values and checks provider media capability and serialization memory budget.
