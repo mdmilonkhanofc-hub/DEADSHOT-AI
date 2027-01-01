@@ -12,6 +12,7 @@ import com.deadshot.ai.core.mcp.EncryptedMcpServerConfigurationStore
 import com.deadshot.ai.core.mcp.McpServerManager
 import com.deadshot.ai.core.mcp.McpServerRegistry
 import com.deadshot.ai.core.mcp.McpSecretProvider
+import com.deadshot.ai.core.mcp.McpAuditSink
 import com.deadshot.ai.core.mcp.McpToolGateway
 import com.deadshot.ai.core.security.ApiKeyVault
 import kotlinx.coroutines.runBlocking
@@ -64,7 +65,8 @@ class McpServerManagerInstrumentedTest {
         val registry = McpServerRegistry()
         val gateway = McpToolGateway(
             registry,
-            McpSecretProvider { null }
+            McpSecretProvider { null },
+            McpAuditSink { }
         )
         val manager = McpServerManager(registry, gateway, vault)
 
@@ -104,7 +106,7 @@ class McpServerManagerInstrumentedTest {
         )
         registry.approve(previousConfiguration)
         vault.put(credentialId, previousSecret)
-        val gateway = McpToolGateway(registry, McpSecretProvider { null })
+        val gateway = McpToolGateway(registry, McpSecretProvider { null }, McpAuditSink { })
         val manager = McpServerManager(registry, gateway, vault)
 
         try {
@@ -145,7 +147,8 @@ class McpServerManagerInstrumentedTest {
             registry,
             McpSecretProvider { requestedServer ->
                 if (requestedServer == serverId) vault.getForAdapter(credentialId) else null
-            }
+            },
+            McpAuditSink { }
         )
         val manager = McpServerManager(registry, gateway, vault)
 
