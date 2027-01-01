@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Iterable
 
 DESKTOP_RUNTIME_SUFFIXES = {
-    ".dll", ".dylib", ".exe", ".msi", ".bat", ".cmd", ".ps1"
+    ".dll", ".dylib", ".exe", ".msi", ".bat", ".cmd", ".ps1", ".app", ".framework", ".desktop"
 }
 SUPPORTED_ABIS = {"arm64-v8a", "x86_64"}
 
@@ -68,7 +68,11 @@ def validate_apk_entries(entries: Iterable[str], expected_abi: str) -> None:
         name for name in names
         if Path(name).suffix.lower() in DESKTOP_RUNTIME_SUFFIXES
     ]
-    desktop_path_markers = {"darwin", "macos", "macosx", "osx", "windows", "win32", "win64"}
+    desktop_path_markers = {
+        "darwin", "macos", "macosx", "osx", "windows", "win32", "win64",
+        "linux", "linux-x86", "linux-x86_64", "linux-aarch64", "linux-arm64",
+        "linux-amd64", "linux-x64"
+    }
     desktop_resource_paths = [
         name for name in names
         if desktop_path_markers.intersection(part.lower() for part in name.split("/"))
