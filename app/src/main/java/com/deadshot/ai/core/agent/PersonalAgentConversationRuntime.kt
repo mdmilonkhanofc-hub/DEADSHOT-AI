@@ -44,8 +44,19 @@ class PersonalAgentConversationRuntime(
 
     fun activate(agentId: String) {
         require(router.profile(agentId) != null) { "Unknown Personal Agent." }
+        val previous = mutableActiveAgentId.value
+        if (previous != null && previous != agentId) {
+            mutablePresenceStates.value = mutablePresenceStates.value + (previous to AgentPresenceState.IDLE)
+        }
         updatePresence(agentId, AgentPresenceState.ENTERING)
         mutableActiveAgentId.value = agentId
+    }
+
+    /** Materialize a named Agent without forcing an empty model turn. */
+    fun summon(agentId: String) {
+        require(router.profile(agentId) != null) { "Unknown Personal Agent." }
+        speech.stop()
+        activate(agentId)
     }
 
     fun setListening(agentId: String, listening: Boolean) {
