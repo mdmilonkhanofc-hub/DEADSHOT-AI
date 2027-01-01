@@ -92,6 +92,27 @@ object OfficeArtifactImportEngine {
             .ifBlank { "Imported document" }
 
         return when {
+            extension == "pptx" || mime == OfficeArtifactFormat.PPTX.mimeType ->
+                withStagedPptxSlides(input, cacheDirectory, storageReserveBytes, isCancelled) { slides ->
+                    val output = StringBuilder()
+                    slides.forEach { (slideNumber, slideFile) ->
+                        checkNotInterrupted(isCancelled)
+                        val remainingChars = (MAX_TEXT_BUFFER_CHARS - output.length).coerceAtLeast(0)
+                        val slideText = FileInputStream(slideFile).use { slideInput ->
+                            parseDocx(slideInput, isCancelled, remainingChars)
+                        }
+                        if (slideText.isNotBlank()) {
+                            val prefix = if (output.isEmpty()) "" else "\\n\\n"
+                            appendBounded(
+                                output,
+                                prefix + "SLIDE $slideNumber\\n" + slideText,
+                                MAX_TEXT_BUFFER_CHARS
+                            )
+                        }
+                    }
+                    require(output.isNotBlank()) { "The presentation contains no readable slide text." }
+                    ImportedOfficeDocument(title, output.toString(), OfficeArtifactFormat.PPTX)
+                }
             extension == "docx" || mime == OfficeArtifactFormat.DOCX.mimeType ->
                 withStagedPackage(input, cacheDirectory, storageReserveBytes, isCancelled) { parts ->
                     val documentXml = requireNotNull(parts["word/document.xml"]) {
@@ -147,6 +168,82 @@ object OfficeArtifactImportEngine {
             }
         }
     }
+
+    /**
+     * Stage only slide XML parts from a PPTX package. Slide files are processed in numeric
+     * order even when ZIP directory order differs. Every archive entry is still validated
+     * and consumed so duplicate/path-traversal entries cannot hide in ignored parts.
+     */
+    private fun <T> withStagedPptxSlides(
+        input: InputStream,
+        cacheDirectory: File,
+        storageReserveBytes: Long,
+        isCancelled: () -> Boolean,
+        block: (List<Pair<Int, File>>) -> T
+    ): T {
+        val tempDirectory = File(cacheDirectory, TEMP_DIRECTORY_PREFIX + UUID.randomUUID())
+        require(tempDirectory.mkdir()) { "Could not create a private presentation staging directory." }
+        return try {
+            val slides = sortedMapOf<Int, File>()
+            val seenEntries = HashSet<String>()
+            val buffer = ByteArray(BUFFER_BYTES)
+            var entryCount = 0
+
+            ZipInputStream(input.buffered(BUFFER_BYTES), Charsets.UTF_8).use { zip ->
+                while (true) {
+                    checkNotInterrupted(isCancelled)
+                    val entry = zip.nextEntry ?: break
+                    entryCount++
+                    require(entryCount <= MAX_ZIP_ENTRIES) {
+                        "The presentation archive contains too many ZIP entries."
+                    }
+                    val name = validateZipEntryName(entry.name)
+                    require(seenEntries.add(name)) {
+                        "The presentation archive contains a duplicate ZIP entry: $name"
+                    }
+
+                    val slideNumber = PPTX_SLIDE_ENTRY.matchEntire(name)
+                        ?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    val outputFile = if (slideNumber != null) {
+                        require(!slides.containsKey(slideNumber)) {
+                            "The presentation contains a duplicate slide number."
+                        }
+                        File(tempDirectory, "slide-$slideNumber.xml").also {
+                            slides[slideNumber] = it
+                        }
+                    } else null
+
+                    if (outputFile == null) {
+                        while (true) {
+                            checkNotInterrupted(isCancelled)
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                        }
+                    } else {
+                        FileOutputStream(outputFile, false).buffered(BUFFER_BYTES).use { output ->
+                            while (true) {
+                                checkNotInterrupted(isCancelled)
+                                val count = zip.read(buffer)
+                                if (count < 0) break
+                                require(tempDirectory.usableSpace > storageReserveBytes + count) {
+                                    "Not enough free storage to safely stage presentation slide XML."
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                            output.flush()
+                        }
+                    }
+                    zip.closeEntry()
+                }
+            }
+            require(slides.isNotEmpty()) { "The PPTX package contains no readable slide XML parts." }
+            block(slides.entries.map { it.key to it.value })
+        } finally {
+            tempDirectory.deleteRecursively()
+        }
+    }
+
+    private val PPTX_SLIDE_ENTRY = Regex("^ppt/slides/slide([1-9][0-9]{0,5})\\.xml$")
 
     private fun <T> withStagedPackage(
         input: InputStream,
@@ -245,7 +342,11 @@ object OfficeArtifactImportEngine {
         return name
     }
 
-    private fun parseDocx(input: InputStream, isCancelled: () -> Boolean): String {
+    private fun parseDocx(
+        input: InputStream,
+        isCancelled: () -> Boolean,
+        maximumChars: Int = MAX_TEXT_BUFFER_CHARS
+    ): String {
         val output = StringBuilder()
         val handler = object : DefaultHandler() {
             private var captureText = false
@@ -262,7 +363,7 @@ object OfficeArtifactImportEngine {
             override fun characters(ch: CharArray, start: Int, length: Int) {
                 checkSaxCancelled(isCancelled)
                 if (captureText && length > 0) {
-                    appendBounded(output, String(ch, start, length))
+                    appendBounded(output, String(ch, start, length), maximumChars)
                 }
             }
 
