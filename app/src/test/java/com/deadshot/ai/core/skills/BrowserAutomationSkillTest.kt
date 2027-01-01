@@ -67,7 +67,7 @@ class BrowserAutomationSkillTest {
     @Test fun searchQueryUsesInternalHttpsResearchEndpointAndReturnsUntrustedData() = runBlocking {
         val browser = FakeBrowserSession()
         val result = skill(browser).execute(
-            task("BROWSER_ACTION: SEARCH_AND_INSPECT\\nBROWSER_QUERY: latest Android security update")
+            task("BROWSER_ACTION: SEARCH_AND_INSPECT\nBROWSER_QUERY: latest Android security update")
         )
         assertTrue(result.isSuccess)
         assertEquals(
