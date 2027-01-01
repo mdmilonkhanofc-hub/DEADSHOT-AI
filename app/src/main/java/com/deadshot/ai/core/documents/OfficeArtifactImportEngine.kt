@@ -36,8 +36,8 @@ data class ImportedOfficeDocument(
  *
  * The editor still has a bounded text/row/cell model. Those are output/control-plane
  * limits, not an upload-byte ceiling. Formulas are imported as literal text and never
- * evaluated. PDF import remains unavailable until a real, licensed extraction engine
- * is registered.
+ * evaluated. This engine handles OOXML, CSV, TXT and Markdown; the Chat attachment
+ * pipeline routes PDF files to the separate on-device PdfAttachmentTextExtractor.
  */
 object OfficeArtifactImportEngine {
     const val MAX_ZIP_ENTRIES = 1_024
@@ -160,7 +160,7 @@ object OfficeArtifactImportEngine {
                 throw UnsupportedOperationException(
                     "PDF import requires a registered on-device OCR/text extraction engine. PDF export is supported; PDF import is not enabled on this build."
                 )
-            else -> throw IllegalArgumentException("Supported imports are DOCX, XLSX, CSV, TXT and Markdown.")
+            else -> throw IllegalArgumentException("Supported Office-engine imports are DOCX, XLSX, PPTX, CSV, TXT and Markdown. PDF uses the dedicated on-device attachment extractor.")
         }.also { imported ->
             require(imported.body.isNotBlank()) { "The imported document contains no readable text." }
             require(imported.body.length <= MAX_TEXT_BUFFER_CHARS) {
