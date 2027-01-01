@@ -379,6 +379,9 @@ class CreatorYouTubeApiClient(
                 }
                 if (status == 308) {
                     val confirmedOffset = parseYouTubeNextOffset(range, totalBytes)
+                    require(confirmedOffset in offset..(endInclusive + 1L)) {
+                        "YouTube confirmed an upload range outside the current contiguous chunk."
+                    }
                     if (confirmedOffset > offset) {
                         offset = confirmedOffset
                         attemptsAtOffset = 0
@@ -397,6 +400,9 @@ class CreatorYouTubeApiClient(
                             visibility,
                             null, null, null, null, null
                         )
+                    }
+                    require(reconciled.nextOffset in offset..(endInclusive + 1L)) {
+                        "YouTube status probe reported a range outside the current contiguous chunk."
                     }
                     if (reconciled.nextOffset > offset) {
                         offset = reconciled.nextOffset
@@ -426,6 +432,9 @@ class CreatorYouTubeApiClient(
                         id, metadata.title, metadata.description, visibility,
                         null, null, null, null, null
                     )
+                }
+                require(reconciled.nextOffset in offset..(endInclusive + 1L)) {
+                    "YouTube status probe reported a range outside the current contiguous chunk."
                 }
                 if (reconciled.nextOffset > offset) {
                     offset = reconciled.nextOffset
