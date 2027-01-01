@@ -182,56 +182,111 @@ internal class GeminiFilesApiClient(
         val digest = MessageDigest.getInstance("SHA-256")
         var offset = 0L
         var finalized: GeminiUploadedFileReference? = null
+
         while (offset < sizeBytes) {
             currentCoroutineContext().ensureActive()
             val chunkLength = minOf(UPLOAD_CHUNK_BYTES.toLong(), sizeBytes - offset).toInt()
             val isFinalChunk = offset + chunkLength == sizeBytes
-            val connection = (sessionUrl.openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = false
-                requestMethod = "POST"
-                connectTimeout = connectTimeoutMs
-                readTimeout = readTimeoutMs
-                doOutput = true
-                useCaches = false
-                setFixedLengthStreamingMode(chunkLength.toLong())
-                setRequestProperty("Content-Length", chunkLength.toString())
-                setRequestProperty("X-Goog-Upload-Offset", offset.toString())
-                setRequestProperty(
-                    "X-Goog-Upload-Command",
-                    if (isFinalChunk) "upload, finalize" else "upload"
-                )
-            }
-            try {
-                FileInputStream(source).use { input ->
-                    input.channel.position(offset)
-                    connection.outputStream.use { output ->
-                        val buffer = ByteArray(COPY_BUFFER_BYTES)
-                        var remaining = chunkLength
-                        while (remaining > 0) {
-                            currentCoroutineContext().ensureActive()
-                            val count = input.read(buffer, 0, minOf(buffer.size, remaining))
-                            if (count < 0) throw IOException("Private attachment ended before the declared upload size.")
-                            if (count == 0) continue
-                            digest.update(buffer, 0, count)
-                            output.write(buffer, 0, count)
-                            remaining -= count
+            var accepted = false
+
+            for (attempt in 0 until MAX_CHUNK_UPLOAD_ATTEMPTS) {
+                currentCoroutineContext().ensureActive()
+                var retryMissingStatus = false
+                var finalResponse: JSONObject? = null
+                val connection = (sessionUrl.openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    requestMethod = "POST"
+                    connectTimeout = connectTimeoutMs
+                    readTimeout = readTimeoutMs
+                    doOutput = true
+                    useCaches = false
+                    setFixedLengthStreamingMode(chunkLength.toLong())
+                    setRequestProperty("Content-Length", chunkLength.toString())
+                    setRequestProperty("X-Goog-Upload-Offset", offset.toString())
+                    setRequestProperty(
+                        "X-Goog-Upload-Command",
+                        if (isFinalChunk) "upload, finalize" else "upload"
+                    )
+                }
+
+                try {
+                    FileInputStream(source).use { input ->
+                        input.channel.position(offset)
+                        connection.outputStream.use { output ->
+                            val buffer = ByteArray(COPY_BUFFER_BYTES)
+                            var remaining = chunkLength
+                            while (remaining > 0) {
+                                currentCoroutineContext().ensureActive()
+                                val count = input.read(buffer, 0, minOf(buffer.size, remaining))
+                                if (count < 0) {
+                                    throw IOException("Private attachment ended before the declared upload size.")
+                                }
+                                if (count == 0) continue
+                                output.write(buffer, 0, count)
+                                remaining -= count
+                            }
+                            output.flush()
                         }
-                        output.flush()
                     }
+
+                    val httpStatus = connection.responseCode
+                    val uploadStatus = connection.getHeaderField("X-Goog-Upload-Status").orEmpty()
+                    if (uploadStatus.isBlank()) {
+                        // Match the official Google GenAI client behaviour: transient upload
+                        // responses without an upload-status header are retried at the same
+                        // offset, with bounded exponential backoff.
+                        if (attempt == MAX_CHUNK_UPLOAD_ATTEMPTS - 1) {
+                            throw httpFailure(
+                                connection,
+                                httpStatus,
+                                "Gemini did not confirm the resumable upload chunk."
+                            )
+                        }
+                        retryMissingStatus = true
+                    } else {
+                        if (httpStatus !in 200..299) {
+                            throw httpFailure(
+                                connection,
+                                httpStatus,
+                                "Gemini rejected a resumable file-upload chunk."
+                            )
+                        }
+                        val expectedStatus = if (isFinalChunk) "final" else "active"
+                        require(uploadStatus.equals(expectedStatus, ignoreCase = true)) {
+                            "Gemini returned upload status '$uploadStatus'; expected '$expectedStatus'."
+                        }
+                        if (isFinalChunk) {
+                            finalResponse = JSONObject(
+                                readBounded(connection.inputStream, MAX_RESPONSE_BYTES)
+                            )
+                        }
+                        accepted = true
+                    }
+                } finally {
+                    connection.disconnect()
                 }
-                val status = connection.responseCode
-                if (status !in 200..299) {
-                    throw httpFailure(connection, status, "Gemini rejected a resumable file-upload chunk.")
+
+                if (retryMissingStatus) {
+                    delay(INITIAL_CHUNK_RETRY_DELAY_MS * (1L shl attempt))
+                    continue
                 }
-                offset += chunkLength
-                if (isFinalChunk) {
-                    val response = JSONObject(readBounded(connection.inputStream, MAX_RESPONSE_BYTES))
-                    val file = response.optJSONObject("file")
-                        ?: throw IOException("Gemini Files API finalization response did not contain a file.")
-                    finalized = parseUploadedFile(file)
+
+                if (accepted) {
+                    // Hash a chunk only after the service confirms its offset. A retry must
+                    // never hash the same bytes twice or corrupt the final SHA-256 digest.
+                    updateDigestRange(source, offset, chunkLength, digest)
+                    offset += chunkLength
+                    if (isFinalChunk) {
+                        val file = finalResponse?.optJSONObject("file")
+                            ?: throw IOException("Gemini Files API finalization response did not contain a file.")
+                        finalized = parseUploadedFile(file)
+                    }
+                    break
                 }
-            } finally {
-                connection.disconnect()
+            }
+
+            if (!accepted) {
+                throw IOException("Gemini did not accept the media upload chunk.")
             }
         }
 
@@ -244,6 +299,27 @@ internal class GeminiFilesApiClient(
             sha256 = actualHash,
             sourceLengthMatches = source.isFile && source.length() == sizeBytes
         )
+    }
+
+    private suspend fun updateDigestRange(
+        source: File,
+        offset: Long,
+        length: Int,
+        digest: MessageDigest
+    ) {
+        FileInputStream(source).use { input ->
+            input.channel.position(offset)
+            val buffer = ByteArray(COPY_BUFFER_BYTES)
+            var remaining = length
+            while (remaining > 0) {
+                currentCoroutineContext().ensureActive()
+                val count = input.read(buffer, 0, minOf(buffer.size, remaining))
+                if (count < 0) throw IOException("Private attachment changed while verifying uploaded bytes.")
+                if (count == 0) continue
+                digest.update(buffer, 0, count)
+                remaining -= count
+            }
+        }
     }
 
     private suspend fun awaitActive(
@@ -359,8 +435,10 @@ internal class GeminiFilesApiClient(
     private companion object {
         const val UPLOAD_BASE_URL = "https://generativelanguage.googleapis.com/upload/v1beta/files"
         const val FILES_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-        const val UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024
+        const val UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024
         const val COPY_BUFFER_BYTES = 64 * 1024
+        const val MAX_CHUNK_UPLOAD_ATTEMPTS = 3
+        const val INITIAL_CHUNK_RETRY_DELAY_MS = 1_000L
         const val MAX_RESPONSE_BYTES = 128 * 1024
         const val MAX_ERROR_BYTES = 16 * 1024
         const val MAX_DISPLAY_NAME_CHARS = 180
