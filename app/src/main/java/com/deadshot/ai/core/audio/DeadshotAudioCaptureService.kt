@@ -91,6 +91,7 @@ class DeadshotAudioCaptureService : Service() {
         synchronized(this) {
             if (running.get() || startupJob?.isActive == true) return
             startupJob = serviceScope.launch {
+                val startupContext = currentCoroutineContext()
                 var preparedSession: Closeable? = null
                 try {
                     val factory = AudioIntelligenceServiceBridge.factory
@@ -99,8 +100,9 @@ class DeadshotAudioCaptureService : Service() {
                         ?: throw IllegalStateException(
                             "Verified Wake Word and Whisper model packs are required before microphone capture can start."
                         )
+                    startupContext.ensureActive()
                     synchronized(this@DeadshotAudioCaptureService) {
-                        currentCoroutineContext().ensureActive()
+                        startupContext.ensureActive()
                         if (ownerStopRequested.get()) {
                             throw CancellationException("Listening stopped before the microphone session was committed.")
                         }
