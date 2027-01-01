@@ -5261,23 +5261,27 @@ private fun SettingsScreen(
                         enabled = !state.localModelBusy,
                         onClick = { vm.refreshLocalModel() }
                     ) { Text("Refresh device resources") }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(
-                            enabled = !state.localModelBusy && !state.localModelLoaded,
-                            onClick = { vm.downloadLocalModel() }
-                        ) { Text(if (state.localModelInstalled) "Re-verify / download" else "Download Qwen text model") }
-                        Button(
-                            enabled = !state.localModelBusy && state.localModelInstalled && !state.localModelLoaded,
-                            onClick = { vm.loadLocalModel() }
-                        ) { Text("Load") }
-                        OutlinedButton(
-                            enabled = !state.localModelBusy && state.localModelLoaded,
-                            onClick = { vm.unloadLocalModel() }
-                        ) { Text("Unload") }
-                        OutlinedButton(
-                            enabled = !state.localModelBusy && state.localModelInstalled && !state.localModelLoaded,
-                            onClick = { confirmLocalModelRemoval = true }
-                        ) { Text("Remove") }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Button(
+                                enabled = !state.localModelBusy && !state.localModelLoaded,
+                                onClick = { vm.downloadLocalModel() }
+                            ) { Text(if (state.localModelInstalled) "Re-verify / download" else "Download Qwen text model") }
+                            Button(
+                                enabled = !state.localModelBusy && state.localModelInstalled && !state.localModelLoaded,
+                                onClick = { vm.loadLocalModel() }
+                            ) { Text("Load") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(
+                                enabled = !state.localModelBusy && state.localModelLoaded,
+                                onClick = { vm.unloadLocalModel() }
+                            ) { Text("Unload") }
+                            OutlinedButton(
+                                enabled = !state.localModelBusy && state.localModelInstalled && !state.localModelLoaded,
+                                onClick = { confirmLocalModelRemoval = true }
+                            ) { Text("Remove") }
+                        }
                     }
                 }
             }
