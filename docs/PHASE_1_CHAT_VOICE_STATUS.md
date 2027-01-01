@@ -10,14 +10,17 @@
 - Explicit SSE error events and terminal interaction states map to typed provider failure categories.
 - Text deltas, completion, malformed events, duplicate completion, post-completion data and response-buffer budget are covered by source-level regression tests.
 - Existing MasterBrain streaming tests cover incremental chunks, provider failover, quota-family blocking, invalid credentials and stopping failover after partial output.
+- An atomic Chat admission gate prevents rapid duplicate sends while a lazy coroutine is being scheduled.
+- The same admission gate serializes Chat send with workflow approval/rejection/recovery actions and releases on Job completion, including cancellation before a lazy Job starts.
+- A Retry control is present for failed text-only requests. Attachment retry is deliberately not advertised until persisted-file resend and ambiguous side-effect handling are verified.
 
 ## Persistence implementation present
 
-- The database source is now schema version 2, with `chat_attachments` metadata and `MIGRATION_1_2`.
+- The database source is schema version 2, with `chat_attachments` metadata and `MIGRATION_1_2`.
 - AppContainer registers the migration.
 - An API-30 instrumentation test constructs a schema-v1 database, inserts legacy chat history, migrates it, and checks that the message remains readable and attachment metadata can be inserted.
-- This means the earlier statement that the database remains version 1 and migration is deferred is stale and has been corrected.
-- These tests have not yet been executed on the current branch head. Migration correctness is not accepted until the instrumentation test passes.
+- Chat repository instrumentation coverage now includes user/assistant persistence, chronological history, the UI's recent-message window versus complete model history, and a database close/reopen persistence round trip.
+- These tests have not yet been executed on the current branch head. Migration correctness is not accepted until the instrumentation tests pass.
 
 ## Voice lifecycle implementation present
 
@@ -31,10 +34,10 @@
 
 ## Verification still required
 
-1. Kotlin/Gradle compilation and all JVM unit tests.
+1. Kotlin/Gradle compilation and all JVM unit tests, including the new admission-gate tests.
 2. API 30 instrumentation, including Chat repository, attachment storage and schema-v1 migration tests.
 3. Exact-head GitHub Actions success: APK assembly, lint, unit tests, emulator instrumentation, SBOM and APK validation.
-4. Physical Android 11 device verification: text send/stop/retry, real provider failure/timeout, streaming UI, database failure recovery and restored history.
+4. Physical Android 11 device verification: text send/stop/retry, real provider failure/timeout, streamed UI state, database failure recovery and restored history.
 5. Physical voice round-trip: microphone permission/service lifecycle, wake-word, Whisper transcription, Chat dispatch, TTS completion/interruption, process death and permission revocation.
 6. Redacted device logs and test evidence tied to the exact tested commit.
 
@@ -42,4 +45,4 @@ The workflow file supports push events on `upgrade/**` and `workflow_dispatch`. 
 
 ## Acceptance decision
 
-**Phase 1 remains BLOCKED.** Source changes, added tests and the presence of a Room migration are not proof that tests pass. The migration implementation exists in the current source tree, but Phase 1 acceptance still requires exact-head CI and physical Android 11 text/voice evidence. Phase 2 and Phase 3 implementation work may proceed in parallel where it does not invalidate Phase 1 contracts; Phase 2 must retain migration and backward-compatibility tests.
+**Phase 1 remains BLOCKED.** Source changes and added tests are not proof that tests pass. The Room migration implementation exists in the current source tree, but Phase 1 acceptance still requires exact-head CI and physical Android 11 text/voice evidence. Phase 2 and Phase 3 implementation work continues in parallel; the attachment schema and migration retain backward-compatibility tests.
