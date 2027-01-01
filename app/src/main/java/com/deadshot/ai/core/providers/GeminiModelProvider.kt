@@ -48,9 +48,9 @@ internal fun readBoundedSseLine(
     while (true) {
         val next = reader.read()
         if (next < 0) {
-            return if (line.isEmpty()) null else line.toString().removeSuffix("\\r")
+            return if (line.isEmpty()) null else line.toString().removeSuffix("\r")
         }
-        if (next == '\\n'.code) return line.toString().removeSuffix("\\r")
+        if (next == '\n'.code) return line.toString().removeSuffix("\\r")
         if (line.length >= maximumChars) {
             throw ProviderRequestException(
                 ProviderFailureType.INVALID_RESPONSE,
