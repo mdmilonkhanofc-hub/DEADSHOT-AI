@@ -54,6 +54,30 @@ class MasterBrainIndependentReviewTest {
         assertNull(result.reviewFailureReason)
     }
 
+    @Test fun independentReviewRejectsAudioAndVideoAttachments() = kotlinx.coroutines.runBlocking {
+        val primary = FakeGemini(
+            "gemini-slot-02",
+            ProviderPurpose.PRIMARY,
+            "Primary answer"
+        )
+        val brain = MasterBrain(
+            modelRouter = ModelRouter(listOf(primary)),
+            connectivity = { ConnectivityState.ONLINE_READY }
+        )
+
+        listOf("audio/wav", "video/mp4", "application/pdf").forEach { mime ->
+            val result = brain.generateWithIndependentReview(
+                ModelRequest(
+                    prompt = "Review this media",
+                    sensitivity = DataSensitivity.PUBLIC,
+                    media = listOf(ModelMedia(mime, byteArrayOf(1)))
+                )
+            )
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("text-only"))
+        }
+    }
+
     @Test fun missingReviewerPreservesPrimaryAnswerAndReportsReviewFailure() = kotlinx.coroutines.runBlocking {
         val primary = FakeGemini(
             "gemini-slot-02",
