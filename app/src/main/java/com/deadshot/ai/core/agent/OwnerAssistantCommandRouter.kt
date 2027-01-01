@@ -5,6 +5,7 @@ import java.util.Locale
 
 sealed interface OwnerAssistantCommand {
     data object ListAgents : OwnerAssistantCommand
+    data object DismissActiveAgent : OwnerAssistantCommand
     data class ConveneBoard(val requestedMode: AgentBoardroomMode?, val topic: String) : OwnerAssistantCommand
     data class TalkToAgent(val agentId: String, val message: String) : OwnerAssistantCommand
 }
@@ -24,7 +25,10 @@ object OwnerAssistantCommandParser {
         """(?iu)(?:আমার\s+)?(?:কোন\s+কোন|সব)\s+(?:এজেন্ট|এজেন্টদের|বোর্ড\s*মেম্বার|বোর্ড\s*সদস্য|board\s*members?)(?:\s*(?:আছে|নাম|তালিকা|লিস্ট))?|(?:আমার\s+)?(?:এজেন্ট|এজেন্টদের|বোর্ড\s*মেম্বারদের|বোর্ড\s*সদস্যদের?|board\s*members?)\s+(?:নাম|তালিকা|লিস্ট)\s+(?:বলো|দেখাও|দাও)"""
     )
     private val boardPhrase = Regex(
-        """(?iu)\bboard\s*(?:room\s*)?meeting\b|\bboardroom\b|বোর্ড\s*মিটিং|বোর্ডরুম"""
+        """(?iu)\b(?:(?:full|mixed|normal|dark)\s+)?board\s*(?:room\s*)?(?:meeting)?\b|\bboardroom\b|বোর্ড\s*মিটিং|বোর্ডরুম"""
+    )
+    private val dismissAgentPhrase = Regex(
+        """(?iu)^\s*(?:dismiss|release|send\s+away)\s+(?:(?:the|my)\s+)?(?:(?:active|current|summoned)\s+)?agent\s*[.!?।]*$|^\s*(?:এজেন্টকে\s+বিদায়\s+দাও|এজেন্ট\s+বিদায়\s+করো|ডাকা\s+এজেন্টকে\s+সরাও)\s*[.!?।]*$"""
     )
     private val boardAction = Regex(
         """(?iu)\b(?:call|start|convene|summon|hold|open|launch)\b|ডাকো|ডেকে\s+নাও|শুরু\s+করো|আহ্বান\s+করো|বসাও|খোলো|খুলে\s+দাও|চালু\s+করো"""
@@ -48,6 +52,7 @@ object OwnerAssistantCommandParser {
     fun parse(input: String, profiles: List<PersonalAgentProfile>): OwnerAssistantCommand? {
         val clean = input.trim()
         if (clean.isBlank()) return null
+        if (dismissAgentPhrase.matches(clean)) return OwnerAssistantCommand.DismissActiveAgent
         if (englishRoster.containsMatchIn(clean) || bengaliRoster.containsMatchIn(clean)) {
             return OwnerAssistantCommand.ListAgents
         }
@@ -55,12 +60,17 @@ object OwnerAssistantCommandParser {
             (boardAction.containsMatchIn(clean) ||
                 clean.equals("board meeting", ignoreCase = true) ||
                 clean.equals("boardroom", ignoreCase = true) ||
+                clean.equals("full board meeting", ignoreCase = true) ||
+                clean.equals("mixed board meeting", ignoreCase = true) ||
+                clean.equals("full board", ignoreCase = true) ||
                 clean.equals("বোর্ড মিটিং", ignoreCase = true))
         ) {
             val mode = when {
                 normalMode.containsMatchIn(clean) -> AgentBoardroomMode.NORMAL_ONLY
                 darkMode.containsMatchIn(clean) -> AgentBoardroomMode.DARK_ONLY
-                mixedMode.containsMatchIn(clean) -> AgentBoardroomMode.MIXED
+                mixedMode.containsMatchIn(clean) ||
+                    Regex("""(?iu)full|complete|সবাই""").containsMatchIn(clean) ->
+                    AgentBoardroomMode.MIXED
                 else -> null
             }
             val topic = clean
@@ -69,7 +79,7 @@ object OwnerAssistantCommandParser {
                 .replace(normalMode, " ")
                 .replace(darkMode, " ")
                 .replace(mixedMode, " ")
-                .replace(Regex("""(?iu)\b(?:please|kindly|the|now|my|about|on|regarding|for|topic)\b"""), " ")
+                .replace(Regex("""(?iu)\b(?:full|complete|entire|all|please|kindly|the|now|my|about|on|regarding|for|topic)\b"""), " ")
                 .replace(Regex("""(?u)(?:দয়া\s+করে|দয়া\s+করে|এখন|নিয়ে|নিয়ে|বিষয়ে|বিষয়ে|টপিক)"""), " ")
                 .replace(Regex("""\s+"""), " ")
                 .trim(' ', ',', ':', ';', '-', '—', '.', '!', '?', '।')
@@ -113,8 +123,30 @@ class OwnerAssistantCommandRouter(
     private val directory: PersonalAgentCatalog.Directory,
     private val conversations: PersonalAgentConversationRuntime,
     private val boardroom: PersonalAgentBoardroomRuntime,
-    private val activeMode: () -> AssistantCharacterMode
+    @Suppress("UNUSED_PARAMETER") private val activeMode: () -> AssistantCharacterMode
 ) {
+    val activeAgentId get() = conversations.activeAgentId
+    val presenceStates get() = conversations.presenceStates
+    val boardroomState get() = boardroom.state
+
+    fun profile(agentId: String): PersonalAgentProfile? = directory.findAgent(agentId)
+    fun allProfiles(): List<PersonalAgentProfile> = directory.allAgents()
+
+    suspend fun dismissActiveAgent(): String? {
+        val id = conversations.activeAgentId.value ?: return null
+        val name = directory.findAgent(id)?.displayName ?: id
+        conversations.beginDismiss()
+        kotlinx.coroutines.delay(360L)
+        conversations.dismiss()
+        return name
+    }
+
+    fun hideBoardroomPanel() = boardroom.hideCompletedSession()
+    fun stopBoardroom() = boardroom.stop()
+
+    suspend fun summonAgent(agentId: String, speakReply: Boolean = false): OwnerAssistantCommandReply? =
+        handle(agentId, speakBoardTurns = false, speakAgentReplies = speakReply)
+
     suspend fun handle(
         input: String,
         speakBoardTurns: Boolean,
@@ -125,6 +157,14 @@ class OwnerAssistantCommandRouter(
             null -> null
             OwnerAssistantCommand.ListAgents ->
                 OwnerAssistantCommandReply(renderRoster(profiles), "agent-roster")
+            OwnerAssistantCommand.DismissActiveAgent -> {
+                val dismissed = dismissActiveAgent()
+                OwnerAssistantCommandReply(
+                    dismissed?.let { "$it-কে বিদায় জানানো হয়েছে।" }
+                        ?: "এখন কোনো Agent summoned অবস্থায় নেই।",
+                    "agent-dismissed"
+                )
+            }
             is OwnerAssistantCommand.ConveneBoard ->
                 OwnerAssistantCommandReply(conveneBoard(command, speakBoardTurns), "agent-boardroom-summary")
             is OwnerAssistantCommand.TalkToAgent -> talkToAgent(command, speakAgentReplies)
@@ -155,10 +195,10 @@ class OwnerAssistantCommandRouter(
         command: OwnerAssistantCommand.ConveneBoard,
         speakBoardTurns: Boolean
     ): String {
-        val mode = command.requestedMode ?: when (activeMode()) {
-            AssistantCharacterMode.NORMAL -> AgentBoardroomMode.NORMAL_ONLY
-            AssistantCharacterMode.DARK -> AgentBoardroomMode.DARK_ONLY
-        }
+        // An unqualified Board Meeting means the complete six-seat Mixed Board.
+        val mode = command.requestedMode ?: AgentBoardroomMode.MIXED
+        conversations.dismiss()
+        boardroom.hideCompletedSession()
         val requiredAgentMode = when (mode) {
             AgentBoardroomMode.NORMAL_ONLY -> PersonalAgentMode.NORMAL
             AgentBoardroomMode.DARK_ONLY -> PersonalAgentMode.DARK
@@ -173,7 +213,7 @@ class OwnerAssistantCommandRouter(
             topic = command.topic,
             participantIds = participantIds,
             mode = mode,
-            rounds = 1,
+            rounds = 2,
             speakTurns = speakBoardTurns
         )
         val teamName = when (mode) {
@@ -206,11 +246,14 @@ class OwnerAssistantCommandRouter(
         val profile = directory.findAgent(command.agentId)
             ?: return OwnerAssistantCommandReply("এই Agent এখন registered বা active নেই।", "agent-not-found")
         if (command.message.isBlank()) {
+            boardroom.hideCompletedSession()
+            conversations.summon(profile.id)
             return OwnerAssistantCommandReply(
-                profile.displayName + " প্রস্তুত। কী কাজ বা প্রশ্ন দেবেন?",
+                profile.displayName + " উপস্থিত। কী আলোচনা বা কাজ দেবেন?",
                 "agent-ready"
             )
         }
+        boardroom.hideCompletedSession()
         return try {
             val response = conversations.send(
                 agentId = profile.id,
