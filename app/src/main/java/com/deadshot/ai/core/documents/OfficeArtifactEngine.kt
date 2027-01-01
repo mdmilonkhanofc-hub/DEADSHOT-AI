@@ -15,7 +15,8 @@ import java.util.zip.ZipOutputStream
 enum class OfficeArtifactFormat(val extension: String, val mimeType: String) {
     PDF("pdf", "application/pdf"),
     DOCX("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-    XLSX("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    XLSX("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    PPTX("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation")
 }
 
 object OfficeArtifactEngine {
