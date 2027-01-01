@@ -97,14 +97,14 @@ class DeadshotAudioCaptureService : Service() {
                         return@launch
                     }
                 } catch (cancelled: CancellationException) {
-                    preparedSession?.close()
+                    runCatching { preparedSession?.close() }
                     if (!running.get()) {
                         releaseCpuWakeLock()
                         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
                     }
                     throw cancelled
                 } catch (error: Exception) {
-                    preparedSession?.close()
+                    runCatching { preparedSession?.close() }
                     failService(
                         "Voice readiness/startup failed: ${error.message ?: error.javaClass.simpleName}"
                     )
@@ -120,7 +120,7 @@ class DeadshotAudioCaptureService : Service() {
     private fun failService(message: String) {
         running.set(false)
         AudioCaptureController.markActive(false)
-        intelligenceSession?.close()
+        runCatching { intelligenceSession?.close() }
         intelligenceSession = null
         releaseCpuWakeLock()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
@@ -291,7 +291,7 @@ class DeadshotAudioCaptureService : Service() {
         ownerStopRequested.set(true)
         startupJob?.cancel(CancellationException("Audio service destroyed."))
         stopCapture()
-        intelligenceSession?.close()
+        runCatching { intelligenceSession?.close() }
         intelligenceSession = null
         serviceScope.cancel()
         super.onDestroy()
