@@ -1,6 +1,10 @@
 package com.deadshot.ai.core.workflow
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -54,6 +58,32 @@ internal fun validateYouTubeUploadSessionUrl(raw: String): URL {
     ) { "YouTube returned an invalid resumable upload session URL." }
     return url
 }
+
+internal fun youtubeContentRange(startInclusive: Long, endInclusive: Long, totalBytes: Long): String {
+    require(totalBytes > 0L)
+    require(startInclusive >= 0L && endInclusive >= startInclusive && endInclusive < totalBytes)
+    return "bytes $startInclusive-$endInclusive/$totalBytes"
+}
+
+/** Returns the next byte offset confirmed by YouTube's cumulative Range response. */
+internal fun parseYouTubeNextOffset(rangeHeader: String?, totalBytes: Long): Long {
+    require(totalBytes > 0L)
+    if (rangeHeader.isNullOrBlank()) return 0L
+    val match = Regex("^bytes=0-(\\d+)$", RegexOption.IGNORE_CASE).matchEntire(rangeHeader.trim())
+        ?: throw IOException("YouTube returned an invalid resumable upload Range header.")
+    val lastAccepted = match.groupValues[1].toLongOrNull()
+        ?: throw IOException("YouTube returned an invalid upload byte offset.")
+    require(lastAccepted < totalBytes) {
+        "YouTube upload Range exceeds the declared file size."
+    }
+    return lastAccepted + 1L
+}
+
+internal fun isYouTubeResumableChunkSizeValid(sizeBytes: Long, isFinalChunk: Boolean): Boolean =
+    sizeBytes > 0L && (isFinalChunk || sizeBytes % YOUTUBE_UPLOAD_GRANULARITY_BYTES == 0L)
+
+private const val YOUTUBE_UPLOAD_GRANULARITY_BYTES = 256L * 1024L
+private const val YOUTUBE_UPLOAD_CHUNK_BYTES = 8L * 1024L * 1024L
 
 /** Real YouTube Data API v3 and Analytics API v2 adapter. Requires an injected, authorized OAuth session. */
 class CreatorYouTubeApiClient(
@@ -247,18 +277,210 @@ class CreatorYouTubeApiClient(
             check(init.responseCode in 200..299) { apiError(init) }
             init.getHeaderField("Location") ?: error("YouTube did not return a resumable upload URL.")
         } finally { init.disconnect() }
-        val upload = validateYouTubeUploadSessionUrl(location).openConnection() as HttpURLConnection
-        upload.requestMethod = "PUT"; upload.doOutput = true; upload.instanceFollowRedirects = false; upload.connectTimeout = 15000; upload.readTimeout = 120000
-        upload.setRequestProperty("Authorization", "Bearer $t"); upload.setRequestProperty("Content-Type", "video/mp4")
-        upload.setFixedLengthStreamingMode(file.length())
-        try {
-            file.inputStream().use { input -> upload.outputStream.use { output -> input.copyTo(output, 256 * 1024) } }
-            check(upload.responseCode in 200..299) { apiError(upload) }
-            val result = JSONObject(upload.inputStream.bufferedReader().use { it.readText() })
-            val id = result.optString("id"); check(id.isNotBlank()) { "YouTube returned no video ID." }
-            CreatorYouTubeVideoSummary(id, metadata.title, metadata.description, visibility, null, null, null, null, null)
-        } finally { upload.disconnect() }
+        val sessionUrl = validateYouTubeUploadSessionUrl(location)
+        uploadVideoResumable(
+            file = file,
+            sessionUrl = sessionUrl,
+            initialToken = t,
+            metadata = metadata,
+            visibility = visibility
+        )
     }
+
+    /**
+     * Uploads on an 8 MiB chunk boundary and trusts only YouTube's confirmed Range.
+     * If a request is interrupted or returns a transient status, query the session with
+     * Content-Range: bytes */total before deciding what bytes may be sent again.
+     *
+     * Session URIs live only for this call. The encrypted publish-job journal deliberately
+     * remains UPLOAD_PENDING after process death; no automatic cross-process resume is claimed.
+     */
+    private suspend fun uploadVideoResumable(
+        file: File,
+        sessionUrl: URL,
+        initialToken: String,
+        metadata: CreatorYouTubeMetadata,
+        visibility: CreatorYouTubeVisibility
+    ): CreatorYouTubeVideoSummary {
+        val totalBytes = file.length()
+        require(totalBytes > 0L)
+        var offset = 0L
+        var token = initialToken
+        var attemptsAtOffset = 0
+
+        while (offset < totalBytes) {
+            currentCoroutineContext().ensureActive()
+            val remaining = totalBytes - offset
+            val chunkLength = minOf(YOUTUBE_UPLOAD_CHUNK_BYTES, remaining).toInt()
+            val finalChunk = offset + chunkLength == totalBytes
+            require(isYouTubeResumableChunkSizeValid(chunkLength.toLong(), finalChunk)) {
+                "YouTube upload chunk does not meet the provider's 256 KiB alignment requirement."
+            }
+            val endInclusive = offset + chunkLength - 1L
+
+            try {
+                token = session.accessToken()?.takeIf { it.isNotBlank() }
+                    ?: token
+                val upload = (sessionUrl.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "PUT"
+                    doOutput = true
+                    instanceFollowRedirects = false
+                    connectTimeout = 15_000
+                    readTimeout = 120_000
+                    setFixedLengthStreamingMode(chunkLength)
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "video/mp4")
+                    setRequestProperty(
+                        "Content-Range",
+                        youtubeContentRange(offset, endInclusive, totalBytes)
+                    )
+                }
+
+                val status: Int
+                val range: String?
+                val responseBody: String?
+                try {
+                    FileInputStream(file).use { input ->
+                        input.channel.position(offset)
+                        upload.outputStream.use { output ->
+                            val buffer = ByteArray(YOUTUBE_UPLOAD_COPY_BUFFER_BYTES)
+                            var remainingInChunk = chunkLength
+                            while (remainingInChunk > 0) {
+                                currentCoroutineContext().ensureActive()
+                                val count = input.read(buffer, 0, minOf(buffer.size, remainingInChunk))
+                                if (count < 0) {
+                                    throw IOException("Private MP4 ended before the declared upload size.")
+                                }
+                                if (count == 0) continue
+                                output.write(buffer, 0, count)
+                                remainingInChunk -= count
+                            }
+                            output.flush()
+                        }
+                    }
+                    status = upload.responseCode
+                    range = upload.getHeaderField("Range")
+                    responseBody = if (status in 200..299) {
+                        upload.inputStream.bufferedReader().use { it.readText() }
+                    } else null
+                } finally {
+                    upload.disconnect()
+                }
+
+                if (status in 200..299) {
+                    val result = JSONObject(requireNotNull(responseBody))
+                    val id = result.optString("id")
+                    check(id.isNotBlank()) { "YouTube returned no video ID after the final upload chunk." }
+                    return CreatorYouTubeVideoSummary(
+                        id, metadata.title, metadata.description, visibility,
+                        null, null, null, null, null
+                    )
+                }
+                if (status == 308) {
+                    val confirmedOffset = parseYouTubeNextOffset(range, totalBytes)
+                    if (confirmedOffset > offset) {
+                        offset = confirmedOffset
+                        attemptsAtOffset = 0
+                        continue
+                    }
+                    attemptsAtOffset++
+                } else if (status in setOf(408, 429, 500, 502, 503, 504)) {
+                    // Probe the session because the server may have received some or all of
+                    // the request even though the client did not receive a usable response.
+                    val reconciled = queryYouTubeUploadStatus(sessionUrl, token, totalBytes)
+                    if (reconciled.completedVideo != null) {
+                        return CreatorYouTubeVideoSummary(
+                            reconciled.completedVideo,
+                            metadata.title,
+                            metadata.description,
+                            visibility,
+                            null, null, null, null, null
+                        )
+                    }
+                    if (reconciled.nextOffset > offset) {
+                        offset = reconciled.nextOffset
+                        attemptsAtOffset = 0
+                    } else {
+                        attemptsAtOffset++
+                    }
+                } else {
+                    throw IOException("YouTube resumable upload failed: " + apiErrorMessage(status))
+                }
+
+                if (attemptsAtOffset >= MAX_YOUTUBE_UPLOAD_ATTEMPTS) {
+                    throw IOException("YouTube upload did not advance after repeated status checks.")
+                }
+                delay((INITIAL_YOUTUBE_RETRY_DELAY_MS * (1L shl (attemptsAtOffset - 1))).coerceAtMost(MAX_YOUTUBE_RETRY_DELAY_MS))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: IOException) {
+                attemptsAtOffset++
+                if (attemptsAtOffset >= MAX_YOUTUBE_UPLOAD_ATTEMPTS) throw failure
+                val reconciled = queryYouTubeUploadStatus(sessionUrl, token, totalBytes)
+                if (reconciled.completedVideo != null) {
+                    val id = reconciled.completedVideo
+                    return CreatorYouTubeVideoSummary(
+                        id, metadata.title, metadata.description, visibility,
+                        null, null, null, null, null
+                    )
+                }
+                if (reconciled.nextOffset > offset) {
+                    offset = reconciled.nextOffset
+                    attemptsAtOffset = 0
+                }
+                delay(INITIAL_YOUTUBE_RETRY_DELAY_MS * attemptsAtOffset.toLong())
+            }
+        }
+
+        throw IOException("YouTube upload ended without a confirmed video resource.")
+    }
+
+    private data class YouTubeUploadProbe(
+        val nextOffset: Long,
+        val completedVideo: String? = null
+    )
+
+    private suspend fun queryYouTubeUploadStatus(
+        sessionUrl: URL,
+        token: String,
+        totalBytes: Long
+    ): YouTubeUploadProbe {
+        currentCoroutineContext().ensureActive()
+        val probe = (sessionUrl.openConnection() as HttpURLConnection).apply {
+            requestMethod = "PUT"
+            doOutput = true
+            instanceFollowRedirects = false
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            setFixedLengthStreamingMode(0)
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Range", "bytes */$totalBytes")
+        }
+        try {
+            probe.outputStream.use { it.flush() }
+            val status = probe.responseCode
+            if (status == 308) {
+                return YouTubeUploadProbe(
+                    parseYouTubeNextOffset(probe.getHeaderField("Range"), totalBytes)
+                )
+            }
+            if (status in 200..299) {
+                val result = JSONObject(probe.inputStream.bufferedReader().use { it.readText() })
+                val id = result.optString("id")
+                if (id.isNotBlank()) return YouTubeUploadProbe(totalBytes, id)
+                throw IOException("YouTube completed the upload probe without returning a video ID.")
+            }
+            if (status == 404) {
+                throw IOException("YouTube resumable session expired; automatic retry is blocked to prevent duplicate uploads.")
+            }
+            throw IOException("YouTube upload status probe failed with HTTP $status.")
+        } finally {
+            probe.disconnect()
+        }
+    }
+
+    private fun apiErrorMessage(status: Int): String =
+        "HTTP $status. The upload session was not reported as complete."
 
     override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(MANAGE)
