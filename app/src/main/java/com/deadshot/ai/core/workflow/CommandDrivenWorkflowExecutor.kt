@@ -131,13 +131,13 @@ class CommandDrivenWorkflowExecutor(
         originatingScheduleId: String? = null,
         characterDirective: String = "",
         conversationHistory: String = "",
-        media: List<ModelMedia> = emptyList(),
         onStream: (suspend (String) -> Unit)? = null,
         /**
          * Optional host-owned allowlist. When supplied (for example by a Personal Agent),
          * the planner sees only these exact registered skills and cannot expand its scope.
          */
-        allowedSkillIds: Set<String>? = null
+        allowedSkillIds: Set<String>? = null,
+        media: List<ModelMedia> = emptyList()
     ): CommandDrivenResponse {
         val command = ownerCommand.trim()
         require(command.isNotBlank()) { "Command is empty." }
@@ -168,7 +168,7 @@ class CommandDrivenWorkflowExecutor(
 
         // Parallel provider generation and dedicated review are explicit owner-chat
         // commands only. Scoped Personal Agent runs cannot fan out beyond their allowlist.
-        when (ExplicitBrainAnalysisCommandParser.parse(command, allowedSkillIds)) {
+        if (media.isEmpty()) when (ExplicitBrainAnalysisCommandParser.parse(command, allowedSkillIds)) {
             ExplicitBrainAnalysisMode.INDEPENDENT_REVIEW ->
                 return runIndependentReview(localDataset.plannerSafeCommand, screenContext, sensitivity, characterDirective, conversationHistory)
             ExplicitBrainAnalysisMode.PARALLEL ->

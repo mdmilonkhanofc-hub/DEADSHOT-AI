@@ -3302,7 +3302,7 @@ private fun ChatScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "${selectedDocumentUris.size}টি document সংযুক্তির জন্য প্রস্তুত",
+                    "${selectedDocumentUris.size}টি ফাইল সংযুক্তির জন্য প্রস্তুত",
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

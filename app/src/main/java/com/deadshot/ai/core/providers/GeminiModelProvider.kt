@@ -476,8 +476,9 @@ class GeminiModelProvider(
 
     private companion object {
         const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-        // Curated from Google's current Interactions API supported-model documentation.
-        // Unknown/custom model IDs remain text-only until their modality is explicitly verified.
+        // Curated from Google's Interactions API modality-capability catalogue.
+        // These model IDs are the only configured free-tier models allowed to receive media.
+        // Unknown/custom IDs remain text-only until their media support is verified.
         val IMAGE_CAPABLE_MODEL_IDS = setOf(
             "gemini-4-argon",
             "gemini-4-carbon",
