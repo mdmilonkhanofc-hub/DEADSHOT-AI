@@ -279,13 +279,19 @@ class CreatorYouTubeApiClient(
             init.getHeaderField("Location") ?: error("YouTube did not return a resumable upload URL.")
         } finally { init.disconnect() }
         val sessionUrl = validateYouTubeUploadSessionUrl(location)
-        uploadVideoResumable(
+        val uploaded = uploadVideoResumable(
             file = file,
             sessionUrl = sessionUrl,
             initialToken = t,
             metadata = metadata,
             visibility = visibility
         )
+        // The upload can take minutes. Re-check the approved source after the last server
+        // acknowledgement so an in-place file mutation cannot be reported as the approved video.
+        require(file.isFile && file.length() > 0L && fileSha(file).equals(fileHash, ignoreCase = true)) {
+            "The private MP4 changed while YouTube was receiving it. The remote upload result requires reconciliation; it is not accepted as this approved file."
+        }
+        uploaded
     }
 
     /**
