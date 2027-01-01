@@ -372,6 +372,14 @@ class OfflineAsrRuntime(context: Context) {
             }
         } }
 
+    /**
+     * Checks the live memory budget before Always-Ready starts the microphone and
+     * retains the resident wake-word/ASR processors. This is repeated before decode.
+     */
+    suspend fun requireInferenceHeadroom() = withContext(Dispatchers.IO) {
+        requireMemoryHeadroom()
+    }
+
     private fun requireMemoryHeadroom() {
         val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo()
