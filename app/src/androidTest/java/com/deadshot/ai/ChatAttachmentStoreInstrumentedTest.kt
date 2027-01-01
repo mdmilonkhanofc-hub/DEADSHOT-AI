@@ -154,6 +154,61 @@ class ChatAttachmentStoreInstrumentedTest {
     }
 
     @Test
+    fun safeRetryClonesVerifiedAttachmentsWithoutMutatingTheOriginalTurn() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(
+            context,
+            DeadshotDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val sourceMessageId = "retry-source-" + System.nanoTime()
+        val targetMessageId = "retry-target-" + System.nanoTime()
+        val sourceBytes = "verified multimodal retry payload".toByteArray(Charsets.UTF_8)
+        try {
+            database.messages().insert(
+                ChatMessageEntity(
+                    id = sourceMessageId,
+                    conversationId = "default",
+                    role = "user",
+                    content = "Original request",
+                    createdAt = 1L,
+                    source = "chat"
+                )
+            )
+            database.messages().insert(
+                ChatMessageEntity(
+                    id = targetMessageId,
+                    conversationId = "default",
+                    role = "user",
+                    content = "Safe retry",
+                    createdAt = 2L,
+                    source = "chat"
+                )
+            )
+            val store = ChatAttachmentStore(context, database.attachments())
+            val original = store.importStream(
+                sourceMessageId,
+                "original.mp4",
+                "video/mp4",
+                ByteArrayInputStream(sourceBytes)
+            )
+
+            val copied = store.copyForMessage(sourceMessageId, targetMessageId).single()
+
+            assertTrue(copied.id != original.id)
+            assertEquals(sourceMessageId, store.listForMessage(sourceMessageId).single().messageId)
+            assertEquals(targetMessageId, copied.messageId)
+            assertEquals(original.sizeBytes, copied.sizeBytes)
+            assertEquals(original.sha256, copied.sha256)
+            assertEquals(sourceBytes.toList(), store.open(copied).use { it.readBytes().toList() })
+            assertEquals(sourceBytes.toList(), store.open(original).use { it.readBytes().toList() })
+        } finally {
+            runCatching { ChatAttachmentStore(context, database.attachments()).deleteForMessage(targetMessageId) }
+            runCatching { ChatAttachmentStore(context, database.attachments()).deleteForMessage(sourceMessageId) }
+            database.close()
+        }
+    }
+
+    @Test
     fun largeMediaReferenceStaysFileBackedAndHashVerified() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(
