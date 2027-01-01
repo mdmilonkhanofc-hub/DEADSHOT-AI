@@ -180,6 +180,10 @@ class AndroidSpeechOutput(
         val firstChunkId = chunkIds.first()
         val finalChunkId = chunkIds.last()
         val chunkIdSet = chunkIds.toSet()
+        fun terminalWasEmitted(): Boolean = synchronized(eventLock) {
+            terminalEventEmitted
+        }
+
         fun emitPlayback(phase: SpeechPlaybackPhase, voiceName: String? = null) {
             val shouldEmit = synchronized(eventLock) {
                 if (phase == SpeechPlaybackPhase.STARTED) {
@@ -313,7 +317,7 @@ class AndroidSpeechOutput(
             withTimeout(playbackTimeoutMillis) { deferred.await() }
         } catch (cancelled: CancellationException) {
             withContext(Dispatchers.Main.immediate) { runCatching { tts.stop() } }
-            if (!terminalEventEmitted) emitPlayback(SpeechPlaybackPhase.INTERRUPTED, voice.name)
+            if (!terminalWasEmitted()) emitPlayback(SpeechPlaybackPhase.INTERRUPTED, voice.name)
             // The timeout child may cancel itself while the owner coroutine remains active.
             // Propagate only an actual caller cancellation to the caller.
             currentCoroutineContext().ensureActive()
@@ -326,7 +330,7 @@ class AndroidSpeechOutput(
             activePlayback.compareAndSet(deferred, null)
             onState(SpeechOutputState.IDLE)
         }
-        if (!completed && !terminalEventEmitted) {
+        if (!completed && !terminalWasEmitted()) {
             emitPlayback(SpeechPlaybackPhase.INTERRUPTED, voice.name)
         }
         SpeechPlaybackResult(
