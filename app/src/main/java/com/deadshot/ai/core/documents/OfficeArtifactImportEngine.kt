@@ -42,7 +42,7 @@ data class ImportedOfficeDocument(
 object OfficeArtifactImportEngine {
     const val MAX_ZIP_ENTRIES = 1_024
     const val MAX_WORKSHEETS = 128
-    const val MAX_STAGED_PARTS = MAX_WORKSHEETS + 2
+    const val MAX_STAGED_PARTS = MAX_WORKSHEETS + 4
     const val MAX_TEXT_BUFFER_CHARS = OfficeArtifactEngine.MAX_SPREADSHEET_CSV_CHARS
     const val MAX_SHARED_STRING_CHARS = OfficeArtifactEngine.MAX_SPREADSHEET_CSV_CHARS
     const val STORAGE_RESERVE_BYTES = 16L * 1024L * 1024L
@@ -555,7 +555,7 @@ object OfficeArtifactImportEngine {
         val target = rawTarget.trim()
         require(
             target.isNotBlank() &&
-                !target.contains('\\\\') &&
+                !target.contains('\\') &&
                 !target.contains('?') &&
                 !target.contains('#') &&
                 !Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(target)
