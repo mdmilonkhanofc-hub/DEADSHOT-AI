@@ -86,21 +86,41 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
             requestedScopes = READ_ONLY_SCOPES
             return false
         }
+        val previousToken = token
+        val previousScopes = scopes
+        val previousTokenExpiry = tokenExpiresAtMillis
+        val previousConnected = connected
+        val requestedForThisFlow = requestedScopes
+        val canRetainReadOnlySession = previousConnected &&
+            SCOPE_YOUTUBE_READ in previousScopes &&
+            requestedForThisFlow.any { it in OPTIONAL_SCOPES }
+
+        fun retainReadOnlySession(status: String): Boolean {
+            token = previousToken
+            scopes = previousScopes
+            scopesState.value = previousScopes
+            tokenExpiresAtMillis = previousTokenExpiry
+            connectedState.value = true
+            connected = true
+            requestedScopes = READ_ONLY_SCOPES + previousScopes.intersect(OPTIONAL_SCOPES)
+            statusState.value = status
+            return true
+        }
+
         return runCatching {
             val result = Identity.getAuthorizationClient(activity).getAuthorizationResultFromIntent(data)
             check(!result.hasResolution()) { "Google authorization did not complete." }
             accept(result.accessToken, result.grantedScopes)
-            connectedState.value
+            if (!connectedState.value && canRetainReadOnlySession) {
+                // Missing read consent in an optional-scope flow must not erase the
+                // already-authorized read-only session.
+                retainReadOnlySession("OPTIONAL SCOPE NOT GRANTED · EXISTING READ-ONLY SESSION RETAINED")
+            } else {
+                connectedState.value
+            }
         }.getOrElse { error ->
-            if (connected && SCOPE_YOUTUBE_READ in scopes &&
-                requestedScopes.any { it in OPTIONAL_SCOPES }
-            ) {
-                // Optional upload/manage/analytics consent must never destroy a working
-                // read-only session when the elevated-scope activity fails.
-                requestedScopes = READ_ONLY_SCOPES + scopes.intersect(OPTIONAL_SCOPES)
-                connectedState.value = true
-                statusState.value = "OPTIONAL SCOPE FAILED · EXISTING READ-ONLY SESSION RETAINED"
-                true
+            if (canRetainReadOnlySession) {
+                retainReadOnlySession("OPTIONAL SCOPE FAILED · EXISTING READ-ONLY SESSION RETAINED")
             } else {
                 token = null
                 scopes = emptySet()
