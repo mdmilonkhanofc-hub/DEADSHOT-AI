@@ -219,6 +219,16 @@ internal class GeminiStreamState(
     }
 }
 
+/**
+ * Media is sent only through the owner-enabled multimodal slot and the reviewed Free Tier
+ * model allowlist. Every MIME type must also be present in ModelMedia's input contract.
+ */
+internal fun isGeminiMediaMimeSupported(modelId: String, mimeType: String): Boolean {
+    if (!GeminiFreeTierModelPolicy.isAllowed(modelId)) return false
+    val normalized = mimeType.trim().lowercase()
+    return normalized in ModelMedia.SUPPORTED_MIME_TYPES
+}
+
 internal fun buildGeminiMediaContentBlock(
     media: ModelMedia,
     uploaded: GeminiUploadedFileReference?
@@ -265,12 +275,12 @@ class GeminiModelProvider(
         get() = configuration.allowsPersonalData(id)
 
     override val supportsImages: Boolean
-        get() = definition.supportsImagesByDefault &&
-            configuration.allowsImageData(id) &&
-            configuration.modelId(id) in IMAGE_CAPABLE_MODEL_IDS
+        get() = configuration.allowsImageData(id) && supportsMedia("image/jpeg")
 
     override fun supportsMedia(mimeType: String): Boolean =
-        supportsImages && mimeType in ModelMedia.SUPPORTED_MIME_TYPES
+        definition.supportsMultimodalByDefault &&
+            isGeminiMediaMimeSupported(configuration.modelId(id), mimeType) &&
+            (!mimeType.startsWith("image/", ignoreCase = true) || configuration.allowsImageData(id))
 
     override val isLocal: Boolean = false
 
@@ -547,23 +557,6 @@ class GeminiModelProvider(
 
     private companion object {
         const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-        // Curated from Google's Interactions API modality-capability catalogue.
-        // These model IDs are the only configured free-tier models allowed to receive media.
-        // Unknown/custom IDs remain text-only until their media support is verified.
-        val IMAGE_CAPABLE_MODEL_IDS = setOf(
-            "gemini-4-argon",
-            "gemini-4-carbon",
-            "gemini-4-hydrogen",
-            "gemini-4-neon",
-            "gemini-helium",
-            "gemini-3.8-flash",
-            "gemini-3.5-flash",
-            "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite",
-            "gemini-omni-1.2-flash",
-            "gemini-omni-1.1-flash-preview",
-            "gemini-omni-flash-preview"
-        )
         const val CONNECT_TIMEOUT_MS = 12_000
         // Per-read idle timeout, not a total generation or output-length cap.
         const val INFERENCE_READ_TIMEOUT_MS = 5 * 60 * 1000
