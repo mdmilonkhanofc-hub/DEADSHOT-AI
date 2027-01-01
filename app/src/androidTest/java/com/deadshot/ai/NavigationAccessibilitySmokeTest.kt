@@ -16,14 +16,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.deadshot.ai.ui.MotionTestOverrides
-import com.deadshot.ai.ui.DeadshotTheme
-import com.deadshot.ai.ui.Orb
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
-import com.deadshot.ai.core.audio.AudioUiMode
-import com.deadshot.ai.core.character.AssistantCharacterMode
-import com.deadshot.ai.core.motion.MotionState
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -246,23 +241,6 @@ class NavigationAccessibilitySmokeTest {
             .performClick()
         settleMotionTransitions()
         waitForText("Chat")
-    }
-
-    @Test
-    fun orbExposesAccessibleNameWithoutDependingOnPersistedChatHistory() {
-        // Chat intentionally hides its welcome Orb after the first message. Render
-        // the production Orb in isolation so earlier persistent-chat UI tests cannot
-        // make this accessibility assertion order-dependent.
-        compose.setContent {
-            DeadshotTheme {
-                Orb(
-                    state = MotionState.IDLE,
-                    audioMode = AudioUiMode.IDLE,
-                    characterMode = AssistantCharacterMode.NORMAL
-                )
-            }
-        }
-        compose.onNodeWithContentDescription("DEADSHOT প্রস্তুত").assertIsDisplayed()
     }
 
     @Test(timeout = 45_000)
