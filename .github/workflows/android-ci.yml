@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - "upgrade/**"
+      - "**"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:
-      - main
+      - "**"
     paths:
       - "gradlew"
       - "gradle/**"
@@ -251,6 +251,10 @@ jobs:
           cp "$APK" build/phone-apk/deadshot-ai-arm64-debug.apk
           sha256sum build/phone-apk/deadshot-ai-arm64-debug.apk > build/phone-apk/SHA256-ARM64-DEBUG-APK.txt
           sha256sum --check build/phone-apk/SHA256-ARM64-DEBUG-APK.txt
+          # The phone-only rebuild replaces the original multi-ABI APK at this path.
+          # Refresh its adjacent checksum so the final artifact never ships a stale hash.
+          sha256sum "$APK" > app/build/outputs/apk/debug/SHA256-DEBUG-APK.txt
+          sha256sum --check app/build/outputs/apk/debug/SHA256-DEBUG-APK.txt
 
       - name: Upload ARM64-only phone APK
         if: always() && steps.phone_apk.outcome == 'success'
