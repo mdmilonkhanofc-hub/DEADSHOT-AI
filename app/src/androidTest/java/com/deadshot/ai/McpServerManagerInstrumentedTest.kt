@@ -93,7 +93,7 @@ class McpServerManagerInstrumentedTest {
         val previousSecret = "previous-owner-token-012345"
         val persistence = FailOnceMcpPersistence()
         val registry = McpServerRegistry(persistence)
-        val previousConfiguration = McpServerConfiguration(
+        val originallyApprovedConfiguration = McpServerConfiguration(
             serverId = serverId,
             endpoint = "https://example.com/mcp",
             approvedToolIds = setOf("search"),
@@ -101,7 +101,10 @@ class McpServerManagerInstrumentedTest {
             enabled = true,
             readOnlyToolIds = setOf("search")
         )
-        registry.approve(previousConfiguration)
+        registry.approve(originallyApprovedConfiguration)
+        registry.disable(serverId)
+        val previousConfiguration = requireNotNull(registry.get(serverId))
+        assertFalse(previousConfiguration.enabled)
         vault.put(credentialId, previousSecret)
 
         val gateway = McpToolGateway(
