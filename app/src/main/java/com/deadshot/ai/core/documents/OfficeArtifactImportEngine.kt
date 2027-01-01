@@ -552,7 +552,7 @@ object OfficeArtifactImportEngine {
         val target = rawTarget.trim()
         require(
             target.isNotBlank() &&
-                !target.contains('\\\\') &&
+                !target.contains('\\') &&
                 !target.contains('?') &&
                 !target.contains('#') &&
                 !Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(target)
