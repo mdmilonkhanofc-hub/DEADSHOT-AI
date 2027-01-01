@@ -226,9 +226,42 @@ class NavigationAccessibilitySmokeTest {
         waitForText("Chat")
     }
 
+    private fun waitForOrbAccessibilityLabel() {
+        // Orb semantics are intentionally state-dependent: audio and execution
+        // states replace the idle label. Assert a valid accessible state instead
+        // of assuming every emulator starts in MotionState.IDLE / AudioUiMode.IDLE.
+        val validLabels = listOf(
+            "DEADSHOT শুনছে",
+            "DEADSHOT কথা বলছে",
+            "DEADSHOT voice command প্রক্রিয়া করছে",
+            "Voice system-এ সমস্যা হয়েছে",
+            "DEADSHOT প্রস্তুত",
+            "ইঞ্জিনের কাজ শেষ হয়েছে; যাচাই বাকি",
+            "কাজ স্বাধীনভাবে যাচাই হয়েছে",
+            "কাজে সমস্যা হয়েছে",
+            "কাজ বাতিল হয়েছে",
+            "অনুমতির অপেক্ষায়",
+            "কাজ বিরতিতে",
+            "ফল যাচাই হচ্ছে",
+            "কাজ চলছে",
+            "DEADSHOT প্রস্তুতি নিচ্ছে"
+        )
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            validLabels.any { label ->
+                compose.onAllNodesWithContentDescription(label)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        val visibleLabel = validLabels.first { label ->
+            compose.onAllNodesWithContentDescription(label)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription(visibleLabel).assertIsDisplayed()
+    }
+
     @Test(timeout = 45_000)
     fun homeOrbAndNavigationControlExposeAccessibleNames() {
-        waitForContentDescription("DEADSHOT প্রস্তুত")
+        waitForOrbAccessibilityLabel()
         compose.onNodeWithContentDescription("Open navigation")
             .assertIsDisplayed()
             .assertHasClickAction()
