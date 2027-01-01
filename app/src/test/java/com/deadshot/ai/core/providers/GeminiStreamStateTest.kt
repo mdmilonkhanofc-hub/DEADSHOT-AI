@@ -1,12 +1,32 @@
 package com.deadshot.ai.core.providers
 
 import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.StringReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class GeminiStreamStateTest {
+    @Test
+    fun boundedSseReaderHandlesCrLfBlankLinesAndFinalLineWithoutNewline() {
+        val reader = BufferedReader(StringReader("data: first\\r\\n\\nlast"))
+        assertEquals("data: first", readBoundedSseLine(reader, 64, 200))
+        assertEquals("", readBoundedSseLine(reader, 64, 200))
+        assertEquals("last", readBoundedSseLine(reader, 64, 200))
+        assertNull(readBoundedSseLine(reader, 64, 200))
+    }
+
+    @Test
+    fun boundedSseReaderRejectsAnOversizedProviderEventLine() {
+        val reader = BufferedReader(StringReader("12345\\n"))
+        val failure = assertThrows(ProviderRequestException::class.java) {
+            readBoundedSseLine(reader, 4, 200)
+        }
+        assertEquals(ProviderFailureType.INVALID_RESPONSE, failure.type)
+        assertEquals(200, failure.httpStatus)
+    }
     @Test
     fun onlyTextDeltasAreRenderedAndCompletionCommitsTheResponse() {
         val state = GeminiStreamState(maximumTextChars = 64)
