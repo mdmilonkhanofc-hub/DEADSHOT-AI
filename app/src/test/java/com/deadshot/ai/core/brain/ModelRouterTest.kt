@@ -133,6 +133,25 @@ class ModelRouterTest {
         assertEquals(listOf("gemini-slot-04", "groq-shared"), candidates.map { it.id })
     }
 
+    @Test fun researchFallsBackToGeneralProviderOnlyWhenDedicatedResearchLaneIsUnavailable() {
+        val general = GroupProvider("gemini-slot-01", BrainGroup.GENERAL)
+        val research = GroupProvider("gemini-slot-02", BrainGroup.REASONING_RESEARCH)
+        val request = ModelRequest(
+            prompt = "Find the latest public release notes",
+            sensitivity = DataSensitivity.PUBLIC,
+            group = BrainGroup.REASONING_RESEARCH
+        )
+
+        assertEquals(
+            listOf("gemini-slot-02", "gemini-slot-01"),
+            ModelRouter(listOf(general, research)).candidates(request).map { it.id }
+        )
+        assertEquals(
+            listOf("gemini-slot-01"),
+            ModelRouter(listOf(general)).candidates(request).map { it.id }
+        )
+    }
+
     @Test fun explicitProviderOriginAllowlistFiltersCloudRoutes() {
         val gemini = StubProvider(
             "gemini-slot-01", isLocal = false,

@@ -74,18 +74,30 @@ class ModelRouter(
     ): List<ModelProvider> {
         val snapshot = providers
         val group = request.group
-        val eligible = snapshot.filter { provider ->
+        val exactGroupCandidates = snapshot.filter { provider ->
             isEligible(request, provider, purpose) &&
                 (group == null || provider !is GroupAwareModelProvider ||
                     group in provider.supportedGroups)
+        }
+        // Fresh web research is still possible with a configured general-text provider
+        // when no dedicated research lane is ready. Modality and independent-review
+        // requirements remain enforced by isEligible on the fallback request.
+        val effectiveGroup = if (
+            exactGroupCandidates.isEmpty() && group == BrainGroup.REASONING_RESEARCH
+        ) BrainGroup.GENERAL else group
+        val eligible = if (effectiveGroup == group) {
+            exactGroupCandidates
+        } else {
+            val fallbackRequest = request.copy(group = effectiveGroup)
+            snapshot.filter { isEligible(fallbackRequest, it, purpose) }
         }
 
         return eligible.sortedWith(
             compareBy<ModelProvider> {
                 when {
                     it.isLocal -> 2
-                    it is GroupAwareModelProvider && group != null &&
-                        group in it.supportedGroups -> 0
+                    it is GroupAwareModelProvider && effectiveGroup != null &&
+                        effectiveGroup in it.supportedGroups -> 0
                     else -> 1
                 }
             }.thenBy {
