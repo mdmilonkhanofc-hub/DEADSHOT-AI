@@ -221,10 +221,6 @@ object OfficeArtifactImportEngine {
                             val count = zip.read(buffer)
                             if (count < 0) break
                             require(count.toLong() <= expandedByteBudget - expandedBytes) {
-                                "Office archive decompression exceeded currently available safe storage budget."
-                            }
-                            expandedBytes += count
-                            require(count.toLong() <= expandedByteBudget - expandedBytes) {
                                 "Presentation decompression exceeded currently available safe storage budget."
                             }
                             expandedBytes += count
@@ -322,6 +318,10 @@ object OfficeArtifactImportEngine {
                         checkNotInterrupted(isCancelled)
                         val count = zip.read(buffer)
                         if (count < 0) break
+                        require(count.toLong() <= expandedByteBudget - expandedBytes) {
+                            "Office archive decompression exceeded currently available safe storage budget."
+                        }
+                        expandedBytes += count
                     }
                 } else {
                     FileOutputStream(outputFile, false).buffered(BUFFER_BYTES).use { output ->
