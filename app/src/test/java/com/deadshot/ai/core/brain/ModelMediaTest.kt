@@ -17,9 +17,10 @@ class ModelMediaTest {
     @Test
     fun acceptsDocumentedGeminiAudioAndVideoMimeTypes() {
         listOf(
-            "audio/x-aac", "audio/flac", "audio/m4a", "audio/mpga",
-            "audio/mp4", "audio/ogg", "audio/pcm", "audio/webm",
-            "video/quicktime", "video/mpegs", "image/heif"
+            "audio/aiff", "audio/aac", "audio/flac", "audio/ogg",
+            "video/mpeg", "video/mov", "video/avi", "video/x-flv",
+            "video/mpg", "video/webm", "video/wmv", "video/3gpp",
+            "image/heif"
         ).forEach { mime ->
             ModelMedia(mime, byteArrayOf(1))
         }
@@ -107,6 +108,22 @@ class ModelMediaTest {
             }
         } finally {
             file.delete()
+        }
+    }
+
+    @Test
+    fun rawOfficePackagesMustBeParsedLocallyBeforeProviderRouting() {
+        listOf(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.oasis.opendocument.text",
+            "application/vnd.oasis.opendocument.spreadsheet",
+            "application/vnd.oasis.opendocument.presentation"
+        ).forEach { mime ->
+            assertThrows(IllegalArgumentException::class.java) {
+                ModelMedia(mime, byteArrayOf(1))
+            }
         }
     }
 
