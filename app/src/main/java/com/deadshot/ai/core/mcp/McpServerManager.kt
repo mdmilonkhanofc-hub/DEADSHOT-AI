@@ -121,8 +121,7 @@ class McpServerManager(
             .onFailure(originalFailure::addSuppressed)
 
         val configurationRestored = runCatching {
-            if (previousConfiguration == null) registry.remove(serverId)
-            else registry.approve(previousConfiguration)
+            registry.restoreFromSnapshot(serverId, previousConfiguration)
         }
         configurationRestored.onFailure(originalFailure::addSuppressed)
 
