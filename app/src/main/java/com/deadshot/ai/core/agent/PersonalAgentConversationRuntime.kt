@@ -53,10 +53,12 @@ class PersonalAgentConversationRuntime(
     }
 
     /** Materialize a named Agent without forcing an empty model turn. */
-    fun summon(agentId: String) {
+    suspend fun summon(agentId: String) {
         require(router.profile(agentId) != null) { "Unknown Personal Agent." }
         speech.stop()
         activate(agentId)
+        delay(720L)
+        updatePresence(agentId, AgentPresenceState.IDLE)
     }
 
     fun setListening(agentId: String, listening: Boolean) {
