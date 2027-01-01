@@ -58,6 +58,11 @@ class DeadshotAudioCaptureService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (running.get()) {
+            showListeningNotification()
+            return START_NOT_STICKY
+        }
+        if (startupJob?.isActive == true) return START_NOT_STICKY
         ownerStopRequested.set(false)
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             failService("Microphone permission is not granted. Enable RECORD_AUDIO in Android Settings before starting DEADSHOT listening.")
@@ -89,12 +94,17 @@ class DeadshotAudioCaptureService : Service() {
                         ?: throw IllegalStateException(
                             "Verified Wake Word and Whisper model packs are required before microphone capture can start."
                         )
-                    currentCoroutineContext().ensureActive()
-                    intelligenceSession = preparedSession
-                    preparedSession = null
-                    if (!startCapture()) {
-                        // startCapture reports the concrete Android AudioRecord startup failure.
-                        return@launch
+                    synchronized(this@DeadshotAudioCaptureService) {
+                        currentCoroutineContext().ensureActive()
+                        if (ownerStopRequested.get()) {
+                            throw CancellationException("Listening stopped before the microphone session was committed.")
+                        }
+                        intelligenceSession = preparedSession
+                        preparedSession = null
+                        if (!startCapture()) {
+                            // startCapture reports the concrete Android AudioRecord startup failure.
+                            return@launch
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     runCatching { preparedSession?.close() }
@@ -286,6 +296,9 @@ class DeadshotAudioCaptureService : Service() {
         captureThread = null
         recorder?.let { runCatching { it.stop() } }
         recorder = null
+        val session = intelligenceSession
+        intelligenceSession = null
+        runCatching { session?.close() }
         releaseCpuWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
@@ -294,8 +307,6 @@ class DeadshotAudioCaptureService : Service() {
         ownerStopRequested.set(true)
         startupJob?.cancel(CancellationException("Audio service destroyed."))
         stopCapture()
-        runCatching { intelligenceSession?.close() }
-        intelligenceSession = null
         serviceScope.cancel()
         super.onDestroy()
     }

@@ -1139,8 +1139,17 @@ class ChatViewModel(
                         val extension = attachment.displayName.substringAfterLast('.', "").lowercase()
                         val isTextDocument = extension in setOf("txt", "csv", "md") ||
                             attachment.mimeType in setOf("text/plain", "text/csv", "text/markdown", "text/x-markdown")
-                        if (isTextDocument) {
-                            extractedDocuments += attachment to store.extractText(attachment)
+                        val isPdf = extension == "pdf" ||
+                            attachment.mimeType.equals("application/pdf", ignoreCase = true)
+                        if (isTextDocument || isPdf) {
+                            try {
+                                extractedDocuments += attachment to store.extractText(attachment)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (extractionFailure: Exception) {
+                                if (!isPdf) throw extractionFailure
+                                multimodalInputs += store.readMedia(attachment)
+                            }
                         } else {
                             multimodalInputs += store.readMedia(attachment)
                         }
