@@ -110,7 +110,8 @@ internal class GeminiFilesApiClient(
             val transfer = streamUpload(
                 sessionUrl = sessionUrl,
                 source = source,
-                sizeBytes = declaredLength
+                sizeBytes = declaredLength,
+                onFinalized = { name -> createdFileName = name }
             )
             createdFileName = transfer.name
             require(transfer.sourceLengthMatches) {
@@ -202,7 +203,8 @@ internal class GeminiFilesApiClient(
     private suspend fun streamUpload(
         sessionUrl: URL,
         source: File,
-        sizeBytes: Long
+        sizeBytes: Long,
+        onFinalized: (String) -> Unit
     ): CompletedUpload {
         val digest = MessageDigest.getInstance("SHA-256")
         var offset = 0L
@@ -305,6 +307,9 @@ internal class GeminiFilesApiClient(
                         val file = finalResponse?.optJSONObject("file")
                             ?: throw IOException("Gemini Files API finalization response did not contain a file.")
                         finalized = parseUploadedFile(file)
+                        // Persist the remote identifier in the caller before any subsequent
+                        // cancellable work so the caller's finally path can delete the file.
+                        onFinalized(requireNotNull(finalized).name)
                     }
                     break
                 }
