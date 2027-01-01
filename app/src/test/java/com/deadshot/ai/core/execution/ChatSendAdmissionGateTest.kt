@@ -25,16 +25,15 @@ class ChatSendAdmissionGateTest {
                 executor.submit {
                     ready.countDown()
                     check(start.await(5, TimeUnit.SECONDS))
-                    try {
-                        if (gate.tryAcquire()) {
-                            winners.incrementAndGet()
+                    val acquired = gate.tryAcquire()
+                    if (acquired) winners.incrementAndGet()
+                    attemptsFinished.countDown()
+
+                    if (acquired) {
+                        try {
                             check(releaseWinner.await(5, TimeUnit.SECONDS))
-                        }
-                    } finally {
-                        attemptsFinished.countDown()
-                        if (gateHeldByCurrentAttempt.get()) {
+                        } finally {
                             gate.release()
-                            gateHeldByCurrentAttempt.set(false)
                         }
                     }
                 }
@@ -54,6 +53,4 @@ class ChatSendAdmissionGateTest {
             executor.shutdownNow()
         }
     }
-
-    private val gateHeldByCurrentAttempt = ThreadLocal.withInitial { false }
 }
