@@ -3337,6 +3337,7 @@ private fun ChatScreen(
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     val voiceModeEnabled by vm.voiceModeEnabled.collectAsStateWithLifecycle()
     val network by vm.connectivity.collectAsStateWithLifecycle()
+    val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
     val activeAgentId by vm.activePersonalAgentId.collectAsStateWithLifecycle()
     val personalAgentPresence by vm.personalAgentPresenceStates.collectAsStateWithLifecycle()
     val boardroomUiState by vm.personalAgentBoardroomState.collectAsStateWithLifecycle()
