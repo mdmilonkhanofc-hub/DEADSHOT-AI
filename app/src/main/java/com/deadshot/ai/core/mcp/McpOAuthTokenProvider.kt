@@ -60,7 +60,7 @@ class McpOAuthTokenProvider(
             }
             val discovery = McpOAuthDiscoveryClient().discover(configuration.endpoint)
             val endpoint = discovery.revocationEndpoint ?: return@withLock false
-            val clientId = authState.authorizationResponse?.request?.clientId
+            val clientId = authState.lastAuthorizationResponse?.request?.clientId
                 ?: throw SecurityException("The MCP OAuth client ID is missing from encrypted authorization state.")
 
             revokeRemoteToken(
