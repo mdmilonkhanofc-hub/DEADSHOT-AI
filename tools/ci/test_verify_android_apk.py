@@ -48,7 +48,7 @@ class VerifyAndroidApkTest(unittest.TestCase):
             validate_apk_entries(entries, "arm64-v8a")
 
     def test_rejects_unsafe_archive_paths(self):
-        entries = self.valid_entries() + ["assets/../private/key.dat"]
+        entries = self.valid_entries() + [r"assets\private\key.dat"]
         with self.assertRaises(ApkValidationError):
             validate_apk_entries(entries, "arm64-v8a")
 
