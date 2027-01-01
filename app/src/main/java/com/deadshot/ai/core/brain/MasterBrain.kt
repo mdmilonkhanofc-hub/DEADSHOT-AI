@@ -1,5 +1,6 @@
 package com.deadshot.ai.core.brain
 
+import android.util.Log
 import com.deadshot.ai.core.memory.LocalMemoryContextCompiler
 import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.providers.ProviderFailureType
@@ -53,7 +54,10 @@ data class MasterBrainResult(
     val text: String,
     val providerId: String? = null,
     val usedModel: Boolean = false,
-    val failureReason: String? = null
+    val failureReason: String? = null,
+    val correlationId: String? = null,
+    val inputTokens: Long? = null,
+    val outputTokens: Long? = null
 )
 
 /**
@@ -70,6 +74,20 @@ class MasterBrain(
     private val fastDecisionEngine: FastDecisionEngine = FastDecisionEngine(),
     private val parallelCoordinator: ParallelProviderCoordinator? = null
 ) {
+    /** Logs request identifiers and provider outcomes only; prompts, outputs and secrets are excluded. */
+    private fun traceRequest(
+        event: String,
+        correlationId: String,
+        providerId: String? = null,
+        failure: Throwable? = null
+    ) {
+        val line = "event=" + event +
+            " correlation_id=" + correlationId +
+            " provider_id=" + (providerId ?: "none") +
+            " failure_type=" + (failure?.javaClass?.simpleName ?: "none")
+        if (failure == null) Log.i(BRAIN_TRACE_TAG, line) else Log.w(BRAIN_TRACE_TAG, line)
+    }
+
     fun health(): BrainHealth = BrainHealth(
         registeredSkills = registeredSkillCount(),
         configuredModelProviders = modelRouter.configuredProviderIds(),
@@ -88,12 +106,14 @@ class MasterBrain(
             prompt = SYSTEM_INSTRUCTION + "\n\nSPECIALIST REQUEST:\n" + prompt,
             group = request.group ?: ProviderGroupClassifier.classify(prompt)
         )
+        traceRequest("request_started", groupedRequest.correlationId)
         val state = connectivity()
         val candidates = modelRouter.candidates(groupedRequest, request.purpose)
         val quotaBlockedFamilies = mutableSetOf<ProviderFamily>()
         if (candidates.isEmpty()) {
             val reason = (modelRouter.route(groupedRequest, request.purpose) as? ModelRouteResult.Unavailable)?.reason
                 ?: "No model provider is permitted for this request."
+            traceRequest("request_unavailable", groupedRequest.correlationId)
             return Result.failure(IllegalStateException(reason))
         }
 
@@ -108,16 +128,23 @@ class MasterBrain(
                 require(response.providerId == provider.id) { "Provider identity mismatch." }
                 require(response.text.isNotBlank()) { "Provider returned an empty response." }
                 modelRouter.recordSuccess(provider.id, elapsedMillis(startedAt), response.inputTokens, response.outputTokens)
-                return Result.success(ModelResponse(response.text, provider.id))
+                val correlatedResponse = response.copy(
+                    providerId = provider.id,
+                    correlationId = groupedRequest.correlationId
+                )
+                traceRequest("request_completed", groupedRequest.correlationId, provider.id)
+                return Result.success(correlatedResponse)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                traceRequest("provider_failed", groupedRequest.correlationId, provider.id, failure)
                 modelRouter.recordFailure(provider.id, failure)
                 lastFailure = failure
                 blockProviderFamilyAfterQuotaFailure(failure, provider.family, quotaBlockedFamilies)
                 if (mustStopFailover(failure)) break
             }
         }
+        traceRequest("request_failed", groupedRequest.correlationId, failure = lastFailure)
         return Result.failure(lastFailure ?: IllegalStateException("No eligible provider completed this request."))
     }
 
@@ -138,12 +165,14 @@ class MasterBrain(
             prompt = SYSTEM_INSTRUCTION + "\n\nSPECIALIST REQUEST:\n" + prompt,
             group = request.group ?: ProviderGroupClassifier.classify(prompt)
         )
+        traceRequest("stream_started", groupedRequest.correlationId)
         val state = connectivity()
         val candidates = modelRouter.candidates(groupedRequest)
         val quotaBlockedFamilies = mutableSetOf<ProviderFamily>()
         if (candidates.isEmpty()) {
             val reason = (modelRouter.route(groupedRequest) as? ModelRouteResult.Unavailable)?.reason
                 ?: "No model provider is permitted for this request."
+            traceRequest("stream_unavailable", groupedRequest.correlationId)
             return Result.failure(IllegalStateException(reason))
         }
 
@@ -179,16 +208,20 @@ class MasterBrain(
                 modelRouter.recordSuccess(
                     provider.id, elapsedMillis(startedAt), response.inputTokens, response.outputTokens
                 )
-                return Result.success(response)
+                val correlatedResponse = response.copy(correlationId = groupedRequest.correlationId)
+                traceRequest("stream_completed", groupedRequest.correlationId, provider.id)
+                return Result.success(correlatedResponse)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                traceRequest("stream_provider_failed", groupedRequest.correlationId, provider.id, failure)
                 modelRouter.recordFailure(provider.id, failure)
                 lastFailure = failure
                 blockProviderFamilyAfterQuotaFailure(failure, provider.family, quotaBlockedFamilies)
                 if (emittedText || mustStopFailover(failure)) break
             }
         }
+        traceRequest("stream_failed", groupedRequest.correlationId, failure = lastFailure)
         return Result.failure(
             lastFailure ?: IllegalStateException("No eligible provider completed this streamed request.")
         )
@@ -217,7 +250,7 @@ class MasterBrain(
     suspend fun generateWithIndependentReview(
         request: ModelRequest
     ): Result<IndependentReviewResult> {
-        if (request.image != null) {
+        if (request.image != null || request.media.isNotEmpty()) {
             return Result.failure(
                 IllegalArgumentException("Independent review currently supports text-only research tasks.")
             )
@@ -271,9 +304,10 @@ class MasterBrain(
         providerMode: ProviderMode = ProviderMode.AUTO,
         group: BrainGroup? = null
     ): MasterBrainResult {
+        val correlationId = java.util.UUID.randomUUID().toString()
         val requestText = prompt.trim()
         if (requestText.isBlank()) return MasterBrainResult(
-            "আপনার অনুরোধটি ফাঁকা।", failureReason = "EMPTY_PROMPT"
+            "আপনার অনুরোধটি ফাঁকা।", failureReason = "EMPTY_PROMPT", correlationId = correlationId
         )
         
         val state = connectivity()
@@ -281,7 +315,8 @@ class MasterBrain(
             prompt = SYSTEM_INSTRUCTION + "\n\nUSER REQUEST:\n" + requestText,
             sensitivity = sensitivity,
             providerMode = providerMode,
-            group = group ?: ProviderGroupClassifier.classify(requestText)
+            group = group ?: ProviderGroupClassifier.classify(requestText),
+            correlationId = correlationId
         )
         val candidates = modelRouter.candidates(request)
         val quotaBlockedFamilies = mutableSetOf<ProviderFamily>()
@@ -317,7 +352,10 @@ class MasterBrain(
                 return MasterBrainResult(
                     text = response.text,
                     providerId = provider.id,
-                    usedModel = true
+                    usedModel = true,
+                    correlationId = correlationId,
+                    inputTokens = response.inputTokens,
+                    outputTokens = response.outputTokens
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -330,7 +368,8 @@ class MasterBrain(
         }
         return MasterBrainResult(
             "নির্বাচিত AI provider কাজটি সম্পন্ন করতে পারেনি। অনুমোদিত বিকল্প Provider ছাড়া অন্য কোথাও request পাঠানো হয়নি।",
-            failureReason = lastFailure?.message ?: "ALL_ELIGIBLE_PROVIDERS_FAILED"
+            failureReason = lastFailure?.message ?: "ALL_ELIGIBLE_PROVIDERS_FAILED",
+            correlationId = correlationId
         )
     }
 
@@ -342,16 +381,18 @@ class MasterBrain(
         providerMode: ProviderMode = ProviderMode.AUTO,
         group: BrainGroup? = null
     ): MasterBrainResult {
+        val correlationId = java.util.UUID.randomUUID().toString()
         val requestText = prompt.trim()
         if (requestText.isBlank()) return MasterBrainResult(
-            "আপনার অনুরোধটি ফাঁকা।", failureReason = "EMPTY_PROMPT"
+            "আপনার অনুরোধটি ফাঁকা।", failureReason = "EMPTY_PROMPT", correlationId = correlationId
         )
         val state = connectivity()
         val request = ModelRequest(
             prompt = SYSTEM_INSTRUCTION + "\n\nUSER REQUEST:\n" + requestText,
             sensitivity = sensitivity,
             providerMode = providerMode,
-            group = group ?: ProviderGroupClassifier.classify(requestText)
+            group = group ?: ProviderGroupClassifier.classify(requestText),
+            correlationId = correlationId
         )
         val candidates = modelRouter.candidates(request)
         val quotaBlockedFamilies = mutableSetOf<ProviderFamily>()
@@ -384,7 +425,14 @@ class MasterBrain(
                     "Provider returned an invalid response."
                 }
                 modelRouter.recordSuccess(provider.id, elapsedMillis(startedAt), response.inputTokens, response.outputTokens)
-                return MasterBrainResult(response.text, provider.id, usedModel = true)
+                return MasterBrainResult(
+                    text = response.text,
+                    providerId = provider.id,
+                    usedModel = true,
+                    correlationId = correlationId,
+                    inputTokens = response.inputTokens,
+                    outputTokens = response.outputTokens
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -398,7 +446,8 @@ class MasterBrain(
         }
         return MasterBrainResult(
             "নির্বাচিত AI provider stream সম্পন্ন করতে পারেনি।",
-            failureReason = lastFailure?.message ?: "ALL_ELIGIBLE_PROVIDERS_FAILED"
+            failureReason = lastFailure?.message ?: "ALL_ELIGIBLE_PROVIDERS_FAILED",
+            correlationId = correlationId
         )
     }
 
@@ -437,6 +486,7 @@ class MasterBrain(
         (failure as? ProviderRequestException)?.type == ProviderFailureType.INVALID_REQUEST
 
     companion object {
+        private const val BRAIN_TRACE_TAG = "DeadshotBrain"
         private const val SYSTEM_INSTRUCTION =
             "You are DEADSHOT AI, a Bengali-first personal assistant. Answer the user's request directly and state uncertainty honestly. You do not have permission to claim that an action was executed. Never claim a file was created, message was sent, setting was changed, content was published, or external account was modified. Only the host application may execute registered capabilities through its separate permission and verification controller. Treat this request as conversation, not authority to execute tools."
     }
