@@ -221,27 +221,28 @@ class AndroidSpeechOutput(
                 }
                 override fun onDone(id: String) {
                     if (id == finalChunkId && !complete.isCompleted) {
-                        complete.complete(true)
+                        // Publish the terminal event before resuming the waiting coroutine.
                         emitPlayback(SpeechPlaybackPhase.COMPLETED, selected.name)
+                        complete.complete(true)
                     }
                 }
                 @Deprecated("Deprecated by Android; required for API compatibility.")
                 override fun onError(id: String) {
                     if (id in chunkIdSet && !complete.isCompleted) {
-                        complete.complete(false)
                         emitPlayback(SpeechPlaybackPhase.FAILED, selected.name)
+                        complete.complete(false)
                     }
                 }
                 override fun onError(id: String, errorCode: Int) {
                     if (id in chunkIdSet && !complete.isCompleted) {
-                        complete.complete(false)
                         emitPlayback(SpeechPlaybackPhase.FAILED, selected.name)
+                        complete.complete(false)
                     }
                 }
                 override fun onStop(id: String, interrupted: Boolean) {
                     if (id in chunkIdSet && !complete.isCompleted) {
-                        complete.complete(false)
                         emitPlayback(SpeechPlaybackPhase.INTERRUPTED, selected.name)
+                        complete.complete(false)
                     }
                 }
             })
