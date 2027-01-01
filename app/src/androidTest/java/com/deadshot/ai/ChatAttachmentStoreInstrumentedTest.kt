@@ -153,6 +153,61 @@ class ChatAttachmentStoreInstrumentedTest {
     }
 
     @Test
+    fun duplicateMessageInsertCannotCascadeDeleteExistingAttachments() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(
+            context,
+            DeadshotDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val messageId = "duplicate-message-integrity"
+        try {
+            database.messages().insert(
+                ChatMessageEntity(
+                    id = messageId,
+                    conversationId = "default",
+                    role = "user",
+                    content = "original message",
+                    createdAt = 1L,
+                    source = "chat"
+                )
+            )
+            val store = ChatAttachmentStore(context, database.attachments())
+            val attachment = store.importStream(
+                messageId,
+                "keep.txt",
+                "text/plain",
+                ByteArrayInputStream("keep attachment".toByteArray())
+            )
+
+            val duplicateRejected = runCatching {
+                database.messages().insert(
+                    ChatMessageEntity(
+                        id = messageId,
+                        conversationId = "default",
+                        role = "assistant",
+                        content = "replacement must not happen",
+                        createdAt = 2L,
+                        source = "test"
+                    )
+                )
+            }.isFailure
+
+            assertTrue("Duplicate message IDs must be rejected, not REPLACE parent rows.", duplicateRejected)
+            assertEquals(
+                "original message",
+                database.messages().loadConversationHistory().single().content
+            )
+            assertEquals(listOf(attachment.id), store.listForMessage(messageId).map { it.id })
+            assertEquals(
+                "keep attachment",
+                store.open(attachment).use { String(it.readBytes()) }
+            )
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun rejectsAttachmentWhosePrivateFileWasModifiedAfterImport() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(
