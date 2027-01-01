@@ -23,7 +23,25 @@ def validate_apk_entries(entries: Iterable[str], expected_abi: str) -> None:
     if expected_abi not in SUPPORTED_ABIS:
         raise ApkValidationError(f"Unsupported expected ABI: {expected_abi}")
 
-    names = [name for name in entries if name and not name.endswith("/")]
+    raw_names = [name for name in entries if name]
+    counts: dict[str, int] = {}
+    for name in raw_names:
+        counts[name] = counts.get(name, 0) + 1
+    duplicates = sorted(name for name, count in counts.items() if count > 1)
+    if duplicates:
+        sample = ", ".join(duplicates[:8])
+        raise ApkValidationError(f"APK contains duplicate ZIP entry names: {sample}")
+
+    names = [name for name in raw_names if not name.endswith("/")]
+    for name in names:
+        if (
+            name.startswith("/")
+            or "\\\\" in name
+            or "\\x00" in name
+            or any(part in {".", ".."} for part in name.split("/"))
+        ):
+            raise ApkValidationError(f"APK contains an unsafe archive path: {name}")
+
     name_set = set(names)
     if "AndroidManifest.xml" not in name_set:
         raise ApkValidationError("APK is missing AndroidManifest.xml.")
@@ -37,7 +55,7 @@ def validate_apk_entries(entries: Iterable[str], expected_abi: str) -> None:
     abi_paths: set[str] = set()
     for name in native_entries:
         parts = name.split("/")
-        if len(parts) < 3 or parts[0] != "lib":
+        if len(parts) != 3 or parts[0] != "lib" or not parts[2]:
             raise ApkValidationError(f"Native library is outside the Android lib/<abi>/ path: {name}")
         abi_paths.add(parts[1])
 
