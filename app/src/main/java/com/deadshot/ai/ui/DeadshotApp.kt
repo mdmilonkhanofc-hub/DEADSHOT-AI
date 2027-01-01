@@ -4702,7 +4702,6 @@ private fun SettingsScreen(
             }
         }
         if (showSettingsSection(SettingsHubCategory.GENERAL, "Connectivity", "network internet online offline connection")) {
-        if (showSettingsSection(SettingsHubCategory.GENERAL, "Connectivity", "network internet online offline connection")) {
         item {
             MotionEntrance(key = "settings-panel-01", durationMillis = 460L) {
             Text("Connectivity", style = MaterialTheme.typography.titleLarge)
@@ -4715,7 +4714,6 @@ private fun SettingsScreen(
             )
             }
         }
-        if (showSettingsSection(SettingsHubCategory.GENERAL, "Owner authority", "approval permission autonomy risk sensitive actions")) {
         if (showSettingsSection(SettingsHubCategory.GENERAL, "Owner authority", "approval permission autonomy risk sensitive actions")) {
         item {
             MotionEntrance(key = "settings-panel-02", durationMillis = 460L) {
@@ -4761,7 +4759,6 @@ private fun SettingsScreen(
             }
             }
         }
-        if (showSettingsSection(SettingsHubCategory.AUTOMATION, "Scheduled tasks", "scheduler workmanager background task")) {
         if (showSettingsSection(SettingsHubCategory.AUTOMATION, "Scheduled tasks", "scheduler workmanager background task")) {
         item {
             MotionEntrance(key = "settings-panel-03", durationMillis = 460L) {
@@ -4846,7 +4843,6 @@ private fun SettingsScreen(
             }
         }
         if (showSettingsSection(SettingsHubCategory.DEVICE, "Live Screen Intelligence", "screen capture OCR MediaProjection")) {
-        if (showSettingsSection(SettingsHubCategory.DEVICE, "Live Screen Intelligence", "screen capture OCR MediaProjection")) {
         item {
             MotionEntrance(key = "settings-panel-04", durationMillis = 460L) {
             Text("Live Screen Intelligence", style = MaterialTheme.typography.titleLarge)
@@ -4907,7 +4903,6 @@ private fun SettingsScreen(
             }
         }
         if (showSettingsSection(SettingsHubCategory.DEVICE, "Screen permissions", "screen sharing permission privacy")) {
-        if (showSettingsSection(SettingsHubCategory.DEVICE, "Screen permissions", "screen sharing permission privacy")) {
         item {
             MotionEntrance(key = "settings-panel-05", durationMillis = 460L) {
             McpServerSettingsCard(
@@ -4929,7 +4924,6 @@ private fun SettingsScreen(
             )
             }
         }
-        if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Google and YouTube", "OAuth publishing upload channel")) {
         if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Google and YouTube", "OAuth publishing upload channel")) {
         item {
             MotionEntrance(key = "settings-panel-06", durationMillis = 460L) {
@@ -5204,7 +5198,6 @@ private fun SettingsScreen(
             }
         }
         if (showSettingsSection(SettingsHubCategory.DEVICE, "Android Device Operator", "accessibility automation phone")) {
-        if (showSettingsSection(SettingsHubCategory.DEVICE, "Android Device Operator", "accessibility automation phone")) {
         item {
             MotionEntrance(key = "settings-panel-07", durationMillis = 460L) {
             Text("Android Device Operator", style = MaterialTheme.typography.titleLarge)
@@ -5242,7 +5235,6 @@ private fun SettingsScreen(
             }
         }
         if (showSettingsSection(SettingsHubCategory.AI, "AI model providers", "Gemini Groq API key model catalogue generation health")) {
-        if (showSettingsSection(SettingsHubCategory.AI, "AI model providers", "Gemini Groq API key model catalogue generation health")) {
         item {
             MotionEntrance(key = "settings-panel-08", durationMillis = 460L) {
             Text("AI model providers", style = MaterialTheme.typography.titleLarge)
@@ -5251,7 +5243,6 @@ private fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall
             )
             }
-        }
         }
         }
         if (showSettingsSection(SettingsHubCategory.AI, "AI model providers", "Gemini Groq API key model catalogue health")) {
@@ -5285,7 +5276,6 @@ private fun SettingsScreen(
         }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         }
-        if (showSettingsSection(SettingsHubCategory.AI, "Local Master Brain", "llama GGUF inference context RAM model")) {
         if (showSettingsSection(SettingsHubCategory.AI, "Local Master Brain", "llama GGUF inference context RAM model")) {
         item {
             MotionEntrance(key = "settings-panel-09", durationMillis = 460L) {
@@ -5350,7 +5340,6 @@ private fun SettingsScreen(
             }
         }
         if (showSettingsSection(SettingsHubCategory.MEMORY, "Encrypted personal memory", "RAG knowledge semantic retrieval")) {
-        if (showSettingsSection(SettingsHubCategory.MEMORY, "Encrypted personal memory", "RAG knowledge semantic retrieval")) {
         item {
             MotionEntrance(key = "settings-panel-11", durationMillis = 460L) {
             Text("Encrypted personal memory", style = MaterialTheme.typography.titleLarge)
@@ -5408,7 +5397,6 @@ private fun SettingsScreen(
             }
             }
         }
-        if (showSettingsSection(SettingsHubCategory.VOICE, "Offline voice and wake word", "microphone Whisper ASR VAD TTS Bengali")) {
         if (showSettingsSection(SettingsHubCategory.VOICE, "Offline voice and wake word", "microphone Whisper ASR VAD TTS Bengali")) {
         item {
             MotionEntrance(key = "settings-panel-12", durationMillis = 460L) {
@@ -5511,7 +5499,6 @@ private fun SettingsScreen(
             }
             }
         }
-        if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Connectors", "MCP plugins OAuth tools GitHub")) {
         if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Connectors", "MCP plugins OAuth tools GitHub")) {
         item {
             MotionEntrance(key = "settings-panel-13", durationMillis = 460L) {
@@ -5626,7 +5613,6 @@ private fun SettingsScreen(
             }
         }
         if (showSettingsSection(SettingsHubCategory.SECURITY, "Privacy and security", "secrets permissions audit encryption")) {
-        if (showSettingsSection(SettingsHubCategory.SECURITY, "Privacy and security", "secrets permissions audit encryption")) {
         item {
             MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
             Text("Privacy & security", style = MaterialTheme.typography.titleLarge)
@@ -5638,7 +5624,6 @@ private fun SettingsScreen(
                 )
             }
             }
-        }
         }
         }
     }
