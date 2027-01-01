@@ -113,6 +113,7 @@ import com.deadshot.ai.core.mcp.EncryptedMcpAuditStore
 import com.deadshot.ai.core.mcp.McpServerRegistry
 import com.deadshot.ai.core.mcp.McpServerManager
 import com.deadshot.ai.core.mcp.McpToolGateway
+import com.deadshot.ai.core.mcp.McpOAuthTokenProvider
 import com.deadshot.ai.core.mcp.McpSecretProvider
 import com.deadshot.ai.core.mcp.McpCredentialId
 import com.deadshot.ai.core.skills.McpToolGatewaySkill
@@ -213,9 +214,7 @@ class AppContainer(context: Context) {
     val mcpAuditStore = EncryptedMcpAuditStore(context.applicationContext)
     val mcpToolGateway = McpToolGateway(
         registry = mcpServerRegistry,
-        secretProvider = McpSecretProvider { serverId ->
-            apiKeyVault.getForAdapter(McpCredentialId.forServer(serverId))
-        },
+        secretProvider = McpOAuthTokenProvider(context.applicationContext, apiKeyVault),
         auditSink = mcpAuditStore
     )
     val mcpServerManager = McpServerManager(
