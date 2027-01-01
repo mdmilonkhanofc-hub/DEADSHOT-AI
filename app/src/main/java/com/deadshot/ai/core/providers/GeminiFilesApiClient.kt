@@ -227,8 +227,9 @@ internal class GeminiFilesApiClient(
                     readTimeout = readTimeoutMs
                     doOutput = true
                     useCaches = false
+                    // setFixedLengthStreamingMode supplies Content-Length; setting this
+                    // restricted header manually can be rejected by Android HttpURLConnection.
                     setFixedLengthStreamingMode(chunkLength.toLong())
-                    setRequestProperty("Content-Length", chunkLength.toString())
                     setRequestProperty("X-Goog-Upload-Offset", offset.toString())
                     setRequestProperty(
                         "X-Goog-Upload-Command",
