@@ -82,6 +82,35 @@ class ChatRepositoryInstrumentedTest {
     }
 
     @Test
+    fun equalTimestampMessagesKeepDatabaseInsertionOrder() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(
+            InstrumentationRegistry.getInstrumentation().targetContext,
+            DeadshotDatabase::class.java
+        ).allowMainThreadQueries().build()
+        try {
+            val timestamp = 42L
+            database.messages().insert(
+                ChatMessageEntity("first", "default", "user", "first message", timestamp, "chat")
+            )
+            database.messages().insert(
+                ChatMessageEntity("second", "default", "assistant", "second message", timestamp, "assistant-response")
+            )
+
+            val repository = ChatRepository(database.messages())
+            assertEquals(
+                listOf("first message", "second message"),
+                repository.observeRecent(limit = 10).first().map { it.content }
+            )
+            assertTrue(
+                repository.fullConversationHistory().indexOf("[USER] first message") <
+                    repository.fullConversationHistory().indexOf("[ASSISTANT] second message")
+            )
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun fullModelHistoryIsNotTruncatedByTheRecentUiWindow() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(
