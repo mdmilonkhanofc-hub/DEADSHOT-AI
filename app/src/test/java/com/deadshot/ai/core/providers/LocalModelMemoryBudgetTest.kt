@@ -11,12 +11,12 @@ class LocalModelMemoryBudgetTest {
         val modelBytes = 1_200L * 1024L * 1024L
         val base = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
             modelBytes = modelBytes,
-            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
+            contextTokens = LocalModelMemoryBudget.DEFAULT_CONTEXT_TOKENS,
             concurrentAudioWorkers = 0
         )
         val withAudio = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
             modelBytes = modelBytes,
-            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
+            contextTokens = LocalModelMemoryBudget.DEFAULT_CONTEXT_TOKENS,
             concurrentAudioWorkers = 1
         )
         val fullContext = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
@@ -46,11 +46,11 @@ class LocalModelMemoryBudgetTest {
         val modelBytes = 1_000L * 1024L * 1024L
         val base = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
             modelBytes = modelBytes,
-            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS
+            contextTokens = LocalModelMemoryBudget.DEFAULT_CONTEXT_TOKENS
         )
         val audio = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
             modelBytes = modelBytes,
-            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
+            contextTokens = LocalModelMemoryBudget.DEFAULT_CONTEXT_TOKENS,
             concurrentAudioWorkers = 1
         )
         assertEquals(512L * 1024L * 1024L, base - (
