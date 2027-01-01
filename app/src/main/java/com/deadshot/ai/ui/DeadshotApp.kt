@@ -6068,25 +6068,70 @@ private fun ProviderCard(
     }
 }
 
-/** Shared orb surface; internal visibility allows isolated accessibility instrumentation. */
+/** Interactive Orb: tap toggles voice; long-press opens owner command controls. */
 @Composable
 internal fun Orb(
     state: MotionState,
     audioMode: AudioUiMode = AudioUiMode.IDLE,
-    characterMode: AssistantCharacterMode = AssistantCharacterMode.NORMAL
+    characterMode: AssistantCharacterMode = AssistantCharacterMode.NORMAL,
+    visualState: OrbVisualState = OrbStateReducer.resolve(
+        OrbStateInput(audioMode = audioMode, motionState = state)
+    ),
+    voiceEnabled: Boolean = false,
+    taskBusy: Boolean = false,
+    hasActiveAgent: Boolean = false,
+    onToggleVoice: () -> Unit = {},
+    onStopTask: () -> Unit = {},
+    onOpenAgents: () -> Unit = {},
+    onOpenBoardroom: () -> Unit = {},
+    onDismissAgent: () -> Unit = {}
 ) {
     val motionFrame by LocalMotionFrame.current
-    val pulsePeriod = when (audioMode) {
-        AudioUiMode.LISTENING -> 900L
-        AudioUiMode.THINKING -> 1_100L
-        AudioUiMode.SPEAKING -> 700L
-        AudioUiMode.ERROR -> 1_400L
-        AudioUiMode.IDLE -> if (state == MotionState.IDLE) 3_200L else 1_350L
+    var quickControlsExpanded by rememberSaveable { mutableStateOf(false) }
+    val pulsePeriod = when (visualState) {
+        OrbVisualState.LISTENING -> 820L
+        OrbVisualState.SPEAKING -> 680L
+        OrbVisualState.THINKING, OrbVisualState.GENERATING -> 980L
+        OrbVisualState.EXECUTING, OrbVisualState.VERIFYING -> 1_150L
+        OrbVisualState.ERROR -> 1_500L
+        else -> 3_400L
     }
-    val pulse = 0.94f + motionFrame.oscillation(pulsePeriod) * 0.12f
-    val orbitSpeed = if (audioMode == AudioUiMode.LISTENING || audioMode == AudioUiMode.SPEAKING) 540f else 360f
+    val pulse = 0.93f + motionFrame.oscillation(pulsePeriod) * 0.14f
+    val orbitSpeed = when (visualState) {
+        OrbVisualState.LISTENING, OrbVisualState.SPEAKING -> 620f
+        OrbVisualState.THINKING, OrbVisualState.GENERATING, OrbVisualState.EXECUTING -> 470f
+        else -> 330f
+    }
     val rotation = motionFrame.rotation(18_000L, orbitSpeed)
-    OrbCanvas(state, audioMode, characterMode, pulse, rotation)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        OrbCanvas(
+            state = state,
+            audioMode = audioMode,
+            characterMode = characterMode,
+            visualState = visualState,
+            scale = pulse,
+            rotation = rotation,
+            modifier = Modifier.combinedClickable(
+                onClick = onToggleVoice,
+                onLongClick = { quickControlsExpanded = !quickControlsExpanded }
+            )
+        )
+        Text(visualState.labelBn, style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary)
+        if (quickControlsExpanded) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onToggleVoice) { Text(if (voiceEnabled) "VOICE OFF" else "VOICE ON") }
+                if (taskBusy) TextButton(onClick = onStopTask) { Text("STOP") }
+                TextButton(onClick = onOpenAgents) { Text("AGENTS") }
+                TextButton(onClick = onOpenBoardroom) { Text("BOARD") }
+                if (hasActiveAgent) TextButton(onClick = onDismissAgent) { Text("DISMISS") }
+            }
+        }
+    }
 }
 
 @Composable
@@ -6094,8 +6139,10 @@ private fun OrbCanvas(
     state: MotionState,
     audioMode: AudioUiMode,
     characterMode: AssistantCharacterMode,
+    visualState: OrbVisualState,
     scale: Float,
-    rotation: Float
+    rotation: Float,
+    modifier: Modifier = Modifier
 ) {
     val angle = Math.toRadians(rotation.toDouble())
     val reverseRotation = -rotation * 1.37f
@@ -6105,19 +6152,19 @@ private fun OrbCanvas(
     val personaAccent = Color(characterTheme.primaryAccentArgb)
     val accentSecondary = Color(characterTheme.secondaryAccentArgb)
     val activeGlow = Color(characterTheme.activeGlowArgb)
-    val targetColor = when (audioMode) {
-        AudioUiMode.LISTENING -> activeGlow
-        AudioUiMode.SPEAKING -> accentSecondary
-        AudioUiMode.ERROR -> MaterialTheme.colorScheme.error
-        AudioUiMode.THINKING -> accentSecondary
-        AudioUiMode.IDLE -> when (state) {
-            MotionState.COMPLETED -> personaAccent
-            MotionState.VERIFIED -> activeGlow
-            MotionState.FAILED, MotionState.CANCELLED -> MaterialTheme.colorScheme.error
-            MotionState.AWAITING_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
-            MotionState.PAUSED -> accentSecondary
-            else -> personaAccent
-        }
+    val targetColor = when (visualState) {
+        OrbVisualState.LISTENING -> activeGlow
+        OrbVisualState.SPEAKING -> accentSecondary
+        OrbVisualState.THINKING, OrbVisualState.GENERATING -> accentSecondary
+        OrbVisualState.EXECUTING -> activeGlow
+        OrbVisualState.WAITING_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
+        OrbVisualState.VERIFYING -> accentSecondary
+        OrbVisualState.VERIFIED -> Color(CharacterStatusColorTokens.successArgb)
+        OrbVisualState.PAUSED -> accentSecondary
+        OrbVisualState.ERROR -> MaterialTheme.colorScheme.error
+        OrbVisualState.OFFLINE -> personaAccent.copy(alpha = 0.78f)
+        OrbVisualState.DISABLED -> MaterialTheme.colorScheme.onSurfaceVariant
+        OrbVisualState.STANDBY -> if (state == MotionState.VERIFIED) activeGlow else personaAccent
     }
     val color by animateColorAsState(
         targetValue = targetColor,
@@ -6128,24 +6175,11 @@ private fun OrbCanvas(
     val coreShell = Color(characterTheme.surfaceArgb)
     val coreHighlight = Color(characterTheme.elevatedSurfaceArgb)
     val orbOnSurface = MaterialTheme.colorScheme.onSurface
-    Canvas(Modifier.size(148.dp).semantics {
-        contentDescription = when (audioMode) {
-            AudioUiMode.LISTENING -> "DEADSHOT শুনছে"
-            AudioUiMode.SPEAKING -> "DEADSHOT কথা বলছে"
-            AudioUiMode.THINKING -> "DEADSHOT voice command প্রক্রিয়া করছে"
-            AudioUiMode.ERROR -> "Voice system-এ সমস্যা হয়েছে"
-            AudioUiMode.IDLE -> when (state) {
-                MotionState.IDLE -> "DEADSHOT প্রস্তুত"
-                MotionState.COMPLETED -> "ইঞ্জিনের কাজ শেষ হয়েছে; যাচাই বাকি"
-                MotionState.VERIFIED -> "কাজ স্বাধীনভাবে যাচাই হয়েছে"
-                MotionState.FAILED -> "কাজে সমস্যা হয়েছে"
-                MotionState.CANCELLED -> "কাজ বাতিল হয়েছে"
-                MotionState.AWAITING_APPROVAL -> "অনুমতির অপেক্ষায়"
-                MotionState.PAUSED -> "কাজ বিরতিতে"
-                MotionState.VERIFYING -> "ফল যাচাই হচ্ছে"
-                MotionState.EXECUTING -> "কাজ চলছে"
-                else -> "DEADSHOT প্রস্তুতি নিচ্ছে"
-            }
+    Canvas(modifier.size(164.dp).semantics {
+        contentDescription = if (visualState == OrbVisualState.STANDBY) {
+            "DEADSHOT প্রস্তুত"
+        } else {
+            "DEADSHOT AI Orb · " + visualState.labelBn
         }
     }) {
         val center = Offset(size.width / 2f, size.height / 2f)
