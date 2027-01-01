@@ -26,7 +26,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -203,7 +202,7 @@ internal fun OrbControlSurface(
                 Text("DEADSHOT CONTROL CORE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Text("System & Agent Roster", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Orb-এর নিয়ন্ত্রণ এখানেই থাকবে। Fullboard এবং আলাদা Browser screen নেই।",
+                    "Orb-এর System controls ও Agent roster এই surface থেকেই পাওয়া যাবে।",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
