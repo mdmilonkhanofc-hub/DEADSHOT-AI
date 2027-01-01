@@ -4714,6 +4714,7 @@ private fun SettingsScreen(
             )
             }
         }
+        }
         if (showSettingsSection(SettingsHubCategory.GENERAL, "Owner authority", "approval permission autonomy risk sensitive actions")) {
         item {
             MotionEntrance(key = "settings-panel-02", durationMillis = 460L) {
@@ -4758,6 +4759,7 @@ private fun SettingsScreen(
                 }
             }
             }
+        }
         }
         if (showSettingsSection(SettingsHubCategory.AUTOMATION, "Scheduled tasks", "scheduler workmanager background task")) {
         item {
@@ -4842,6 +4844,7 @@ private fun SettingsScreen(
                 }
             }
         }
+        }
         if (showSettingsSection(SettingsHubCategory.DEVICE, "Live Screen Intelligence", "screen capture OCR MediaProjection")) {
         item {
             MotionEntrance(key = "settings-panel-04", durationMillis = 460L) {
@@ -4902,6 +4905,7 @@ private fun SettingsScreen(
             }
             }
         }
+        }
         if (showSettingsSection(SettingsHubCategory.DEVICE, "Screen permissions", "screen sharing permission privacy")) {
         item {
             MotionEntrance(key = "settings-panel-05", durationMillis = 460L) {
@@ -4923,6 +4927,7 @@ private fun SettingsScreen(
                 onRemove = mcpVm::remove
             )
             }
+        }
         }
         if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Google and YouTube", "OAuth publishing upload channel")) {
         item {
@@ -5197,6 +5202,7 @@ private fun SettingsScreen(
             }
             }
         }
+        }
         if (showSettingsSection(SettingsHubCategory.DEVICE, "Android Device Operator", "accessibility automation phone")) {
         item {
             MotionEntrance(key = "settings-panel-07", durationMillis = 460L) {
@@ -5233,6 +5239,7 @@ private fun SettingsScreen(
                 }
             }
             }
+        }
         }
         if (showSettingsSection(SettingsHubCategory.AI, "AI model providers", "Gemini Groq API key model catalogue generation health")) {
         item {
@@ -5339,6 +5346,7 @@ private fun SettingsScreen(
             }
             }
         }
+        }
         if (showSettingsSection(SettingsHubCategory.MEMORY, "Encrypted personal memory", "RAG knowledge semantic retrieval")) {
         item {
             MotionEntrance(key = "settings-panel-11", durationMillis = 460L) {
@@ -5396,6 +5404,7 @@ private fun SettingsScreen(
                 }
             }
             }
+        }
         }
         if (showSettingsSection(SettingsHubCategory.VOICE, "Offline voice and wake word", "microphone Whisper ASR VAD TTS Bengali")) {
         item {
@@ -5498,6 +5507,7 @@ private fun SettingsScreen(
                 }
             }
             }
+        }
         }
         if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Connectors", "MCP plugins OAuth tools GitHub")) {
         item {
@@ -5611,6 +5621,7 @@ private fun SettingsScreen(
                 }
             }
             }
+        }
         }
         if (showSettingsSection(SettingsHubCategory.SECURITY, "Privacy and security", "secrets permissions audit encryption")) {
         item {
