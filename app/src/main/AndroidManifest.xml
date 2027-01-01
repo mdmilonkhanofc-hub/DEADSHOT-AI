@@ -25,6 +25,9 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
+        <activity
+            android:name=".core.mcp.McpOAuthAuthorizationActivity"
+            android:exported="false" />
         <service
             android:name=".core.audio.DeadshotAudioCaptureService"
             android:exported="false"
