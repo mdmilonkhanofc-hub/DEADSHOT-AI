@@ -1,3 +1,84 @@
+import com.android.build.api.artifact.SingleArtifact
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import java.io.File
+import java.util.Locale
+
+/**
+ * Removes non-Android runtime resources from the fully merged dependency/app asset tree.
+ * This runs before APK/AAB packaging, unlike packaging.resources.excludes which only
+ * filters Java resources.
+ */
+abstract class StripDesktopRuntimeAssetsTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val inputDirectory: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun stripDesktopAssets() {
+        val input = inputDirectory.get().asFile
+        val output = outputDirectory.get().asFile
+        check(input.isDirectory) { "Merged Android assets directory is missing: $input" }
+        if (output.exists()) {
+            check(output.deleteRecursively()) { "Could not clear filtered Android asset output: $output" }
+        }
+        check(output.mkdirs() || output.isDirectory) {
+            "Could not create filtered Android asset output: $output"
+        }
+
+        input.walkTopDown()
+            .onEnter { source ->
+                source == input || !isDesktopPayload(relativePath(input, source))
+            }
+            .forEach { source ->
+                if (source == input) return@forEach
+                val relative = relativePath(input, source)
+                if (isDesktopPayload(relative)) return@forEach
+                val target = File(output, relative)
+                if (source.isDirectory) {
+                    check(target.mkdirs() || target.isDirectory) {
+                        "Could not create filtered asset directory: $target"
+                    }
+                } else {
+                    check(target.parentFile?.mkdirs() != false) {
+                        "Could not create filtered asset parent directory: $target"
+                    }
+                    source.copyTo(target, overwrite = true)
+                }
+            }
+    }
+
+    private fun relativePath(root: File, entry: File): String =
+        root.toPath().relativize(entry.toPath()).toString()
+            .replace(File.separatorChar, '/')
+
+    private fun isDesktopPayload(relativePath: String): Boolean {
+        val normalized = relativePath.lowercase(Locale.ROOT)
+        val segments = normalized.split('/')
+        val desktopDirectories = setOf(
+            "darwin", "macos", "macosx", "osx", "windows", "win32", "win64",
+            "linux", "linux-x86", "linux-x86_64", "linux-x64",
+            "linux-aarch64", "linux-arm64", "linux-amd64",
+            "x86", "x86_64", "armeabi-v7a", "mips", "mips64"
+        )
+        if (segments.any { it in desktopDirectories }) return true
+        if (segments.any { it.endsWith(".app") || it.endsWith(".framework") }) return true
+
+        val extension = segments.lastOrNull()?.substringAfterLast('.', "") ?: ""
+        return extension in setOf(
+            "dll", "dylib", "exe", "msi", "bat", "cmd", "ps1", "pyd", "desktop"
+        )
+    }
+}
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -18,6 +99,23 @@ val configuredAndroidAbis = providers.environmentVariable("DEADSHOT_ANDROID_ABIS
     ?: listOf("arm64-v8a")
 require(configuredAndroidAbis.all { it == "arm64-v8a" || it == "x86_64" }) {
     "DEADSHOT_ANDROID_ABIS supports arm64-v8a and x86_64 only."
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        val capitalizedName = variant.name.replaceFirstChar { character ->
+            if (character.isLowerCase()) character.titlecase(Locale.ROOT) else character.toString()
+        }
+        val stripTask = tasks.register<StripDesktopRuntimeAssetsTask>(
+            "strip${capitalizedName}DesktopRuntimeAssets"
+        )
+        variant.artifacts.use(stripTask)
+            .wiredWithDirectories(
+                StripDesktopRuntimeAssetsTask::inputDirectory,
+                StripDesktopRuntimeAssetsTask::outputDirectory
+            )
+            .toTransform(SingleArtifact.ASSETS)
+    }
 }
 
 android {
