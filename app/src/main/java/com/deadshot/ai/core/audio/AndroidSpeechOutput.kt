@@ -461,6 +461,7 @@ class AndroidSpeechOutput(
     override fun close() {
         if (!closed) {
             closed = true
+            initResult.complete(TextToSpeech.ERROR)
             playbackGate.invalidate()
             activePlayback.getAndSet(null)?.complete(false)
             val release = {
