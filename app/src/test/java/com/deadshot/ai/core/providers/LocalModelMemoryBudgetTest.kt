@@ -81,8 +81,17 @@ class LocalModelMemoryBudgetTest {
             LocalModelMemoryBudget.largestAdmissibleContextTokens(atSixteenK, modelBytes)
         )
         assertEquals(
-            16_384,
+            32_767,
             LocalModelMemoryBudget.largestAdmissibleContextTokens(atThirtyTwoK - 1, modelBytes)
+        )
+        val arbitraryContext = 12_345
+        val arbitraryBudget = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = arbitraryContext
+        )
+        assertEquals(
+            arbitraryContext,
+            LocalModelMemoryBudget.largestAdmissibleContextTokens(arbitraryBudget, modelBytes)
         )
         val minimum = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
             modelBytes = modelBytes,
