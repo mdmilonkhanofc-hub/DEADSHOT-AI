@@ -7,6 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class McpToolGatewayPrivacyTest {
+    private val auditEvents = mutableListOf<McpAuditEvent>()
+
     @Test
     fun personalDataIsBlockedUntilOwnerConsentIsEnabled() = runBlocking {
         val gateway = gateway(allowPersonalData = false)
@@ -22,6 +24,7 @@ class McpToolGatewayPrivacyTest {
 
         assertTrue(failure is IllegalArgumentException)
         assertTrue(failure?.message.orEmpty().contains("Personal data sharing is disabled"))
+        assertTrue(auditEvents.any { it.outcome == McpAuditOutcome.TOOL_DENIED })
     }
 
     @Test
@@ -41,6 +44,7 @@ class McpToolGatewayPrivacyTest {
         // MCP handshake exists in this isolated policy test.
         assertTrue(failure is IllegalStateException)
         assertTrue(failure?.message.orEmpty().contains("handshake"))
+        assertTrue(auditEvents.any { it.outcome == McpAuditOutcome.TOOL_DENIED })
     }
 
     @Test
@@ -58,9 +62,11 @@ class McpToolGatewayPrivacyTest {
 
         assertTrue(failure is SecurityException)
         assertTrue(failure?.message.orEmpty().contains("Confidential data is blocked"))
+        assertTrue(auditEvents.any { it.outcome == McpAuditOutcome.TOOL_DENIED })
     }
 
     private fun gateway(allowPersonalData: Boolean): McpToolGateway {
+        auditEvents.clear()
         val registry = McpServerRegistry()
         registry.approve(
             McpServerConfiguration(
@@ -73,6 +79,10 @@ class McpToolGatewayPrivacyTest {
                 allowPersonalData = allowPersonalData
             )
         )
-        return McpToolGateway(registry, McpSecretProvider { null })
+        return McpToolGateway(
+            registry = registry,
+            secretProvider = McpSecretProvider { null },
+            auditSink = McpAuditSink { event -> auditEvents += event }
+        )
     }
 }
