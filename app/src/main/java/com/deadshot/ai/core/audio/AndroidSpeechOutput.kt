@@ -450,7 +450,11 @@ class AndroidSpeechOutput(
         // Serialize platform calls on Android's main looper. A stop posted while speak()
         // is queueing utterances runs immediately after that Main.immediate block and stops
         // anything it just queued.
-        mainHandler.post { runCatching { tts.stop() } }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runCatching { tts.stop() }
+        } else {
+            mainHandler.post { runCatching { tts.stop() } }
+        }
         onState(SpeechOutputState.IDLE)
     }
 
@@ -459,10 +463,12 @@ class AndroidSpeechOutput(
             closed = true
             playbackGate.invalidate()
             activePlayback.getAndSet(null)?.complete(false)
-            mainHandler.post {
+            val release = {
                 runCatching { tts.stop() }
                 runCatching { tts.shutdown() }
             }
+            if (Looper.myLooper() == Looper.getMainLooper()) release()
+            else mainHandler.post { release() }
             onState(SpeechOutputState.IDLE)
         }
     }
