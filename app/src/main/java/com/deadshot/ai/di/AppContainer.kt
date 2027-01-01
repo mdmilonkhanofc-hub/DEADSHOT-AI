@@ -76,6 +76,7 @@ import com.deadshot.ai.core.capability.OfflineBehavior
 import com.deadshot.ai.core.capability.RiskLevel
 import com.deadshot.ai.core.capability.SentinelPolicyGateway
 import com.deadshot.ai.core.data.ChatRepository
+import com.deadshot.ai.core.data.ChatAttachmentStore
 import com.deadshot.ai.core.data.DeadshotDatabase
 import com.deadshot.ai.core.data.LocalNoteRepository
 import com.deadshot.ai.core.execution.ExecutionController
