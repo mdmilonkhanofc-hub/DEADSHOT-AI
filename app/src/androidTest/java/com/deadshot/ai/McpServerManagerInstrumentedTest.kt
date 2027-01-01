@@ -86,6 +86,39 @@ class McpServerManagerInstrumentedTest {
     }
 
     @Test
+    fun failedRemovalRestoresPreviousAllowlistAndSecret() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val vault = ApiKeyVault(context)
+        val serverId = "mcp-remove-rollback-test"
+        val credentialId = McpCredentialId.forServer(serverId)
+        val previousSecret = "previous-remove-token-012345"
+        val persistence = FailOnceMcpPersistence()
+        val registry = McpServerRegistry(persistence)
+        val previousConfiguration = McpServerConfiguration(
+            serverId = serverId,
+            endpoint = "https://example.com/mcp",
+            approvedToolIds = setOf("search"),
+            ownerApprovedAtEpochMs = System.currentTimeMillis(),
+            enabled = true,
+            readOnlyToolIds = setOf("search")
+        )
+        registry.approve(previousConfiguration)
+        vault.put(credentialId, previousSecret)
+        val gateway = McpToolGateway(registry, McpSecretProvider { null })
+        val manager = McpServerManager(registry, gateway, vault)
+
+        try {
+            persistence.failNextSave = true
+            val failure = runCatching { manager.remove(serverId) }.exceptionOrNull()
+            assertNotNull("The injected removal persistence failure must be reported.", failure)
+            assertEquals(previousConfiguration, registry.get(serverId))
+            assertEquals(previousSecret, vault.getForAdapter(credentialId))
+        } finally {
+            vault.remove(credentialId)
+        }
+    }
+
+    @Test
     fun failedCredentialRotationRestoresPreviousAllowlistAndSecret() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val vault = ApiKeyVault(context)
