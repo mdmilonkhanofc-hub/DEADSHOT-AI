@@ -251,13 +251,25 @@ internal fun PersonalAgentBoardroomStage(
 }
 
 @Composable
-internal fun PersonalAgentGalleryScreen(vm: ChatViewModel, modifier: Modifier = Modifier) {
+internal fun PersonalAgentGalleryScreen(
+    vm: ChatViewModel,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val activeId by vm.activePersonalAgentId.collectAsStateWithLifecycle()
     val presence by vm.personalAgentPresenceStates.collectAsStateWithLifecycle()
     val profiles = vm.personalAgentProfiles()
     val activeProfile = profiles.firstOrNull { it.id == activeId }
     Column(modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("PERSONAL AGENT CENTER", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "PERSONAL AGENT CENTER",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            TextButton(onClick = onClose) { Text("CLOSE") }
+        }
         Text(
             "ছয়জন Core Agent backend-এ registered থাকে। এখানে summon করলে শুধু নির্বাচিত Agent-এর visual presence ও conversation সক্রিয় হয়।",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
