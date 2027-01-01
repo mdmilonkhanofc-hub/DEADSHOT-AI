@@ -611,10 +611,10 @@ class BrowserSessionController(context: Context? = null) : BrowserSessionReader 
                 callback(null)
             } else {
                 callback(buildString {
-                    append(url).append("\\n").append(title).append("\\n").append(pageText)
+                    append(url).append('\n').append(title).append('\n').append(pageText)
                     if (sourceLinks.isNotEmpty()) {
-                        append("\\n\\nSOURCE LINKS (unverified search/page links):\\n")
-                        sourceLinks.forEach { append("- ").append(it).append('\\n') }
+                        append("\n\nSOURCE LINKS (unverified search/page links):\n")
+                        sourceLinks.forEach { append("- ").append(it).append('\n') }
                     }
                 })
             }
@@ -661,7 +661,7 @@ class BrowserSessionController(context: Context? = null) : BrowserSessionReader 
         const val MAX_URL_CHARS = 2_048
         const val MAX_LABEL_CHARS = 120
         const val MAX_FIELD_VALUE_CHARS = 2_000
-        const val MAX_PAGE_TEXT_CHARS = 12_000
+        const val MAX_PAGE_TEXT_CHARS = 8_000
         val SENSITIVE_FIELD_LABEL = Regex(
             """(?i)(password|passcode|pin|otp|one.time.code|cvv|cvc|card number|account number|security code|পাসওয়ার্ড|পাসওয়ার্ড|পিন|ওটিপি|কার্ড নম্বর)"""
         )
