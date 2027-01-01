@@ -242,8 +242,9 @@ internal fun PersonalAgentBoardroomStage(
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 if (session.status == AgentBoardroomStatus.DISCUSSING || session.status == AgentBoardroomStatus.SUMMARIZING) {
                     OutlinedButton(onClick = onStop) { Text("STOP MEETING") }
+                } else {
+                    TextButton(onClick = onHide) { Text("HIDE") }
                 }
-                TextButton(onClick = onHide) { Text("HIDE") }
             }
         }
     }
@@ -254,12 +255,20 @@ internal fun PersonalAgentGalleryScreen(vm: ChatViewModel, modifier: Modifier = 
     val activeId by vm.activePersonalAgentId.collectAsStateWithLifecycle()
     val presence by vm.personalAgentPresenceStates.collectAsStateWithLifecycle()
     val profiles = vm.personalAgentProfiles()
+    val activeProfile = profiles.firstOrNull { it.id == activeId }
     Column(modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("PERSONAL AGENT CENTER", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(
             "ছয়জন Core Agent backend-এ registered থাকে। এখানে summon করলে শুধু নির্বাচিত Agent-এর visual presence ও conversation সক্রিয় হয়।",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (activeProfile != null) {
+            AgentPresenceStage(
+                profile = activeProfile,
+                presence = presence[activeProfile.id] ?: AgentPresenceState.IDLE,
+                onDismiss = vm::dismissActivePersonalAgent
+            )
+        }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             item { Text("NORMAL TEAM · 3", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
             items(profiles.filter { it.mode == PersonalAgentMode.NORMAL }, key = { it.id }) { profile ->
