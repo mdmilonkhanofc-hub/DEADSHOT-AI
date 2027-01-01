@@ -34,7 +34,16 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         require(additionalScopes.all { it in OPTIONAL_SCOPES }) {
             "Only explicitly supported YouTube upload, management and analytics scopes can be requested."
         }
+        val previousToken = token
+        val previousScopes = scopes
+        val previousTokenExpiry = tokenExpiresAtMillis
+        val previousConnected = connected
         requestedScopes = READ_ONLY_SCOPES + additionalScopes
+        val canRetainReadOnlySession = previousConnected &&
+            !previousToken.isNullOrBlank() &&
+            previousTokenExpiry > System.currentTimeMillis() &&
+            SCOPE_YOUTUBE_READ in previousScopes &&
+            requestedScopes.any { it in OPTIONAL_SCOPES }
         statusState.value = "REQUESTING GOOGLE PERMISSION · " + requestedScopes.size + " SCOPES"
         Identity.getAuthorizationClient(activity).authorize(buildRequest())
             .addOnSuccessListener { result ->
@@ -48,7 +57,21 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
                         }.onFailure { statusState.value = "AUTHORIZATION COULD NOT OPEN: ${it.message}" }
                     }
                 } else {
-                    accept(result.accessToken, result.grantedScopes)
+                    val granted = result.grantedScopes.orEmpty().toSet()
+                    if (canRetainReadOnlySession &&
+                        (result.accessToken.isNullOrBlank() || SCOPE_YOUTUBE_READ !in granted)
+                    ) {
+                        requestedScopes = READ_ONLY_SCOPES + previousScopes.intersect(OPTIONAL_SCOPES)
+                        connectedState.value = true
+                        connected = true
+                        scopes = previousScopes
+                        scopesState.value = previousScopes
+                        token = previousToken
+                        tokenExpiresAtMillis = previousTokenExpiry
+                        statusState.value = "OPTIONAL SCOPE NOT GRANTED · EXISTING READ-ONLY SESSION RETAINED"
+                    } else {
+                        accept(result.accessToken, result.grantedScopes)
+                    }
                 }
             }
             .addOnFailureListener { error ->
@@ -92,6 +115,8 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         val previousConnected = connected
         val requestedForThisFlow = requestedScopes
         val canRetainReadOnlySession = previousConnected &&
+            !previousToken.isNullOrBlank() &&
+            previousTokenExpiry > System.currentTimeMillis() &&
             SCOPE_YOUTUBE_READ in previousScopes &&
             requestedForThisFlow.any { it in OPTIONAL_SCOPES }
 
