@@ -60,8 +60,10 @@ class ProviderRuntimeMetricsStore(context: Context) {
     }
 
     private fun JSONObject.toSnapshot(providerId: String): ProviderHealthSnapshot? = runCatching {
-        val failureType = optString("lastFailureType").takeIf { it.isNotBlank() }
-            ?.let { ProviderFailureType.valueOf(it) }
+        val failureType = if (isNull("lastFailureType")) null else {
+            optString("lastFailureType").takeIf { it.isNotBlank() }
+                ?.let { ProviderFailureType.valueOf(it) }
+        }
         ProviderHealthSnapshot(
             providerId = providerId,
             successCount = optLong("successCount").coerceAtLeast(0L),
@@ -72,7 +74,9 @@ class ProviderRuntimeMetricsStore(context: Context) {
             cooldownUntilEpochMillis = optLong("cooldownUntilEpochMillis").coerceAtLeast(0L),
             hardBlocked = optBoolean("hardBlocked", false),
             lastFailureType = failureType,
-            lastFailureReason = optString("lastFailureReason").takeIf { it.isNotBlank() }?.take(300),
+            lastFailureReason = if (isNull("lastFailureReason")) null else {
+                optString("lastFailureReason").takeIf { it.isNotBlank() }?.take(300)
+            },
             totalInputTokens = optNullableLong("totalInputTokens"),
             totalOutputTokens = optNullableLong("totalOutputTokens")
         )

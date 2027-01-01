@@ -23,7 +23,7 @@ data class ProviderHealthSnapshot(
 }
 
 /**
- * Lightweight adaptive routing telemetry. Metrics are process-local observations, not
+ * Lightweight adaptive routing telemetry. Persisted values are local observations, not
  * provider-reported quota. Hard blocks require explicit owner reset after credentials,
  * permissions or billing are corrected.
  */

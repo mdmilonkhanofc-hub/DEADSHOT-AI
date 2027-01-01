@@ -27,7 +27,7 @@ class GeminiModelCatalogStore(context: Context) {
         val payload = JSONArray()
         normalized.forEach { model ->
             val methods = JSONArray()
-            model.supportedMethods.sorted().forEach(methods::put)
+            model.supportedMethods.sorted().forEach { methods.put(it) }
             payload.put(
                 JSONObject()
                     .put("id", model.id)
