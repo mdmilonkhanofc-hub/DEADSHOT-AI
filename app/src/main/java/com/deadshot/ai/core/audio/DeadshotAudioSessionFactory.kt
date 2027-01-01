@@ -35,7 +35,7 @@ class DeadshotAudioSessionFactory(
         asr.requireInferenceHeadroom()
         val silero = installer.installedSileroVadModelOrNull()
         val ownedResources = mutableListOf<Closeable>()
-        var coordinatorCreated = false
+        var coordinator: AudioIntelligenceCoordinator? = null
         try {
             val environment = if (AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) {
                 installer.installedEnvironmentalSoundModelOrNull()?.let { model ->
@@ -47,8 +47,7 @@ class DeadshotAudioSessionFactory(
                 }
             } else null
 
-            lateinit var coordinator: AudioIntelligenceCoordinator
-            val onCommandComplete = { coordinator.finishCommand() }
+            val onCommandComplete = { coordinator?.finishCommand() }
             val transcriptHandler: suspend (OfflineTranscription) -> Unit = { transcription ->
                 val id = AudioUiStateStore.transcript(transcription.text)
                 scope.launch {
@@ -93,26 +92,27 @@ class DeadshotAudioSessionFactory(
             val wakeProcessor = SherpaWakeWordProcessor(
                 modelConfig = wake.config,
                 keywordsFile = wake.keywordsFile.absolutePath,
-                onWakeWord = { coordinator.onWakeWordDetected(it) }
+                onWakeWord = { detected -> coordinator?.onWakeWordDetected(detected) }
             )
             ownedResources += wakeProcessor
 
-            coordinator = AudioIntelligenceCoordinator(
+            val createdCoordinator = AudioIntelligenceCoordinator(
                 wakeWordProcessor = wakeProcessor,
                 commandVadProcessor = commandProcessor,
                 environmentProcessor = environment,
                 onWakeWord = { AudioUiStateStore.listening() }
             )
-            coordinatorCreated = true
-            coordinator.attach()
-            coordinator.setEnvironmentMonitoring(environment != null)
+            coordinator = createdCoordinator
+            createdCoordinator.attach()
+            createdCoordinator.setEnvironmentMonitoring(environment != null)
 
             // Ownership transfers to the coordinator only after successful attachment.
             ownedResources.clear()
-            return coordinator
+            return createdCoordinator
         } catch (failure: Throwable) {
-            if (coordinatorCreated) {
-                runCatching { coordinator.close() }
+            val activeCoordinator = coordinator
+            if (activeCoordinator != null) {
+                runCatching { activeCoordinator.close() }
             } else {
                 ownedResources.asReversed().forEach { resource ->
                     runCatching { resource.close() }
