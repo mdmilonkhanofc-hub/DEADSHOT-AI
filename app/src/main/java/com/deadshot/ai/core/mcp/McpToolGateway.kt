@@ -26,7 +26,7 @@ data class McpAvailableTool(
 class McpToolGateway(
     private val registry: McpServerRegistry,
     private val secretProvider: McpSecretProvider,
-    private val auditSink: McpAuditSink = McpAuditSink { }
+    private val auditSink: McpAuditSink
 ) {
     private suspend fun recordAudit(
         serverId: String,
@@ -83,8 +83,8 @@ class McpToolGateway(
                 }
                 return listAvailable(configuration, previous)
             }
+            recordAudit(serverId, McpAuditOutcome.CONNECTED)
             val available = listAvailable(configuration, runtime)
-            runCatching { recordAudit(serverId, McpAuditOutcome.CONNECTED) }
             return available
         } catch (failure: Exception) {
             try {
