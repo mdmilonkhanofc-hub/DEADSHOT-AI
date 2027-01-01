@@ -159,35 +159,8 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
-          script: |
-            set -u
-            DIAG_DIR="build/emulator-diagnostics"
-            mkdir -p "$DIAG_DIR"
-            adb logcat -c || true
-            adb logcat -v threadtime > "$DIAG_DIR/logcat.txt" &
-            LOGCAT_PID=$!
-
-            capture_diagnostics() {
-              set +e
-              adb shell dumpsys activity activities > "$DIAG_DIR/activity.txt" 2>&1
-              adb shell dumpsys gfxinfo com.deadshot.ai > "$DIAG_DIR/gfxinfo.txt" 2>&1
-              if [ "${RUN_STATUS:-0}" -ne 0 ]; then
-                APP_PID="$(adb shell pidof com.deadshot.ai 2>/dev/null | tr -d '\r')"
-                if [ -n "$APP_PID" ]; then adb shell kill -3 "$APP_PID" 2>/dev/null; fi
-              fi
-              kill "$LOGCAT_PID" >/dev/null 2>&1 || true
-              wait "$LOGCAT_PID" >/dev/null 2>&1 || true
-            }
-            trap capture_diagnostics EXIT
-
-            set -o pipefail
-            set +e
-            timeout --signal=TERM --kill-after=20s 7m \
-              ./gradlew --stacktrace --console=plain :app:connectedDebugAndroidTest \
-              2>&1 | tee "$DIAG_DIR/gradle-connected-android-test.log"
-            RUN_STATUS=${PIPESTATUS[0]}
-            set -e
-            exit "$RUN_STATUS"
+          # The emulator-runner script input is a single command; keep shell state in a checked-in script.
+          script: bash tools/ci/run-android-instrumentation.sh
 
       - name: Summarize Android emulator test failures
         if: always() && steps.build_verify.outcome == 'success' && steps.api30_instrumentation.outcome != 'skipped'
