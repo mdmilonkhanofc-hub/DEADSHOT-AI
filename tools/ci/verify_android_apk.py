@@ -52,6 +52,13 @@ def validate_apk_entries(entries: Iterable[str], expected_abi: str) -> None:
     if not native_entries:
         raise ApkValidationError("APK contains no packaged Android native libraries.")
 
+    # Every packaged native library must live at exactly lib/<abi>/<name>.so.
+    # Looking only at lib/ entries misses payloads placed in assets/ or nested directories.
+    for name in native_entries:
+        parts = name.split("/")
+        if len(parts) != 3 or parts[0] != "lib" or not parts[2]:
+            raise ApkValidationError(f"Native library is outside Android lib/<abi>/: {name}")
+
     # Inspect the entire lib/ tree, not only .so entries. A stray resource or
     # auxiliary payload under another ABI must not bypass the phone-APK contract.
     library_tree_entries = [name for name in names if name.startswith("lib/")]
@@ -72,6 +79,7 @@ def validate_apk_entries(entries: Iterable[str], expected_abi: str) -> None:
     desktop_payloads = [
         name for name in names
         if Path(name).suffix.lower() in DESKTOP_RUNTIME_SUFFIXES
+        or any(part.lower().endswith((".app", ".framework")) for part in name.split("/"))
     ]
     desktop_path_markers = {
         "darwin", "macos", "macosx", "osx", "windows", "win32", "win64",
