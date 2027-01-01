@@ -22,6 +22,7 @@ class McpServerRegistryTest {
         enabled = true,
         readOnlyToolIds = setOf("channel.read"),
         lowRiskToolIds = setOf("draft.create"),
+        allowPersonalData = true
     )
 
     @Test
@@ -73,7 +74,8 @@ class McpServerRegistryTest {
             approvedToolIds = names,
             ownerApprovedAtEpochMs = System.currentTimeMillis(),
             enabled = true,
-            readOnlyToolIds = names
+            readOnlyToolIds = names,
+            allowPersonalData = true
         )
 
         assertEquals(150, configuration.approvedToolIds.size)
