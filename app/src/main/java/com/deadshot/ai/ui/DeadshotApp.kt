@@ -585,9 +585,9 @@ class ChatViewModel(
             } finally {
                 mutableBusy.value = false
                 activeSendJob = null
-                sendAdmissionGate.release()
             }
         }
+        activeSendJob?.invokeOnCompletion { sendAdmissionGate.release() }
         activeSendJob?.start()
     }
 
@@ -596,7 +596,7 @@ class ChatViewModel(
         val request = pendingApproval.value ?: return
         if (busy.value) return
         if (!sendAdmissionGate.tryAcquire()) return
-        viewModelScope.launch {
+        val rejectionJob = viewModelScope.launch {
             mutableBusy.value = true
             try {
                 if (!commandExecutor.rejectPending(request.requestId)) return@launch
@@ -623,9 +623,9 @@ class ChatViewModel(
                 )
             } finally {
                 mutableBusy.value = false
-                sendAdmissionGate.release()
             }
         }
+        rejectionJob.invokeOnCompletion { sendAdmissionGate.release() }
     }
 
     fun acknowledgeInterruptedWorkflowReview() {
@@ -633,7 +633,7 @@ class ChatViewModel(
         val recovery = recoveryReview.value ?: return
         if (busy.value) return
         if (!sendAdmissionGate.tryAcquire()) return
-        viewModelScope.launch {
+        val reviewJob = viewModelScope.launch {
             mutableBusy.value = true
             try {
                 if (!commandExecutor.acknowledgeInterruptedExecution(recovery.requestId)) return@launch
@@ -664,9 +664,9 @@ class ChatViewModel(
                 )
             } finally {
                 mutableBusy.value = false
-                sendAdmissionGate.release()
             }
         }
+        reviewJob.invokeOnCompletion { sendAdmissionGate.release() }
     }
 
     fun pauseDebate() {
@@ -1468,9 +1468,9 @@ class ChatViewModel(
                 mutableBusy.value = false
                 if (activeTaskId == taskId) activeTaskId = null
                 activeSendJob = null
-                sendAdmissionGate.release()
             }
         }
+        activeSendJob?.invokeOnCompletion { sendAdmissionGate.release() }
         activeSendJob?.start()
     }
 }
