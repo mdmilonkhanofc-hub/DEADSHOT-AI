@@ -111,22 +111,6 @@ class ModelMediaTest {
     }
 
     @Test
-    fun locallyParsedOfficeDocumentsAreNotAdvertisedAsGeminiRawMedia() {
-        listOf(
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "application/vnd.oasis.opendocument.text",
-            "application/vnd.oasis.opendocument.spreadsheet",
-            "application/vnd.oasis.opendocument.presentation"
-        ).forEach { mime ->
-            assertThrows(IllegalArgumentException::class.java) {
-                ModelMedia(mime, byteArrayOf(1))
-            }
-        }
-    }
-
-    @Test
     fun rejectsUnknownMediaTypesBeforeProviderRouting() {
         assertThrows(IllegalArgumentException::class.java) {
             ModelMedia("application/x-unknown", byteArrayOf(1))

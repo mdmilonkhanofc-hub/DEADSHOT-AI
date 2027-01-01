@@ -102,69 +102,6 @@ class ChatAttachmentStore(
         }
     }
 
-    /**
-     * Copies the exact, integrity-checked attachments from one chat turn to another.
-     * The source turn remains untouched. A failed or cancelled copy rolls back only the
-     * target turn's new metadata and blobs before the exception escapes.
-     */
-    suspend fun copyForMessage(
-        sourceMessageId: String,
-        targetMessageId: String
-    ): List<ChatAttachmentEntity> = withContext(Dispatchers.IO) {
-        require(sourceMessageId.isNotBlank() && targetMessageId.isNotBlank()) {
-            "Attachment copy requires source and target chat messages."
-        }
-        require(sourceMessageId != targetMessageId) {
-            "Attachment retry must create a new chat message."
-        }
-        fileMutex.withLock {
-            val originals = dao.listForMessage(sourceMessageId)
-            require(originals.isNotEmpty()) {
-                "The original chat turn has no saved attachments to retry."
-            }
-            try {
-                buildList {
-                    for (original in originals) {
-                        currentCoroutineContext().ensureActive()
-                        val copied = openVerifiedFile(original).use { input ->
-                            importStreamInternal(
-                                messageId = targetMessageId,
-                                displayName = original.displayName,
-                                mimeType = original.mimeType,
-                                input = input
-                            )
-                        }
-                        require(
-                            copied.sizeBytes == original.sizeBytes &&
-                                copied.sha256.equals(original.sha256, ignoreCase = true)
-                        ) {
-                            "A copied attachment did not match the original SHA-256 and size."
-                        }
-                        add(copied)
-                    }
-                }
-            } catch (failure: Throwable) {
-                withContext(NonCancellable) {
-                    try {
-                        val targetAttachments = dao.listForMessage(targetMessageId)
-                        dao.deleteForMessage(targetMessageId)
-                        targetAttachments.forEach { attachment ->
-                            runCatching {
-                                val file = resolveOwnedFile(attachment.relativePath)
-                                if (file.exists()) check(file.delete()) {
-                                    "Could not remove an incomplete retry attachment copy."
-                                }
-                            }.onFailure(failure::addSuppressed)
-                        }
-                    } catch (cleanupFailure: Throwable) {
-                        failure.addSuppressed(cleanupFailure)
-                    }
-                }
-                throw failure
-            }
-        }
-    }
-
     suspend fun importStream(
         messageId: String,
         displayName: String,

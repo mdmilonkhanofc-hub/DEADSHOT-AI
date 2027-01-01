@@ -6,6 +6,8 @@ import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
 import com.deadshot.ai.core.brain.DataSensitivity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 
 data class McpAvailableTool(
@@ -23,8 +25,27 @@ data class McpAvailableTool(
  */
 class McpToolGateway(
     private val registry: McpServerRegistry,
-    private val secretProvider: McpSecretProvider
+    private val secretProvider: McpSecretProvider,
+    private val auditSink: McpAuditSink = McpAuditSink { }
 ) {
+    private suspend fun recordAudit(
+        serverId: String,
+        outcome: McpAuditOutcome,
+        toolName: String? = null,
+        risk: McpToolRisk? = null,
+        payloadSha256: String? = null
+    ) {
+        auditSink.record(
+            McpAuditEvent(
+                serverId = serverId,
+                toolName = toolName,
+                outcome = outcome,
+                risk = risk,
+                payloadSha256 = payloadSha256
+            )
+        )
+    }
+
     private data class Runtime(
         val client: McpStreamableHttpClient,
         val toolsByName: Map<String, McpToolDescriptor>
@@ -109,56 +130,95 @@ class McpToolGateway(
         ownerApproved: Boolean,
         sensitivity: DataSensitivity = DataSensitivity.PERSONAL
     ): McpToolResult {
-        val configuration = requireNotNull(registry.get(serverId)) {
-            "MCP server is not configured in the owner's approved allowlist."
-        }
-        require(configuration.enabled) { "The MCP server is disabled." }
-        require(toolName in configuration.approvedToolIds) {
-            "The requested MCP tool is not owner-approved."
-        }
-        // A remote tool allowlist is not an implicit grant to send private data.
-        // Public inputs may flow; personal inputs require explicit owner consent;
-        // confidential inputs remain local regardless of the personal-data toggle.
-        when (sensitivity) {
-            DataSensitivity.PUBLIC -> Unit
-            DataSensitivity.PERSONAL -> require(configuration.allowPersonalData) {
-                "Personal data sharing is disabled for this MCP server. Enable the explicit owner consent setting before routing personal context."
+        val safeToolName = toolName.takeIf { it.matches(Regex("[A-Za-z0-9_.:-]{1,128}")) }
+        val payloadDigest = runCatching { McpActionPayloadHasher.sha256(serverId, toolName, arguments) }.getOrNull()
+        var risk: McpToolRisk? = null
+        var started = false
+        var remoteReturnedSuccessfully = false
+        try {
+            val configuration = requireNotNull(registry.get(serverId)) {
+                "MCP server is not configured in the owner's approved allowlist."
             }
-            DataSensitivity.CONFIDENTIAL -> throw SecurityException(
-                "Confidential data is blocked from remote MCP servers."
-            )
-        }
-        val risk = configuration.riskOf(toolName)
-        if (risk == McpToolRisk.HIGH_RISK) {
-            require(ownerApproved) {
-                "This high-risk MCP tool requires the top-level workflow's exact owner approval before execution."
+            require(configuration.enabled) { "The MCP server is disabled." }
+            require(toolName in configuration.approvedToolIds) {
+                "The requested MCP tool is not owner-approved."
             }
+            when (sensitivity) {
+                DataSensitivity.PUBLIC -> Unit
+                DataSensitivity.PERSONAL -> require(configuration.allowPersonalData) {
+                    "Personal data sharing is disabled for this MCP server. Enable the explicit owner consent setting before routing personal context."
+                }
+                DataSensitivity.CONFIDENTIAL -> throw SecurityException(
+                    "Confidential data is blocked from remote MCP servers."
+                )
+            }
+            risk = configuration.riskOf(toolName)
+            if (risk == McpToolRisk.HIGH_RISK) {
+                require(ownerApproved) {
+                    "This high-risk MCP tool requires the top-level workflow's exact owner approval before execution."
+                }
+            }
+            val runtime = runtimes[serverId]
+                ?: throw IllegalStateException("MCP handshake has not completed. Connect the server first.")
+            val descriptor = runtime.toolsByName[toolName]
+                ?: throw IllegalArgumentException("The requested tool was not discovered in the connected MCP server.")
+            McpToolSchemaValidator.validate(descriptor.inputSchema, arguments)
+
+            val now = System.currentTimeMillis()
+            val approval = if (risk == McpToolRisk.HIGH_RISK) {
+                McpToolActionApproval(
+                    serverId = serverId,
+                    toolName = toolName,
+                    payloadSha256 = requireNotNull(payloadDigest),
+                    approvedAtEpochMillis = now,
+                    expiresAtEpochMillis = now + OWNER_APPROVAL_TTL_MS,
+                    ownerConfirmed = ownerApproved
+                )
+            } else null
+
+            // Audit persistence is a mandatory precondition for remote side effects.
+            if (payloadDigest == null) throw SecurityException("MCP payload digest could not be calculated.")
+            recordAudit(serverId, McpAuditOutcome.TOOL_STARTED, safeToolName, risk, payloadDigest)
+            started = true
+
+            val result = runtime.client.callTool(toolName, arguments, approval)
+            require(!result.isError) {
+                "The MCP server reported a tool error. Its output is untrusted and no success is claimed."
+            }
+            remoteReturnedSuccessfully = true
+            recordAudit(serverId, McpAuditOutcome.TOOL_SUCCEEDED, safeToolName, risk, payloadDigest)
+            return result
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                runCatching {
+                    recordAudit(
+                        serverId,
+                        if (started) McpAuditOutcome.TOOL_FAILED else McpAuditOutcome.TOOL_DENIED,
+                        safeToolName,
+                        risk,
+                        payloadDigest
+                    )
+                }.onFailure(cancelled::addSuppressed)
+            }
+            throw cancelled
+        } catch (failure: Exception) {
+            withContext(NonCancellable) {
+                runCatching {
+                    recordAudit(
+                        serverId,
+                        when {
+                            remoteReturnedSuccessfully -> McpAuditOutcome.TOOL_AUDIT_FAILED
+                            started -> McpAuditOutcome.TOOL_FAILED
+                            else -> McpAuditOutcome.TOOL_DENIED
+                        },
+                        safeToolName,
+                        risk,
+                        payloadDigest
+                    )
+                }.onFailure(failure::addSuppressed)
+            }
+            throw failure
         }
-
-        val runtime = runtimes[serverId]
-            ?: throw IllegalStateException("MCP handshake has not completed. Connect the server first.")
-        val descriptor = runtime.toolsByName[toolName]
-            ?: throw IllegalArgumentException("The requested tool was not discovered in the connected MCP server.")
-        McpToolSchemaValidator.validate(descriptor.inputSchema, arguments)
-
-        val now = System.currentTimeMillis()
-        val approval = if (risk == McpToolRisk.HIGH_RISK) {
-            val hash = payloadHash(serverId, toolName, arguments)
-            McpToolActionApproval(
-                serverId = serverId,
-                toolName = toolName,
-                payloadSha256 = hash,
-                approvedAtEpochMillis = now,
-                expiresAtEpochMillis = now + OWNER_APPROVAL_TTL_MS,
-                ownerConfirmed = ownerApproved
-            )
-        } else null
-
-        val result = runtime.client.callTool(toolName, arguments, approval)
-        require(!result.isError) {
-            "The MCP server reported a tool error. Its output is untrusted and no success is claimed."
-        }
-        return result
     }
 
     suspend fun disconnect(serverId: String) {
@@ -166,10 +226,15 @@ class McpToolGateway(
         try {
             runtime.client.closeSession()
         } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                runCatching { recordAudit(serverId, McpAuditOutcome.DISCONNECTED) }
+                    .onFailure(cancelled::addSuppressed)
+            }
             throw cancelled
         } catch (_: Exception) {
             // The runtime is already detached; a transport close error is non-fatal.
         }
+        recordAudit(serverId, McpAuditOutcome.DISCONNECTED)
     }
 
     suspend fun disconnectAll() {

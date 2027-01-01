@@ -4274,6 +4274,42 @@ private fun McpServerSettingsCard(
                     }
                 }
             }
+            if (state.auditEvents.isNotEmpty()) {
+                Divider()
+                Text("Encrypted MCP audit trail", style = MaterialTheme.typography.titleSmall)
+                state.auditEvents.asReversed().take(12).forEach { event ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                event.serverId + (event.toolName?.let { " / $it" } ?: ""),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Text(
+                                event.outcome.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = when (event.outcome) {
+                                    com.deadshot.ai.core.mcp.McpAuditOutcome.TOOL_SUCCEEDED,
+                                    com.deadshot.ai.core.mcp.McpAuditOutcome.CONNECTED ->
+                                        Color(CharacterStatusColorTokens.successArgb)
+                                    com.deadshot.ai.core.mcp.McpAuditOutcome.TOOL_DENIED,
+                                    com.deadshot.ai.core.mcp.McpAuditOutcome.TOOL_FAILED,
+                                    com.deadshot.ai.core.mcp.McpAuditOutcome.TOOL_AUDIT_FAILED,
+                                    com.deadshot.ai.core.mcp.McpAuditOutcome.CONNECTION_FAILED ->
+                                        Color(CharacterStatusColorTokens.warningArgb)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                        Text(
+                            "UTC " + java.time.Instant.ofEpochMilli(event.occurredAtEpochMillis).toString() +
+                                (event.risk?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
             if (state.connectedTools.isNotEmpty()) {
                 Divider()
                 Text("Live discovered tools", style = MaterialTheme.typography.titleSmall)

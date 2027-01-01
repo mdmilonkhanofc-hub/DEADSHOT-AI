@@ -15,8 +15,7 @@ data class GeminiSlotDefinition(
     val defaultModel: String,
     /** Lowercase Interactions API thinking_level; applied only to this slot's default model. */
     val defaultThinkingLevel: String,
-    /** Explicit opt-in for verified Gemini image/audio/video/PDF input routing. */
-    val supportsMultimodalByDefault: Boolean = false
+    val supportsImagesByDefault: Boolean = false
 )
 
 data class ProviderSlotSnapshot(
@@ -244,7 +243,7 @@ class UnifiedProviderConfiguration(context: Context) {
             GeminiSlotDefinition("gemini-slot-04", "Gemini Key 4", BrainGroup.ENGINEERING,
                 "Coding and engineering", "gemini-3.5-flash-lite", "medium"),
             GeminiSlotDefinition("gemini-slot-05", "Gemini Key 5", BrainGroup.MULTIMODAL_CREATIVE,
-                "Multimodal and creative tasks", "gemini-3.5-flash-lite", "medium", supportsMultimodalByDefault = true)
+                "Multimodal and creative tasks", "gemini-3.5-flash-lite", "medium", supportsImagesByDefault = true)
         )
         private const val MODEL_ID_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._/-]{0,159}$"
         private val MODEL_ID = Regex(MODEL_ID_PATTERN)

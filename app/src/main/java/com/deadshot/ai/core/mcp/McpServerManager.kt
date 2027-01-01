@@ -24,7 +24,8 @@ object McpCredentialId {
 class McpServerManager(
     private val registry: McpServerRegistry,
     private val gateway: McpToolGateway,
-    private val vault: ApiKeyVault
+    private val vault: ApiKeyVault,
+    private val auditStore: EncryptedMcpAuditStore? = null
 ) {
     suspend fun approveAndSave(
         serverId: String,
@@ -152,4 +153,7 @@ class McpServerManager(
     }
 
     fun availableTools(): List<McpAvailableTool> = gateway.availableTools()
+
+    suspend fun recentAuditEvents(limit: Int = 50): List<McpAuditEvent> =
+        auditStore?.recent(limit).orEmpty()
 }

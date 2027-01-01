@@ -219,35 +219,6 @@ internal class GeminiStreamState(
     }
 }
 
-private val GEMINI_IMAGE_INPUT_MIME_TYPES = setOf(
-    "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"
-)
-private val GEMINI_AUDIO_INPUT_MIME_TYPES = setOf(
-    "audio/wav", "audio/mpeg", "audio/mp3", "audio/aac", "audio/x-aac",
-    "audio/flac", "audio/ogg", "audio/mp4", "audio/m4a", "audio/mpga"
-)
-private val GEMINI_VIDEO_INPUT_MIME_TYPES = setOf(
-    "video/mp4", "video/mpeg", "video/mpegs", "video/mpg", "video/mov",
-    "video/quicktime", "video/avi", "video/x-flv", "video/webm",
-    "video/wmv", "video/3gpp", "video/mpegps"
-)
-
-/** Exact input modality gate for the reviewed Gemini multimodal model set. */
-internal fun isGeminiMediaMimeSupported(
-    mimeType: String,
-    multimodalEnabled: Boolean,
-    imagesEnabled: Boolean
-): Boolean {
-    val normalized = mimeType.trim().lowercase()
-    return when {
-        normalized in GEMINI_IMAGE_INPUT_MIME_TYPES -> multimodalEnabled && imagesEnabled
-        normalized in GEMINI_AUDIO_INPUT_MIME_TYPES ||
-            normalized in GEMINI_VIDEO_INPUT_MIME_TYPES ||
-            normalized == "application/pdf" -> multimodalEnabled
-        else -> false
-    }
-}
-
 internal fun buildGeminiMediaContentBlock(
     media: ModelMedia,
     uploaded: GeminiUploadedFileReference?
@@ -266,17 +237,6 @@ internal fun buildGeminiMediaContentBlock(
             "A file-backed attachment was not uploaded; refusing to serialize an empty media payload."
         }
         part.put("data", Base64.encodeToString(media.bytes, Base64.NO_WRAP))
-    }
-    if (media.interactionType == "video") {
-        // Ask the Interactions API to analyse sampled video frames and its audio transcript.
-        // The source video remains file-backed; provider-side modality limits still apply.
-        part.put(
-            "processing",
-            JSONObject()
-                .put("type", "static")
-                .put("fps", 1.0)
-                .put("content_layers", JSONArray().put("frames").put("transcript"))
-        )
     }
     return part
 }
@@ -304,20 +264,13 @@ class GeminiModelProvider(
     override val supportsPersonalData: Boolean
         get() = configuration.allowsPersonalData(id)
 
-    private val multimodalModelEnabled: Boolean
-        get() = definition.supportsMultimodalByDefault &&
-            configuration.modelId(id) in MULTIMODAL_MODEL_IDS
-
     override val supportsImages: Boolean
-        get() = multimodalModelEnabled && configuration.allowsImageData(id)
+        get() = definition.supportsImagesByDefault &&
+            configuration.allowsImageData(id) &&
+            configuration.modelId(id) in IMAGE_CAPABLE_MODEL_IDS
 
     override fun supportsMedia(mimeType: String): Boolean =
-        mimeType in ModelMedia.SUPPORTED_MIME_TYPES &&
-            isGeminiMediaMimeSupported(
-                mimeType = mimeType,
-                multimodalEnabled = multimodalModelEnabled,
-                imagesEnabled = supportsImages
-            )
+        supportsImages && mimeType in ModelMedia.SUPPORTED_MIME_TYPES
 
     override val isLocal: Boolean = false
 
@@ -594,11 +547,22 @@ class GeminiModelProvider(
 
     private companion object {
         const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-        // Only free-tier models whose current modality documentation has been reviewed
-        // may receive image/audio/video/PDF input. Unknown custom IDs remain text-only.
-        val MULTIMODAL_MODEL_IDS = setOf(
+        // Curated from Google's Interactions API modality-capability catalogue.
+        // These model IDs are the only configured free-tier models allowed to receive media.
+        // Unknown/custom IDs remain text-only until their media support is verified.
+        val IMAGE_CAPABLE_MODEL_IDS = setOf(
+            "gemini-4-argon",
+            "gemini-4-carbon",
+            "gemini-4-hydrogen",
+            "gemini-4-neon",
+            "gemini-helium",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash",
             "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite"
+            "gemini-3.1-flash-lite",
+            "gemini-omni-1.2-flash",
+            "gemini-omni-1.1-flash-preview",
+            "gemini-omni-flash-preview"
         )
         const val CONNECT_TIMEOUT_MS = 12_000
         // Per-read idle timeout, not a total generation or output-length cap.

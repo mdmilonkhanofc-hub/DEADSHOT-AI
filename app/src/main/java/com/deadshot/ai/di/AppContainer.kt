@@ -109,6 +109,7 @@ import com.deadshot.ai.core.scheduling.EncryptedOwnerScheduleStore
 import com.deadshot.ai.core.scheduling.OwnerTaskScheduler
 import com.deadshot.ai.core.browser.BrowserSessionController
 import com.deadshot.ai.core.mcp.EncryptedMcpServerConfigurationStore
+import com.deadshot.ai.core.mcp.EncryptedMcpAuditStore
 import com.deadshot.ai.core.mcp.McpServerRegistry
 import com.deadshot.ai.core.mcp.McpServerManager
 import com.deadshot.ai.core.mcp.McpToolGateway
@@ -209,13 +210,20 @@ class AppContainer(context: Context) {
     val mcpServerRegistry = McpServerRegistry(
         EncryptedMcpServerConfigurationStore(context.applicationContext)
     )
+    val mcpAuditStore = EncryptedMcpAuditStore(context.applicationContext)
     val mcpToolGateway = McpToolGateway(
         registry = mcpServerRegistry,
         secretProvider = McpSecretProvider { serverId ->
             apiKeyVault.getForAdapter(McpCredentialId.forServer(serverId))
-        }
+        },
+        auditSink = mcpAuditStore
     )
-    val mcpServerManager = McpServerManager(mcpServerRegistry, mcpToolGateway, apiKeyVault)
+    val mcpServerManager = McpServerManager(
+        mcpServerRegistry,
+        mcpToolGateway,
+        apiKeyVault,
+        mcpAuditStore
+    )
     // Disable any saved legacy OpenRouter preference, but do not instantiate or expose that provider.
     private val legacyOpenRouterPreferenceDisabled: Unit =
         OpenRouterConfiguration(context.applicationContext).setEnabled(false)

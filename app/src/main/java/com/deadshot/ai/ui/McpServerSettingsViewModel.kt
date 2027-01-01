@@ -21,6 +21,7 @@ data class McpServerSettingsState(
     val allowPersonalData: Boolean = false,
     val servers: List<McpServerConfiguration> = emptyList(),
     val connectedTools: List<McpAvailableTool> = emptyList(),
+    val auditEvents: List<com.deadshot.ai.core.mcp.McpAuditEvent> = emptyList(),
     val busy: Boolean = false,
     val message: String? = null
 )
@@ -55,7 +56,8 @@ class McpServerSettingsViewModel(
     fun refresh() {
         mutableState.value = mutableState.value.copy(
             servers = manager.configurations(),
-            connectedTools = manager.availableTools()
+            connectedTools = manager.availableTools(),
+            auditEvents = manager.recentAuditEvents()
         )
     }
 
@@ -89,6 +91,7 @@ class McpServerSettingsViewModel(
                     bearerToken = "",
                     servers = manager.configurations(),
                     connectedTools = manager.availableTools(),
+                    auditEvents = manager.recentAuditEvents(),
                     busy = false,
                     message = "MCP connection established. ${tools.size} owner-allowlisted tools discovered. Every unclassified tool remains high-risk."
                 )
@@ -103,6 +106,7 @@ class McpServerSettingsViewModel(
                 mutableState.value = mutableState.value.copy(
                     servers = manager.configurations(),
                     connectedTools = manager.availableTools(),
+                    auditEvents = manager.recentAuditEvents(),
                     busy = false,
                     bearerToken = "",
                     message = "MCP setup did not complete: ${error.message ?: error.javaClass.simpleName}"
@@ -121,6 +125,7 @@ class McpServerSettingsViewModel(
                         mutableState.value = mutableState.value.copy(
                             servers = manager.configurations(),
                             connectedTools = manager.availableTools(),
+                            auditEvents = manager.recentAuditEvents(),
                             message = "Connected to $serverId. ${tools.size} approved tools are available."
                         )
                     }
@@ -148,6 +153,7 @@ class McpServerSettingsViewModel(
                         mutableState.value = mutableState.value.copy(
                             servers = manager.configurations(),
                             connectedTools = manager.availableTools(),
+                            auditEvents = manager.recentAuditEvents(),
                             message = "$serverId disabled and disconnected."
                         )
                     }
@@ -173,6 +179,7 @@ class McpServerSettingsViewModel(
                         mutableState.value = mutableState.value.copy(
                             servers = manager.configurations(),
                             connectedTools = manager.availableTools(),
+                            auditEvents = manager.recentAuditEvents(),
                             message = "$serverId removed; its vault credential was deleted."
                         )
                     }

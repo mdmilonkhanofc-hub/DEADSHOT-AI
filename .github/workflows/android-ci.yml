@@ -312,3 +312,16 @@ jobs:
             build/emulator-diagnostics/**
           if-no-files-found: warn
           retention-days: 14
+
+  dependency-vulnerability-audit:
+    needs: verify
+    if: needs.verify.result == 'success'
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.8.1
+    with:
+      download-artifact: deadshot-android-debug
+      scan-args: |-
+        --sbom=build/reports/cyclonedx/bom.json

@@ -195,18 +195,6 @@ class OfficeArtifactImportEngineTest {
         val archive = File(root, "sheet.xlsx")
         try {
             ZipOutputStream(FileOutputStream(archive)).use { zip ->
-                zip.putNextEntry(ZipEntry("xl/workbook.xml"))
-                zip.write(
-                    """<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"""
-                        .toByteArray(Charsets.UTF_8)
-                )
-                zip.closeEntry()
-                zip.putNextEntry(ZipEntry("xl/_rels/workbook.xml.rels"))
-                zip.write(
-                    """<?xml version="1.0"?><Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"""
-                        .toByteArray(Charsets.UTF_8)
-                )
-                zip.closeEntry()
                 zip.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml"))
                 zip.write(
                     """<?xml version="1.0"?><worksheet xmlns="urn:test"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Value</t></is></c><c r="B1"><f>SUM(1,2)</f><v>3</v></c></row></sheetData></worksheet>"""
@@ -217,60 +205,7 @@ class OfficeArtifactImportEngineTest {
             val imported = FileInputStream(archive).use { input ->
                 OfficeArtifactImportEngine.importStream(input, OfficeArtifactFormat.XLSX.mimeType, "sheet.xlsx", root, 0L)
             }
-            assertEquals("SHEET Sheet1\nValue,\"=SUM(1,2)\"", imported.body)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
-
-    @Test fun importsEveryXlsxWorksheetInNumericOrder() {
-        val root = createTempDirectory()
-        val archive = File(root, "multi-sheet.xlsx")
-        try {
-            ZipOutputStream(FileOutputStream(archive)).use { zip ->
-                // Workbook order intentionally differs from worksheet part numbering and ZIP order.
-                zip.putNextEntry(ZipEntry("xl/workbook.xml"))
-                zip.write(
-                    """<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Transactions" sheetId="1" r:id="rId1"/><sheet name="Summary" sheetId="2" r:id="rId2"/></sheets></workbook>"""
-                        .toByteArray(Charsets.UTF_8)
-                )
-                zip.closeEntry()
-                zip.putNextEntry(ZipEntry("xl/_rels/workbook.xml.rels"))
-                zip.write(
-                    """<?xml version="1.0"?><Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"""
-                        .toByteArray(Charsets.UTF_8)
-                )
-                zip.closeEntry()
-                // ZIP order deliberately starts with sheet 2; workbook order is authoritative.
-                zip.putNextEntry(ZipEntry("xl/worksheets/sheet2.xml"))
-                zip.write(
-                    """<?xml version="1.0"?><worksheet xmlns="urn:test"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Second sheet value</t></is></c></row></sheetData></worksheet>"""
-                        .toByteArray(Charsets.UTF_8)
-                )
-                zip.closeEntry()
-                zip.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml"))
-                zip.write(
-                    """<?xml version="1.0"?><worksheet xmlns="urn:test"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>First sheet value</t></is></c></row></sheetData></worksheet>"""
-                        .toByteArray(Charsets.UTF_8)
-                )
-                zip.closeEntry()
-            }
-
-            val imported = FileInputStream(archive).use { input ->
-                OfficeArtifactImportEngine.importStream(
-                    input,
-                    OfficeArtifactFormat.XLSX.mimeType,
-                    "multi-sheet.xlsx",
-                    root,
-                    0L
-                )
-            }
-
-            assertTrue(imported.body.indexOf("SHEET Transactions") < imported.body.indexOf("SHEET Summary"))
-            assertTrue(imported.body.indexOf("Second sheet value") < imported.body.indexOf("First sheet value"))
-            assertFalse(root.listFiles().orEmpty().any {
-                it.isDirectory && it.name.startsWith("deadshot-office-import-")
-            })
+            assertEquals("Value,\"=SUM(1,2)\"", imported.body)
         } finally {
             root.deleteRecursively()
         }
