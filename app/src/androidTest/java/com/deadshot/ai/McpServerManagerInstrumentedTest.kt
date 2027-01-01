@@ -5,7 +5,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.deadshot.ai.core.mcp.McpCredentialId
 import com.deadshot.ai.core.mcp.McpServerConfiguration
 import com.deadshot.ai.core.mcp.McpServerConfigurationPersistence
-import com.deadshot.ai.core.mcp.McpServerConfiguration
 import com.deadshot.ai.core.mcp.McpServerManager
 import com.deadshot.ai.core.mcp.McpServerRegistry
 import com.deadshot.ai.core.mcp.McpSecretProvider
