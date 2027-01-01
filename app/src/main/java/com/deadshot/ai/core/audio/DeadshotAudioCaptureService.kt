@@ -238,6 +238,9 @@ class DeadshotAudioCaptureService : Service() {
                 check(audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                     "Android did not enter the recording state."
                 }
+                check(running.get() && !ownerStopRequested.get()) {
+                    "Microphone startup was cancelled by the owner."
+                }
                 AudioCaptureController.markActive(true)
                 showListeningNotification()
                 AudioUiStateStore.armed()
