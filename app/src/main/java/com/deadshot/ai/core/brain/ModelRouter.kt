@@ -79,33 +79,38 @@ class ModelRouter(
                 (group == null || provider !is GroupAwareModelProvider ||
                     group in provider.supportedGroups)
         }
-        // Fresh web research is still possible with a configured general-text provider
-        // when no dedicated research lane is ready. Modality and independent-review
-        // requirements remain enforced by isEligible on the fallback request.
-        val effectiveGroup = if (
-            exactGroupCandidates.isEmpty() && group == BrainGroup.REASONING_RESEARCH
-        ) BrainGroup.GENERAL else group
-        val eligible = if (effectiveGroup == group) {
-            exactGroupCandidates
+        // Fresh web research can use a configured general-text provider when a dedicated
+        // research provider is absent or fails. Independent-review purpose and modality
+        // checks are still enforced on the fallback request.
+        val generalFallbackCandidates = if (group == BrainGroup.REASONING_RESEARCH) {
+            val fallbackRequest = request.copy(group = BrainGroup.GENERAL)
+            snapshot.filter { provider ->
+                isEligible(fallbackRequest, provider, purpose) &&
+                    (provider !is GroupAwareModelProvider ||
+                        BrainGroup.GENERAL in provider.supportedGroups)
+            }
         } else {
-            val fallbackRequest = request.copy(group = effectiveGroup)
-            snapshot.filter { isEligible(fallbackRequest, it, purpose) }
+            emptyList()
         }
+        val exactIds = exactGroupCandidates.map { it.id }.toSet()
+        val eligible = (exactGroupCandidates + generalFallbackCandidates)
+            .distinctBy { it.id }
 
         return eligible.sortedWith(
-            compareBy<ModelProvider> {
-                when {
-                    it.isLocal -> 2
-                    it is GroupAwareModelProvider && effectiveGroup != null &&
-                        effectiveGroup in it.supportedGroups -> 0
-                    else -> 1
+            compareBy<ModelProvider> { if (it.id in exactIds) 0 else 1 }
+                .thenBy {
+                    when {
+                        it.isLocal -> 2
+                        it is GroupAwareModelProvider && group != null &&
+                            group in it.supportedGroups -> 0
+                        else -> 1
+                    }
+                }.thenBy {
+                    // Measured EWMA wins after a successful request. Unmeasured providers use
+                    // their configured preference, so the assigned Gemini slot starts first.
+                    performanceMetrics.latencyScore(it.id) ?: (1_000L +
+                        ((it as? GroupAwareModelProvider)?.routingPriority ?: 50) * 10L)
                 }
-            }.thenBy {
-                // Measured EWMA wins after a successful request. Unmeasured providers use
-                // their configured preference, so the assigned Gemini slot starts first.
-                performanceMetrics.latencyScore(it.id) ?: (1_000L +
-                    ((it as? GroupAwareModelProvider)?.routingPriority ?: 50) * 10L)
-            }
         )
     }
 
