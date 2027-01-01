@@ -10,6 +10,7 @@ import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.brain.ProviderFamily
 import com.deadshot.ai.core.brain.ProviderPurpose
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -291,7 +292,9 @@ class GeminiModelProvider(
         require(unsupportedMedia.isEmpty()) {
             "The selected Gemini model does not support attachment type(s): " + unsupportedMedia.joinToString()
         }
-        val inlineMediaBytes = request.media.sumOf { it.bytes.size.toLong() } +
+        val inlineMediaBytes = request.media
+            .filterNot { it.isFileBacked }
+            .sumOf { it.bytes.size.toLong() } +
             (request.image?.bytes?.size?.toLong() ?: 0L)
         val mediaBufferBudget = ProviderResponseMemoryBudget.maximumBufferedResponseBytes() / 2L
         require(inlineMediaBytes <= mediaBufferBudget) {
@@ -306,8 +309,19 @@ class GeminiModelProvider(
         }
         val model = configuration.modelId(id)
         return withContext(Dispatchers.IO) {
-            val connection = URL("$BASE_URL/interactions").openConnection() as HttpURLConnection
+            val filesApi = GeminiFilesApiClient()
+            val uploadedMedia = linkedMapOf<Int, GeminiUploadedFileReference>()
+            var connection: HttpURLConnection? = null
             try {
+                // Large media remains on disk and is uploaded in bounded resumable chunks.
+                // No attachment bytes are accumulated into one request-sized ByteArray.
+                request.media.forEachIndexed { index, media ->
+                    if (media.isFileBacked) {
+                        uploadedMedia[index] = filesApi.upload(media, secret)
+                    }
+                }
+
+                connection = URL("$BASE_URL/interactions").openConnection() as HttpURLConnection
                 connection.requestMethod = "POST"
                 connection.connectTimeout = CONNECT_TIMEOUT_MS
                 connection.readTimeout = INFERENCE_READ_TIMEOUT_MS
@@ -315,7 +329,7 @@ class GeminiModelProvider(
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setRequestProperty("x-goog-api-key", secret)
 
-                val payload = buildRequestBody(request, model, streaming)
+                val payload = buildRequestBody(request, model, streaming, uploadedMedia)
                     .toString()
                     .toByteArray(Charsets.UTF_8)
                 connection.setFixedLengthStreamingMode(payload.size)
@@ -353,7 +367,14 @@ class GeminiModelProvider(
                     outputTokens = completion.outputTokens
                 )
             } finally {
-                connection.disconnect()
+                connection?.disconnect()
+                // The Files API is temporary storage. Delete every uploaded object after
+                // inference, including cancellation and provider failure paths.
+                withContext(NonCancellable + Dispatchers.IO) {
+                    uploadedMedia.values.forEach { uploaded ->
+                        runCatching { filesApi.delete(uploaded.name, secret) }
+                    }
+                }
             }
         }
     }
@@ -361,7 +382,8 @@ class GeminiModelProvider(
     private fun buildRequestBody(
         request: ModelRequest,
         model: String,
-        streaming: Boolean
+        streaming: Boolean,
+        uploadedMedia: Map<Int, GeminiUploadedFileReference> = emptyMap()
     ): JSONObject {
         val content = JSONArray()
             .put(JSONObject().put("type", "text").put("text", request.prompt))
@@ -373,13 +395,20 @@ class GeminiModelProvider(
                     .put("mime_type", image.mimeType)
             )
         }
-        request.media.forEach { media ->
-            content.put(
-                JSONObject()
-                    .put("type", media.interactionType)
-                    .put("data", Base64.encodeToString(media.bytes, Base64.NO_WRAP))
-                    .put("mime_type", media.mimeType)
-            )
+        request.media.forEachIndexed { index, media ->
+            val part = JSONObject()
+                .put("type", media.interactionType)
+                .put("mime_type", media.mimeType)
+            val uploaded = uploadedMedia[index]
+            if (uploaded != null) {
+                part.put("uri", uploaded.uri)
+            } else {
+                check(!media.isFileBacked) {
+                    "A file-backed attachment was not uploaded; refusing to serialize an empty media payload."
+                }
+                part.put("data", Base64.encodeToString(media.bytes, Base64.NO_WRAP))
+            }
+            content.put(part)
         }
         val payload = JSONObject()
             .put("model", model)
