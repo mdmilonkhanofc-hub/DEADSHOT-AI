@@ -4376,7 +4376,7 @@ private fun MessageBubble(message: ChatMessage) {
     val agentProfile = message.source
         .takeIf { it.startsWith("agent-conversation:") }
         ?.substringAfter(':')
-        ?.let(PersonalAgentCatalog::find)
+        ?.let { PersonalAgentCatalog.find(it) }
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (user) Arrangement.End else Arrangement.Start,
@@ -4476,7 +4476,7 @@ private fun HistoryScreen(vm: ChatViewModel, modifier: Modifier) {
                         val agentProfile = message.source
                             .takeIf { it.startsWith("agent-conversation:") }
                             ?.substringAfter(':')
-                            ?.let(PersonalAgentCatalog::find)
+                            ?.let { PersonalAgentCatalog.find(it) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (agentProfile != null) {
                                 AgentAvatar(profile = agentProfile, size = 28.dp)
