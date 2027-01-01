@@ -37,6 +37,8 @@ import kotlinx.coroutines.launch
  */
 class DeadshotAudioCaptureService : Service() {
     private val running = AtomicBoolean(false)
+    /** True only after AudioRecord.startRecording() is confirmed by the platform. */
+    private val captureReady = AtomicBoolean(false)
     private val ownerStopRequested = AtomicBoolean(false)
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var intelligenceSession: Closeable? = null
@@ -59,7 +61,10 @@ class DeadshotAudioCaptureService : Service() {
             return START_NOT_STICKY
         }
         if (running.get()) {
-            showListeningNotification()
+            // startCapture reserves the session before the capture thread confirms
+            // RECORDSTATE_RECORDING. Duplicate START broadcasts during that window
+            // must not advertise a microphone session that is not actually listening.
+            if (captureReady.get()) showListeningNotification()
             return START_NOT_STICKY
         }
         if (startupJob?.isActive == true) return START_NOT_STICKY
@@ -251,6 +256,7 @@ class DeadshotAudioCaptureService : Service() {
                 check(running.get() && !ownerStopRequested.get()) {
                     "Microphone startup was cancelled by the owner."
                 }
+                captureReady.set(true)
                 AudioCaptureController.markActive(true)
                 showListeningNotification()
                 AudioUiStateStore.armed()
@@ -273,6 +279,7 @@ class DeadshotAudioCaptureService : Service() {
                     )
                 }
             } finally {
+                captureReady.set(false)
                 AudioCaptureController.markActive(false)
                 val endedUnexpectedly = running.getAndSet(false)
                 runCatching { audioRecord.stop() }
@@ -290,6 +297,7 @@ class DeadshotAudioCaptureService : Service() {
     }
 
     @Synchronized private fun stopCapture() {
+        captureReady.set(false)
         AudioCaptureController.markActive(false)
         running.set(false)
         captureThread?.interrupt()
