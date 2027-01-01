@@ -2,24 +2,25 @@
 
 **Branch:** `upgrade/android-phone-first-three-phase-2027-01`
 **Audit date:** 2027-01-01
+**Baseline:** PR #26 head `32bdaaaadc3fa2145bbfbd248e03400265b80be8`
 **Rule:** This report records source presence separately from verified acceptance. No source-only feature is treated as tested or release-ready.
 
 ## Repository state observed
 
-- The canonical branch compares as 53 commits ahead and 0 behind the recorded PR #26 base `32bdaaaadc3fa2145bbfbd248e03400265b80be8`.
-- The changed-file comparison includes Chat, Room, attachment storage, PDF extraction, Gemini multimodal/provider handling, voice lifecycle, CI and APK validation files.
-- The branch's current compare result is newer than the previously reported 32-commit state. Any old commit count or old phase ledger must not be reused as current evidence.
-- The current branch-head SHA must be resolved and used for CI evidence before acceptance; a previously reported SHA is not assumed to still be the head.
+- The canonical branch is based on the reviewed PR #26 head and remains ahead of that base with no commits behind it at the latest comparison.
+- The changed-file comparison includes Chat, Room, attachment storage, PDF/Office extraction, Gemini multimodal/provider handling, voice lifecycle, MCP/YouTube, CI and APK validation files.
+- Existing CI green evidence from PR #26 applies only to that older commit. The current branch head requires its own complete workflow result.
 
 ## Phase 1 — Core Intelligence, Full Client & Voice Recovery
 
 ### Implementation found
 - Gemini SSE completion/error handling and typed provider failure classification.
 - Regression tests for stream completion, incomplete EOF, provider errors and output budget.
-- Chat repository persistence tests.
+- An atomic Chat send admission gate with concurrent-call test; gate is shared with approval, rejection and interrupted-workflow review actions and released through Job completion callbacks.
+- A text-only Retry control for a failed request; attachment retry is intentionally not enabled yet.
+- Chat repository tests cover user/assistant persistence, chronological history, complete model history and persistence after database close/reopen.
 - Voice startup, ASR/KWS readiness, microphone lifecycle, cleanup and TTS cancellation changes.
 - Unit tests for audio coordinator teardown and playback cancellation.
-- Chat persistence and Room schema-v1-to-v2 migration test are now present.
 
 ### Remaining blockers
 - Compile and execute all JVM and Android instrumentation tests on the exact branch head.
@@ -32,54 +33,62 @@
 ## Phase 2 — Multimodal Attachments, Documents/Media, MCP & Resources
 
 ### Implementation found
-- Chat UI has a multi-document picker path and attachment rendering.
+- Chat Plus tray has distinct Images, Videos, Audio and Documents pickers; selected URIs are collected into one chat attachment send.
 - Room schema version 2 adds `chat_attachments`, message relation and a v1-to-v2 migration.
-- File-backed attachment store uses app-private storage, streaming import, cancellation checks, SHA-256 integrity and orphan reconciliation.
-- PDF extraction exists as sequential page rendering with on-device OCR and heap-aware bitmap/output budgets.
+- File-backed attachment store uses app-private storage, streamed import, cancellation checks, SHA-256 integrity and orphan reconciliation.
+- PDF extraction uses sequential page rendering and on-device OCR with heap-aware bitmap/output budgets.
+- DOCX/XLSX extraction is routed through the Office import engine; PPTX slide XML extraction was added with numeric slide ordering, bounded text output, duplicate/path validation and staging cleanup.
+- The Office import path now receives coroutine cancellation state.
 - Gemini request source accepts multiple `ModelMedia` values and checks provider media capability and serialization memory budget.
-- Attachment storage and migration instrumentation test sources are present.
-- Existing MCP gateway/registry and YouTube OAuth/API/publish components are already wired in the application container; these must be audited and tested rather than duplicated.
+- Attachment storage and migration instrumentation test sources are present. Office tests cover DOCX, XLSX, PPTX ordering, ZIP path abuse, DTD/external entity rejection and cancellation cleanup.
+- Existing MCP gateway/registry already provides owner allowlists, schema validation, risk classification, exact payload approvals, HTTPS-only transport, public DNS pinning, redirect blocking and encrypted metadata/credentials.
+- MCP manager now rolls back the encrypted owner allowlist and vault credential together on update/remove failure; rollback disconnects the runtime and fails closed by disabling the server and removing the credential if restoration fails.
+- Added tests cover exact MCP approval binding and injected MCP credential-rotation rollback.
+- YouTube OAuth retains an already-authorized read-only session if an optional upload/manage/analytics scope upgrade fails or does not return the read scope.
+- Existing Settings already exposes provider and Local Brain controls, live RAM/storage values, MCP settings and YouTube connector setup.
 
 ### Remaining blockers
 - Run migration and attachment tests; test process restart, cancellation, low storage, corrupt files and orphan cleanup.
-- Verify every advertised file format has a real parser/processor. Do not infer DOCX/XLSX/PPTX extraction from MIME acceptance alone.
-- Verify images, scanned/text PDFs, audio and video processing paths and source references. A PDF OCR implementation alone does not establish general media intelligence.
+- Validate all advertised formats on real fixtures and target Android. Do not infer that MIME acceptance is equivalent to successful end-to-end provider interpretation.
+- Verify video keyframe/audio-track analysis and audio transcription workflows; current source forwards supported media to capable cloud providers but does not establish a complete local media-intelligence pipeline.
 - Verify attachment association is transactionally safe if an import fails part-way through a multi-file send.
-- Verify the chat Plus tray exposes all intended Images/Videos/Audio/Documents choices; current source evidence shows a multi-document picker path, not proof of every planned media picker.
-- Audit MCP OAuth scopes, per-tool permissions, destructive-action approval, revocation, timeout, audit logging and secret redaction.
+- Audit MCP OAuth scopes, per-tool permissions, destructive-action approval, revocation, timeout, audit logging and secret redaction with live test servers.
 - Verify YouTube scopes and connector operations using a configured test account; do not publish content without explicit owner approval.
-- Complete Settings/Local Brain resource center and validate dynamic RAM/storage budgets on the target phone.
+- Complete remaining Settings/Local Brain resource controls and validate dynamic RAM/storage budgets on the target phone.
 
-**Phase state: IMPLEMENTATION STARTED; ACCEPTANCE NOT VERIFIED.**
+**Phase state: IMPLEMENTATION SUBSTANTIALLY STARTED; ACCEPTANCE NOT VERIFIED.**
 
 ## Phase 3 — Security, Android Packaging, Performance & Release
 
 ### Implementation found
 - CI workflow supports pushes to `upgrade/**`, manual dispatch, JVM tests, lint, API-30 emulator instrumentation, SBOM generation and artifact upload.
 - CI config uses x86_64 for emulator verification and a separate ARM64-only phone APK build.
-- APK validator checks the expected native ABI and rejects known desktop runtime/resource markers.
+- APK validator checks expected native ABI, rejects known desktop runtime/resource markers, duplicate ZIP entries, unsafe archive paths and malformed native-library paths.
+- APK validator regression tests cover ARM64 acceptance and desktop, non-Android ABI, duplicate and path-traversal rejection.
 - Release Gradle tasks require externally supplied signing environment variables and enforce ARM64-only release ABI configuration.
+- Android API-key vault instrumentation now covers encrypted key round-trip/removal and concurrent provider-key writes.
+- MCP approval, credential rotation and rollback tests add coverage for security-sensitive workflows.
 
 ### Remaining blockers
 - Execute CI on the exact current branch head and resolve all failures.
-- Inspect the actual produced APK (not just Gradle settings) for ARM64-only native libraries and desktop-only resources.
+- Inspect the actual produced APK for ARM64-only native libraries and desktop-only resources.
 - Complete permission/exported-component, URI/file-provider, WebView, TLS, backup, logging, OAuth and MCP authority security review.
-- Complete dependency vulnerability and licence review; verify SBOM completeness.
+- Complete dependency vulnerability and licence review; verify SBOM completeness and run repository security scanning.
 - Profile install size, cold start, RAM, thermal/battery, first-token latency, audio latency and attachment processing on the target device.
 - Exercise network loss, provider throttling, corrupted model packs, low storage, process death and permission revocation.
 - Obtain and configure the user's release keystore securely before claiming a production-signed APK. No keystore is assumed.
 - Publish exact-release SHA-256, build/test reports, SBOM, security report, release notes and known-issues list.
 
-**Phase state: PACKAGING/CI GUARDRAILS IMPLEMENTED IN PART; SECURITY, PERFORMANCE AND RELEASE ACCEPTANCE BLOCKED.**
+**Phase state: PACKAGING/SECURITY GUARDRAILS IMPLEMENTED IN PART; SECURITY, PERFORMANCE AND RELEASE ACCEPTANCE BLOCKED.**
 
 ## Execution decision
 
-All three phases are active in parallel at the implementation/audit level. Phase dependencies remain enforced:
+All three phases continue in parallel at the implementation/audit level. Dependency order remains enforced:
 - Phase 1 Chat/persistence contracts are the source of truth for Phase 2 attachment integration.
-- Phase 2 attachment and connector implementations must expose testable security boundaries for Phase 3.
-- Phase 3 packaging and security checks can be improved while Phases 1 and 2 are being implemented.
+- Phase 2 attachment and connector implementations expose testable security boundaries for Phase 3.
+- Phase 3 packaging, security and performance checks continue while Phases 1 and 2 are implemented.
 - Do not merge to `main` or open the consolidated PR until all three acceptance gates have exact-commit evidence.
 
 ## Evidence limitations
 
-This audit is based on repository source and test files. It does not claim that Gradle compilation, JVM tests, Android instrumentation, emulator CI, physical-device testing, YouTube account operations, or production signing succeeded.
+This audit is based on repository source and test files. It does not claim that Gradle compilation, JVM tests, Android instrumentation, emulator CI, physical-device testing, YouTube account operations, security scanning, performance profiling or production signing succeeded.
