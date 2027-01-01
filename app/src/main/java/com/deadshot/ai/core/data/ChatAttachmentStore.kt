@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -284,12 +285,14 @@ class ChatAttachmentStore(
                     .extract(file, attachment.displayName)
             } else {
                 openVerifiedFile(attachment).use { input ->
+                    val operationContext = currentCoroutineContext()
                     OfficeArtifactImportEngine.importStream(
                         input = input,
                         mimeType = attachment.mimeType,
                         fileName = attachment.displayName,
                         cacheDirectory = appContext.cacheDir,
-                        storageReserveBytes = STORAGE_RESERVE_BYTES
+                        storageReserveBytes = STORAGE_RESERVE_BYTES,
+                        isCancelled = { !operationContext.isActive }
                     )
                 }
             }
