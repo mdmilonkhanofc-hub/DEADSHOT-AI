@@ -69,7 +69,7 @@ object OwnerAssistantCommandParser {
                 normalMode.containsMatchIn(clean) -> AgentBoardroomMode.NORMAL_ONLY
                 darkMode.containsMatchIn(clean) -> AgentBoardroomMode.DARK_ONLY
                 mixedMode.containsMatchIn(clean) ||
-                    Regex("""(?iu)full|complete|সবাই""").containsMatchIn(clean) ->
+                    Regex("""(?iu)\bfull\b|\bcomplete\b|সবাই""").containsMatchIn(clean) ->
                     AgentBoardroomMode.MIXED
                 else -> null
             }
