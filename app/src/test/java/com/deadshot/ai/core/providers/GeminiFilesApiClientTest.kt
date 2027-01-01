@@ -6,6 +6,31 @@ import org.junit.Test
 
 class GeminiFilesApiClientTest {
     @Test
+    fun uploadStatusMustMatchTheExpectedIntermediateOrFinalState() {
+        assertEquals("active", expectedGeminiUploadStatus(false))
+        assertEquals("final", expectedGeminiUploadStatus(true))
+        assertEquals(true, isGeminiUploadChunkAccepted("active", false))
+        assertEquals(true, isGeminiUploadChunkAccepted("FINAL", true))
+        assertEquals(false, isGeminiUploadChunkAccepted("final", false))
+        assertEquals(false, isGeminiUploadChunkAccepted("active", true))
+        assertEquals(false, isGeminiUploadChunkAccepted(null, false))
+    }
+
+    @Test
+    fun missingUploadStatusRetriesOnlyWithinTheConfiguredAttemptBudget() {
+        assertEquals(true, shouldRetryGeminiUploadChunk(null, 0, 3))
+        assertEquals(true, shouldRetryGeminiUploadChunk("", 1, 3))
+        assertEquals(false, shouldRetryGeminiUploadChunk(null, 2, 3))
+        assertEquals(false, shouldRetryGeminiUploadChunk("active", 0, 3))
+        assertThrows(IllegalArgumentException::class.java) {
+            shouldRetryGeminiUploadChunk(null, 0, 0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            shouldRetryGeminiUploadChunk(null, 3, 3)
+        }
+    }
+
+    @Test
     fun acceptsOnlyGoogleHttpsResumableUploadSessionUrls() {
         val url = validateGeminiUploadSessionUrl(
             "https://generativelanguage.googleapis.com/upload/v1beta/files?upload_id=opaque-session"
