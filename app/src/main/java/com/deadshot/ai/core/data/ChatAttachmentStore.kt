@@ -1,0 +1,182 @@
+package com.deadshot.ai.core.data
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.UUID
+
+/**
+ * File-backed attachment persistence.
+ *
+ * Content bytes stay in app-private storage; Room stores only metadata and a relative file name.
+ * Imports are streamed, cancellation-aware, SHA-256 verified at write time and committed through
+ * a temporary file rename before the metadata row is inserted. No arbitrary upload-byte ceiling
+ * is imposed; the store preserves a dynamic free-space reserve instead.
+ */
+class ChatAttachmentStore(
+    context: Context,
+    private val dao: ChatAttachmentDao
+) {
+    private val appContext = context.applicationContext
+    private val directory = File(appContext.filesDir, DIRECTORY_NAME)
+
+    suspend fun importUri(messageId: String, uri: Uri): ChatAttachmentEntity =
+        withContext(Dispatchers.IO) {
+            val displayName = appContext.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0) cursor.getString(index) else null
+                } else null
+            } ?: "attachment"
+            val mimeType = appContext.contentResolver.getType(uri)
+                ?: "application/octet-stream"
+            val input = appContext.contentResolver.openInputStream(uri)
+                ?: throw IllegalArgumentException("Android could not open the selected attachment.")
+            importStreamInternal(messageId, displayName, mimeType, input)
+        }
+
+    suspend fun importStream(
+        messageId: String,
+        displayName: String,
+        mimeType: String,
+        input: InputStream
+    ): ChatAttachmentEntity = withContext(Dispatchers.IO) {
+        importStreamInternal(messageId, displayName, mimeType, input)
+    }
+
+    private suspend fun importStreamInternal(
+        messageId: String,
+        displayName: String,
+        mimeType: String,
+        input: InputStream
+    ): ChatAttachmentEntity {
+        require(messageId.isNotBlank()) { "Attachment must belong to a persisted chat message." }
+        require(directory.exists() || directory.mkdirs()) {
+            "Could not create the app-private attachment directory."
+        }
+
+        val id = UUID.randomUUID().toString()
+        val temporary = File(directory, ".$id.pending")
+        val finalFile = File(directory, "$id.blob")
+        val digest = MessageDigest.getInstance("SHA-256")
+        var sizeBytes = 0L
+
+        try {
+            input.use { source ->
+                FileOutputStream(temporary, false).buffered(BUFFER_BYTES).use { sink ->
+                    val buffer = ByteArray(BUFFER_BYTES)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = source.read(buffer)
+                        if (read < 0) break
+                        if (read == 0) continue
+                        val available = directory.usableSpace
+                        require(available > STORAGE_RESERVE_BYTES + read) {
+                            "Attachment import stopped to preserve free device storage."
+                        }
+                        digest.update(buffer, 0, read)
+                        sink.write(buffer, 0, read)
+                        sizeBytes += read
+                    }
+                    sink.flush()
+                }
+            }
+
+            require(sizeBytes > 0L) { "The selected attachment is empty." }
+            currentCoroutineContext().ensureActive()
+            check(temporary.renameTo(finalFile)) {
+                "Could not atomically commit the imported attachment file."
+            }
+
+            val safeName = displayName
+                .replace(Regex("[\\\\/\\u0000-\\u001F]"), "_")
+                .trim()
+                .take(MAX_DISPLAY_NAME_CHARS)
+                .ifBlank { "attachment" }
+            val metadata = ChatAttachmentEntity(
+                id = id,
+                messageId = messageId,
+                displayName = safeName,
+                mimeType = mimeType.trim().lowercase().take(MAX_MIME_TYPE_CHARS),
+                sizeBytes = sizeBytes,
+                sha256 = digest.digest().joinToString("") { "%02x".format(it) },
+                relativePath = finalFile.name,
+                createdAt = System.currentTimeMillis()
+            )
+            try {
+                dao.insert(metadata)
+            } catch (failure: Exception) {
+                finalFile.delete()
+                throw failure
+            }
+            return metadata
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    suspend fun listForMessage(messageId: String): List<ChatAttachmentEntity> =
+        dao.listForMessage(messageId)
+
+    suspend fun open(attachment: ChatAttachmentEntity): InputStream = withContext(Dispatchers.IO) {
+        val file = resolveOwnedFile(attachment.relativePath)
+        require(file.isFile && file.length() == attachment.sizeBytes) {
+            "The attachment file is missing or has changed."
+        }
+        FileInputStream(file)
+    }
+
+    suspend fun delete(attachmentId: String): Boolean = withContext(Dispatchers.IO) {
+        val attachment = dao.findById(attachmentId) ?: return@withContext false
+        val file = resolveOwnedFile(attachment.relativePath)
+        if (file.exists()) {
+            check(file.delete()) { "Could not delete the app-private attachment file." }
+        }
+        dao.deleteById(attachmentId)
+        true
+    }
+
+    suspend fun deleteForMessage(messageId: String) = withContext(Dispatchers.IO) {
+        val attachments = dao.listForMessage(messageId)
+        attachments.forEach { attachment ->
+            val file = resolveOwnedFile(attachment.relativePath)
+            if (file.exists()) {
+                check(file.delete()) { "Could not delete an attachment file for the chat message." }
+            }
+        }
+        dao.deleteForMessage(messageId)
+    }
+
+    private fun resolveOwnedFile(relativePath: String): File {
+        require(relativePath.matches(Regex("^[A-Za-z0-9-]+\\.blob$"))) {
+            "Attachment metadata contains an invalid private file name."
+        }
+        val root = directory.canonicalFile
+        val file = File(directory, relativePath).canonicalFile
+        require(file.parentFile == root) { "Attachment path escaped private storage." }
+        return file
+    }
+
+    companion object {
+        const val STORAGE_RESERVE_BYTES = 16L * 1024L * 1024L
+        private const val DIRECTORY_NAME = "chat-attachments"
+        private const val BUFFER_BYTES = 64 * 1024
+        private const val MAX_DISPLAY_NAME_CHARS = 180
+        private const val MAX_MIME_TYPE_CHARS = 160
+    }
+}

@@ -15,6 +15,30 @@ data class ChatMessageEntity(
     val source: String
 )
 
+@Entity(
+    tableName = "chat_attachments",
+    foreignKeys = [
+        ForeignKey(
+            entity = ChatMessageEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["messageId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["messageId"]), Index(value = ["createdAt"])]
+)
+data class ChatAttachmentEntity(
+    @PrimaryKey val id: String,
+    val messageId: String,
+    val displayName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val sha256: String,
+    /** File name relative to the app-private chat-attachments directory; never a user URI. */
+    val relativePath: String,
+    val createdAt: Long
+)
+
 @Entity(tableName = "local_notes", indices = [Index(value = ["createdAt"])])
 data class LocalNoteEntity(
     @PrimaryKey val id: String,
@@ -45,6 +69,24 @@ interface ChatMessageDao {
 }
 
 @Dao
+interface ChatAttachmentDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(item: ChatAttachmentEntity)
+
+    @Query("SELECT * FROM chat_attachments WHERE messageId = :messageId ORDER BY createdAt ASC")
+    suspend fun listForMessage(messageId: String): List<ChatAttachmentEntity>
+
+    @Query("SELECT * FROM chat_attachments WHERE id = :id LIMIT 1")
+    suspend fun findById(id: String): ChatAttachmentEntity?
+
+    @Query("DELETE FROM chat_attachments WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM chat_attachments WHERE messageId = :messageId")
+    suspend fun deleteForMessage(messageId: String)
+}
+
+@Dao
 interface LocalNoteDao {
     @Insert
     suspend fun insert(item: LocalNoteEntity)
@@ -63,14 +105,50 @@ interface TaskReceiptDao {
 }
 
 @Database(
-    entities = [ChatMessageEntity::class, LocalNoteEntity::class, TaskReceiptEntity::class],
-    version = 1,
+    entities = [
+        ChatMessageEntity::class,
+        ChatAttachmentEntity::class,
+        LocalNoteEntity::class,
+        TaskReceiptEntity::class
+    ],
+    version = 2,
     exportSchema = true
 )
 abstract class DeadshotDatabase : RoomDatabase() {
     abstract fun messages(): ChatMessageDao
+    abstract fun attachments(): ChatAttachmentDao
     abstract fun notes(): LocalNoteDao
     abstract fun receipts(): TaskReceiptDao
+
+    companion object {
+        /** Adds file metadata only; existing messages and their IDs remain untouched. */
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `chat_attachments` (
+                        `id` TEXT NOT NULL,
+                        `messageId` TEXT NOT NULL,
+                        `displayName` TEXT NOT NULL,
+                        `mimeType` TEXT NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `sha256` TEXT NOT NULL,
+                        `relativePath` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`messageId`) REFERENCES `chat_messages`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_chat_attachments_messageId` ON `chat_attachments` (`messageId`)"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_chat_attachments_createdAt` ON `chat_attachments` (`createdAt`)"
+                )
+            }
+        }
+    }
 }
 
 data class ChatMessage(

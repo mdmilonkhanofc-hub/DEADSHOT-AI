@@ -1,0 +1,65 @@
+package com.deadshot.ai
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.deadshot.ai.core.data.ChatAttachmentStore
+import com.deadshot.ai.core.data.ChatMessageEntity
+import com.deadshot.ai.core.data.DeadshotDatabase
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayInputStream
+
+@RunWith(AndroidJUnit4::class)
+class ChatAttachmentStoreInstrumentedTest {
+    @Test
+    fun streamsAttachmentToPrivateFileAndPersistsMetadata() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(
+            context,
+            DeadshotDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val messageId = "attachment-test-message"
+        val bytes = "DEADSHOT attachment payload".toByteArray(Charsets.UTF_8)
+
+        try {
+            database.messages().insert(
+                ChatMessageEntity(
+                    id = messageId,
+                    conversationId = "default",
+                    role = "user",
+                    content = "Review this file",
+                    createdAt = 1L,
+                    source = "chat"
+                )
+            )
+            val store = ChatAttachmentStore(context, database.attachments())
+            val attachment = store.importStream(
+                messageId,
+                "../unsafe/name.txt",
+                "text/plain",
+                ByteArrayInputStream(bytes)
+            )
+
+            assertEquals(".._unsafe_name.txt", attachment.displayName)
+            assertEquals(bytes.size.toLong(), attachment.sizeBytes)
+            assertEquals(64, attachment.sha256.length)
+            assertEquals(listOf(attachment.id), store.listForMessage(messageId).map { it.id })
+            assertEquals(
+                bytes.toList(),
+                store.open(attachment).use { it.readBytes().toList() }
+            )
+            assertTrue(store.delete(attachment.id))
+            assertFalse(store.delete(attachment.id))
+            assertTrue(store.listForMessage(messageId).isEmpty())
+            assertNotNull(database.messages().loadConversationHistory().single())
+        } finally {
+            database.close()
+        }
+    }
+}

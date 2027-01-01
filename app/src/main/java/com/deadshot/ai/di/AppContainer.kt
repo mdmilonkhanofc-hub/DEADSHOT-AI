@@ -161,7 +161,11 @@ import kotlinx.coroutines.flow.asStateFlow
 class AppContainer(context: Context) {
     private val database = Room.databaseBuilder(
         context.applicationContext, DeadshotDatabase::class.java, "deadshot-local.db"
-    ).build()
+    ).addMigrations(DeadshotDatabase.MIGRATION_1_2).build()
+    val chatAttachmentStore = ChatAttachmentStore(
+        context.applicationContext,
+        database.attachments()
+    )
     val connectivityMonitor = ConnectivityMonitor(context.applicationContext)
     val voiceModeStore = VoiceModeStore(context.applicationContext)
     val offlineAsrRuntime = OfflineAsrRuntime(context.applicationContext)
