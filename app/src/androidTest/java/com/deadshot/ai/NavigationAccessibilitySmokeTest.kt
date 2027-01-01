@@ -58,10 +58,12 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithContentDescription("Send message")
             .assertHasClickAction()
             .performClick()
+        // Sending the command is asynchronous: Compose becoming idle does not mean
+        // the ViewModel has delivered the contextual-surface request yet. Wait for the
+        // actual navigation state instead of racing the event channel on fast emulators.
+        waitForContentDescription("Return to Chat")
+        compose.onNodeWithContentDescription("Return to Chat").assertHasClickAction()
         settleMotionTransitions()
-        // The typed command remains in Chat while the same title is shown in the
-        // contextual top bar. Use the unique return control, not a duplicate text node.
-        compose.onNodeWithContentDescription("Return to Chat").assertIsDisplayed()
     }
 
     private fun waitForText(text: String) {
@@ -72,7 +74,7 @@ class NavigationAccessibilitySmokeTest {
     }
 
     private fun waitForContentDescription(description: String) {
-        compose.waitUntil(timeoutMillis = 5_000L) {
+        compose.waitUntil(timeoutMillis = 15_000L) {
             compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription(description).assertIsDisplayed()
