@@ -35,6 +35,34 @@ private data class ProviderCompletion(
 )
 
 /**
+ * Read one SSE line without allowing BufferedReader.readLine() to allocate an unbounded
+ * String for a malformed or unexpectedly large provider event.
+ */
+internal fun readBoundedSseLine(
+    reader: BufferedReader,
+    maximumChars: Int,
+    httpStatus: Int?
+): String? {
+    require(maximumChars > 0) { "SSE line budget must be positive." }
+    val line = StringBuilder(minOf(maximumChars, 4_096))
+    while (true) {
+        val next = reader.read()
+        if (next < 0) {
+            return if (line.isEmpty()) null else line.toString().removeSuffix("\\r")
+        }
+        if (next == '\\n'.code) return line.toString().removeSuffix("\\r")
+        if (line.length >= maximumChars) {
+            throw ProviderRequestException(
+                ProviderFailureType.INVALID_RESPONSE,
+                httpStatus,
+                "Gemini interaction stream line exceeded the current Android memory budget."
+            )
+        }
+        line.append(next.toChar())
+    }
+}
+
+/**
  * Validates the Interactions API SSE lifecycle. A clean socket EOF is not a successful
  * response: only interaction.completed commits the accumulated text as a complete turn.
  */
@@ -380,9 +408,13 @@ class GeminiModelProvider(
         val state = GeminiStreamState(
             maximumTextChars = ProviderResponseMemoryBudget.maximumBufferedResponseBytes() / 2L
         )
+        val maximumLineChars = ProviderResponseMemoryBudget.maximumBufferedResponseBytes()
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+            .coerceAtLeast(1)
         BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
             while (true) {
-                val line = reader.readLine() ?: break
+                val line = readBoundedSseLine(reader, maximumLineChars, connection.responseCode) ?: break
                 if (!line.startsWith("data:")) continue
                 val data = line.substringAfter("data:").trim()
                 if (data.isBlank() || data == "[DONE]") continue
