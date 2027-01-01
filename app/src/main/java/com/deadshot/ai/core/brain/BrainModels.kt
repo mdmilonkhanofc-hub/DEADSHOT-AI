@@ -168,7 +168,15 @@ data class ModelImage(val mimeType: String, val bytes: ByteArray) {
  * One owner-selected inline media attachment. Bytes must originate from the app-private
  * attachment store; MIME families are explicit and unknown types never reach providers.
  */
-data class ModelMedia(val mimeType: String, val bytes: ByteArray) {
+data class ModelMedia(
+    val mimeType: String,
+    val bytes: ByteArray,
+    /** Non-null only when media remains file-backed and must be uploaded by the provider adapter. */
+    val sourceFile: java.io.File? = null,
+    val sourceSizeBytes: Long = bytes.size.toLong(),
+    val sourceSha256: String? = null,
+    val displayName: String = "attachment"
+) {
     val interactionType: String
         get() = when {
             mimeType.startsWith("image/") -> "image"
@@ -177,14 +185,50 @@ data class ModelMedia(val mimeType: String, val bytes: ByteArray) {
             else -> "document"
         }
 
+    val sizeBytes: Long
+        get() = sourceFile?.let { sourceSizeBytes } ?: bytes.size.toLong()
+
+    val isFileBacked: Boolean get() = sourceFile != null
+
     init {
         require(mimeType in SUPPORTED_MIME_TYPES) {
             "The selected media type is not supported by the configured multimodal provider."
         }
-        require(bytes.isNotEmpty()) { "Media attachment is empty." }
+        if (sourceFile == null) {
+            require(bytes.isNotEmpty()) { "Media attachment is empty." }
+            require(sourceSizeBytes == bytes.size.toLong()) {
+                "Inline media size does not match its in-memory payload."
+            }
+        } else {
+            require(bytes.isEmpty()) { "File-backed media must not also retain a full in-memory copy." }
+            require(sourceSizeBytes > 0L) { "Media attachment is empty." }
+            require(sourceSha256?.matches(SHA256_PATTERN) == true) {
+                "File-backed media requires a verified SHA-256 digest."
+            }
+            require(displayName.isNotBlank() && displayName.length <= 180) {
+                "File-backed media display name is invalid."
+            }
+        }
     }
 
     companion object {
+        private val SHA256_PATTERN = Regex("^[a-fA-F0-9]{64}$")
+
+        fun fromPrivateFile(
+            mimeType: String,
+            file: java.io.File,
+            sizeBytes: Long,
+            sha256: String,
+            displayName: String
+        ): ModelMedia = ModelMedia(
+            mimeType = mimeType,
+            bytes = byteArrayOf(),
+            sourceFile = file,
+            sourceSizeBytes = sizeBytes,
+            sourceSha256 = sha256.lowercase(),
+            displayName = displayName
+        )
+
         val SUPPORTED_MIME_TYPES = setOf(
             "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif",
             "audio/wav", "audio/mpeg", "audio/mp3", "audio/x-aac", "audio/flac",
