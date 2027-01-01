@@ -54,11 +54,15 @@ class McpServerSettingsViewModel(
     }
 
     fun refresh() {
-        mutableState.value = mutableState.value.copy(
+        val current = mutableState.value
+        mutableState.value = current.copy(
             servers = manager.configurations(),
-            connectedTools = manager.availableTools(),
-            auditEvents = manager.recentAuditEvents()
+            connectedTools = manager.availableTools()
         )
+        viewModelScope.launch {
+            val events = runCatching { manager.recentAuditEvents() }.getOrDefault(emptyList())
+            mutableState.value = mutableState.value.copy(auditEvents = events)
+        }
     }
 
     fun saveAndConnect() {
