@@ -59,7 +59,8 @@ class McpServerManagerInstrumentedTest {
     fun personalDataSharingSettingPersistsTheOwnersExplicitChoice() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val vault = ApiKeyVault(context)
-        val serverId = "mcp-privacy-test"
+        val serverId = " mcp-privacy-test "
+        val normalizedServerId = serverId.trim()
         val registry = McpServerRegistry()
         val gateway = McpToolGateway(
             registry,
@@ -78,7 +79,7 @@ class McpServerManagerInstrumentedTest {
                 allowPersonalData = false
             )
 
-            assertEquals(false, registry.get(serverId)?.allowPersonalData)
+            assertEquals(false, registry.get(normalizedServerId)?.allowPersonalData)
         } finally {
             manager.remove(serverId)
         }
