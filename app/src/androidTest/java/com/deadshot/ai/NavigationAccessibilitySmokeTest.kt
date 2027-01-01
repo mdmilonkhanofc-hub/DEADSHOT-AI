@@ -210,7 +210,11 @@ class NavigationAccessibilitySmokeTest {
         )
         assertEquals(OfficeArtifactFormat.XLSX, imported.suggestedFormat)
         assertEquals(
-            listOf(listOf("Name", "Amount"), listOf("Alice", "=1+2")),
+            listOf(
+                listOf("SHEET Sales"),
+                listOf("Name", "Amount"),
+                listOf("Alice", "=1+2")
+            ),
             OfficeArtifactEngine.parseCsv(imported.body)
         )
     }
