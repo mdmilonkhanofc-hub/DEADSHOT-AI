@@ -44,6 +44,7 @@ internal fun validateGeminiUploadedFileUri(raw: String): String {
             uri.port in setOf(-1, 443) &&
             uri.userInfo == null &&
             uri.path.matches(Regex("^/v1beta/files/[a-z0-9-]{1,40}$")) &&
+            uri.query == null &&
             uri.ref == null
     ) { "Gemini returned a file URI outside the approved Files API origin." }
     return raw
@@ -86,15 +87,17 @@ internal class GeminiFilesApiClient(
 
         var createdFileName: String? = null
         try {
-            val file = streamUpload(
+            val transfer = streamUpload(
                 sessionUrl = sessionUrl,
                 source = source,
-                sizeBytes = declaredLength,
-                expectedSha256 = expectedHash
+                sizeBytes = declaredLength
             )
-            createdFileName = file.name
-            awaitActive(file, apiKey)
-            return file
+            createdFileName = transfer.file.name
+            require(transfer.sha256.equals(expectedHash, ignoreCase = true)) {
+                "Private attachment SHA-256 changed during Gemini upload; remote file was rejected."
+            }
+            awaitActive(transfer.file, apiKey)
+            return transfer.file
         } catch (cancelled: CancellationException) {
             createdFileName?.let { runCatching { delete(it, apiKey) } }
             throw cancelled
@@ -152,12 +155,16 @@ internal class GeminiFilesApiClient(
         }
     }
 
+    private data class CompletedUpload(
+        val file: GeminiUploadedFileReference,
+        val sha256: String
+    )
+
     private suspend fun streamUpload(
         sessionUrl: URL,
         source: File,
-        sizeBytes: Long,
-        expectedSha256: String
-    ): GeminiUploadedFileReference {
+        sizeBytes: Long
+    ): CompletedUpload {
         val digest = MessageDigest.getInstance("SHA-256")
         var offset = 0L
         var finalized: GeminiUploadedFileReference? = null
@@ -217,12 +224,11 @@ internal class GeminiFilesApiClient(
         require(source.isFile && source.length() == sizeBytes) {
             "Private attachment changed while Gemini was receiving it."
         }
-        val actualHash = digest.digest()
-        val expectedHashBytes = hexToBytes(expectedSha256)
-        require(MessageDigest.isEqual(actualHash, expectedHashBytes)) {
-            "Private attachment SHA-256 changed during Gemini upload; remote file was rejected."
-        }
-        return requireNotNull(finalized) { "Gemini Files API did not finalize the uploaded file." }
+        val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+        return CompletedUpload(
+            file = requireNotNull(finalized) { "Gemini Files API did not finalize the uploaded file." },
+            sha256 = actualHash
+        )
     }
 
     private suspend fun awaitActive(
