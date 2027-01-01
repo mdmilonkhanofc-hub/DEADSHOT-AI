@@ -187,6 +187,8 @@ object OfficeArtifactImportEngine {
             val slides = sortedMapOf<Int, File>()
             val seenEntries = HashSet<String>()
             val buffer = ByteArray(BUFFER_BYTES)
+            val expandedByteBudget = (tempDirectory.usableSpace - storageReserveBytes).coerceAtLeast(0L)
+            var expandedBytes = 0L
             var entryCount = 0
 
             ZipInputStream(input.buffered(BUFFER_BYTES), Charsets.UTF_8).use { zip ->
@@ -218,6 +220,14 @@ object OfficeArtifactImportEngine {
                             checkNotInterrupted(isCancelled)
                             val count = zip.read(buffer)
                             if (count < 0) break
+                            require(count.toLong() <= expandedByteBudget - expandedBytes) {
+                                "Office archive decompression exceeded currently available safe storage budget."
+                            }
+                            expandedBytes += count
+                            require(count.toLong() <= expandedByteBudget - expandedBytes) {
+                                "Presentation decompression exceeded currently available safe storage budget."
+                            }
+                            expandedBytes += count
                         }
                     } else {
                         FileOutputStream(outputFile, false).buffered(BUFFER_BYTES).use { output ->
@@ -225,6 +235,10 @@ object OfficeArtifactImportEngine {
                                 checkNotInterrupted(isCancelled)
                                 val count = zip.read(buffer)
                                 if (count < 0) break
+                                require(count.toLong() <= expandedByteBudget - expandedBytes) {
+                                    "Presentation decompression exceeded currently available safe storage budget."
+                                }
+                                expandedBytes += count
                                 require(tempDirectory.usableSpace > storageReserveBytes + count) {
                                     "Not enough free storage to safely stage presentation slide XML."
                                 }
@@ -278,6 +292,8 @@ object OfficeArtifactImportEngine {
         val staged = LinkedHashMap<String, File>()
         val seenEntries = HashSet<String>()
         val buffer = ByteArray(BUFFER_BYTES)
+        val expandedByteBudget = (stagingDirectory.usableSpace - storageReserveBytes).coerceAtLeast(0L)
+        var expandedBytes = 0L
         var entryCount = 0
 
         ZipInputStream(input.buffered(BUFFER_BYTES), Charsets.UTF_8).use { zip ->
@@ -313,6 +329,10 @@ object OfficeArtifactImportEngine {
                             checkNotInterrupted(isCancelled)
                             val count = zip.read(buffer)
                             if (count < 0) break
+                            require(count.toLong() <= expandedByteBudget - expandedBytes) {
+                                "Office archive decompression exceeded currently available safe storage budget."
+                            }
+                            expandedBytes += count
                             require(stagingDirectory.usableSpace > storageReserveBytes + count) {
                                 "Not enough free storage to safely stage the selected Office XML part."
                             }
