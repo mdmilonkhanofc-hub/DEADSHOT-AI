@@ -52,12 +52,17 @@ def validate_apk_entries(entries: Iterable[str], expected_abi: str) -> None:
     if not native_entries:
         raise ApkValidationError("APK contains no packaged Android native libraries.")
 
+    # Inspect the entire lib/ tree, not only .so entries. A stray resource or
+    # auxiliary payload under another ABI must not bypass the phone-APK contract.
+    library_tree_entries = [name for name in names if name.startswith("lib/")]
     abi_paths: set[str] = set()
-    for name in native_entries:
+    for name in library_tree_entries:
         parts = name.split("/")
         if len(parts) != 3 or parts[0] != "lib" or not parts[2]:
-            raise ApkValidationError(f"Native library is outside the Android lib/<abi>/ path: {name}")
+            raise ApkValidationError(f"Library payload is outside the Android lib/<abi>/ path: {name}")
         abi_paths.add(parts[1])
+        if not name.lower().endswith(".so"):
+            raise ApkValidationError(f"Unexpected non-library payload under Android lib/: {name}")
 
     if abi_paths != {expected_abi}:
         raise ApkValidationError(
