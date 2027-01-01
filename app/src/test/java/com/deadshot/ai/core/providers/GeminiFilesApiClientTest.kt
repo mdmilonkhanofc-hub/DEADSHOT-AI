@@ -83,6 +83,23 @@ class GeminiFilesApiClientTest {
     }
 
     @Test
+    fun videoContentRequestsStaticFrameAndTranscriptAnalysis() {
+        val media = com.deadshot.ai.core.brain.ModelMedia(
+            mimeType = "video/mp4",
+            bytes = byteArrayOf(1, 2, 3)
+        )
+
+        val part = buildGeminiMediaContentBlock(media, null)
+        val processing = part.getJSONObject("processing")
+        val layers = processing.getJSONArray("content_layers")
+
+        assertEquals("static", processing.getString("type"))
+        org.junit.Assert.assertEquals(1.0, processing.getDouble("fps"), 0.0)
+        assertEquals("frames", layers.getString(0))
+        assertEquals("transcript", layers.getString(1))
+    }
+
+    @Test
     fun fileBackedMediaCannotBeSerializedWithoutAnUploadReference() {
         val source = java.io.File.createTempFile("deadshot-missing-uri-", ".pdf")
         try {
