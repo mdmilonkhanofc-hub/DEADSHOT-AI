@@ -57,7 +57,8 @@ data class MasterBrainResult(
     val failureReason: String? = null,
     val correlationId: String? = null,
     val inputTokens: Long? = null,
-    val outputTokens: Long? = null
+    val outputTokens: Long? = null,
+    val pendingApprovals: List<PendingSkillApproval> = emptyList()
 )
 
 /**
@@ -334,7 +335,8 @@ class MasterBrain(
                 ?: decision.reason
             return MasterBrainResult(
                 "এই অনুরোধের জন্য এখন কোনো প্রস্তুত ও অনুমোদিত AI model নেই। " + explanation,
-                failureReason = "NO_ELIGIBLE_PROVIDER"
+                failureReason = "NO_ELIGIBLE_PROVIDER",
+                correlationId = correlationId
             )
         }
 
@@ -355,7 +357,8 @@ class MasterBrain(
                     usedModel = true,
                     correlationId = correlationId,
                     inputTokens = response.inputTokens,
-                    outputTokens = response.outputTokens
+                    outputTokens = response.outputTokens,
+                    pendingApprovals = response.pendingApprovals
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -431,7 +434,8 @@ class MasterBrain(
                     usedModel = true,
                     correlationId = correlationId,
                     inputTokens = response.inputTokens,
-                    outputTokens = response.outputTokens
+                    outputTokens = response.outputTokens,
+                    pendingApprovals = response.pendingApprovals
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
