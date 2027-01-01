@@ -3236,11 +3236,22 @@ private fun ChatScreen(
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
     var selectedDocumentUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    val documentPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
+    var attachmentMenuExpanded by remember { mutableStateOf(false) }
+    val addSelectedAttachments: (List<Uri>) -> Unit = { uris ->
         if (uris.isNotEmpty()) selectedDocumentUris = (selectedDocumentUris + uris).distinct()
     }
+    val documentPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris -> addSelectedAttachments(uris) }
+    val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris -> addSelectedAttachments(uris) }
+    val audioPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris -> addSelectedAttachments(uris) }
+    val videoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris -> addSelectedAttachments(uris) }
     var selectedDocumentLabels by remember { mutableStateOf<List<Pair<Uri, String>>>(emptyList()) }
     LaunchedEffect(selectedDocumentUris) {
         selectedDocumentLabels = withContext(Dispatchers.IO) {
@@ -3409,29 +3420,55 @@ private fun ChatScreen(
                 Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    enabled = !busy,
-                    onClick = {
-                        documentPicker.launch(
-                            arrayOf(
-                                "application/pdf",
-                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                "application/vnd.oasis.opendocument.text",
-                                "application/vnd.oasis.opendocument.spreadsheet",
-                                "application/vnd.oasis.opendocument.presentation",
-                                "text/csv", "text/plain", "text/markdown", "text/x-markdown",
-                                "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif",
-                                "audio/wav", "audio/mpeg", "audio/mp3", "audio/x-aac", "audio/flac",
-                                "audio/m4a", "audio/mpga", "audio/mp4", "audio/ogg", "audio/pcm", "audio/webm",
-                                "video/mp4", "video/mpeg", "video/mpegs", "video/mpg", "video/mov",
-                                "video/quicktime", "video/avi", "video/x-flv", "video/webm", "video/wmv", "video/3gpp"
-                            )
+                Box {
+                    IconButton(
+                        enabled = !busy,
+                        onClick = { attachmentMenuExpanded = true },
+                        modifier = Modifier.testTag("chat-attachment-menu")
+                    ) {
+                        Text("＋", style = MaterialTheme.typography.titleLarge)
+                    }
+                    DropdownMenu(
+                        expanded = attachmentMenuExpanded,
+                        onDismissRequest = { attachmentMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Images") },
+                            onClick = {
+                                attachmentMenuExpanded = false
+                                imagePicker.launch(arrayOf("image/*"))
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Videos") },
+                            onClick = {
+                                attachmentMenuExpanded = false
+                                videoPicker.launch(arrayOf("video/*"))
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Audio") },
+                            onClick = {
+                                attachmentMenuExpanded = false
+                                audioPicker.launch(arrayOf("audio/*"))
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Documents") },
+                            onClick = {
+                                attachmentMenuExpanded = false
+                                documentPicker.launch(
+                                    arrayOf(
+                                        "application/pdf",
+                                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                        "text/csv", "text/plain", "text/markdown", "text/x-markdown"
+                                    )
+                                )
+                            }
                         )
                     }
-                ) {
-                    Text("＋", style = MaterialTheme.typography.titleLarge)
                 }
                 IconButton(
                     enabled = listening || !busy,
