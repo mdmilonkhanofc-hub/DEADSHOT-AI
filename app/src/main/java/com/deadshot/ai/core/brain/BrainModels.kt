@@ -242,13 +242,7 @@ data class ModelMedia(
             "audio/m4a", "audio/mpga", "audio/mp4", "audio/ogg", "audio/pcm", "audio/webm",
             "video/mp4", "video/mpeg", "video/mpegs", "video/mpg", "video/mov", "video/quicktime", "video/avi",
             "video/x-flv", "video/webm", "video/wmv", "video/3gpp", "video/mpegps",
-            "application/pdf",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "application/vnd.oasis.opendocument.text",
-            "application/vnd.oasis.opendocument.spreadsheet",
-            "application/vnd.oasis.opendocument.presentation"
+            "application/pdf"
         )
     }
 }
