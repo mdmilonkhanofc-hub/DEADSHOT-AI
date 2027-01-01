@@ -31,6 +31,87 @@ class GeminiFilesApiClientTest {
     }
 
     @Test
+    fun fileBackedMediaUsesValidatedUriInsteadOfInliningBytes() {
+        val source = java.io.File.createTempFile("deadshot-uri-media-", ".mp4")
+        try {
+            val media = com.deadshot.ai.core.brain.ModelMedia.fromPrivateFile(
+                mimeType = "video/mp4",
+                file = source,
+                sizeBytes = 42L,
+                sha256 = "b".repeat(64),
+                displayName = "clip.mp4"
+            )
+            val uri = "https://generativelanguage.googleapis.com/v1beta/files/abc-123"
+            val part = buildGeminiMediaContentBlock(
+                media,
+                GeminiUploadedFileReference("files/abc-123", uri, "video/mp4")
+            )
+
+            assertEquals("video", part.getString("type"))
+            assertEquals("video/mp4", part.getString("mime_type"))
+            assertEquals(uri, part.getString("uri"))
+            org.junit.Assert.assertFalse(part.has("data"))
+        } finally {
+            source.delete()
+        }
+    }
+
+    @Test
+    fun fileBackedMediaCannotBeSerializedWithoutAnUploadReference() {
+        val source = java.io.File.createTempFile("deadshot-missing-uri-", ".pdf")
+        try {
+            val media = com.deadshot.ai.core.brain.ModelMedia.fromPrivateFile(
+                mimeType = "application/pdf",
+                file = source,
+                sizeBytes = 10L,
+                sha256 = "c".repeat(64),
+                displayName = "report.pdf"
+            )
+            assertThrows(IllegalStateException::class.java) {
+                buildGeminiMediaContentBlock(media, null)
+            }
+        } finally {
+            source.delete()
+        }
+    }
+
+    @Test
+    fun fileBackedMediaRejectsMismatchedMimeAndUntrustedUris() {
+        val source = java.io.File.createTempFile("deadshot-mime-check-", ".jpg")
+        try {
+            val media = com.deadshot.ai.core.brain.ModelMedia.fromPrivateFile(
+                mimeType = "image/jpeg",
+                file = source,
+                sizeBytes = 10L,
+                sha256 = "d".repeat(64),
+                displayName = "image.jpg"
+            )
+            assertThrows(IllegalArgumentException::class.java) {
+                buildGeminiMediaContentBlock(
+                    media,
+                    GeminiUploadedFileReference(
+                        "files/abc-123",
+                        "https://generativelanguage.googleapis.com/v1beta/files/abc-123",
+                        "image/png"
+                    )
+                )
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                buildGeminiMediaContentBlock(
+                    media,
+                    GeminiUploadedFileReference(
+                        "files/abc-123",
+                        "https://evil.example/v1beta/files/abc-123",
+                        "image/jpeg"
+                    )
+                )
+            }
+        } finally {
+            source.delete()
+        }
+    }
+
+    @Test
     fun acceptsOnlyGoogleFilesResourceUris() {
         val raw = "https://generativelanguage.googleapis.com/v1beta/files/a1b2c3"
         assertEquals(raw, validateGeminiUploadedFileUri(raw))
