@@ -55,9 +55,12 @@ class AudioIntelligenceCoordinator(
             AudioFrameBus.unregister(this)
             awaitingCommand = false
             environmentMonitoring = false
-            (wakeWordProcessor as? Closeable)?.close()
-            (commandVadProcessor as? Closeable)?.close()
-            (environmentProcessor as? Closeable)?.close()
+            // A single JNI close failure must not prevent the remaining native processors
+            // from releasing their streams/models during owner stop or failed startup.
+            listOf(wakeWordProcessor, commandVadProcessor, environmentProcessor)
+                .forEach { processor ->
+                    runCatching { (processor as? Closeable)?.close() }
+                }
         }
     }
 }
