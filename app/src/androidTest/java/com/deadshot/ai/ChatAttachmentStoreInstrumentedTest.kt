@@ -106,6 +106,53 @@ class ChatAttachmentStoreInstrumentedTest {
     }
 
     @Test
+    fun deleteCommitsMetadataRemovalBeforeBlobUnlinkFailure() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(
+            context,
+            DeadshotDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val messageId = "delete-unlink-failure-message"
+        try {
+            database.messages().insert(
+                ChatMessageEntity(
+                    id = messageId,
+                    conversationId = "default",
+                    role = "user",
+                    content = "Delete safely",
+                    createdAt = 1L,
+                    source = "chat"
+                )
+            )
+            val store = ChatAttachmentStore(context, database.attachments())
+            val attachment = store.importStream(
+                messageId,
+                "cannot-unlink.txt",
+                "text/plain",
+                ByteArrayInputStream("payload".toByteArray())
+            )
+            val blob = java.io.File(context.filesDir, "chat-attachments/" + attachment.relativePath)
+            assertTrue(blob.delete())
+            assertTrue(blob.mkdir())
+            java.io.File(blob, "blocker").writeText("prevent directory unlink")
+
+            try {
+                store.delete(attachment.id)
+                throw AssertionError("Unlink failure must be surfaced.")
+            } catch (expected: IllegalStateException) {
+                assertTrue(expected.message.orEmpty().contains("metadata was removed"))
+            }
+
+            assertTrue(store.listForMessage(messageId).isEmpty())
+        } finally {
+            database.close()
+            java.io.File(context.filesDir, "chat-attachments").resolve(attachmentFileNameForTest()).deleteRecursively()
+        }
+    }
+
+    private fun attachmentFileNameForTest(): String = "nonexistent-test-cleanup"
+
+    @Test
     fun rejectsAttachmentWhosePrivateFileWasModifiedAfterImport() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(
