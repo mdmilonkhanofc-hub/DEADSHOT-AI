@@ -4601,6 +4601,30 @@ private fun SettingsScreen(
         if (result[Manifest.permission.RECORD_AUDIO] == true) audioVm.startListening(context)
         else audioVm.setMessage("মাইক্রোফোন অনুমতি না থাকায় voice listening শুরু হয়নি।")
     }
+    var confirmLocalModelRemoval by remember { mutableStateOf(false) }
+    if (confirmLocalModelRemoval) {
+        AlertDialog(
+            onDismissRequest = { confirmLocalModelRemoval = false },
+            title = { Text("Remove local Qwen model?") },
+            text = {
+                Text(
+                    "The installed Qwen2.5 model and any interrupted download files will be removed from DEADSHOT's private storage. This does not remove chat history or other imported model files."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !state.localModelBusy && !state.localModelLoaded,
+                    onClick = {
+                        confirmLocalModelRemoval = false
+                        vm.removeLocalModel()
+                    }
+                ) { Text("Remove model") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLocalModelRemoval = false }) { Text("Cancel") }
+            }
+        )
+    }
     LazyColumn(
         modifier.fillMaxSize().testTag("settings-scroll"),
         contentPadding = PaddingValues(16.dp),
@@ -5214,6 +5238,10 @@ private fun SettingsScreen(
                             enabled = !state.localModelBusy && state.localModelLoaded,
                             onClick = { vm.unloadLocalModel() }
                         ) { Text("Unload") }
+                        OutlinedButton(
+                            enabled = !state.localModelBusy && state.localModelInstalled && !state.localModelLoaded,
+                            onClick = { confirmLocalModelRemoval = true }
+                        ) { Text("Remove") }
                     }
                 }
             }
