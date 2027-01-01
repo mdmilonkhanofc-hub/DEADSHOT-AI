@@ -305,15 +305,43 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  dependency-sbom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      # SBOM generation is intentionally independent of Kotlin/native compilation.
+      # A compiler failure must not silently suppress the dependency vulnerability audit.
+      - name: Generate dependency SBOM
+        run: ./gradlew --no-daemon --console=plain cyclonedxBom
+      - name: Validate dependency SBOM
+        run: test -s build/reports/cyclonedx/bom.json
+      - name: Upload dependency SBOM for OSV
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: deadshot-dependency-sbom
+          path: build/reports/cyclonedx/bom.json
+          if-no-files-found: error
+          retention-days: 14
+
   dependency-vulnerability-audit:
-    needs: verify
-    if: needs.verify.result == 'success'
+    needs: dependency-sbom
+    if: needs.dependency-sbom.result == 'success'
     permissions:
       actions: read
       contents: read
       security-events: write
     uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.8.1
     with:
-      download-artifact: deadshot-android-debug
+      download-artifact: deadshot-dependency-sbom
       scan-args: |-
         --sbom=build/reports/cyclonedx/bom.json
