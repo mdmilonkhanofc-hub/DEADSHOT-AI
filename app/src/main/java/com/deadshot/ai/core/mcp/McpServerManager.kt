@@ -25,7 +25,8 @@ class McpServerManager(
     private val registry: McpServerRegistry,
     private val gateway: McpToolGateway,
     private val vault: ApiKeyVault,
-    private val auditStore: EncryptedMcpAuditStore? = null
+    private val auditStore: EncryptedMcpAuditStore? = null,
+    private val credentialRevoker: McpCredentialRevoker? = null
 ) {
     suspend fun approveAndSave(
         serverId: String,
@@ -88,19 +89,59 @@ class McpServerManager(
         val credentialId = McpCredentialId.forServer(normalizedServerId)
         val previousConfiguration = registry.get(normalizedServerId)
         val previousSecret = vault.getForAdapter(credentialId)
+        var remoteRevocationConfirmed = false
         try {
             gateway.disconnect(normalizedServerId)
+            if (!previousSecret.isNullOrBlank()) {
+                remoteRevocationConfirmed = credentialRevoker?.revoke(normalizedServerId) == true
+                auditStore?.record(
+                    McpAuditEvent(
+                        serverId = normalizedServerId,
+                        toolName = null,
+                        outcome = if (remoteRevocationConfirmed) {
+                            McpAuditOutcome.TOKEN_REVOKED
+                        } else {
+                            McpAuditOutcome.TOKEN_REVOCATION_UNAVAILABLE
+                        }
+                    )
+                )
+            }
             registry.remove(normalizedServerId)
             vault.remove(credentialId)
         } catch (cancelled: CancellationException) {
-            rollbackApprovalState(
-                normalizedServerId, credentialId, previousSecret, previousConfiguration, cancelled
-            )
+            if (remoteRevocationConfirmed) {
+                // A revoked remote refresh token must never be restored into the local vault.
+                withContext(NonCancellable) {
+                    runCatching { gateway.disconnect(normalizedServerId) }
+                        .onFailure(cancelled::addSuppressed)
+                    runCatching { registry.remove(normalizedServerId) }
+                        .onFailure(cancelled::addSuppressed)
+                    runCatching { vault.remove(credentialId) }
+                        .onFailure(cancelled::addSuppressed)
+                }
+            } else {
+                rollbackApprovalState(
+                    normalizedServerId, credentialId, previousSecret, previousConfiguration, cancelled
+                )
+            }
             throw cancelled
         } catch (failure: Exception) {
-            rollbackApprovalState(
-                normalizedServerId, credentialId, previousSecret, previousConfiguration, failure
-            )
+            if (remoteRevocationConfirmed) {
+                // Revocation is irreversible. Complete local removal instead of rolling back
+                // to a refresh token the authorization server has already invalidated.
+                withContext(NonCancellable) {
+                    runCatching { gateway.disconnect(normalizedServerId) }
+                        .onFailure(failure::addSuppressed)
+                    runCatching { registry.remove(normalizedServerId) }
+                        .onFailure(failure::addSuppressed)
+                    runCatching { vault.remove(credentialId) }
+                        .onFailure(failure::addSuppressed)
+                }
+            } else {
+                rollbackApprovalState(
+                    normalizedServerId, credentialId, previousSecret, previousConfiguration, failure
+                )
+            }
             throw failure
         }
     }
