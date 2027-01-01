@@ -113,6 +113,7 @@ class ChatAttachmentStoreInstrumentedTest {
             DeadshotDatabase::class.java
         ).allowMainThreadQueries().build()
         val messageId = "delete-unlink-failure-message"
+        var blockedBlob: java.io.File? = null
         try {
             database.messages().insert(
                 ChatMessageEntity(
@@ -134,6 +135,7 @@ class ChatAttachmentStoreInstrumentedTest {
             val blob = java.io.File(context.filesDir, "chat-attachments/" + attachment.relativePath)
             assertTrue(blob.delete())
             assertTrue(blob.mkdir())
+            blockedBlob = blob
             java.io.File(blob, "blocker").writeText("prevent directory unlink")
 
             try {
@@ -146,11 +148,9 @@ class ChatAttachmentStoreInstrumentedTest {
             assertTrue(store.listForMessage(messageId).isEmpty())
         } finally {
             database.close()
-            java.io.File(context.filesDir, "chat-attachments").resolve(attachmentFileNameForTest()).deleteRecursively()
+            blockedBlob?.deleteRecursively()
         }
     }
-
-    private fun attachmentFileNameForTest(): String = "nonexistent-test-cleanup"
 
     @Test
     fun rejectsAttachmentWhosePrivateFileWasModifiedAfterImport() = runBlocking {
