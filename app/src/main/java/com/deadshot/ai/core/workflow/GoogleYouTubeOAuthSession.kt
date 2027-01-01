@@ -39,11 +39,16 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         val previousTokenExpiry = tokenExpiresAtMillis
         val previousConnected = connected
         requestedScopes = READ_ONLY_SCOPES + additionalScopes
-        val canRetainReadOnlySession = previousConnected &&
-            !previousToken.isNullOrBlank() &&
-            previousTokenExpiry > System.currentTimeMillis() &&
-            SCOPE_YOUTUBE_READ in previousScopes &&
-            requestedScopes.any { it in OPTIONAL_SCOPES }
+        val canRetainReadOnlySession = YouTubeScopeConsentPolicy.canRetainReadOnlySession(
+            connected = previousConnected,
+            token = previousToken,
+            tokenExpiresAtMillis = previousTokenExpiry,
+            currentScopes = previousScopes,
+            requestedScopes = requestedScopes,
+            readOnlyScope = SCOPE_YOUTUBE_READ,
+            optionalScopes = OPTIONAL_SCOPES,
+            nowMillis = System.currentTimeMillis()
+        )
         statusState.value = "REQUESTING GOOGLE PERMISSION · " + requestedScopes.size + " SCOPES"
         Identity.getAuthorizationClient(activity).authorize(buildRequest())
             .addOnSuccessListener { result ->
@@ -58,8 +63,12 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
                     }
                 } else {
                     val granted = result.grantedScopes.orEmpty().toSet()
-                    if (canRetainReadOnlySession &&
-                        (result.accessToken.isNullOrBlank() || SCOPE_YOUTUBE_READ !in granted)
+                    if (YouTubeScopeConsentPolicy.mustRetainPreviousReadOnlySession(
+                            eligiblePreviousSession = canRetainReadOnlySession,
+                            returnedToken = result.accessToken,
+                            grantedScopes = granted,
+                            readOnlyScope = SCOPE_YOUTUBE_READ
+                        )
                     ) {
                         requestedScopes = READ_ONLY_SCOPES + previousScopes.intersect(OPTIONAL_SCOPES)
                         connectedState.value = true
@@ -114,11 +123,16 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         val previousTokenExpiry = tokenExpiresAtMillis
         val previousConnected = connected
         val requestedForThisFlow = requestedScopes
-        val canRetainReadOnlySession = previousConnected &&
-            !previousToken.isNullOrBlank() &&
-            previousTokenExpiry > System.currentTimeMillis() &&
-            SCOPE_YOUTUBE_READ in previousScopes &&
-            requestedForThisFlow.any { it in OPTIONAL_SCOPES }
+        val canRetainReadOnlySession = YouTubeScopeConsentPolicy.canRetainReadOnlySession(
+            connected = previousConnected,
+            token = previousToken,
+            tokenExpiresAtMillis = previousTokenExpiry,
+            currentScopes = previousScopes,
+            requestedScopes = requestedForThisFlow,
+            readOnlyScope = SCOPE_YOUTUBE_READ,
+            optionalScopes = OPTIONAL_SCOPES,
+            nowMillis = System.currentTimeMillis()
+        )
 
         fun retainReadOnlySession(status: String): Boolean {
             token = previousToken
