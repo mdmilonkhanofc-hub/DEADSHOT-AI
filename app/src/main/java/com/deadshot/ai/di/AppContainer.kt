@@ -214,7 +214,7 @@ class AppContainer(context: Context) {
     val mcpAuditStore = EncryptedMcpAuditStore(context.applicationContext)
     val mcpToolGateway = McpToolGateway(
         registry = mcpServerRegistry,
-        secretProvider = McpOAuthTokenProvider(context.applicationContext, apiKeyVault),
+        secretProvider = McpOAuthTokenProvider(context.applicationContext, apiKeyVault, mcpServerRegistry),
         auditSink = mcpAuditStore
     )
     val mcpServerManager = McpServerManager(

@@ -30,6 +30,14 @@ class McpOAuthAuthorizationActivity : Activity() {
     private var pendingServerId: String? = null
     private var pendingCredentialId: String? = null
 
+    private fun authorizationService(): AuthorizationService =
+        service ?: AuthorizationService(
+            this,
+            AppAuthConfiguration.Builder()
+                .setConnectionBuilder(McpOAuthPinnedConnectionBuilder())
+                .build()
+        ).also { service = it }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) {
@@ -117,12 +125,8 @@ class McpOAuthAuthorizationActivity : Activity() {
         }
         pendingRequest = request
 
-        val authConfig = AppAuthConfiguration.Builder()
-            .setConnectionBuilder(McpOAuthPinnedConnectionBuilder())
-            .build()
-        service = AuthorizationService(this, authConfig)
         startActivityForResult(
-            requireNotNull(service).getAuthorizationRequestIntent(request),
+            authorizationService().getAuthorizationRequestIntent(request),
             REQUEST_AUTHORIZATION
         )
     }
@@ -189,7 +193,7 @@ class McpOAuthAuthorizationActivity : Activity() {
     ) {
         val serverId = requireNotNull(pendingServerId)
         val credentialId = requireNotNull(pendingCredentialId)
-        val authService = requireNotNull(service)
+        val authService = authorizationService()
         val state = AuthState(response.request.configuration)
         state.update(response, null)
         val tokenRequest = response.createTokenExchangeRequest(

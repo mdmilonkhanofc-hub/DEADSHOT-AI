@@ -48,8 +48,12 @@ class McpOAuthTokenProvider(
                     .build()
             )
             try {
+                val resource = requireNotNull(registry.get(serverId)) {
+                    "The owner-approved MCP resource is no longer configured."
+                }.endpoint
                 val accessToken = suspendCancellableCoroutine<String> { continuation ->
-                    authState.performActionWithFreshTokens(authService) { token, _, exception ->
+                    // RFC 8707 requires the same resource indicator during refresh requests.
+                    authState.performActionWithFreshTokens(authService, mapOf("resource" to resource)) { token, _, exception ->
                         if (!continuation.isActive) return@performActionWithFreshTokens
                         when {
                             exception != null -> continuation.resumeWithException(
