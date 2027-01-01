@@ -38,9 +38,13 @@ import com.deadshot.ai.core.io.CancellableFileDigest
  * App-private GGUF import and llama.cpp engine lifecycle.
  * Model files are downloaded on demand and remain on-device; only the explicit Qwen Cloud provider may receive owner-approved requests.
  */
-class LocalLlamaRuntime private constructor(context: Context) {
+class LocalLlamaRuntime private constructor(
+    context: Context,
+    preferencesName: String = "deadshot_local_model",
+    registerMemoryCallbacks: Boolean = true
+) {
     private val appContext = context.applicationContext
-    private val preferences = appContext.getSharedPreferences("deadshot_local_model", Context.MODE_PRIVATE)
+    private val preferences = appContext.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
     private val modelDirectory = File(appContext.filesDir, "models").apply {
         check(exists() || mkdirs()) { "Unable to create private model directory." }
     }
@@ -71,7 +75,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
     private val engine: InferenceEngine by engineDelegate
 
     init {
-        appContext.registerComponentCallbacks(memoryCallbacks)
+        if (registerMemoryCallbacks) appContext.registerComponentCallbacks(memoryCallbacks)
         // Retire a previously selected LFM3 model without deleting any private user files.
         if (preferences.getString(KEY_MODEL_ID, null) == LEGACY_LFM3_MODEL_ID) {
             check(
@@ -609,5 +613,15 @@ class LocalLlamaRuntime private constructor(context: Context) {
             instance ?: synchronized(this) {
                 instance ?: LocalLlamaRuntime(context).also { instance = it }
             }
+
+        /** Isolated runtime for instrumentation; never touches the singleton or app model namespace. */
+        internal fun createIsolatedForTest(
+            context: Context,
+            preferencesName: String
+        ): LocalLlamaRuntime = LocalLlamaRuntime(
+            context = context,
+            preferencesName = preferencesName,
+            registerMemoryCallbacks = false
+        )
     }
 }
