@@ -405,7 +405,9 @@ class CreatorYouTubeApiClient(
                         attemptsAtOffset++
                     }
                 } else {
-                    throw IOException("YouTube resumable upload failed: " + apiErrorMessage(status))
+                    // Permanent 4xx failures (permission, quota, invalid metadata, expired
+                    // session) must not be treated as transient network interruption.
+                    throw IllegalStateException("YouTube resumable upload rejected the request: " + apiErrorMessage(status))
                 }
 
                 if (attemptsAtOffset >= MAX_YOUTUBE_UPLOAD_ATTEMPTS) {
