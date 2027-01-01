@@ -91,12 +91,23 @@ internal class GeminiFilesApiClient(
                 source = source,
                 sizeBytes = declaredLength
             )
-            createdFileName = transfer.file.name
+            createdFileName = transfer.name
+            require(transfer.sourceLengthMatches) {
+                "Private attachment changed size while Gemini was receiving it."
+            }
             require(transfer.sha256.equals(expectedHash, ignoreCase = true)) {
                 "Private attachment SHA-256 changed during Gemini upload; remote file was rejected."
             }
-            awaitActive(transfer.file, apiKey)
-            return transfer.file
+            require(transfer.mimeType.equals(media.mimeType, ignoreCase = true)) {
+                "Gemini Files API returned a MIME type different from the selected attachment."
+            }
+            val uploaded = GeminiUploadedFileReference(
+                name = transfer.name,
+                uri = validateGeminiUploadedFileUri(transfer.uri),
+                mimeType = transfer.mimeType
+            )
+            awaitActive(uploaded, apiKey)
+            return uploaded
         } catch (cancelled: CancellationException) {
             createdFileName?.let { runCatching { delete(it, apiKey) } }
             throw cancelled
@@ -155,8 +166,11 @@ internal class GeminiFilesApiClient(
     }
 
     private data class CompletedUpload(
-        val file: GeminiUploadedFileReference,
-        val sha256: String
+        val name: String,
+        val uri: String,
+        val mimeType: String,
+        val sha256: String,
+        val sourceLengthMatches: Boolean
     )
 
     private suspend fun streamUpload(
@@ -220,13 +234,14 @@ internal class GeminiFilesApiClient(
             }
         }
 
-        require(source.isFile && source.length() == sizeBytes) {
-            "Private attachment changed while Gemini was receiving it."
-        }
         val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+        val uploaded = requireNotNull(finalized) { "Gemini Files API did not finalize the uploaded file." }
         return CompletedUpload(
-            file = requireNotNull(finalized) { "Gemini Files API did not finalize the uploaded file." },
-            sha256 = actualHash
+            name = uploaded.name,
+            uri = uploaded.uri,
+            mimeType = uploaded.mimeType,
+            sha256 = actualHash,
+            sourceLengthMatches = source.isFile && source.length() == sizeBytes
         )
     }
 
@@ -280,11 +295,12 @@ internal class GeminiFilesApiClient(
         val name = file.optString("name")
         require(FILE_NAME_PATTERN.matches(name)) { "Gemini Files API returned an invalid file name." }
         val uri = file.optString("uri")
-        validateFileUri(uri)
         val mimeType = file.optString("mimeType").lowercase()
-        require(mimeType.isNotBlank() && mimeType != "null") {
-            "Gemini Files API omitted the uploaded file MIME type."
+        require(uri.isNotBlank() && uri != "null" && mimeType.isNotBlank() && mimeType != "null") {
+            "Gemini Files API omitted the uploaded file URI or MIME type."
         }
+        // URI origin validation occurs only after the resource name has been retained so a
+        // malformed server response can still trigger best-effort deletion of the created file.
         return GeminiUploadedFileReference(name, uri, mimeType)
     }
 
@@ -340,7 +356,6 @@ internal class GeminiFilesApiClient(
         }
 
     private companion object {
-        const val GOOGLE_API_HOST = "generativelanguage.googleapis.com"
         const val UPLOAD_BASE_URL = "https://generativelanguage.googleapis.com/upload/v1beta/files"
         const val FILES_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
         const val UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024
