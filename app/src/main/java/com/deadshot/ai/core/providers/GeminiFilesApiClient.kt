@@ -140,6 +140,7 @@ internal class GeminiFilesApiClient(
         sizeBytes: Long
     ): URL {
         val connection = open(UPLOAD_BASE_URL, "POST", apiKey).apply {
+            doOutput = true
             setRequestProperty("X-Goog-Upload-Protocol", "resumable")
             setRequestProperty("X-Goog-Upload-Command", "start")
             setRequestProperty("X-Goog-Upload-Header-Content-Length", sizeBytes.toString())
