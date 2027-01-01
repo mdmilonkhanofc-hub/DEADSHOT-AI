@@ -408,7 +408,7 @@ class GeminiModelProvider(
         val state = GeminiStreamState(
             maximumTextChars = ProviderResponseMemoryBudget.maximumBufferedResponseBytes() / 2L
         )
-        val maximumLineChars = ProviderResponseMemoryBudget.maximumBufferedResponseBytes()
+        val maximumLineChars = (ProviderResponseMemoryBudget.maximumBufferedResponseBytes() / 2L)
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
             .coerceAtLeast(1)
