@@ -1142,7 +1142,13 @@ class ChatViewModel(
                                 attachment.mimeType in setOf("text/plain", "text/csv", "text/markdown", "text/x-markdown")
                             val isPdf = extension == "pdf" ||
                                 attachment.mimeType.equals("application/pdf", ignoreCase = true)
-                            if (isTextDocument || isPdf) {
+                            val isOfficeDocument = extension in setOf("docx", "xlsx", "pptx") ||
+                                attachment.mimeType in setOf(
+                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                                )
+                            if (isTextDocument || isPdf || isOfficeDocument) {
                                 try {
                                     extractedDocuments += attachment to store.extractText(attachment)
                                 } catch (cancelled: CancellationException) {
