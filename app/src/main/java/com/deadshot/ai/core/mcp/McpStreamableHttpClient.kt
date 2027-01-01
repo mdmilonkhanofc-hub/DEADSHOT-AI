@@ -573,6 +573,27 @@ class McpServerRegistry(
         true
     }
 
+    /**
+     * Restore a previously validated snapshot after a failed multi-store mutation.
+     * Unlike approve(), this must be able to restore a prior DISABLED configuration.
+     */
+    internal fun restoreFromSnapshot(
+        serverId: String,
+        configuration: McpServerConfiguration?
+    ) {
+        require(configuration == null || configuration.serverId == serverId) {
+            "MCP rollback snapshot does not match the requested server ID."
+        }
+        synchronized(lock) {
+            val next = LinkedHashMap(servers)
+            if (configuration == null) next.remove(serverId)
+            else next[serverId] = configuration
+            persistence?.save(next.values.toList())
+            servers.clear()
+            servers.putAll(next)
+        }
+    }
+
     fun get(serverId: String): McpServerConfiguration? = synchronized(lock) { servers[serverId] }
     fun all(): List<McpServerConfiguration> = synchronized(lock) { servers.values.toList() }
 }
