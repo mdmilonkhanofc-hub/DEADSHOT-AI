@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -290,7 +291,7 @@ class CreatorYouTubeApiClient(
     /**
      * Uploads on an 8 MiB chunk boundary and trusts only YouTube's confirmed Range.
      * If a request is interrupted or returns a transient status, query the session with
-     * Content-Range: bytes */total before deciding what bytes may be sent again.
+     * the empty upload-status probe before deciding what bytes may be sent again.
      *
      * Session URIs live only for this call. The encrypted publish-job journal deliberately
      * remains UPLOAD_PENDING after process death; no automatic cross-process resume is claimed.
@@ -561,6 +562,10 @@ class CreatorYouTubeApiClient(
 
     private companion object {
         const val THUMBNAIL_COPY_BUFFER_BYTES = 256 * 1024
+        const val YOUTUBE_UPLOAD_COPY_BUFFER_BYTES = 256 * 1024
+        const val MAX_YOUTUBE_UPLOAD_ATTEMPTS = 5
+        const val INITIAL_YOUTUBE_RETRY_DELAY_MS = 1_000L
+        const val MAX_YOUTUBE_RETRY_DELAY_MS = 30_000L
         const val DATA = "https://www.googleapis.com/youtube/v3"
         const val UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3"
         const val ANALYTICS_API = "https://youtubeanalytics.googleapis.com/v2"
