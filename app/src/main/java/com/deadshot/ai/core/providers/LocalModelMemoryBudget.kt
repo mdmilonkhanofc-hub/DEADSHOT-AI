@@ -24,7 +24,8 @@ internal object LocalModelMemoryBudget {
     // Whisper Tiny encoder/decoder (~99 MiB), PCM/features, VAD/KWS and native workspace.
     private const val AUDIO_WORKER_RESERVE_BYTES = 192L * MIB
 
-    private val qwenContextProfiles = intArrayOf(32_768, 16_384, 8_192, 4_096, 2_048)
+    // Qwen2.5's documented native model window is 32,768 tokens. This is a model
+    // capability boundary, not an application profile ladder or a user-configured cap.
 
     fun requiredRamBytes(modelBytes: Long): Long =
         requiredRamBytesWithRuntimePressure(modelBytes)
@@ -37,8 +38,8 @@ internal object LocalModelMemoryBudget {
         contextBytesPerToken: Long = QWEN_Q8_CONTEXT_BYTES_PER_TOKEN
     ): Long {
         require(modelBytes > 0L) { "Model file size must be positive." }
-        require(contextTokens in MIN_CONTEXT_TOKENS..MAX_CONTEXT_TOKENS) {
-            "Context must be between $MIN_CONTEXT_TOKENS and $MAX_CONTEXT_TOKENS tokens."
+        require(contextTokens in 0..MAX_CONTEXT_TOKENS) {
+            "Context must be between zero and the model-supported $MAX_CONTEXT_TOKENS tokens."
         }
         require(concurrentAudioWorkers in 0..4) {
             "Audio worker count must be between zero and four."
@@ -69,21 +70,35 @@ internal object LocalModelMemoryBudget {
         return Math.addExact(base, remainingHeadroom)
     }
 
+    /**
+     * Uses every safely admissible token up to the model's own context window.
+     * There is no application profile ladder: the result is calculated from the
+     * current RAM snapshot and the measured conservative bytes-per-token estimate.
+     */
     fun largestAdmissibleContextTokens(
         availableRamBytes: Long,
         modelBytes: Long,
         concurrentAudioWorkers: Int = 0,
-        uiReserveBytes: Long = DEFAULT_UI_RESERVE_BYTES
+        uiReserveBytes: Long = DEFAULT_UI_RESERVE_BYTES,
+        modelMaxContextTokens: Int = MAX_CONTEXT_TOKENS,
+        contextBytesPerToken: Long = QWEN_Q8_CONTEXT_BYTES_PER_TOKEN
     ): Int {
         require(availableRamBytes >= 0L) { "Available RAM cannot be negative." }
-        return qwenContextProfiles.firstOrNull { contextTokens ->
-            availableRamBytes >= requiredRamBytesWithRuntimePressure(
-                modelBytes = modelBytes,
-                contextTokens = contextTokens,
-                concurrentAudioWorkers = concurrentAudioWorkers,
-                uiReserveBytes = uiReserveBytes
-            )
-        } ?: 0
+        require(modelMaxContextTokens in MIN_CONTEXT_TOKENS..MAX_CONTEXT_TOKENS) {
+            "Model context window must be within the validated Qwen model capability."
+        }
+        require(contextBytesPerToken > 0L) { "Context memory estimate must be positive." }
+        val fixedRequiredBytes = requiredRamBytesWithRuntimePressure(
+            modelBytes = modelBytes,
+            contextTokens = 0,
+            concurrentAudioWorkers = concurrentAudioWorkers,
+            uiReserveBytes = uiReserveBytes,
+            contextBytesPerToken = contextBytesPerToken
+        )
+        val contextBudgetBytes = (availableRamBytes - fixedRequiredBytes).coerceAtLeast(0L)
+        val memoryLimitedTokens = contextBudgetBytes / contextBytesPerToken
+        val selected = minOf(modelMaxContextTokens.toLong(), memoryLimitedTokens).toInt()
+        return if (selected >= MIN_CONTEXT_TOKENS) selected else 0
     }
 
     fun canAdmit(
@@ -101,6 +116,6 @@ internal object LocalModelMemoryBudget {
     }
 
     const val MIN_CONTEXT_TOKENS = 2_048
-    const val MAX_CONTEXT_TOKENS = 32_768
+    const val MAX_CONTEXT_TOKENS = 32_768 // Qwen2.5 model-native maximum, not an app-imposed limit
     const val MAX_IMPORTED_CONTEXT_TOKENS = 4_096
 }
