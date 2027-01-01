@@ -115,15 +115,40 @@ class McpServerManager(
         previousConfiguration: McpServerConfiguration?,
         originalFailure: Exception
     ) = withContext(NonCancellable) {
-        runCatching {
-            if (previousSecret == null) vault.remove(credentialId)
-            else vault.put(credentialId, previousSecret)
-        }.onFailure(originalFailure::addSuppressed)
+        // Detach the remote runtime first. Even if persistent rollback fails, no
+        // connected client may continue using a partially rotated credential/config.
+        runCatching { gateway.disconnect(serverId) }
+            .onFailure(originalFailure::addSuppressed)
 
-        runCatching {
+        val configurationRestored = runCatching {
             if (previousConfiguration == null) registry.remove(serverId)
             else registry.approve(previousConfiguration)
-        }.onFailure(originalFailure::addSuppressed)
+        }
+        configurationRestored.onFailure(originalFailure::addSuppressed)
+
+        if (configurationRestored.isFailure) {
+            // A server config that could not be restored must not stay enabled with
+            // an uncertain token. Disable it and remove the credential best-effort.
+            runCatching { registry.disable(serverId) }
+                .onFailure(originalFailure::addSuppressed)
+            runCatching { vault.remove(credentialId) }
+                .onFailure(originalFailure::addSuppressed)
+            return@withContext
+        }
+
+        val credentialRestored = runCatching {
+            if (previousSecret == null) vault.remove(credentialId)
+            else vault.put(credentialId, previousSecret)
+        }
+        credentialRestored.onFailure(originalFailure::addSuppressed)
+
+        if (credentialRestored.isFailure) {
+            // Fail closed if the encrypted vault could not restore the matching secret.
+            runCatching { registry.disable(serverId) }
+                .onFailure(originalFailure::addSuppressed)
+            runCatching { vault.remove(credentialId) }
+                .onFailure(originalFailure::addSuppressed)
+        }
     }
 
     fun availableTools(): List<McpAvailableTool> = gateway.availableTools()
