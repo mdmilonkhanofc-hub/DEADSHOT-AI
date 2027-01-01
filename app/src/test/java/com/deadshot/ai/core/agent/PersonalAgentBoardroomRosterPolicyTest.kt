@@ -66,4 +66,12 @@ class PersonalAgentBoardroomRosterPolicyTest {
             AgentBoardroomRosterPolicy.validate(AgentBoardroomMode.MIXED, listOf("nexa", "not-registered"))
         }
     }
+
+    @Test
+    fun mixedBoardHasThreeNormalAndThreeDarkMembers() {
+        val participants = AgentBoardroomRosterPolicy.defaultParticipantIds(AgentBoardroomMode.MIXED)
+        assertEquals(6, participants.size)
+        assertEquals(3, participants.count { PersonalAgentCatalog.find(it)?.mode == PersonalAgentMode.NORMAL })
+        assertEquals(3, participants.count { PersonalAgentCatalog.find(it)?.mode == PersonalAgentMode.DARK })
+    }
 }
