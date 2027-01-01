@@ -21,6 +21,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.io.Closeable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -36,7 +39,7 @@ class DeadshotAudioCaptureService : Service() {
     private val running = AtomicBoolean(false)
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var intelligenceSession: Closeable? = null
-    private val sessionAttachStarted = AtomicBoolean(false)
+    @Volatile private var startupJob: Job? = null
     val isActive: Boolean get() = running.get()
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var captureThread: Thread? = null
@@ -47,6 +50,7 @@ class DeadshotAudioCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            startupJob?.cancel(CancellationException("Listening stopped by owner during startup."))
             stopCapture()
             AudioUiStateStore.idle("Microphone listening stopped by owner.")
             stopSelf()
@@ -59,17 +63,62 @@ class DeadshotAudioCaptureService : Service() {
         try {
             startMicrophoneForeground()
             acquireCpuWakeLock()
-            startCapture()
-            if (running.get()) attachIntelligenceSession()
+            prepareAudioSessionAndStartCapture()
         } catch (error: Exception) {
             failService("Android could not start the microphone foreground service: ${error.message ?: error.javaClass.simpleName}")
         }
         return START_NOT_STICKY
     }
 
+    /**
+     * Verify and attach Wake Word + Whisper before opening AudioRecord. An active microphone
+     * without a ready ASR/KWS pipeline is not reported as an active DEADSHOT listening session.
+     */
+    private fun prepareAudioSessionAndStartCapture() {
+        synchronized(this) {
+            if (running.get() || startupJob?.isActive == true) return
+            startupJob = serviceScope.launch {
+                var preparedSession: Closeable? = null
+                try {
+                    val factory = AudioIntelligenceServiceBridge.factory
+                        ?: throw IllegalStateException("Offline voice intelligence is not configured.")
+                    preparedSession = factory.create(applicationContext, serviceScope)
+                        ?: throw IllegalStateException(
+                            "Verified Wake Word and Whisper model packs are required before microphone capture can start."
+                        )
+                    currentCoroutineContext().ensureActive()
+                    intelligenceSession = preparedSession
+                    preparedSession = null
+                    if (!startCapture()) {
+                        // startCapture reports the concrete Android AudioRecord startup failure.
+                        return@launch
+                    }
+                } catch (cancelled: CancellationException) {
+                    preparedSession?.close()
+                    if (!running.get()) {
+                        releaseCpuWakeLock()
+                        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+                    }
+                    throw cancelled
+                } catch (error: Exception) {
+                    preparedSession?.close()
+                    failService(
+                        "Voice readiness/startup failed: ${error.message ?: error.javaClass.simpleName}"
+                    )
+                } finally {
+                    synchronized(this@DeadshotAudioCaptureService) {
+                        startupJob = null
+                    }
+                }
+            }
+        }
+    }
+
     private fun failService(message: String) {
         running.set(false)
         AudioCaptureController.markActive(false)
+        intelligenceSession?.close()
+        intelligenceSession = null
         releaseCpuWakeLock()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         AudioUiStateStore.error(message)
@@ -132,42 +181,18 @@ class DeadshotAudioCaptureService : Service() {
         }
     }
 
-    private fun attachIntelligenceSession() {
-        if (!sessionAttachStarted.compareAndSet(false, true)) return
-        serviceScope.launch {
-            try {
-                val session = AudioIntelligenceServiceBridge.factory?.create(applicationContext, serviceScope)
-                if (!running.get()) {
-                    session?.close()
-                } else if (session == null) {
-                    sessionAttachStarted.set(false)
-                    AudioUiStateStore.idle("Microphone is active, but verified Wake Word + Whisper model packs are not both installed.")
-                } else {
-                    intelligenceSession?.close()
-                    intelligenceSession = session
-                }
-            } catch (cancelled: CancellationException) {
-                sessionAttachStarted.set(false)
-                throw cancelled
-            } catch (error: Throwable) {
-                sessionAttachStarted.set(false)
-                AudioUiStateStore.error("Audio intelligence could not start: ${error.message ?: "unknown error"}")
-            }
-        }
-    }
-
-    @Synchronized private fun startCapture() {
+    @Synchronized private fun startCapture(): Boolean {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             failService("Microphone permission is not granted. Enable RECORD_AUDIO before starting capture.")
-            return
+            return false
         }
-        if (!running.compareAndSet(false, true)) return
+        if (!running.compareAndSet(false, true)) return running.get()
         val minBytes = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
         if (minBytes <= 0) {
             failService("Android AudioRecord does not support the required 16 kHz mono microphone format.")
-            return
+            return false
         }
         val audioRecord = try {
             AudioRecord(
@@ -179,12 +204,12 @@ class DeadshotAudioCaptureService : Service() {
             )
         } catch (error: Exception) {
             failService("Could not initialize Android AudioRecord: ${error.message ?: error.javaClass.simpleName}")
-            return
+            return false
         }
         if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
             audioRecord.release()
             failService("Android AudioRecord initialization failed. Check microphone permission and audio focus.")
-            return
+            return false
         }
         recorder = audioRecord
         captureThread = Thread({
@@ -197,6 +222,7 @@ class DeadshotAudioCaptureService : Service() {
                     "Android did not enter the recording state."
                 }
                 AudioCaptureController.markActive(true)
+                AudioUiStateStore.armed()
                 while (running.get() && !Thread.currentThread().isInterrupted) {
                     renewCpuWakeLockIfNeeded()
                     val count = audioRecord.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
@@ -229,6 +255,7 @@ class DeadshotAudioCaptureService : Service() {
                 stopSelf()
             }
         }, "Deadshot-AudioCapture").apply { start() }
+        return true
     }
 
     @Synchronized private fun stopCapture() {
@@ -243,10 +270,10 @@ class DeadshotAudioCaptureService : Service() {
     }
 
     override fun onDestroy() {
+        startupJob?.cancel(CancellationException("Audio service destroyed."))
         stopCapture()
         intelligenceSession?.close()
         intelligenceSession = null
-        sessionAttachStarted.set(false)
         serviceScope.cancel()
         super.onDestroy()
     }
