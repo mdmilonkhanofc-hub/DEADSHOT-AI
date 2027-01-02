@@ -51,6 +51,7 @@ class MultilingualE5EmbeddingModel(context: Context) : AutoCloseable {
     private val inferenceMutex = Mutex()
     @Volatile private var session: OrtSession? = null
     @Volatile private var tokenizer: Model? = null
+    @Volatile private var sessionOptions: SessionOptions? = null
     @Volatile private var ready = false
 
     val modelId: String get() = MODEL_ID
@@ -124,8 +125,9 @@ class MultilingualE5EmbeddingModel(context: Context) : AutoCloseable {
                 options.setInterOpNumThreads(1)
                 options.setOptimizationLevel(SessionOptions.OptLevel.ALL_OPT)
                 OrtEnvironment.getEnvironment().createSession(modelFile.absolutePath, options)
-            } finally {
+            } catch (failure: Throwable) {
                 options.close()
+                throw failure
             }
             val inputs = loadedSession.inputNames
             require("input_ids" in inputs && "attention_mask" in inputs) {
@@ -137,7 +139,9 @@ class MultilingualE5EmbeddingModel(context: Context) : AutoCloseable {
                 "The installed ONNX model has no output tensors."
             }
             session?.close()
+            sessionOptions?.close()
             session = loadedSession
+            sessionOptions = options
             tokenizer = loadedTokenizer
             ready = true
             true
@@ -217,6 +221,8 @@ class MultilingualE5EmbeddingModel(context: Context) : AutoCloseable {
             tokenizer = null
             session?.let { runCatching { it.close() } }
             session = null
+            sessionOptions?.let { runCatching { it.close() } }
+            sessionOptions = null
         }
     }
 
@@ -225,6 +231,8 @@ class MultilingualE5EmbeddingModel(context: Context) : AutoCloseable {
         tokenizer = null
         session?.let { runCatching { it.close() } }
         session = null
+        sessionOptions?.let { runCatching { it.close() } }
+        sessionOptions = null
     }
 
     private fun encodePreservingCase(model: Model, input: String): List<Int> {
@@ -259,7 +267,7 @@ class MultilingualE5EmbeddingModel(context: Context) : AutoCloseable {
         return sha256(file).equals(expectedHash, ignoreCase = true)
     }
 
-    private fun downloadVerified(
+    private suspend fun downloadVerified(
         url: String,
         destination: File,
         expectedSha256: String,
@@ -336,10 +344,13 @@ class MultilingualE5EmbeddingModel(context: Context) : AutoCloseable {
                                         val read = input.read(buffer)
                                         if (read < 0) break
                                         if (read == 0) continue
+                                        require(partial.length() + read <= maxBytes) {
+                                            "Model artifact exceeded its maximum allowed size."
+                                        }
                                         output.write(buffer, 0, read)
                                         onProgress?.invoke(
                                             artifactName,
-                                            partial.length() + read,
+                                            partial.length(),
                                             totalBytes ?: maxBytes
                                         )
                                     }

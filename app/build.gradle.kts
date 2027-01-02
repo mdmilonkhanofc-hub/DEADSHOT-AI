@@ -230,6 +230,9 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // On-demand, on-device multilingual semantic embeddings. Model weights are separately downloaded and SHA-256 verified.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    implementation("io.github.eix128:sentencepiece4j:1.0.2")
     // Offline speech/audio runtime; model weights are user-installed and SHA-256 verified.
     implementation("com.github.k2-fsa:sherpa-onnx:1.13.5") {
         exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
