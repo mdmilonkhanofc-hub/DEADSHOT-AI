@@ -274,7 +274,7 @@ class PluginMarketplaceViewModel(
                     }
                 }
                 val manifest = catalog.importDocument(document, apiKey, allowPersonalData)
-                val refreshed = manager.refreshCatalog()
+                manager.refreshCatalog()
                 mutableState.value = mutableState.value.copy(
                     items = manager.search(mutableState.value.query),
                     busy = false,
