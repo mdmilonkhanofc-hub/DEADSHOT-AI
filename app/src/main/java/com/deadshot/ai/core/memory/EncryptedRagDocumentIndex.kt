@@ -104,11 +104,15 @@ object RagTextChunker {
  * source filename, character range and full-content SHA-256 for citation/provenance.
  * This index uses local lexical BM25 until a genuine embedding model is registered.
  */
-class EncryptedRagDocumentIndex(context: Context) {
+class EncryptedRagDocumentIndex(
+    context: Context,
+    fileName: String = "rag-documents.v1.json.enc",
+    keyAlias: String = "deadshot.rag.documents.aes.v1"
+) {
     private val store = EncryptedRegistryDocumentStore(
         context.applicationContext,
-        fileName = "rag-documents.v1.json.enc",
-        keyAlias = "deadshot.rag.documents.aes.v1"
+        fileName = fileName,
+        keyAlias = keyAlias
     )
     private val mutex = Mutex()
 
