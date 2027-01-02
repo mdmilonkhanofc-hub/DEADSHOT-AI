@@ -313,9 +313,7 @@ class AppContainer(context: Context) {
     val localLlamaRuntime = LocalLlamaRuntime.getInstance(context.applicationContext)
     val localLlamaProvider = LocalLlamaProvider(localLlamaRuntime)
     val encryptedMemoryStore = EncryptedMemoryStore(context.applicationContext)
-    val encryptedKnowledgeGraph = EncryptedKnowledgeGraph(
-        EncryptedKnowledgeGraphPersistence(context.applicationContext)
-    )
+    val encryptedKnowledgeGraph = EncryptedKnowledgeGraph(context.applicationContext)
     val encryptedRagDocumentIndex = EncryptedRagDocumentIndex(
         context.applicationContext,
         knowledgeGraph = encryptedKnowledgeGraph

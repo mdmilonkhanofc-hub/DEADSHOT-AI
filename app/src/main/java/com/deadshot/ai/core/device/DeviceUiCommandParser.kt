@@ -106,3 +106,4 @@ object DeviceUiActionRiskPolicy {
             com.deadshot.ai.core.domain.ActionRiskPolicy.isFinancialOperation(kind, context)
     }
 
+}

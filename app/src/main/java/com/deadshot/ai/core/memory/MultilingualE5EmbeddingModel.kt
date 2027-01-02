@@ -3,7 +3,7 @@ package com.deadshot.ai.core.memory
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
-import ai.onnxruntime.SessionOptions
+import ai.onnxruntime.OrtSession.SessionOptions
 import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri

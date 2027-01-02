@@ -199,7 +199,7 @@ class GitHubOAuthDeviceFlowClient(
         private const val CONNECT_TIMEOUT_MS = 12_000
         private const val READ_TIMEOUT_MS = 20_000
         private const val MAX_RESPONSE_BYTES = 64 * 1024
-        private const val MAX_POLL_INTERVAL_SECONDS = 60
+        private const val MAX_POLL_INTERVAL_SECONDS = 60L
 
         fun isValidClientId(value: String): Boolean =
             value.length in 8..120 && value.matches(Regex("[A-Za-z0-9._-]+"))
