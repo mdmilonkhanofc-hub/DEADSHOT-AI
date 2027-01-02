@@ -1,16 +1,16 @@
 package com.deadshot.ai
 
-import androidx.composeRule.ui.test.assertHasClickAction
-import androidx.composeRule.ui.test.hasText
-import androidx.composeRule.ui.test.onNodeWithTag
-import androidx.composeRule.ui.test.onAllNodesWithText
-import androidx.composeRule.ui.test.performTextInput
-import androidx.composeRule.ui.test.performScrollToNode
-import androidx.composeRule.ui.test.assertIsDisplayed
-import androidx.composeRule.ui.test.performClick
-import androidx.composeRule.ui.test.junit4.createAndroidComposeRule
-import androidx.composeRule.ui.test.onNodeWithContentDescription
-import androidx.composeRule.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
