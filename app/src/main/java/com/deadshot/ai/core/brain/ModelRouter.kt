@@ -47,7 +47,7 @@ class ModelRouter(
             lockAcquired = true
             globalProviderPermits.acquire()
             permitAcquired = true
-            block()
+            return block()
         } finally {
             if (permitAcquired) globalProviderPermits.release()
             if (lockAcquired) lock.unlock()
