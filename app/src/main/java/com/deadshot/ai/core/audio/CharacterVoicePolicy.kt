@@ -14,8 +14,8 @@ object CharacterVoicePolicy {
     /**
      * The eight core identities have fixed voice slots. A slot that is not present
      * on the installed offline TTS inventory returns null; it must never alias a
-     * different team member. Remaining general-purpose Debate profiles may use
-     * deterministic fallback selection outside the eight-member Board contract.
+     * different Agent. Only non-core Debate speaker profiles may use deterministic
+     * fallback selection outside the eight-identity contract.
      */
     /** Exactly eight canonical voice identities: two Characters and six Agents. */
     private val requiredDistinctSlots = linkedMapOf(
