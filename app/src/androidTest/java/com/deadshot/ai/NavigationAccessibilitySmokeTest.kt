@@ -155,7 +155,7 @@ class NavigationAccessibilitySmokeTest {
             .performClick()
         settleMotionTransitions()
         waitForText("GitHub REST connector")
-        waitForText("GitHub personal access token")
+        waitForText("GitHub fine-grained personal access token")
     }
 
     @Test(timeout = 90_000)
