@@ -89,7 +89,12 @@ class RagDocumentImportService(
 ) {
     private val appContext = context.applicationContext
 
-    suspend fun importDocument(uri: Uri): RagDocumentSummary {
+    suspend fun importDocument(
+        uri: Uri,
+        scope: RagDocumentScope = RagDocumentScope.OWNER,
+        scopeId: String? = null,
+        tags: Set<String> = emptySet()
+    ): RagDocumentSummary {
         val format = withContext(Dispatchers.IO) {
             val rawName = displayName(uri)
             val providerMimeType = runCatching {
@@ -124,7 +129,10 @@ class RagDocumentImportService(
             title = imported.title,
             sourceName = format.originalName,
             mimeType = format.mimeType,
-            extractedText = imported.body
+            extractedText = imported.body,
+            scope = scope,
+            scopeId = scopeId,
+            tags = tags
         )
     }
 
