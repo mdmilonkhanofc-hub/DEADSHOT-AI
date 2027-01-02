@@ -25,6 +25,33 @@ class SemanticVectorRagTest {
     }
 
     @Test
+    fun embeddingSnapshotRejectsBackendSwitchOrDimensionDriftDuringOneOperation() {
+        val local = FakeEmbeddingProvider("local-e5", floatArrayOf(1f, 0f))
+        val selected = EmbeddingModelSnapshot.capture(local)
+        selected.requireVector(floatArrayOf(0.25f, 0.75f))
+        selected.requireCurrent(local)
+
+        val remote = FakeEmbeddingProvider("gemini", floatArrayOf(0f, 1f))
+        assertTrue(runCatching { selected.requireCurrent(remote) }.isFailure)
+        assertTrue(runCatching { selected.requireVector(floatArrayOf(1f, 0f, 0f)) }.isFailure)
+        assertTrue(runCatching { selected.requireVector(floatArrayOf(Float.NaN, 0f)) }.isFailure)
+    }
+
+    @Test
+    fun localModelRemainsTheReportedBackendWhenRemoteConsentIsOff() {
+        val local = FakeEmbeddingProvider("local-e5", floatArrayOf(1f, 0f))
+        val remote = FakeEmbeddingProvider("gemini", floatArrayOf(0f, 1f, 0f))
+        val provider = LocalFirstTextEmbeddingProvider(
+            localProvider = local,
+            localAvailable = { false },
+            remoteProvider = remote,
+            remoteConsentGranted = { false }
+        )
+        assertEquals("local-e5", provider.modelId)
+        assertEquals(local.dimensions, provider.dimensions)
+    }
+
+    @Test
     fun zeroMagnitudeVectorsDoNotCreateFalseSimilarity() {
         assertEquals(
             0.0,

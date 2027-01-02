@@ -287,8 +287,10 @@ class RagDocumentLibraryViewModel(
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busy = true, message = null)
             try {
-                val removed = index.delete(documentId)
+                // Remove stale embeddings first. If the authoritative document/graph
+                // transaction then fails, BM25 remains available and missing vectors can be rebuilt.
                 semanticRagRetriever?.deleteDocument(documentId)
+                val removed = index.delete(documentId)
                 val vectorCount = runCatching { semanticRagRetriever?.indexedChunkCount() ?: 0 }.getOrDefault(0)
                 mutableState.value = mutableState.value.copy(
                     documents = index.list(),
@@ -315,8 +317,10 @@ class RagDocumentLibraryViewModel(
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busy = true, message = null)
             try {
-                index.deleteAll()
+                // Clear semantic vectors before deleting authoritative documents and graph
+                // facts. A failed source-store transaction can then be repaired by reindexing.
                 semanticRagRetriever?.deleteAll()
+                index.deleteAll()
                 mutableState.value = mutableState.value.copy(
                     documents = emptyList(),
                     semanticIndexedChunkCount = 0,

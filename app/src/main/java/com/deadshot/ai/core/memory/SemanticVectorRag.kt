@@ -151,7 +151,11 @@ class LocalFirstTextEmbeddingProvider(
         else if (remoteConsentGranted()) remoteProvider.modelId else localProvider.modelId
 
     override val dimensions: Int
-        get() = if (localAvailable()) localProvider.dimensions else remoteProvider.dimensions
+        get() = if (localAvailable() || !remoteConsentGranted()) {
+            localProvider.dimensions
+        } else {
+            remoteProvider.dimensions
+        }
 
     override suspend fun embed(text: String, task: EmbeddingTask): FloatArray {
         if (localAvailable()) {
@@ -163,6 +167,41 @@ class LocalFirstTextEmbeddingProvider(
             "Install the local multilingual-E5 model or explicitly approve remote Gemini embedding transfer."
         }
         return remoteProvider.embed(text, task)
+    }
+}
+
+/**
+ * Captures the embedding backend selected for one operation. Consent/model availability can
+ * change while a large document is being indexed; vectors from different models must never be
+ * committed under one model ID or compared against the wrong query space.
+ */
+internal data class EmbeddingModelSnapshot(
+    val modelId: String,
+    val dimensions: Int
+) {
+    init {
+        require(modelId.length in 3..80)
+        require(dimensions in 1..3_072)
+    }
+
+    fun requireVector(vector: FloatArray) {
+        require(vector.size == dimensions) {
+            "Embedding backend returned a vector with a different dimension than the selected model."
+        }
+        require(vector.all { it.isFinite() }) {
+            "Embedding backend returned a non-finite vector."
+        }
+    }
+
+    fun requireCurrent(provider: TextEmbeddingProvider) {
+        check(provider.modelId == modelId && provider.dimensions == dimensions) {
+            "Embedding model or consent selection changed during this operation. Retry so vectors are not mixed."
+        }
+    }
+
+    companion object {
+        fun capture(provider: TextEmbeddingProvider) =
+            EmbeddingModelSnapshot(provider.modelId, provider.dimensions)
     }
 }
 
@@ -396,13 +435,17 @@ class SemanticRagRetriever(
         val document = requireNotNull(documents.find(documentId)) {
             "RAG document is no longer indexed."
         }
+        val selectedModel = EmbeddingModelSnapshot.capture(embeddings)
         val generated = ArrayList<FloatArray>(document.chunks.size)
         document.chunks.forEach { chunk ->
             val text = "TITLE: " + document.title + "\nSOURCE: " + document.sourceName +
                 "\n" + chunk.text
-            generated += embeddings.embed(text, EmbeddingTask.RETRIEVAL_DOCUMENT)
+            val vector = embeddings.embed(text, EmbeddingTask.RETRIEVAL_DOCUMENT)
+            selectedModel.requireVector(vector)
+            generated += vector
         }
-        vectors.replaceDocument(document, embeddings.modelId, generated)
+        selectedModel.requireCurrent(embeddings)
+        vectors.replaceDocument(document, selectedModel.modelId, generated)
         lastSemanticIssue = null
         return generated.size
     }
@@ -440,8 +483,11 @@ class SemanticRagRetriever(
         filter.validate()
         val lexical = documents.search(query, limit = limit * 2, maxCharacters = maxCharacters, filter = filter)
         val semanticHits = try {
+            val selectedModel = EmbeddingModelSnapshot.capture(embeddings)
             val queryVector = embeddings.embed(query, EmbeddingTask.RETRIEVAL_QUERY)
-            vectors.search(queryVector, embeddings.modelId, filter, limit * 2)
+            selectedModel.requireVector(queryVector)
+            selectedModel.requireCurrent(embeddings)
+            vectors.search(queryVector, selectedModel.modelId, filter, limit * 2)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
