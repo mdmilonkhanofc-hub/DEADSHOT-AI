@@ -31,6 +31,8 @@ NATIVE_GITHUB_TEST = ROOT / "app/src/test/java/com/deadshot/ai/core/plugins/GitH
 NATIVE_GITHUB_MARKETPLACE_TEST = ROOT / "app/src/test/java/com/deadshot/ai/core/plugins/GitHubNativePluginMarketplaceTest.kt"
 NATIVE_YOUTUBE_PLUGIN = ROOT / "app/src/main/java/com/deadshot/ai/core/plugins/NativeYouTubePluginAdapter.kt"
 NATIVE_YOUTUBE_TEST = ROOT / "app/src/test/java/com/deadshot/ai/core/plugins/NativeYouTubePluginAdapterTest.kt"
+NATIVE_GOOGLE_DRIVE_PLUGIN = ROOT / "app/src/main/java/com/deadshot/ai/core/plugins/NativeGoogleDrivePluginAdapter.kt"
+NATIVE_GOOGLE_DRIVE_TEST = ROOT / "app/src/test/java/com/deadshot/ai/core/plugins/NativeGoogleDrivePluginAdapterTest.kt"
 PLUGIN_MARKETPLACE_CARD = ROOT / "app/src/main/java/com/deadshot/ai/ui/PluginMarketplaceCard.kt"
 SCHEDULE_WORK_POLICY = ROOT / "app/src/main/java/com/deadshot/ai/core/scheduling/OwnerScheduleWorkPolicy.kt"
 APPLICATION_BOOTSTRAP = ROOT / "app/src/main/java/com/deadshot/ai/DeadshotApplication.kt"
@@ -73,6 +75,8 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.native_github_marketplace_test = NATIVE_GITHUB_MARKETPLACE_TEST.read_text(encoding="utf-8")
         cls.native_youtube_plugin = NATIVE_YOUTUBE_PLUGIN.read_text(encoding="utf-8")
         cls.native_youtube_test = NATIVE_YOUTUBE_TEST.read_text(encoding="utf-8")
+        cls.native_google_drive_plugin = NATIVE_GOOGLE_DRIVE_PLUGIN.read_text(encoding="utf-8")
+        cls.native_google_drive_test = NATIVE_GOOGLE_DRIVE_TEST.read_text(encoding="utf-8")
         cls.plugin_marketplace_card = PLUGIN_MARKETPLACE_CARD.read_text(encoding="utf-8")
         cls.schedule_work_policy = SCHEDULE_WORK_POLICY.read_text(encoding="utf-8")
         cls.application_bootstrap = APPLICATION_BOOTSTRAP.read_text(encoding="utf-8")
@@ -318,7 +322,7 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("runtime.requiresOwnerApproval(current.manifest, toolId)", self.plugin_marketplace_source)
 
     def test_native_github_plugin_uses_vault_backed_rest_client_and_marketplace_approval_gates(self):
-        self.assertIn("enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB, NATIVE_YOUTUBE }", self.plugin_marketplace_source)
+        self.assertIn("enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB, NATIVE_YOUTUBE, NATIVE_GOOGLE_DRIVE }", self.plugin_marketplace_source)
         self.assertIn("CompositePluginCatalogSource(", self.plugin_marketplace_source)
         self.assertIn("CompositePluginRuntimeAdapter(", self.plugin_marketplace_source)
         self.assertIn("GitHubNativePluginCatalogSource()", self.app_container)
@@ -326,6 +330,13 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("NativeYouTubePluginCatalogSource()", self.app_container)
         self.assertIn("NativeYouTubePluginRuntimeAdapter(", self.app_container)
         self.assertIn("PluginTransport.NATIVE_YOUTUBE to NativeYouTubePluginRuntimeAdapter(", self.app_container)
+        self.assertIn("NativeGoogleDrivePluginCatalogSource()", self.app_container)
+        self.assertIn("PluginTransport.NATIVE_GOOGLE_DRIVE to NativeGoogleDrivePluginRuntimeAdapter(", self.app_container)
+        self.assertIn("class NativeGoogleDrivePluginRuntimeAdapter", self.native_google_drive_plugin)
+        self.assertIn("google.drive.read", self.native_google_drive_plugin)
+        self.assertIn("drive.search_files", self.native_google_drive_plugin)
+        self.assertIn("drive.read_text_file", self.native_google_drive_plugin)
+        self.assertIn("manifestRejectsPermissionWideningHostSpoofAndUnknownTools", self.native_google_drive_test)
         self.assertIn("class NativeYouTubePluginRuntimeAdapter", self.native_youtube_plugin)
         self.assertIn("youtube.account.read", self.native_youtube_plugin)
         self.assertIn("youtube.analytics.read", self.native_youtube_plugin)
@@ -343,6 +354,7 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("acceptsNativeMarketplaceTransport", self.mcp_gateway_skill)
         self.assertIn("transport == PluginTransport.NATIVE_GITHUB", self.mcp_gateway_skill)
         self.assertIn("transport == PluginTransport.NATIVE_YOUTUBE", self.mcp_gateway_skill)
+        self.assertIn("transport == PluginTransport.NATIVE_GOOGLE_DRIVE", self.mcp_gateway_skill)
         self.assertNotIn("transport != PluginTransport.REMOTE_MCP", self.mcp_gateway_skill)
         self.assertIn("installedPluginForTool(serverId, toolName)", self.mcp_gateway_skill)
         self.assertIn("pluginMarketplaceManager?.availableTools()", self.mcp_gateway_skill)

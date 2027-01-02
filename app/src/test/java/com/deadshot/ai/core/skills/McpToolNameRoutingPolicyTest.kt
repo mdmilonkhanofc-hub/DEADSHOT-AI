@@ -38,6 +38,9 @@ class McpToolNameRoutingPolicyTest {
         assertTrue(McpToolNameRoutingPolicy.acceptsNativeMarketplaceTransport(
             com.deadshot.ai.core.plugins.PluginTransport.NATIVE_YOUTUBE
         ))
+        assertTrue(McpToolNameRoutingPolicy.acceptsNativeMarketplaceTransport(
+            com.deadshot.ai.core.plugins.PluginTransport.NATIVE_GOOGLE_DRIVE
+        ))
         assertFalse(McpToolNameRoutingPolicy.acceptsNativeMarketplaceTransport(
             com.deadshot.ai.core.plugins.PluginTransport.REMOTE_MCP
         ))

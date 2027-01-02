@@ -24,7 +24,8 @@ internal object McpToolNameRoutingPolicy {
     /** Only registered built-in native adapters may cross the generic gateway's reserved-name boundary. */
     fun acceptsNativeMarketplaceTransport(transport: PluginTransport?): Boolean =
         transport == PluginTransport.NATIVE_GITHUB ||
-            transport == PluginTransport.NATIVE_YOUTUBE
+            transport == PluginTransport.NATIVE_YOUTUBE ||
+            transport == PluginTransport.NATIVE_GOOGLE_DRIVE
 }
 
 /**
