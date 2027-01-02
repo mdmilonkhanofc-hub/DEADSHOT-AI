@@ -22,10 +22,7 @@ class AndroidDeviceOperatorSkill(
         val ownerCommand = OWNER_COMMAND.find(task.instruction)?.groupValues?.get(1)
             ?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()
             ?: return false
-        return DeviceUiCommandParser.parse(ownerCommand)?.type in setOf(
-            DeviceUiActionType.DIAL_NUMBER,
-            DeviceUiActionType.COMPOSE_SMS
-        )
+        return DeviceUiActionRiskPolicy.requiresOwnerApproval(ownerCommand)
     }
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
