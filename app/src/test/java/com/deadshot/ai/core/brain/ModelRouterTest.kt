@@ -33,22 +33,34 @@ class ModelRouterTest {
         override val routingPriority: Int = priority
     }
 
-    @Test fun ownerAuthorizedConfidentialCloudRequestCanUseCloudProvider() {
-        val router = ModelRouter(listOf(StubProvider("gemini-slot-01", isLocal = false)))
-        val result = router.route(
+    @Test fun confidentialDataIsNeverRoutedToCloudEvenWhenPersonalSharingIsEnabled() {
+        val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = true)
+        val result = ModelRouter(listOf(cloud)).route(
             ModelRequest(
-                prompt = "private prompt",
+                prompt = "confidential prompt",
                 sensitivity = DataSensitivity.CONFIDENTIAL,
                 providerMode = ProviderMode.CLOUD_ONLY
             )
         )
-
-        assertTrue(result is ModelRouteResult.Available)
+        assertTrue(result is ModelRouteResult.Unavailable)
     }
 
-    @Test fun personalCloudDataDoesNotRequireAnAdditionalAppConsentToggle() {
-        val router = ModelRouter(listOf(StubProvider("gemini-slot-01", isLocal = false)))
-        val result = router.route(
+    @Test fun personalCloudDataIsBlockedWithoutProviderSpecificOwnerConsent() {
+        val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = false)
+        val result = ModelRouter(listOf(cloud)).route(
+            ModelRequest(
+                prompt = "personal prompt",
+                sensitivity = DataSensitivity.PERSONAL,
+                providerMode = ProviderMode.CLOUD_ONLY
+            )
+        )
+        assertTrue(result is ModelRouteResult.Unavailable)
+        assertTrue(result.reason.contains("personal-data sharing"))
+    }
+
+    @Test fun personalCloudDataIsAvailableAfterProviderSpecificOwnerConsent() {
+        val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = true)
+        val result = ModelRouter(listOf(cloud)).route(
             ModelRequest(
                 prompt = "personal prompt",
                 sensitivity = DataSensitivity.PERSONAL,
@@ -56,9 +68,10 @@ class ModelRouterTest {
             )
         )
         assertTrue(result is ModelRouteResult.Available)
+        assertEquals("gemini-slot-01", (result as ModelRouteResult.Available).provider.id)
     }
 
-    @Test fun autoRoutePrefersCloudForOwnerAuthorizedPersonalData() {
+    @Test fun automaticRoutingKeepsPersonalDataOnDeviceUntilCloudConsentIsGranted() {
         val local = StubProvider("local-qwen", isLocal = true, supportsPersonalData = true)
         val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = false)
         val candidates = ModelRouter(listOf(local, cloud)).candidates(
@@ -68,35 +81,20 @@ class ModelRouterTest {
                 providerMode = ProviderMode.AUTO
             )
         )
-
-        assertEquals(listOf("gemini-slot-01", "local-qwen"), candidates.map { it.id })
+        assertEquals(listOf("local-qwen"), candidates.map { it.id })
     }
 
-    @Test fun personalCloudRouteIsAvailableWithoutProviderPrivacyOptIn() {
-        val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = false)
-        val result = ModelRouter(listOf(cloud)).route(
-            ModelRequest(
-                prompt = "personal prompt",
-                sensitivity = DataSensitivity.PERSONAL,
-                providerMode = ProviderMode.CLOUD_ONLY
-            )
-        )
-
-        assertTrue(result is ModelRouteResult.Available)
-        assertEquals("gemini-slot-01", (result as ModelRouteResult.Available).provider.id)
-    }
-
-    @Test fun confidentialDataCanUseCloudUnderOwnerWideSharingPolicy() {
-        val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = false)
-        val result = ModelRouter(listOf(cloud)).route(
+    @Test fun confidentialDataCanUseReadyLocalModelButNeverCloud() {
+        val local = StubProvider("local-qwen", isLocal = true)
+        val cloud = StubProvider("gemini-slot-01", isLocal = false, supportsPersonalData = true)
+        val candidates = ModelRouter(listOf(cloud, local)).candidates(
             ModelRequest(
                 prompt = "confidential prompt",
                 sensitivity = DataSensitivity.CONFIDENTIAL,
-                providerMode = ProviderMode.CLOUD_ONLY
+                providerMode = ProviderMode.AUTO
             )
         )
-
-        assertTrue(result is ModelRouteResult.Available)
+        assertEquals(listOf("local-qwen"), candidates.map { it.id })
     }
 
     @Test fun autoRoutePrefersEligibleOnlineProviderOverReadyLocalModel() {
@@ -168,6 +166,7 @@ class ModelRouterTest {
         val candidates = ModelRouter(listOf(gemini, groq, openRouter)).candidates(
             ModelRequest(
                 prompt = "Scoped provider request",
+                sensitivity = DataSensitivity.PUBLIC,
                 providerMode = ProviderMode.CLOUD_ONLY,
                 allowedProviderOrigins = setOf("openrouter.ai")
             )
