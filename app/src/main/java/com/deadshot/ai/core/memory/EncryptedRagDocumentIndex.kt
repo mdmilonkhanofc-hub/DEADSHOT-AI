@@ -77,6 +77,10 @@ object RagTextChunker {
                     .maxOrNull()
                 if (preferred != null) end = if (normalized[preferred] == '\n') preferred else preferred + 1
             }
+            if (end < normalized.length && end > start &&
+                Character.isHighSurrogate(normalized[end - 1]) &&
+                Character.isLowSurrogate(normalized[end])
+            ) end -= 1
             if (end <= start) end = minOf(normalized.length, start + maxCharacters)
             val chunkText = normalized.substring(start, end).trim()
             if (chunkText.isNotBlank()) {
@@ -84,7 +88,11 @@ object RagTextChunker {
                 chunks += Triple(first, minOf(normalized.length, first + chunkText.length), chunkText)
             }
             if (end >= normalized.length) break
-            val next = (end - overlapCharacters).coerceAtLeast(start + 1)
+            var next = (end - overlapCharacters).coerceAtLeast(start + 1)
+            if (next > 0 && next < normalized.length &&
+                Character.isHighSurrogate(normalized[next - 1]) &&
+                Character.isLowSurrogate(normalized[next])
+            ) next += 1
             start = next
         }
         return chunks
