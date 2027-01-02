@@ -92,7 +92,15 @@ internal class TinyAsrRuntime(context: Context) {
 
     suspend fun installModels() = installMutex.withLock {
         withContext(Dispatchers.IO) {
-            if (verifyInstalledLocked()) return@withContext
+            val alreadyInstalled = try {
+                verifyInstalledLocked()
+            } catch (failure: LinkageError) {
+                throw IllegalStateException(
+                    "TinyASR native runtime is unavailable for this Android ABI. Reinstall a build containing the matching native library.",
+                    failure
+                )
+            }
+            if (alreadyInstalled) return@withContext
             if (!parent.exists() && !parent.mkdirs()) {
                 throw IOException("Could not create private TinyASR model storage.")
             }
@@ -187,7 +195,7 @@ internal class TinyAsrRuntime(context: Context) {
         true
     }
 
-    suspend fun transcribe(samples: FloatArray): OfflineTranscription =
+    suspend fun transcribe(samples: FloatArray): OfflineTranscription = try {
         installMutex.withLock { inferenceMutex.withLock { withContext(Dispatchers.IO) {
             require(samples.size in (SAMPLE_RATE / 2)..(SAMPLE_RATE * MAX_RECORD_SECONDS)) {
                 "Speech audio must be between 0.5 and $MAX_RECORD_SECONDS seconds."
@@ -216,6 +224,14 @@ internal class TinyAsrRuntime(context: Context) {
                 TinyAsrNative.nativeFree(handle)
             }
         } } }
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (failure: LinkageError) {
+        throw IllegalStateException(
+            "TinyASR native runtime is unavailable for this Android ABI. Reinstall a build containing the matching native library.",
+            failure
+        )
+    }
 
     private fun parseLanguageDetection(value: String): Pair<String, Float> {
         val parts = value.split('|', limit = 2)
