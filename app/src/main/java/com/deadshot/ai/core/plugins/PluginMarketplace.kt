@@ -813,6 +813,7 @@ class PluginMarketplaceManager(
                 PluginTransport.NATIVE_GITHUB -> "github.private_repositories"
                 PluginTransport.NATIVE_YOUTUBE -> "youtube.account.read"
                 PluginTransport.NATIVE_GOOGLE_DRIVE -> "google.drive.read"
+                PluginTransport.NATIVE_OPENAPI -> "api.personal_data"
             }
             check(personalDataPermission in current.approvedPermissionIds) {
                 "This plugin was not approved to receive personal/private account data."
