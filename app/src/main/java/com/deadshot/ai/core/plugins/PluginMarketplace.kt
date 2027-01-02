@@ -264,6 +264,10 @@ interface PluginRuntimeAdapter {
 
     fun requiresOwnerApproval(manifest: PluginManifest, toolId: String): Boolean = true
 
+    /** Exact permission subset needed for one declared operation, defaults to the full manifest. */
+    fun requiredPermissionIds(manifest: PluginManifest, toolId: String): Set<String> =
+        if (toolId in manifest.toolIds) manifest.requiredPermissionIds else emptySet()
+
     suspend fun invoke(
         manifest: PluginManifest,
         toolId: String,
@@ -407,6 +411,9 @@ class CompositePluginRuntimeAdapter(
 
     override fun requiresOwnerApproval(manifest: PluginManifest, toolId: String): Boolean =
         adapter(manifest).requiresOwnerApproval(manifest, toolId)
+
+    override fun requiredPermissionIds(manifest: PluginManifest, toolId: String): Set<String> =
+        adapter(manifest).requiredPermissionIds(manifest, toolId)
 
     override suspend fun invoke(
         manifest: PluginManifest,
@@ -574,6 +581,24 @@ class PluginMarketplaceManager(
         }
         require(matches.size <= 1) { "Multiple installed plugins claim the same MCP server/tool pair." }
         return matches.singleOrNull()
+    }
+
+    /**
+     * Per-operation grants keep an agent's read-only use of an OpenAPI connector
+     * separate from its mutating operations. The result can never expand the
+     * owner-approved plugin manifest permission ceiling.
+     */
+    fun requiredPermissionIdsForTool(pluginId: String, toolId: String): Set<String> {
+        val current = runCatching { registry.find(pluginId) }.getOrNull() ?: return emptySet()
+        if (current.state != PluginLifecycleState.ENABLED ||
+            toolId !in current.manifest.toolIds ||
+            !current.approvedPermissionIds.containsAll(current.manifest.requiredPermissionIds)
+        ) return emptySet()
+        val required = runtime.requiredPermissionIds(current.manifest, toolId)
+        require(required.isNotEmpty() && current.manifest.requiredPermissionIds.containsAll(required)) {
+            "Runtime permission mapping is empty or exceeds the owner-approved manifest."
+        }
+        return required
     }
 
     /** Fail closed when lifecycle, manifest scope or live transport approval is uncertain. */
