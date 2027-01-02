@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.audio
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.app.ActivityManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -283,6 +285,9 @@ class OfflineAsrRuntime(context: Context) {
             require(minBuffer > 0) { "Android could not allocate the microphone input buffer." }
             val buffer = ShortArray(FRAME_SAMPLES)
             val audio = ArrayList<Float>(sampleRate * MAX_RECORD_SECONDS)
+            check(appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                "Microphone permission is required for offline recording."
+            }
             val recorder = AudioRecord(
                 MediaRecorder.AudioSource.MIC,
                 sampleRate,

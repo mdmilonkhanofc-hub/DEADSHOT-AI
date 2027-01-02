@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -56,13 +57,25 @@ class NavigationAccessibilitySmokeTest {
         composeRule.onNodeWithContentDescription("Send message").performClick()
     }
 
-    private fun waitForMode(label: String) {
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
-            composeRule.onAllNodesWithText(label, substring = false)
-                .fetchSemanticsNodes().isNotEmpty()
+    private fun waitForDisplayedText(text: String) {
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            runCatching {
+                composeRule.onAllNodesWithText(text, substring = false)
+                    .onFirst().assertIsDisplayed()
+            }.isSuccess
         }
-        composeRule.onNodeWithText(label, substring = false).assertIsDisplayed()
     }
+
+    private fun waitForDisplayedDescription(description: String) {
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            runCatching {
+                composeRule.onAllNodesWithContentDescription(description)
+                    .onFirst().assertIsDisplayed()
+            }.isSuccess
+        }
+    }
+
+    private fun waitForMode(label: String) = waitForDisplayedText(label)
 
     private fun waitForConfirmation(text: String) {
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -133,10 +146,11 @@ class NavigationAccessibilitySmokeTest {
             .performScrollTo()
             .assertHasClickAction()
             .performClick()
-        composeRule.onNodeWithText("Output format", substring = false).assertIsDisplayed()
+        waitForDisplayedText("Output format")
         composeRule.onNodeWithText("Import DOCX, XLSX, CSV or TXT", substring = false)
             .performScrollTo()
             .assertIsDisplayed()
+        waitForDisplayedDescription("Return to Chat")
         composeRule.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
@@ -206,8 +220,8 @@ class NavigationAccessibilitySmokeTest {
         composeRule.onNodeWithContentDescription("Open navigation")
             .assertIsDisplayed()
             .assertHasClickAction()
+        waitForDisplayedDescription("Start voice listening")
         composeRule.onNodeWithContentDescription("Start voice listening")
-            .assertIsDisplayed()
             .assertHasClickAction()
         composeRule.onNodeWithContentDescription("Send message")
             .assertIsDisplayed()

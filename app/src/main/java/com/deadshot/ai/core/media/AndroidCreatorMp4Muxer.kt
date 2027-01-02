@@ -136,7 +136,20 @@ class AndroidCreatorMp4Muxer {
             info.offset = 0
             info.size = read
             info.presentationTimeUs = extractor.sampleTime
-            info.flags = extractor.sampleFlags
+            val extractorFlags = extractor.sampleFlags
+            val supportedExtractorFlags =
+                MediaExtractor.SAMPLE_FLAG_SYNC or MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME
+            require(extractorFlags and supportedExtractorFlags.inv() == 0) {
+                "MP4 track contains encrypted or unsupported sample flags."
+            }
+            var codecFlags = 0
+            if (extractorFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) {
+                codecFlags = codecFlags or MediaCodec.BUFFER_FLAG_KEY_FRAME
+            }
+            if (extractorFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME != 0) {
+                codecFlags = codecFlags or MediaCodec.BUFFER_FLAG_PARTIAL_FRAME
+            }
+            info.flags = codecFlags
             muxer.writeSampleData(destinationTrack, buffer, info)
             extractor.advance()
         }

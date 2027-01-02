@@ -2889,6 +2889,9 @@ private fun ChatScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            contentDescription = if (listening) "Stop voice listening" else "Start voice listening"
+                        },
                         enabled = listening || !busy,
                         onClick = {
                             if (listening) {
@@ -2909,7 +2912,7 @@ private fun ChatScreen(
                     ) {
                         Icon(
                             if (listening) Icons.Default.MicOff else Icons.Default.Mic,
-                            contentDescription = if (listening) "Stop voice listening" else "Start voice listening"
+                            contentDescription = null
                         )
                     }
                     OutlinedTextField(

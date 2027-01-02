@@ -3,6 +3,7 @@ package com.deadshot.ai.core.documents
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.text.LineBreaker
 import android.graphics.pdf.PdfDocument
 import android.text.Layout
 import android.text.StaticLayout
@@ -52,7 +53,7 @@ object OfficeArtifactEngine {
                 .obtain(content, 0, content.length, bodyPaint, pageWidth - 88)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                 .setIncludePad(false)
-                .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
+                .setBreakStrategy(LineBreaker.BREAK_STRATEGY_HIGH_QUALITY)
                 .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NORMAL)
                 .build()
             val lineHeight = (bodyPaint.fontMetricsInt.descent - bodyPaint.fontMetricsInt.ascent + 5).coerceAtLeast(14)
