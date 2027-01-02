@@ -3611,8 +3611,11 @@ private fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var pluginSearchQuery by rememberSaveable { mutableStateOf("") }
-    val pluginResults = remember(pluginSearchQuery) {
-        PluginMarketplaceCatalog.search(pluginSearchQuery)
+    var pluginCategory by rememberSaveable { mutableStateOf("ALL") }
+    var pluginCategoryExpanded by remember { mutableStateOf(false) }
+    val selectedPluginCategory = PluginCategory.values().firstOrNull { it.name == pluginCategory }
+    val pluginResults = remember(pluginSearchQuery, pluginCategory) {
+        PluginMarketplaceCatalog.search(pluginSearchQuery, selectedPluginCategory)
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val audioState by audioVm.state.collectAsStateWithLifecycle()
@@ -3919,6 +3922,35 @@ private fun SettingsScreen(
                         singleLine = true,
                         label = { Text("Search apps and services") }
                     )
+                    Box {
+                        OutlinedButton(onClick = { pluginCategoryExpanded = true }) {
+                            Text(
+                                if (selectedPluginCategory == null) "All categories"
+                                else selectedPluginCategory.displayName
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = pluginCategoryExpanded,
+                            onDismissRequest = { pluginCategoryExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("All categories") },
+                                onClick = {
+                                    pluginCategory = "ALL"
+                                    pluginCategoryExpanded = false
+                                }
+                            )
+                            PluginCategory.values().forEach { category ->
+                                DropdownMenuItem(
+                                    text = { Text(category.displayName) },
+                                    onClick = {
+                                        pluginCategory = category.name
+                                        pluginCategoryExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                     Text(
                         "${pluginResults.size} matching apps · ${PluginMarketplaceCatalog.entries.size} catalogue entries",
                         style = MaterialTheme.typography.labelMedium
