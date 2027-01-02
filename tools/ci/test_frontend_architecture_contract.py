@@ -29,6 +29,8 @@ APP_CONTAINER = ROOT / "app/src/main/java/com/deadshot/ai/di/AppContainer.kt"
 NATIVE_GITHUB_PLUGIN = ROOT / "app/src/main/java/com/deadshot/ai/core/plugins/GitHubNativePluginAdapter.kt"
 NATIVE_GITHUB_TEST = ROOT / "app/src/test/java/com/deadshot/ai/core/plugins/GitHubNativePluginAdapterTest.kt"
 NATIVE_GITHUB_MARKETPLACE_TEST = ROOT / "app/src/test/java/com/deadshot/ai/core/plugins/GitHubNativePluginMarketplaceTest.kt"
+NATIVE_YOUTUBE_PLUGIN = ROOT / "app/src/main/java/com/deadshot/ai/core/plugins/NativeYouTubePluginAdapter.kt"
+NATIVE_YOUTUBE_TEST = ROOT / "app/src/test/java/com/deadshot/ai/core/plugins/NativeYouTubePluginAdapterTest.kt"
 PLUGIN_MARKETPLACE_CARD = ROOT / "app/src/main/java/com/deadshot/ai/ui/PluginMarketplaceCard.kt"
 SCHEDULE_WORK_POLICY = ROOT / "app/src/main/java/com/deadshot/ai/core/scheduling/OwnerScheduleWorkPolicy.kt"
 APPLICATION_BOOTSTRAP = ROOT / "app/src/main/java/com/deadshot/ai/DeadshotApplication.kt"
@@ -69,6 +71,8 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.native_github_plugin = NATIVE_GITHUB_PLUGIN.read_text(encoding="utf-8")
         cls.native_github_test = NATIVE_GITHUB_TEST.read_text(encoding="utf-8")
         cls.native_github_marketplace_test = NATIVE_GITHUB_MARKETPLACE_TEST.read_text(encoding="utf-8")
+        cls.native_youtube_plugin = NATIVE_YOUTUBE_PLUGIN.read_text(encoding="utf-8")
+        cls.native_youtube_test = NATIVE_YOUTUBE_TEST.read_text(encoding="utf-8")
         cls.plugin_marketplace_card = PLUGIN_MARKETPLACE_CARD.read_text(encoding="utf-8")
         cls.schedule_work_policy = SCHEDULE_WORK_POLICY.read_text(encoding="utf-8")
         cls.application_bootstrap = APPLICATION_BOOTSTRAP.read_text(encoding="utf-8")
@@ -314,11 +318,19 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("runtime.requiresOwnerApproval(current.manifest, toolId)", self.plugin_marketplace_source)
 
     def test_native_github_plugin_uses_vault_backed_rest_client_and_marketplace_approval_gates(self):
-        self.assertIn("enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB }", self.plugin_marketplace_source)
+        self.assertIn("enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB, NATIVE_YOUTUBE }", self.plugin_marketplace_source)
         self.assertIn("CompositePluginCatalogSource(", self.plugin_marketplace_source)
         self.assertIn("CompositePluginRuntimeAdapter(", self.plugin_marketplace_source)
         self.assertIn("GitHubNativePluginCatalogSource()", self.app_container)
         self.assertIn("GitHubNativePluginRuntimeAdapter(githubRestClient)", self.app_container)
+        self.assertIn("NativeYouTubePluginCatalogSource()", self.app_container)
+        self.assertIn("NativeYouTubePluginRuntimeAdapter(", self.app_container)
+        self.assertIn("PluginTransport.NATIVE_YOUTUBE to NativeYouTubePluginRuntimeAdapter(", self.app_container)
+        self.assertIn("class NativeYouTubePluginRuntimeAdapter", self.native_youtube_plugin)
+        self.assertIn("youtube.account.read", self.native_youtube_plugin)
+        self.assertIn("youtube.analytics.read", self.native_youtube_plugin)
+        self.assertIn("NativeYouTubePluginDefinition.mutationTools", self.native_youtube_plugin)
+        self.assertIn("marketplaceSeparatesBasicReadAndAnalyticsConsentScopes", self.native_youtube_test)
         self.assertIn("CompositePluginCatalogSource(", self.app_container)
         self.assertIn("PluginTransport.NATIVE_GITHUB to GitHubNativePluginRuntimeAdapter", self.app_container)
         self.assertIn('const val API_HOST = "api.github.com"', self.native_github_plugin)
@@ -343,6 +355,7 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("val personalDataPermission = when (current.manifest.transport)", self.plugin_marketplace_source)
         self.assertIn('PluginTransport.REMOTE_MCP -> "mcp.personal_data"', self.plugin_marketplace_source)
         self.assertIn('PluginTransport.NATIVE_GITHUB -> "github.private_repositories"', self.plugin_marketplace_source)
+        self.assertIn('PluginTransport.NATIVE_YOUTUBE -> "youtube.account.read"', self.plugin_marketplace_source)
         self.assertIn("DataSensitivity.CONFIDENTIAL", self.plugin_marketplace_source)
         self.assertIn("manager.callTool(", self.plugin_marketplace_source)
         self.assertIn("McpRuntimeMemoryBudget.requireCharacters", self.plugin_marketplace_source)
