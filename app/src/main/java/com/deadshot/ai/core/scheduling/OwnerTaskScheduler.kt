@@ -11,6 +11,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.WorkInfo
 import androidx.work.await
 import androidx.work.workDataOf
 import com.deadshot.ai.DeadshotApplication
@@ -221,6 +222,35 @@ class OwnerTaskScheduler(
      * covers a crash after the external action completed but before the schedule
      * receipt was committed; ambiguous outcomes are never automatically replayed.
      */
+    /**
+     * Reconcile RUNNING journal rows against WorkManager's actual state. A worker
+     * that is still running is left alone; missing or merely enqueued work is
+     * disabled and requires owner review, because its external result may be unknown.
+     */
+    suspend fun reconcileInterruptedRunningExecutions(): Int {
+        val candidates = store.list().filter { it.status == OwnerScheduleStatus.RUNNING }
+        var reconciled = 0
+        candidates.forEach { task ->
+            val workInfos = workManager.getWorkInfosForUniqueWork(uniqueName(task.id)).await()
+            val active = workInfos.any { it.state == WorkInfo.State.RUNNING }
+            if (OwnerScheduleOutcomePolicy.shouldReconcileInterruptedRun(task.status, active)) {
+                workManager.cancelUniqueWork(uniqueName(task.id)).await()
+                store.update(task.id) { current ->
+                    if (current.status == OwnerScheduleStatus.RUNNING) {
+                        reconciled += 1
+                        current.copy(
+                            enabled = false,
+                            status = OwnerScheduleStatus.NEEDS_REVIEW,
+                            lastRunAtEpochMillis = System.currentTimeMillis(),
+                            lastResult = "The scheduled worker is no longer running and its external result was not durably committed. Check remote side effects; automatic replay is disabled."
+                        )
+                    } else current
+                }
+            }
+        }
+        return reconciled
+    }
+
     suspend fun reconcileInterruptedApprovalExecutions(): Int {
         val interrupted = store.list().filter {
             it.status == OwnerScheduleStatus.APPROVAL_EXECUTING
