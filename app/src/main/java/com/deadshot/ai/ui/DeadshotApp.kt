@@ -1678,7 +1678,7 @@ class ProviderSettingsViewModel(
         val memory = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
         mutableState.value = mutableState.value.copy(
             localModelInstalled = localRuntime.isQwen35Installed,
-            localModelLoaded = localRuntime.isQwen35Loaded,
+            localModelLoaded = localRuntime.isModelLoaded,
             localModelName = localRuntime.selectedModelDisplayName,
             localAvailableRamBytes = memory.availMem
         )
