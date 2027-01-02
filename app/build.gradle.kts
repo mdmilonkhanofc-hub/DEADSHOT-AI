@@ -200,6 +200,9 @@ android {
             // AAR native merge processes every packaged ABI, including ABIs not selected
             // by this app's abiFilters. Both ORT AARs ship this same path for each ABI.
             pickFirsts += "**/libonnxruntime.so"
+            // armeabi-v7a is intentionally unsupported by configuredAndroidAbis; exclude its
+            // duplicate ORT payload before AGP native merge (abiFilters alone does not prune AAR inputs).
+            excludes += "**/armeabi-v7a/libonnxruntime.so"
             excludes += setOf(
                 "**/darwin/**", "**/macos/**", "**/windows/**", "**/win32/**", "**/win64/**",
                 "**/linux/**", "**/linux-x86/**", "**/linux-x86_64/**", "**/linux-x64/**",
