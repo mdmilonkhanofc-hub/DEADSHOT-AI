@@ -47,8 +47,9 @@ object BrowserResearchDateExtractor {
             val line = rawLine.replace(Regex("""\s+"""), " ").trim()
                 .take(MAX_CONTEXT_CHARS * 2)
             if (line.isBlank()) return@forEach
-            val dates = datePatterns.flatMap { it.findAll(line).map { match -> match.value } }
-                .distinct()
+            val dates = datePatterns.flatMap { pattern ->
+                pattern.findAll(line).map { match -> match.value }.toList()
+            }.distinct()
             if (dates.isEmpty()) return@forEach
 
             val hasPublicationLabel = publicationLabels.containsMatchIn(line)
