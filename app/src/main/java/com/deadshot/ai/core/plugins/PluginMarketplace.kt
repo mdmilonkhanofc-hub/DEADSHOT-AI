@@ -16,7 +16,7 @@ import org.json.JSONObject
 import java.net.URI
 import java.security.MessageDigest
 
-enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB, NATIVE_YOUTUBE, NATIVE_GOOGLE_DRIVE }
+enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB, NATIVE_YOUTUBE, NATIVE_GOOGLE_DRIVE, NATIVE_OPENAPI }
 
 enum class PluginLifecycleState {
     INSTALLED, ENABLED, DISABLED, NEEDS_OWNER_REVIEW, FAILED
@@ -105,6 +105,20 @@ data class PluginManifest(
                 }
                 require(toolIds.none { it in NativeYouTubePluginDefinition.mutationTools }) {
                     "YouTube mutations remain in Creator's exact-payload approval workflow."
+                }
+            }
+            PluginTransport.NATIVE_OPENAPI -> {
+                require(id.startsWith("native.api.") && serverId.startsWith("native-api-")) {
+                    "Native OpenAPI identity must come from an owner-imported definition."
+                }
+                require("api.read" in requiredPermissionIds) {
+                    "Native OpenAPI plugins must declare api.read."
+                }
+                require(requiredPermissionIds.all {
+                    it in setOf("api.read", "api.write", "api.personal_data")
+                }) { "Native OpenAPI manifest requests an unsupported permission." }
+                require(endpointHost.isNotBlank() && toolIds.isNotEmpty()) {
+                    "Native OpenAPI host and operation allowlist are required."
                 }
             }
             PluginTransport.NATIVE_GOOGLE_DRIVE -> {
