@@ -93,7 +93,7 @@ fun RagDocumentLibraryCard(
                                 onClick = { pendingDelete = document }
                             ) { Text("Delete") }
                         }
-                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        androidx.compose.material3.Divider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
                 if (state.documents.size > 12) {
