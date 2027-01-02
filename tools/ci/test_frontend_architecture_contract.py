@@ -29,6 +29,7 @@ APP_CONTAINER = ROOT / "app/src/main/java/com/deadshot/ai/di/AppContainer.kt"
 SCHEDULE_WORK_POLICY = ROOT / "app/src/main/java/com/deadshot/ai/core/scheduling/OwnerScheduleWorkPolicy.kt"
 APPLICATION_BOOTSTRAP = ROOT / "app/src/main/java/com/deadshot/ai/DeadshotApplication.kt"
 RAG_INDEX = ROOT / "app/src/main/java/com/deadshot/ai/core/memory/EncryptedRagDocumentIndex.kt"
+RAG_INSTRUMENTED_TEST = ROOT / "app/src/androidTest/java/com/deadshot/ai/RagDocumentIndexInstrumentedTest.kt"
 BROWSER_PINNED_LOADER = ROOT / "app/src/main/java/com/deadshot/ai/core/browser/PinnedHttpsBrowserResourceLoader.kt"
 BROWSER_POLICY_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/browser/PinnedBrowserRequestPolicyTest.kt"
 
@@ -63,6 +64,7 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.application_bootstrap = APPLICATION_BOOTSTRAP.read_text(encoding="utf-8")
         cls.scheduler_source = (ROOT / "app/src/main/java/com/deadshot/ai/core/scheduling/OwnerTaskScheduler.kt").read_text(encoding="utf-8")
         cls.rag_index = RAG_INDEX.read_text(encoding="utf-8")
+        cls.rag_instrumented_test = RAG_INSTRUMENTED_TEST.read_text(encoding="utf-8")
         cls.browser_pinned_loader = BROWSER_PINNED_LOADER.read_text(encoding="utf-8")
         cls.browser_policy_tests = BROWSER_POLICY_TESTS.read_text(encoding="utf-8")
 
@@ -241,6 +243,19 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("LocalBm25Retriever.rank", self.rag_index)
         self.assertIn("contentSha256", self.rag_index)
         self.assertIn("UNTRUSTED OWNER-IMPORTED DOCUMENT EVIDENCE", self.rag_index)
+
+    def test_rag_search_is_partitioned_by_owner_project_and_agent_metadata(self):
+        self.assertIn("enum class RagDocumentScope { OWNER, PROJECT, AGENT }", self.rag_index)
+        self.assertIn("data class RagDocumentSearchFilter", self.rag_index)
+        self.assertIn("val documents = readAll().filter { matchesFilter(it, filter) }", self.rag_index)
+        self.assertIn("scopeId == filter.scopeId", self.rag_index)
+        self.assertIn("filter.mimeTypes", self.rag_index)
+        self.assertIn("filter.sourceNames", self.rag_index)
+        self.assertIn("filter.tags", self.rag_index)
+        self.assertIn("importer.importDocument(uri, scope, scopeId, tags)", self.rag_import_view_model)
+        self.assertIn("RagDocumentScope.PROJECT", self.rag_instrumented_test)
+        self.assertIn("RagDocumentScope.AGENT", self.rag_instrumented_test)
+        self.assertIn("Default retrieval is owner-private", self.rag_instrumented_test)
 
     def test_rag_import_uses_the_service_api_and_startup_recovers_scheduler_state(self):
         self.assertIn("importer.importDocument(uri)", self.rag_import_view_model)
