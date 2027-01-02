@@ -72,7 +72,7 @@ class ApiKeyVault(context: Context) {
             "Encrypted provider vault size is invalid."
         }
         val bytes = file.readBytes()
-        try {
+        return try {
             require(bytes.size in MIN_VAULT_BYTES..MAX_VAULT_BYTES && bytes[0].toInt() == FORMAT_VERSION) {
                 "Encrypted provider vault has an unsupported format."
             }
