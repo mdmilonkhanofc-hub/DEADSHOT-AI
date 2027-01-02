@@ -123,7 +123,7 @@ class SkillBackedSpecialistWorkerAdapter(
                     output = "Production skill failed: " +
                         (failure.message ?: failure.javaClass.simpleName),
                     adapterId = adapterId,
-                    adapterVersion = version
+                    adapterVersion = version,
                     agentId = task.agentId
                 )
             }
@@ -137,7 +137,7 @@ class SkillBackedSpecialistWorkerAdapter(
                 output = "Production skill failed: " +
                     (failure.message ?: failure.javaClass.simpleName),
                 adapterId = adapterId,
-                adapterVersion = version
+                adapterVersion = version,
                 agentId = task.agentId
             )
         }
@@ -160,7 +160,7 @@ class SkillBackedSpecialistWorkerAdapter(
                 output = "Independent skill verification failed: " +
                     (failure.message ?: failure.javaClass.simpleName),
                 adapterId = adapterId,
-                adapterVersion = version
+                adapterVersion = version,
                 agentId = task.agentId
             )
         }
@@ -171,7 +171,7 @@ class SkillBackedSpecialistWorkerAdapter(
                 status = AgentExecutionStatus.FAILED,
                 output = "Skill verifier returned a stale or mismatched receipt.",
                 adapterId = adapterId,
-                adapterVersion = version
+                adapterVersion = version,
                 agentId = task.agentId
             )
         }
@@ -223,7 +223,7 @@ class SkillBackedSpecialistWorkerAdapter(
         status = AgentExecutionStatus.BLOCKED,
         output = reason,
         adapterId = adapterId,
-        adapterVersion = version
+        adapterVersion = version,
         agentId = task.agentId
     )
 
