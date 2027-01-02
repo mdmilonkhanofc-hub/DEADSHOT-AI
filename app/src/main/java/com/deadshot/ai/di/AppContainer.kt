@@ -616,7 +616,8 @@ class AppContainer(context: Context) {
         professionalSkillRegistry.register(
             McpToolGatewaySkill(
                 profile("mcp_tool_gateway"),
-                mcpToolGateway
+                mcpToolGateway,
+                pluginMarketplaceManager = pluginMarketplaceManager
             )
         )
         PersonalAgentSkillProfiles.connectorBindings.forEach { binding ->
@@ -625,7 +626,8 @@ class AppContainer(context: Context) {
                     profile(binding.profile.id),
                     mcpToolGateway,
                     allowedToolNamePattern = binding.allowedToolNamePattern,
-                    forceOwnerApproval = binding.requiresOwnerApproval
+                    forceOwnerApproval = binding.requiresOwnerApproval,
+                    pluginMarketplaceManager = pluginMarketplaceManager
                 )
             )
         }
