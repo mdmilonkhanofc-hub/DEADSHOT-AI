@@ -1,0 +1,410 @@
+package com.deadshot.ai.core.plugins
+
+import android.content.Context
+import com.deadshot.ai.core.mcp.McpServerManager
+import com.deadshot.ai.core.security.EncryptedRegistryDocumentStore
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URI
+import java.security.MessageDigest
+
+enum class PluginTransport { REMOTE_MCP }
+
+enum class PluginLifecycleState {
+    INSTALLED, ENABLED, DISABLED, NEEDS_OWNER_REVIEW, FAILED
+}
+
+/** Declarative manifest only. Arbitrary marketplace code is never loaded into the process. */
+data class PluginManifest(
+    val id: String,
+    val displayName: String,
+    val description: String,
+    val publisher: String,
+    val version: String,
+    val category: String,
+    val transport: PluginTransport,
+    val serverId: String,
+    val endpointHost: String,
+    val toolIds: Set<String>,
+    val requiredPermissionIds: Set<String>
+) {
+    fun validate() {
+        require(id.matches(Regex("[a-z][a-z0-9._-]{1,119}"))) { "Plugin ID is invalid." }
+        require(displayName.isNotBlank() && displayName.length <= 100)
+        require(description.isNotBlank() && description.length <= 1_000)
+        require(publisher.isNotBlank() && publisher.length <= 160)
+        require(version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+"))) {
+            "Plugin version must use semantic x.y.z."
+        }
+        require(category.matches(Regex("[a-z][a-z0-9._-]{1,48}")))
+        require(serverId.matches(Regex("[A-Za-z0-9._-]{3,80}")))
+        require(endpointHost.matches(Regex("[A-Za-z0-9.-]{1,253}")))
+        require(transport == PluginTransport.REMOTE_MCP)
+        require(toolIds.isNotEmpty() && toolIds.size <= 128)
+        require(toolIds.all { it.matches(Regex("[A-Za-z0-9_.:-]{1,160}")) })
+        require(requiredPermissionIds.isNotEmpty() && requiredPermissionIds.size <= 16)
+        require(requiredPermissionIds.all { it.matches(Regex("[a-z][a-z0-9._-]{1,80}")) })
+        require("mcp.execute" in requiredPermissionIds) {
+            "Remote MCP plugins must declare mcp.execute."
+        }
+        require(requiredPermissionIds.all { it == "mcp.execute" || it == "mcp.personal_data" }) {
+            "The manifest requests an unsupported MCP permission."
+        }
+    }
+}
+
+data class InstalledPlugin(
+    val manifest: PluginManifest,
+    val state: PluginLifecycleState,
+    val approvedPermissionIds: Set<String>,
+    val installedAtEpochMillis: Long,
+    val updatedAtEpochMillis: Long,
+    val stateMessage: String? = null
+)
+
+data class PluginMarketplaceItem(
+    val manifest: PluginManifest,
+    val installed: InstalledPlugin?,
+    val updateAvailable: Boolean,
+    val catalogAvailable: Boolean
+)
+
+interface PluginRegistryPersistence {
+    fun load(): List<InstalledPlugin>
+    fun save(records: List<InstalledPlugin>)
+}
+
+/** Metadata-only encrypted registry; credentials remain in ApiKeyVault. */
+class EncryptedPluginRegistryPersistence(context: Context) : PluginRegistryPersistence {
+    private val store = EncryptedRegistryDocumentStore(
+        context.applicationContext,
+        fileName = "plugin-marketplace.v1.json.enc",
+        keyAlias = "deadshot.plugin.marketplace.registry.aes.v1"
+    )
+
+    override fun load(): List<InstalledPlugin> {
+        val array = store.read()
+        return (0 until array.length()).map { decode(array.getJSONObject(it)) }
+    }
+
+    override fun save(records: List<InstalledPlugin>) {
+        require(records.map { it.manifest.id }.distinct().size == records.size) {
+            "Plugin registry contains duplicate IDs."
+        }
+        val array = JSONArray()
+        records.forEach { array.put(encode(it)) }
+        store.write(array)
+    }
+
+    private fun encode(record: InstalledPlugin): JSONObject {
+        val manifest = record.manifest
+        return JSONObject()
+            .put("id", manifest.id)
+            .put("displayName", manifest.displayName)
+            .put("description", manifest.description)
+            .put("publisher", manifest.publisher)
+            .put("version", manifest.version)
+            .put("category", manifest.category)
+            .put("transport", manifest.transport.name)
+            .put("serverId", manifest.serverId)
+            .put("endpointHost", manifest.endpointHost)
+            .put("toolIds", JSONArray(manifest.toolIds.sorted()))
+            .put("requiredPermissionIds", JSONArray(manifest.requiredPermissionIds.sorted()))
+            .put("state", record.state.name)
+            .put("approvedPermissionIds", JSONArray(record.approvedPermissionIds.sorted()))
+            .put("installedAtEpochMillis", record.installedAtEpochMillis)
+            .put("updatedAtEpochMillis", record.updatedAtEpochMillis)
+            .put("stateMessage", record.stateMessage)
+    }
+
+    private fun decode(json: JSONObject): InstalledPlugin {
+        val manifest = PluginManifest(
+            id = json.getString("id"),
+            displayName = json.getString("displayName"),
+            description = json.getString("description"),
+            publisher = json.getString("publisher"),
+            version = json.getString("version"),
+            category = json.getString("category"),
+            transport = PluginTransport.valueOf(json.getString("transport")),
+            serverId = json.getString("serverId"),
+            endpointHost = json.getString("endpointHost"),
+            toolIds = readSet(json.getJSONArray("toolIds")),
+            requiredPermissionIds = readSet(json.getJSONArray("requiredPermissionIds"))
+        )
+        manifest.validate()
+        return InstalledPlugin(
+            manifest = manifest,
+            state = PluginLifecycleState.valueOf(json.getString("state")),
+            approvedPermissionIds = readSet(json.getJSONArray("approvedPermissionIds")),
+            installedAtEpochMillis = json.getLong("installedAtEpochMillis"),
+            updatedAtEpochMillis = json.getLong("updatedAtEpochMillis"),
+            stateMessage = json.optString("stateMessage").takeIf { it.isNotBlank() && it != "null" }
+        )
+    }
+
+    private fun readSet(array: JSONArray): Set<String> =
+        (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }.toSet()
+}
+
+interface PluginRuntimeAdapter {
+    suspend fun enable(manifest: PluginManifest, approvedPermissionIds: Set<String>)
+    suspend fun disable(manifest: PluginManifest)
+    suspend fun uninstall(manifest: PluginManifest)
+}
+
+/** Reuses the host's MCP transport, OAuth vault, tool allowlist and risk/approval gateway. */
+class McpPluginRuntimeAdapter(
+    private val manager: McpServerManager
+) : PluginRuntimeAdapter {
+    override suspend fun enable(manifest: PluginManifest, approvedPermissionIds: Set<String>) {
+        require(manifest.transport == PluginTransport.REMOTE_MCP)
+        require(approvedPermissionIds.containsAll(manifest.requiredPermissionIds)) {
+            "Owner approval is missing one or more plugin permissions."
+        }
+        val configuration = manager.configurations().firstOrNull { it.serverId == manifest.serverId }
+            ?: error("Configure this MCP connector in Settings before installing the plugin.")
+        require(configuration.approvedToolIds.containsAll(manifest.toolIds)) {
+            "The plugin requests tools outside the owner's current MCP allowlist."
+        }
+        if ("mcp.personal_data" in manifest.requiredPermissionIds) {
+            require(configuration.allowPersonalData) {
+                "Personal-data sharing has not been explicitly approved for this MCP connector."
+            }
+        }
+        val tools = if (configuration.enabled) manager.connect(manifest.serverId)
+        else manager.enable(manifest.serverId)
+        require(tools.map { it.name }.toSet().containsAll(manifest.toolIds)) {
+            "The MCP server did not return every owner-approved tool. Activation was rejected."
+        }
+    }
+
+    override suspend fun disable(manifest: PluginManifest) {
+        manager.disable(manifest.serverId)
+    }
+
+    override suspend fun uninstall(manifest: PluginManifest) {
+        manager.remove(manifest.serverId)
+    }
+}
+
+/** Discovers marketplace entries from the owner's configured MCP connector registry. */
+class McpPluginCatalogSource(
+    private val manager: McpServerManager
+) {
+    fun discover(): List<PluginManifest> = manager.configurations().map { configuration ->
+        val host = requireNotNull(URI(configuration.endpoint).host) { "MCP endpoint has no hostname." }
+        val suffix = MessageDigest.getInstance("SHA-256")
+            .digest(configuration.serverId.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(10)
+        val normalizedId = configuration.serverId.lowercase()
+            .replace(Regex("[^a-z0-9._-]"), "_")
+            .take(80)
+        PluginManifest(
+            id = "mcp.$normalizedId.$suffix",
+            displayName = configuration.serverId,
+            description = "Owner-configured MCP connector at $host with ${configuration.approvedToolIds.size} allowlisted tools.",
+            publisher = host,
+            version = "1.0.0",
+            category = "connectors",
+            transport = PluginTransport.REMOTE_MCP,
+            serverId = configuration.serverId,
+            endpointHost = host,
+            toolIds = configuration.approvedToolIds,
+            requiredPermissionIds = buildSet {
+                add("mcp.execute")
+                if (configuration.allowPersonalData) add("mcp.personal_data")
+            }
+        ).also { it.validate() }
+    }
+}
+
+/** Encrypted lifecycle registry. Runtime-enabled entries are safely disabled after restart. */
+class PluginMarketplaceRegistry(
+    private val persistence: PluginRegistryPersistence
+) {
+    private val records = LinkedHashMap<String, InstalledPlugin>()
+
+    init {
+        persistence.load().forEach { saved ->
+            saved.manifest.validate()
+            require(saved.manifest.id !in records) { "Duplicate persisted plugin ID." }
+            records[saved.manifest.id] = if (saved.state == PluginLifecycleState.ENABLED) {
+                saved.copy(
+                    state = PluginLifecycleState.DISABLED,
+                    updatedAtEpochMillis = System.currentTimeMillis(),
+                    stateMessage = "App restarted; runtime connections are not restored automatically. Enable explicitly."
+                )
+            } else saved
+        }
+        persistLocked()
+    }
+
+    @Synchronized fun all(): List<InstalledPlugin> = records.values.toList()
+    @Synchronized fun find(pluginId: String): InstalledPlugin? = records[pluginId]
+
+    @Synchronized
+    fun install(
+        manifest: PluginManifest,
+        approvedPermissions: Set<String>,
+        now: Long = System.currentTimeMillis()
+    ): InstalledPlugin {
+        manifest.validate()
+        require(manifest.id !in records) { "Plugin is already installed." }
+        require(approvedPermissions.containsAll(manifest.requiredPermissionIds) &&
+            approvedPermissions.all { it in manifest.requiredPermissionIds }) {
+            "Explicit owner approval must match the plugin's declared permission set."
+        }
+        val record = InstalledPlugin(
+            manifest = manifest,
+            state = PluginLifecycleState.INSTALLED,
+            approvedPermissionIds = approvedPermissions,
+            installedAtEpochMillis = now,
+            updatedAtEpochMillis = now,
+            stateMessage = "Installed. Runtime access remains disabled until the owner enables it."
+        )
+        records[manifest.id] = record
+        persistLocked()
+        return record
+    }
+
+    @Synchronized
+    fun update(record: InstalledPlugin): InstalledPlugin {
+        record.manifest.validate()
+        require(record.manifest.id in records) { "Plugin is not installed." }
+        records[record.manifest.id] = record.copy(updatedAtEpochMillis = System.currentTimeMillis())
+        persistLocked()
+        return records.getValue(record.manifest.id)
+    }
+
+    @Synchronized
+    fun remove(pluginId: String): Boolean {
+        if (records.remove(pluginId) == null) return false
+        persistLocked()
+        return true
+    }
+
+    private fun persistLocked() = persistence.save(records.values.toList())
+}
+
+/**
+ * Search combines live connector discovery with installed records. Install, enable,
+ * update and uninstall are separate owner actions; updates never widen scopes silently.
+ */
+class PluginMarketplaceManager(
+    private val registry: PluginMarketplaceRegistry,
+    private val catalogSource: McpPluginCatalogSource,
+    private val runtime: PluginRuntimeAdapter
+) {
+    private val lifecycleMutex = Mutex()
+    @Volatile private var catalog: Map<String, PluginManifest> = emptyMap()
+
+    fun refreshCatalog(): List<PluginMarketplaceItem> {
+        val discovered = catalogSource.discover()
+        require(discovered.map { it.id }.distinct().size == discovered.size) {
+            "The plugin catalog returned duplicate IDs."
+        }
+        discovered.forEach { it.validate() }
+        catalog = discovered.associateBy { it.id }
+        return search("")
+    }
+
+    fun search(query: String): List<PluginMarketplaceItem> {
+        val installed = registry.all().associateBy { it.manifest.id }
+        val manifests = LinkedHashMap<String, PluginManifest>()
+        catalog.forEach { (id, manifest) -> manifests[id] = manifest }
+        installed.forEach { (id, record) -> if (id !in manifests) manifests[id] = record.manifest }
+        val normalized = query.trim().lowercase()
+        return manifests.values.asSequence()
+            .filter { manifest ->
+                normalized.isBlank() || listOf(
+                    manifest.id, manifest.displayName, manifest.description,
+                    manifest.publisher, manifest.category, manifest.serverId, manifest.endpointHost
+                ).any { normalized in it.lowercase() } ||
+                    manifest.toolIds.any { normalized in it.lowercase() }
+            }
+            .map { manifest ->
+                val record = installed[manifest.id]
+                PluginMarketplaceItem(
+                    manifest = manifest,
+                    installed = record,
+                    updateAvailable = record != null && record.manifest != manifest,
+                    catalogAvailable = manifest.id in catalog
+                )
+            }
+            .sortedBy { it.manifest.displayName.lowercase() }
+            .toList()
+    }
+
+    suspend fun install(pluginId: String, approvedPermissions: Set<String>): InstalledPlugin =
+        lifecycleMutex.withLock {
+            val manifest = requireNotNull(catalog[pluginId]) { "Plugin is not in the current catalog." }
+            registry.install(manifest, approvedPermissions)
+        }
+
+    suspend fun enable(pluginId: String): InstalledPlugin = lifecycleMutex.withLock {
+        val current = requireNotNull(registry.find(pluginId)) { "Plugin is not installed." }
+        check(current.state != PluginLifecycleState.NEEDS_OWNER_REVIEW) {
+            "Review and apply the plugin update before enabling it."
+        }
+        check(current.state != PluginLifecycleState.ENABLED) { "Plugin is already enabled." }
+        val latest = requireNotNull(catalog[pluginId]) { "Plugin source is no longer available." }
+        check(latest == current.manifest) { "A plugin update is available. Apply it with owner review first." }
+        require(current.approvedPermissionIds.containsAll(current.manifest.requiredPermissionIds)) {
+            "Saved owner permissions do not cover the current plugin manifest."
+        }
+        try {
+            runtime.enable(current.manifest, current.approvedPermissionIds)
+            registry.update(current.copy(
+                state = PluginLifecycleState.ENABLED,
+                stateMessage = "Enabled. Tool access is limited to the saved owner-approved MCP allowlist."
+            ))
+        } catch (failure: Exception) {
+            registry.update(current.copy(
+                state = PluginLifecycleState.FAILED,
+                stateMessage = "Activation failed closed: " +
+                    (failure.message ?: failure.javaClass.simpleName).take(300)
+            ))
+            throw failure
+        }
+    }
+
+    suspend fun disable(pluginId: String): InstalledPlugin = lifecycleMutex.withLock {
+        val current = requireNotNull(registry.find(pluginId)) { "Plugin is not installed." }
+        if (current.state == PluginLifecycleState.ENABLED) runtime.disable(current.manifest)
+        registry.update(current.copy(
+            state = PluginLifecycleState.DISABLED,
+            stateMessage = "Disabled by owner. Runtime connection was detached."
+        ))
+    }
+
+    suspend fun update(pluginId: String, approvedPermissions: Set<String>): InstalledPlugin =
+        lifecycleMutex.withLock {
+            val current = requireNotNull(registry.find(pluginId)) { "Plugin is not installed." }
+            val latest = requireNotNull(catalog[pluginId]) { "Latest plugin manifest is unavailable." }
+            require(latest.publisher == current.manifest.publisher &&
+                latest.transport == current.manifest.transport &&
+                latest.serverId == current.manifest.serverId) {
+                "Plugin publisher or runtime identity changed. Replacement is blocked."
+            }
+            require(approvedPermissions.containsAll(latest.requiredPermissionIds) &&
+                approvedPermissions.all { it in latest.requiredPermissionIds }) {
+                "Re-approve the complete current plugin permission set before updating."
+            }
+            if (current.state == PluginLifecycleState.ENABLED) runtime.disable(current.manifest)
+            registry.update(current.copy(
+                manifest = latest,
+                state = PluginLifecycleState.DISABLED,
+                approvedPermissionIds = approvedPermissions,
+                stateMessage = "Updated after owner review. Enable explicitly to reconnect the runtime."
+            ))
+        }
+
+    suspend fun uninstall(pluginId: String) = lifecycleMutex.withLock {
+        val current = requireNotNull(registry.find(pluginId)) { "Plugin is not installed." }
+        runtime.uninstall(current.manifest)
+        registry.remove(pluginId)
+    }
+}
