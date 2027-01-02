@@ -19,6 +19,7 @@ class SherpaWakeWordProcessor(
     keywordsFile: String,
     private val threshold: Float = 0.25f,
     private val onWakeWord: (String) -> Unit,
+    private val onError: (Throwable) -> Unit = {},
 ) : AudioFrameProcessor, Closeable {
     private val closed = AtomicBoolean(false)
     private val framePending = AtomicBoolean(false)
@@ -57,12 +58,15 @@ class SherpaWakeWordProcessor(
                             break
                         }
                     }
+                } catch (failure: Exception) {
+                    if (!closed.get()) runCatching { onError(failure) }
                 } finally {
                     framePending.set(false)
                 }
             }
-        } catch (_: java.util.concurrent.RejectedExecutionException) {
+        } catch (failure: java.util.concurrent.RejectedExecutionException) {
             framePending.set(false)
+            if (!closed.get()) runCatching { onError(failure) }
         }
     }
 
