@@ -11,6 +11,8 @@ import com.deadshot.ai.core.security.ApiKeyVault
 import com.deadshot.ai.core.security.EncryptedRegistryDocumentStore
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayOutputStream
 import java.net.Proxy
 import java.net.URI
@@ -313,6 +315,7 @@ internal object NativeOpenApiSpecParser {
 
 /** Encrypted owner-imported OpenAPI documents; API credentials remain in ApiKeyVault. */
 class NativeOpenApiPluginCatalogSource(context: Context, private val vault: ApiKeyVault) : PluginCatalogSource {
+    private val mutationMutex = Mutex()
     private val store = EncryptedRegistryDocumentStore(
         context.applicationContext,
         fileName = "native-openapi-plugins.v1.json.enc",
@@ -323,32 +326,37 @@ class NativeOpenApiPluginCatalogSource(context: Context, private val vault: ApiK
 
     suspend fun importDocument(rawJson: String, apiKey: String, allowPersonalData: Boolean = false): PluginManifest {
         val definition = NativeOpenApiSpecParser.parse(rawJson, allowPersonalData)
-        val current = load()
-        require(current.none { it.manifest.id == definition.manifest.id }) {
-            "This OpenAPI connector is already imported. Uninstall it before importing a replacement."
+        return mutationMutex.withLock {
+            val current = load()
+            require(current.none { it.manifest.id == definition.manifest.id }) {
+                "This OpenAPI connector is already imported. Uninstall it before importing a replacement."
+            }
+            vault.put(definition.credentialId, apiKey)
+            try {
+                store.write(JSONArray().apply {
+                    current.forEach { put(encode(it)) }
+                    put(encode(definition))
+                })
+            } catch (failure: Exception) {
+                // Credentials are removed if metadata persistence fails; no orphan secret survives.
+                runCatching { vault.remove(definition.credentialId) }
+                throw failure
+            }
+            definition.manifest
         }
-        vault.put(definition.credentialId, apiKey)
-        try {
-            store.write(JSONArray().apply {
-                current.forEach { put(encode(it)) }
-                put(encode(definition))
-            })
-        } catch (failure: Exception) {
-            runCatching { vault.remove(definition.credentialId) }
-            throw failure
-        }
-        return definition.manifest
     }
 
     fun find(pluginId: String): NativeOpenApiDefinition? = load().firstOrNull { it.manifest.id == pluginId }
 
-    suspend fun remove(pluginId: String) {
+    suspend fun remove(pluginId: String) = mutationMutex.withLock {
         val current = load()
-        val found = current.firstOrNull { it.manifest.id == pluginId } ?: return
+        val found = current.firstOrNull { it.manifest.id == pluginId } ?: return@withLock
+        // Remove the secret first. If registry persistence then fails, a disabled
+        // manifest may remain for retry, but its credential is already unusable.
+        vault.remove(found.credentialId)
         store.write(JSONArray().apply {
             current.filterNot { it.manifest.id == pluginId }.forEach { put(encode(it)) }
         })
-        vault.remove(found.credentialId)
     }
 
     private fun load(): List<NativeOpenApiDefinition> {
