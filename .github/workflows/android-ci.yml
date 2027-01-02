@@ -241,7 +241,7 @@ jobs:
 
       - name: Verify Debug APK integrity, package, API and signature
         id: verify_apk
-        if: always() && steps.assemble_debug_apk.outcome == 'success'
+        if: always() && !cancelled() && steps.assemble_debug_apk.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
@@ -281,7 +281,7 @@ jobs:
 
       - name: Generate CycloneDX dependency SBOM
         id: generate_sbom
-        if: always() && steps.assemble_debug_apk.outcome == 'success'
+        if: always() && !cancelled() && steps.assemble_debug_apk.outcome == 'success'
         run: ./gradlew --no-daemon --stacktrace --console=plain cyclonedxBom
 
       - name: Prepare APK, SBOM checksums and build information
