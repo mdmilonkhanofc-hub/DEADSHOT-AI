@@ -1,5 +1,7 @@
 package com.deadshot.ai.core.plugins
 
+import com.deadshot.ai.core.brain.DataSensitivity
+import org.json.JSONObject
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,6 +52,92 @@ class PluginMarketplaceTest {
         manager.uninstall(installed.manifest.id)
         assertNull(registry.find(installed.manifest.id))
         assertEquals(listOf("enable", "disable", "uninstall"), runtime.events)
+    }
+
+    @Test
+    fun toolInvocationRequiresEnabledPluginDeclaredToolAndApprovedDataScope() = runBlocking {
+        val registry = PluginMarketplaceRegistry(MemoryPersistence())
+        val manifest = manifest()
+        val runtime = FakeRuntime()
+        val manager = PluginMarketplaceManager(
+            registry,
+            MutableCatalog(listOf(manifest)),
+            runtime
+        )
+        manager.refreshCatalog()
+        manager.install(manifest.id, setOf("mcp.execute"))
+
+        var disabledRejected = false
+        try {
+            manager.invoke(
+                pluginId = manifest.id,
+                toolId = "calendar.read",
+                arguments = JSONObject().put("limit", 3),
+                ownerApproved = false,
+                sensitivity = DataSensitivity.PUBLIC
+            )
+        } catch (_: IllegalStateException) {
+            disabledRejected = true
+        }
+        assertTrue(disabledRejected)
+
+        manager.enable(manifest.id)
+        var personalDataRejected = false
+        try {
+            manager.invoke(
+                pluginId = manifest.id,
+                toolId = "calendar.read",
+                arguments = JSONObject().put("limit", 3),
+                ownerApproved = false,
+                sensitivity = DataSensitivity.PERSONAL
+            )
+        } catch (_: IllegalStateException) {
+            personalDataRejected = true
+        }
+        assertTrue(personalDataRejected)
+
+        var undeclaredToolRejected = false
+        try {
+            manager.invoke(
+                pluginId = manifest.id,
+                toolId = "calendar.delete",
+                arguments = JSONObject(),
+                ownerApproved = false,
+                sensitivity = DataSensitivity.PUBLIC
+            )
+        } catch (_: IllegalArgumentException) {
+            undeclaredToolRejected = true
+        }
+        assertTrue(undeclaredToolRejected)
+
+        val receipt = manager.invoke(
+            pluginId = manifest.id,
+            toolId = "calendar.read",
+            arguments = JSONObject().put("limit", 3),
+            ownerApproved = false,
+            sensitivity = DataSensitivity.PUBLIC
+        )
+        assertEquals(manifest.id, receipt.pluginId)
+        assertEquals("calendar.read", receipt.toolId)
+        assertEquals("fake remote content", receipt.content)
+        assertTrue(receipt.untrusted)
+        assertEquals(false, runtime.lastOwnerApproved)
+        assertEquals(listOf("enable", "invoke:calendar.read"), runtime.events)
+
+        manager.disable(manifest.id)
+        var disabledAfterRevokeRejected = false
+        try {
+            manager.invoke(
+                pluginId = manifest.id,
+                toolId = "calendar.read",
+                arguments = JSONObject(),
+                ownerApproved = false,
+                sensitivity = DataSensitivity.PUBLIC
+            )
+        } catch (_: IllegalStateException) {
+            disabledAfterRevokeRejected = true
+        }
+        assertTrue(disabledAfterRevokeRejected)
     }
 
     @Test
@@ -190,6 +278,8 @@ class PluginMarketplaceTest {
 
     private class FakeRuntime : PluginRuntimeAdapter {
         val events = mutableListOf<String>()
+        var lastOwnerApproved: Boolean? = null
+
         override suspend fun enable(manifest: PluginManifest, approvedPermissionIds: Set<String>) {
             events += "enable"
         }
@@ -198,6 +288,24 @@ class PluginMarketplaceTest {
         }
         override suspend fun uninstall(manifest: PluginManifest) {
             events += "uninstall"
+        }
+        override suspend fun invoke(
+            manifest: PluginManifest,
+            toolId: String,
+            arguments: JSONObject,
+            ownerApproved: Boolean,
+            sensitivity: DataSensitivity
+        ): PluginInvocationReceipt {
+            events += "invoke:$toolId"
+            lastOwnerApproved = ownerApproved
+            return PluginInvocationReceipt(
+                pluginId = manifest.id,
+                serverId = manifest.serverId,
+                toolId = toolId,
+                content = "fake remote content",
+                untrusted = true,
+                completedAtEpochMillis = 200L
+            )
         }
     }
 }
