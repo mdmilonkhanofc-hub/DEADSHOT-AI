@@ -27,22 +27,22 @@ object DeviceUiCommandParser {
             return DeviceUiAction(DeviceUiActionType.COMPOSE_SMS, target = number, value = message)
         }
 
-        Regex("""^(?:deadshot|ডেডশট)[, ]+(?:open app|launch app)\s+(.{1,100})$""")
-            .find(value)?.let {
+        Regex("""(?i)^(?:deadshot|ডেডশট)[, ]+(?:open app|launch app)\s+(.{1,100})$""")
+            .find(ownerText.trim())?.let {
                 return DeviceUiAction(
                     DeviceUiActionType.OPEN_APP,
                     target = it.groupValues[1].trim()
                 )
             }
-        Regex("""^(?:deadshot|ডেডশট)[, ]+(?:tap text|click text)\s*[:：]\s*(.{1,120})$""")
-            .find(value)?.let {
+        Regex("""(?i)^(?:deadshot|ডেডশট)[, ]+(?:tap text|click text)\s*[:：]\s*(.{1,120})$""")
+            .find(ownerText.trim())?.let {
                 return DeviceUiAction(
                     DeviceUiActionType.TAP_EXACT_TEXT,
                     target = it.groupValues[1].trim()
                 )
             }
-        Regex("""^(?:deadshot|ডেডশট)[, ]+type text\s*[:：]\s*(.{1,500})\s+into field\s*[:：]\s*(.{1,100})$""")
-            .find(value)?.let {
+        Regex("""(?is)^(?:deadshot|ডেডশট)[, ]+type text\s*[:：]\s*(.{1,500})\s+into field\s*[:：]\s*(.{1,100})$""")
+            .find(ownerText.trim())?.let {
                 return DeviceUiAction(
                     DeviceUiActionType.TYPE_IN_FIELD,
                     target = it.groupValues[2].trim(),
