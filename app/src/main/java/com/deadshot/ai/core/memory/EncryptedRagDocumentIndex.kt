@@ -354,8 +354,11 @@ class EncryptedRagDocumentIndex(
             val documents = readAll().toMutableList()
             val removed = documents.removeAll { it.id == documentId }
             if (removed) {
-                persist(documents)
+                // Remove graph evidence before committing the document deletion. If graph
+                // cleanup fails, retain the document record rather than exposing stale
+                // graph facts after reporting the document as deleted.
                 knowledgeGraph?.removeBySource(documentId)
+                persist(documents)
             }
             removed
         }
@@ -364,8 +367,10 @@ class EncryptedRagDocumentIndex(
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
         mutex.withLock {
             val ids = readAll().map { it.id }.toSet()
-            persist(emptyList())
+            // Clear source-backed graph evidence before deleting the authoritative
+            // document index. A failed graph cleanup must not leave retrievable ghosts.
             knowledgeGraph?.clearSources(ids)
+            persist(emptyList())
         }
     }
 
