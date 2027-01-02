@@ -47,7 +47,7 @@ object CharacterVoicePolicy {
         if (availableVoiceCount == 0) return null
         val canonicalId = legacyAgentAliases[characterId] ?: characterId
         val requiredSlot = requiredDistinctSlots[canonicalId]
-        if (requiredSlot != null) return requiredSlot.takeIf { it < availableVoiceCount }
+        if (requiredSlot != null) return requiredSlot.takeIf { availableVoiceCount >= requiredDistinctSlots.size }
         return Math.floorMod(characterId.hashCode(), availableVoiceCount)
     }
 
