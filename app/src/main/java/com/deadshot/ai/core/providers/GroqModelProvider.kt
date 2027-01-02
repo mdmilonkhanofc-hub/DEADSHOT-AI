@@ -161,7 +161,7 @@ class GroqModelProvider(
                         if (status >= 400) connection.errorStream else connection.inputStream,
                         MAX_ERROR_BYTES
                     )
-                    throw mapHttpFailure(status, errorBody)
+                    throw mapHttpFailure(status, errorBody, connection.getHeaderField("Retry-After"))
                 }
                 val completion = if (streaming) {
                     readSse(connection, onText)
