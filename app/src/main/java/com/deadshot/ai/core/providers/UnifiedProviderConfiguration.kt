@@ -24,6 +24,7 @@ data class ProviderSlotSnapshot(
     val modelId: String,
     val accountLabel: String,
     val projectLabel: String,
+    val modelDiscovered: Boolean,
     val allowPersonalData: Boolean,
     val allowImageData: Boolean,
     val spendPolicyAcknowledged: Boolean
@@ -43,19 +44,25 @@ class UnifiedProviderConfiguration(context: Context) {
         }
     }
 
+    /**
+     * There is no runnable default model. A model is returned only after this
+     * credential has independently completed authenticated model discovery.
+     */
     fun modelId(providerId: String): String {
-        val default = when (providerId) {
-            GROQ_ID -> ""
-            else -> GEMINI_SLOTS.firstOrNull { it.id == providerId }?.defaultModel.orEmpty()
+        require(isKnownProvider(providerId)) { "Unknown provider slot." }
+        val stored = preferences.getString(key(providerId, "model"), null)?.trim().orEmpty()
+        val allowed = if (providerId == GROQ_ID) {
+            GroqFreeTierModelPolicy.isAllowed(stored)
+        } else {
+            GeminiFreeTierModelPolicy.isAllowed(stored)
         }
-        val stored = preferences.getString(key(providerId, "model"), null)
-        if (GEMINI_SLOTS.any { it.id == providerId } && stored == DEPRECATED_GEMINI_ARGON) {
-            check(preferences.edit().putString(key(providerId, "model"), GEMINI_ARGON_REPLACEMENT).commit()) {
-                "Could not migrate deprecated Gemini Argon model selection."
-            }
-            return GEMINI_ARGON_REPLACEMENT
-        }
-        return stored ?: default
+        return stored.takeIf { it.isNotBlank() && allowed }.orEmpty()
+    }
+
+    fun hasDiscoveredModel(providerId: String): Boolean {
+        require(isKnownProvider(providerId)) { "Unknown provider slot." }
+        return preferences.getBoolean(key(providerId, "model_discovered"), false) &&
+            modelId(providerId).isNotBlank()
     }
 
     fun setModelId(providerId: String, modelId: String) {
@@ -64,14 +71,29 @@ class UnifiedProviderConfiguration(context: Context) {
         require(normalized.length in 1..160 && MODEL_ID.matches(normalized)) {
             "Model ID contains unsupported characters or is too long."
         }
-        if (GEMINI_SLOTS.any { it.id == providerId }) {
-            require(normalized != DEPRECATED_GEMINI_ARGON) {
-                "gemini-4-argon is deprecated. Select gemini-4-carbon explicitly."
-            }
+        if (providerId == GROQ_ID) {
+            GroqFreeTierModelPolicy.requireAllowedModel(normalized)
+        } else {
+            GeminiFreeTierModelPolicy.requireAllowedModel(normalized)
         }
-        check(preferences.edit().putString(key(providerId, "model"), normalized).commit()) {
-            "Could not save provider model."
-        }
+        check(
+            preferences.edit()
+                .putString(key(providerId, "model"), normalized)
+                .putBoolean(key(providerId, "model_discovered"), true)
+                .commit()
+        ) { "Could not save provider model discovery." }
+    }
+
+    /** A new key or failed discovery invalidates the old model and disables its route. */
+    fun clearModelId(providerId: String) {
+        require(isKnownProvider(providerId)) { "Unknown provider slot." }
+        check(
+            preferences.edit()
+                .remove(key(providerId, "model"))
+                .putBoolean(key(providerId, "model_discovered"), false)
+                .putBoolean(key(providerId, "enabled"), false)
+                .commit()
+        ) { "Could not clear stale provider model discovery." }
     }
 
     fun accountLabel(providerId: String): String =
@@ -89,59 +111,19 @@ class UnifiedProviderConfiguration(context: Context) {
     }
 
     /**
-     * Gemini slot labels are owner-entered declarations, not proof of Google identity.
-     * Require five distinct non-empty labels so accidental same-account/project reuse is visible.
+     * Legacy labels remain optional migration metadata only. They do not participate
+     * in authentication, model discovery, slot readiness or provider routing.
      */
     fun setGeminiIdentityLabels(providerId: String, account: String, project: String) {
-        require(GEMINI_SLOTS.any { it.id == providerId }) { "Identity labels apply only to Gemini slots." }
-        require(account.trim().length in 1..120 && account.none { it.isISOControl() }) {
-            "Google account label must be 1–120 characters without control characters."
-        }
-        require(project.trim().length in 1..120 && project.none { it.isISOControl() }) {
-            "Google Cloud project label must be 1–120 characters without control characters."
-        }
-        val normalizedAccount = normalizeIdentityLabel(account)
-        val normalizedProject = normalizeIdentityLabel(project)
-        require(normalizedAccount.isNotBlank() && normalizedProject.isNotBlank()) {
-            "Each Gemini slot needs an account label and a Cloud project label."
-        }
-        GEMINI_SLOTS.filterNot { it.id == providerId }.forEach { other ->
-            val otherAccount = normalizeIdentityLabel(accountLabel(other.id))
-            val otherProject = normalizeIdentityLabel(projectLabel(other.id))
-            require(otherAccount.isBlank() || otherAccount != normalizedAccount) {
-                "This Google account label is already assigned to ${other.label}."
-            }
-            require(otherProject.isBlank() || otherProject != normalizedProject) {
-                "This Google Cloud project label is already assigned to ${other.label}."
-            }
-        }
-        check(
-            preferences.edit()
-                .putString(key(providerId, "account"), account.trim())
-                .putString(key(providerId, "project"), project.trim())
-                .commit()
-        ) { "Could not save Gemini account/project labels." }
+        require(GEMINI_SLOTS.any { it.id == providerId }) { "Unknown Gemini slot." }
+        setAccountLabel(providerId, account)
+        setProjectLabel(providerId, project)
     }
 
+    /** Compatibility method: no account/project labels are required by the six-key setup. */
     fun validateGeminiIdentity(providerId: String) {
         require(GEMINI_SLOTS.any { it.id == providerId }) { "Unknown Gemini slot." }
-        val account = normalizeIdentityLabel(accountLabel(providerId))
-        val project = normalizeIdentityLabel(projectLabel(providerId))
-        require(account.isNotBlank() && project.isNotBlank()) {
-            "Set a distinct Google account label and Cloud project label before enabling this Gemini slot."
-        }
-        GEMINI_SLOTS.filterNot { it.id == providerId }.forEach { other ->
-            require(normalizeIdentityLabel(accountLabel(other.id)) != account) {
-                "Google account label is duplicated with ${other.label}."
-            }
-            require(normalizeIdentityLabel(projectLabel(other.id)) != project) {
-                "Google Cloud project label is duplicated with ${other.label}."
-            }
-        }
     }
-
-    private fun normalizeIdentityLabel(value: String): String =
-        value.trim().lowercase().replace(Regex("\\s+"), " ")
 
     /**
      * Owner-approved sharing policy: ordinary conversation and project context may be sent
@@ -186,6 +168,7 @@ class UnifiedProviderConfiguration(context: Context) {
         modelId = modelId(providerId),
         accountLabel = accountLabel(providerId),
         projectLabel = projectLabel(providerId),
+        modelDiscovered = hasDiscoveredModel(providerId),
         allowPersonalData = allowsPersonalData(providerId),
         allowImageData = allowsImageData(providerId),
         spendPolicyAcknowledged = hasSpendPolicyAcknowledgement(providerId)
@@ -225,16 +208,16 @@ class UnifiedProviderConfiguration(context: Context) {
         private const val DEPRECATED_GEMINI_ARGON = "gemini-4-argon"
         private const val GEMINI_ARGON_REPLACEMENT = "gemini-4-carbon"
         val GEMINI_SLOTS = listOf(
-            GeminiSlotDefinition("gemini-slot-01", "Gemini 1", BrainGroup.GENERAL,
-                "General conversation, intent and planning", "gemini-helium", "minimal"),
-            GeminiSlotDefinition("gemini-slot-02", "Gemini 2", BrainGroup.REASONING_RESEARCH,
-                "Primary deep reasoning and research", "gemini-4-carbon", "high"),
-            GeminiSlotDefinition("gemini-slot-03", "Gemini 3", BrainGroup.REASONING_RESEARCH,
+            GeminiSlotDefinition("gemini-slot-01", "Gemini Key 1", BrainGroup.GENERAL,
+                "General conversation, intent and planning", "gemini-3.5-flash-lite", "minimal"),
+            GeminiSlotDefinition("gemini-slot-02", "Gemini Key 2", BrainGroup.REASONING_RESEARCH,
+                "Reasoning and research", "gemini-3.5-flash-lite", "high"),
+            GeminiSlotDefinition("gemini-slot-03", "Gemini Key 3", BrainGroup.REASONING_RESEARCH,
                 "Independent review and cross-check", "gemini-3.5-flash-lite", "medium"),
-            GeminiSlotDefinition("gemini-slot-04", "Gemini 4", BrainGroup.ENGINEERING,
-                "Coding, debugging and engineering", "gemini-helium", "medium"),
-            GeminiSlotDefinition("gemini-slot-05", "Gemini 5", BrainGroup.MULTIMODAL_CREATIVE,
-                "Multimodal and creative tasks", "gemini-3.8-flash", "medium", supportsImagesByDefault = true)
+            GeminiSlotDefinition("gemini-slot-04", "Gemini Key 4", BrainGroup.ENGINEERING,
+                "Coding and engineering", "gemini-3.5-flash-lite", "medium"),
+            GeminiSlotDefinition("gemini-slot-05", "Gemini Key 5", BrainGroup.MULTIMODAL_CREATIVE,
+                "Multimodal and creative tasks", "gemini-3.5-flash-lite", "medium", supportsImagesByDefault = true)
         )
         private const val MODEL_ID_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._/-]{0,159}$"
         private val MODEL_ID = Regex(MODEL_ID_PATTERN)

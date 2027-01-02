@@ -1,3 +1,5 @@
+> **Canonical current status — 31 December 2026:** Use docs/FRONTEND_BACKEND_PHASE_PLAN_BN.md for the zero-based Phase 0–9 execution contract and docs/PHASE_0_9_STATUS.md for current evidence/blockers. The live architecture target is a single assistant surface, one Master Brain, one capability registry, one Sentinel policy gateway, one Mission Runtime, one Secret Broker, one evidence system and one MotionRuntime. Permanent navigation is Chat, History and Settings only; Browser/Boardroom/Document/Creator/Agent workspaces open as task-contextual temporary surfaces. The earlier PR #12 topology and 0/3 phase acceptance statements below are historical snapshots. Current phase acceptance is 0/10 until exact-head, independent-review and target-device evidence is recorded.
+
 # DEADSHOT AI Architecture
 
 **Canonical repository:** `mdmilonkhanofc-hub/DEADSHOT-AI`  

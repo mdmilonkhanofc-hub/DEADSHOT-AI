@@ -212,7 +212,11 @@ class AppContainer(context: Context) {
         }
     )
     val mcpServerManager = McpServerManager(mcpServerRegistry, mcpToolGateway, apiKeyVault)
-    val openRouterConfig = OpenRouterConfiguration(context.applicationContext)
+    // The current DEADSHOT online-provider contract is exactly five Gemini keys plus one Groq key.
+    // Keep an older OpenRouter credential in its vault for reversible migration, but never route it.
+    val openRouterConfig = OpenRouterConfiguration(context.applicationContext).also {
+        it.setEnabled(false)
+    }
     val openRouterProvider = OpenRouterModelProvider(
         apiKey = { apiKeyVault.getForAdapter("openrouter") },
         configuration = openRouterConfig

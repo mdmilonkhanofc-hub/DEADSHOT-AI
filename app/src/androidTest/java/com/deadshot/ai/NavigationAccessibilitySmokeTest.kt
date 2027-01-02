@@ -2,13 +2,15 @@ package com.deadshot.ai
 
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -45,13 +47,16 @@ class NavigationAccessibilitySmokeTest {
         repeat(90) { compose.mainClock.advanceTimeByFrame() }
     }
 
-    private fun openChatShortcut(text: String) {
-        compose.onNodeWithTag("chat-scroll")
-            .performScrollToNode(hasText(text))
-        compose.onNodeWithText(text, substring = false)
+    private fun openWorkspace(title: String) {
+        // Specialist surfaces are opened contextually from Chat, not exposed as permanent
+        // primary navigation destinations.
+        compose.onNode(hasSetTextAction())
+            .performTextInput("Open $title")
+        compose.onNodeWithContentDescription("Send message")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
+        compose.onNodeWithText(title, substring = false).assertIsDisplayed()
     }
 
     private fun waitForText(text: String) {
@@ -108,7 +113,7 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun browserAndDocumentStudioAreContextualSurfacesWithBackNavigation() {
-        openChatShortcut("Open browser")
+        openWorkspace("Browser")
         waitForText("HTTPS address")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
@@ -116,7 +121,7 @@ class NavigationAccessibilitySmokeTest {
         settleMotionTransitions()
         waitForText("DEADSHOT AI")
 
-        openChatShortcut("Open Document Studio")
+        openWorkspace("Document Studio")
         waitForText("Output format")
         waitForText("Import DOCX, XLSX, CSV or TXT")
         compose.onNodeWithContentDescription("Return to Chat")
@@ -128,18 +133,18 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun personalAgentCenterOpensAndReturnsToChat() {
-        openChatShortcut("Personal Agent Center")
+        openWorkspace("Personal Agent Center")
         waitForText("PERSONAL AGENT CENTER")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("Open browser")
+        waitForText("DEADSHOT AI")
     }
 
     @Test
     fun personalAgentWorkspaceOpensIsolatedPrivateConversation() {
-        openChatShortcut("Personal Agent Center")
+        openWorkspace("Personal Agent Center")
         waitForTag("personal-agent-workspace-list")
         compose.onNodeWithTag("personal-agent-workspace-list")
             .performScrollToNode(hasText("OPEN PRIVATE CONVERSATION"))
@@ -153,18 +158,18 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("Open browser")
+        waitForText("DEADSHOT AI")
     }
 
     @Test
     fun creatorStudioOpensSavedTimelineBrowserAndReturnsToChat() {
-        openChatShortcut("Creator Studio")
+        openWorkspace("Creator Studio")
         waitForText("CREATOR STUDIO")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("Open browser")
+        waitForText("DEADSHOT AI")
     }
 
     @Test
@@ -222,6 +227,37 @@ class NavigationAccessibilitySmokeTest {
             }
         }
         return output.toByteArray()
+    }
+
+
+    @Test
+    fun chatIsCleanAndDashboardAndBoardRoomAreDedicatedWorkspaces() {
+        waitForText("DEADSHOT AI")
+        compose.onNodeWithText("SYSTEM DASHBOARD", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("AGENT BOARD ROOM", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("SCREEN INTELLIGENCE", substring = false).assertDoesNotExist()
+
+        openWorkspace("System Dashboard")
+        waitForText("SYSTEM DASHBOARD")
+        compose.onNodeWithText("SCREEN INTELLIGENCE", substring = false).assertIsDisplayed()
+        compose.onNodeWithText("Details", substring = false)
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
+        waitForText("TEN-PHASE OPERATIONAL EVIDENCE · 0 / 10 ACCEPTED")
+        compose.onNodeWithContentDescription("Return to Chat")
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
+
+        openWorkspace("Agent Board Room")
+        waitForText("AGENT BOARD ROOM")
+        compose.onNodeWithText("Board Meeting-এর বিষয়").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Return to Chat")
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
+        waitForText("DEADSHOT AI")
     }
 
     @Test
