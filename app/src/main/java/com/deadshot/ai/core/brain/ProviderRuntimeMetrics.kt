@@ -40,8 +40,8 @@ class ProviderRuntimeMetrics {
         var lastFailureReason: String? = null,
         var inputTokens: Long = 0L,
         var outputTokens: Long = 0L,
-        var inputUsageObserved = false,
-        var outputUsageObserved = false
+        var inputUsageObserved: Boolean = false,
+        var outputUsageObserved: Boolean = false
     )
 
     private val stats = ConcurrentHashMap<String, MutableStats>()
