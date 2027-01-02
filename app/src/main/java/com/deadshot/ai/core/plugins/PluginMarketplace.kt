@@ -501,6 +501,18 @@ class PluginMarketplaceManager(
 
     fun registryAvailabilityError(): String? = registry.availabilityError()
 
+    /** Only enabled plugin runtimes expose tools to the agent planner. */
+    fun availableTools(): List<McpAvailableTool> =
+        registry.all()
+            .filter { it.state == PluginLifecycleState.ENABLED }
+            .flatMap { record ->
+                runtime.availableTools(record.manifest).filter { tool ->
+                    tool.serverId == record.manifest.serverId &&
+                        tool.name in record.manifest.toolIds
+                }
+            }
+            .distinctBy { it.serverId to it.name }
+
     /** Returns the installed plugin that owns a server/tool pair, including disabled entries. */
     fun installedPluginForTool(serverId: String, toolId: String): InstalledPlugin? {
         val matches = registry.all().filter {
@@ -514,7 +526,9 @@ class PluginMarketplaceManager(
     fun requiresOwnerApproval(pluginId: String, toolId: String): Boolean {
         val current = runCatching { registry.find(pluginId) }.getOrNull() ?: return true
         if (current.state != PluginLifecycleState.ENABLED) return true
-        if ("mcp.execute" !in current.approvedPermissionIds || toolId !in current.manifest.toolIds) {
+        if (!current.approvedPermissionIds.containsAll(current.manifest.requiredPermissionIds) ||
+            toolId !in current.manifest.toolIds
+        ) {
             return true
         }
         return runtime.requiresOwnerApproval(current.manifest, toolId)
@@ -568,7 +582,7 @@ class PluginMarketplaceManager(
             runtime.enable(current.manifest, current.approvedPermissionIds)
             registry.update(current.copy(
                 state = PluginLifecycleState.ENABLED,
-                stateMessage = "Enabled. Tool access is limited to the saved owner-approved MCP allowlist."
+                stateMessage = "Enabled. Tool access is limited to the saved owner-approved transport, manifest and permission scopes."
             ))
         } catch (failure: Exception) {
             registry.update(current.copy(
@@ -628,8 +642,8 @@ class PluginMarketplaceManager(
         check(current.state == PluginLifecycleState.ENABLED) {
             "Plugin must be explicitly enabled before its tools can execute."
         }
-        check("mcp.execute" in current.approvedPermissionIds) {
-            "Plugin execution permission was not approved by the owner."
+        check(current.approvedPermissionIds.containsAll(current.manifest.requiredPermissionIds)) {
+            "The complete plugin permission scope was not approved by the owner."
         }
         require(toolId in current.manifest.toolIds) {
             "The requested tool is outside this plugin's declared tool allowlist."
@@ -638,12 +652,20 @@ class PluginMarketplaceManager(
             "Plugin tool arguments exceed the supported request limit."
         }
         if (sensitivity == DataSensitivity.PERSONAL) {
-            check("mcp.personal_data" in current.approvedPermissionIds) {
-                "This plugin was not approved to receive personal data."
+            val personalDataPermission = when (current.manifest.transport) {
+                PluginTransport.REMOTE_MCP -> "mcp.personal_data"
+                PluginTransport.NATIVE_GITHUB -> "github.private_repositories"
+            }
+            check(personalDataPermission in current.approvedPermissionIds) {
+                "This plugin was not approved to receive personal/private account data."
             }
         }
         if (sensitivity == DataSensitivity.CONFIDENTIAL) {
-            throw SecurityException("Confidential data is blocked from remote plugin tools.")
+            throw SecurityException("Confidential data is blocked from external plugin transports.")
+        }
+        val approvalRequired = runtime.requiresOwnerApproval(current.manifest, toolId)
+        check(!approvalRequired || ownerApproved) {
+            "This plugin tool requires explicit owner approval of the exact action."
         }
         runtime.invoke(
             manifest = current.manifest,
