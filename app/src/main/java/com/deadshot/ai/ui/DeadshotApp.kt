@@ -74,6 +74,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
+import com.deadshot.ai.core.plugins.PluginAvailability
+import com.deadshot.ai.core.plugins.PluginMarketplaceCatalog
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiMode
 import com.deadshot.ai.core.audio.AudioUiStateStore
@@ -3611,6 +3613,10 @@ private fun SettingsScreen(
     modifier: Modifier
 ) {
     val context = LocalContext.current
+    var pluginSearchQuery by rememberSaveable { mutableStateOf("") }
+    val pluginResults = remember(pluginSearchQuery) {
+        PluginMarketplaceCatalog.search(pluginSearchQuery)
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
@@ -3902,9 +3908,50 @@ private fun SettingsScreen(
         }
         item {
             MotionEntrance(key = "settings-panel-06", durationMillis = 460L) {
-            Text("Plugins · Google / YouTube", style = MaterialTheme.typography.titleLarge)
+            Text("Plugins", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Search the integrated app catalogue. Only entries marked Available expose a working connection flow; pending integrations are not presented as connectable.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = pluginSearchQuery,
+                        onValueChange = { pluginSearchQuery = it.take(120) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Search apps and services") }
+                    )
+                    Text(
+                        "${pluginResults.size} matching apps · ${PluginMarketplaceCatalog.entries.size} catalogue entries",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    pluginResults.take(12).forEach { plugin ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(plugin.name, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    plugin.category.displayName + " · " + plugin.availability.displayLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (plugin.availability == PluginAvailability.CONNECTABLE) {
+                                        Color(CharacterStatusColorTokens.successArgb)
+                                    } else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    if (pluginResults.isEmpty()) {
+                        Text("No matching plugins. Try an app name or category.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (pluginResults.size > 12) {
+                        Text("Showing 12 of ${pluginResults.size} matches.", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Divider()
+                    Text("Available integration · YouTube", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Read-only channel inspection is the default. Upload, channel-management and analytics scopes are requested separately only when needed. Video upload begins as PRIVATE; publish, schedule, visibility changes, metadata edits and destructive channel actions require a fresh payload-bound owner approval.",
                         style = MaterialTheme.typography.bodySmall
