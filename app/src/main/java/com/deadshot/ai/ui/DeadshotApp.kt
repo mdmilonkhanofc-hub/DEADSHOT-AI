@@ -6280,38 +6280,70 @@ class AudioRuntimeViewModel(
     fun installRequiredModels() {
         if (mutableState.value.installing) return
         viewModelScope.launch {
-            mutableState.value = mutableState.value.copy(installing = true, message = "ফোনে hash-verified voice models install করা হচ্ছে…")
+            mutableState.value = mutableState.value.copy(
+                installing = true,
+                message = "TinyASR-এর Bengali ও English offline model pack install এবং verify করা হচ্ছে…"
+            )
             try {
                 if (!asr.verifyInstalled()) {
                     asr.downloadModel()
-                    check(asr.verifyInstalled()) { "Whisper ASR model verification failed." }
+                    check(asr.verifyInstalled()) { "TinyASR Bengali/English model verification failed." }
                 }
-                if (installer.installedWakeWordModelOrNull() == null) {
-                    installer.installWakeWordPack()
-                }
-                val sileroReady = installer.installedSileroVadModelOrNull() != null ||
-                    runCatchingCancellable { installer.installSileroVadPack() }.isSuccess
+                val wakeReady = runCatchingCancellable {
+                    installer.installedWakeWordModelOrNull() != null
+                }.getOrDefault(false)
                 mutableState.value = mutableState.value.copy(
-                    asrInstalled = asr.verifyInstalled(),
-                    wakeWordInstalled = installer.installedWakeWordModelOrNull() != null,
-                    sileroInstalled = sileroReady,
+                    asrInstalled = true,
+                    wakeWordInstalled = wakeReady,
+                    // TinyASR ships the Silero VAD helper used by its own recognizer.
+                    // A separate Sherpa VAD pack is deliberately not installed.
+                    sileroInstalled = false,
                     installing = false,
-                    message = if (sileroReady) {
-                        "Whisper, wake-word এবং Silero model files install ও integrity-check হয়েছে।"
-                    } else {
-                        "Whisper ও wake-word model verified; Silero VAD install হয়নি। Bounded energy-gate fallback থাকবে।"
-                    }
+                    message = "TinyASR Bengali + English এবং integrated VAD verified. Direct Start Listening এখনই ব্যবহার করা যাবে; Wake Word hands-free activation-এর জন্য optional."
                 )
             } catch (cancelled: CancellationException) {
                 mutableState.value = mutableState.value.copy(
                     installing = false,
-                    message = "Voice model installation cancelled. Installed model integrity will be rechecked on refresh."
+                    message = "TinyASR installation cancelled. Installed files will be verified again on refresh."
                 )
                 throw cancelled
             } catch (failure: Exception) {
                 mutableState.value = mutableState.value.copy(
                     installing = false,
-                    message = "Voice model setup সম্পূর্ণ হয়নি: " + (failure.message ?: failure.javaClass.simpleName)
+                    message = "TinyASR setup সম্পূর্ণ হয়নি: " + (failure.message ?: failure.javaClass.simpleName)
+                )
+            }
+        }
+    }
+
+    fun installWakeWordModel() {
+        if (mutableState.value.installing || mutableState.value.wakeWordInstalled) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                installing = true,
+                message = "Optional hands-free Wake Word model install হচ্ছে…"
+            )
+            try {
+                installer.installWakeWordPack()
+                val ready = installer.installedWakeWordModelOrNull() != null
+                check(ready) { "Wake Word model failed its final integrity check." }
+                mutableState.value = mutableState.value.copy(
+                    wakeWordInstalled = true,
+                    installing = false,
+                    message = "Optional Wake Word model verified. Direct listening and voice commands remain available."
+                )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    installing = false,
+                    message = "Wake Word installation cancelled."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    installing = false,
+                    wakeWordInstalled = false,
+                    message = "Optional Wake Word installation failed: " +
+                        (failure.message ?: failure.javaClass.simpleName)
                 )
             }
         }
@@ -6408,12 +6440,12 @@ class AudioRuntimeViewModel(
 
     fun startListening(context: Context) {
         val current = mutableState.value
-        if (!current.asrInstalled || !current.wakeWordInstalled) {
-            setMessage("আগে verified Whisper ও wake-word model install করতে হবে।")
+        if (!current.asrInstalled) {
+            setMessage("আগে verified TinyASR Bengali ও English model install করতে হবে। Wake Word optional.")
             return
         }
         AudioCaptureController.start(context)
-        setMessage("Foreground microphone service start request পাঠানো হয়েছে। Permission/service state যাচাই হচ্ছে।")
+        setMessage("TinyASR direct-listening foreground service start request পাঠানো হয়েছে।")
     }
 
     fun stopListening(context: Context) {
