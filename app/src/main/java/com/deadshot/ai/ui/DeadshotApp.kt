@@ -3050,12 +3050,12 @@ private fun SystemDashboardCard(
                         DashboardPhaseRow(
                             "07 · Plugins and connected services",
                             "Connected services: $mcpServerCount · Available service tools: $mcpConnectedToolCount · Plugin runtime: ${if (readiness.mcpAdapterRegistered) "ready" else "unavailable"} · GitHub integration: ${if (readiness.githubAdapterRegistered) "ready" else "unavailable"} · status: ${if (mcpBusy) "updating" else "idle"}",
-                            if (mcpConnectedToolCount > 0) "At least one plugin tool connected" else "Connector acceptance pending",
+                            if (mcpConnectedToolCount > 0) "At least one plugin tool connected" else "Plugin connection acceptance pending",
                             if (mcpConnectedToolCount > 0) DashboardPhaseState.PARTIAL else DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
-                            "08 · Browser, Android operator and screen",
-                            "Browser skill: ${if (readiness.browserAdapterRegistered) "registered" else "missing"} · Device skill: ${if (readiness.deviceAdapterRegistered) "registered" else "missing"} · Screen sharing: ${if (screenShareActive) "active" else "stopped"}",
+                            "08 · Research, Android operator and screen",
+                            "Internal research capability: ${if (readiness.browserAdapterRegistered) "ready" else "unavailable"} · Device skill: ${if (readiness.deviceAdapterRegistered) "registered" else "missing"} · Screen sharing: ${if (screenShareActive) "active" else "stopped"}",
                             "OS permissions and physical-device behaviour not accepted",
                             DashboardPhaseState.PARTIAL
                         )
