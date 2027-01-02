@@ -123,15 +123,19 @@ class McpToolGatewaySkill(
         if (!(allowedToolNamePattern == null && nativeMarketplace) && !acceptsToolName(toolName)) return true
         if (availableTools().none { it.serverId == serverId && it.name == toolName }) return true
         if (plugin != null) {
+            val marketplace = pluginMarketplaceManager ?: return true
+            val operationPermissions = runCatching {
+                marketplace.requiredPermissionIdsForTool(plugin.manifest.id, toolName)
+            }.getOrElse { return true }
+            if (operationPermissions.isEmpty()) return true
             val taskScopeFailure = AgentPluginPermissionPolicy.denialReason(
                 agentId = task.agentId,
                 permissionIds = task.permissionIds,
                 ownerApprovedDataTransfer = task.ownerApprovedDataTransfer,
                 sensitivity = task.sensitivity,
-                requiredPermissionIds = plugin.manifest.requiredPermissionIds
+                requiredPermissionIds = operationPermissions
             )
             if (taskScopeFailure != null) return true
-            val marketplace = pluginMarketplaceManager ?: return true
             return forceOwnerApproval || marketplace.requiresOwnerApproval(plugin.manifest.id, toolName)
         }
         val requiredPermissions = buildSet {
@@ -156,9 +160,16 @@ class McpToolGatewaySkill(
         require(task.sensitivity != DataSensitivity.CONFIDENTIAL) {
             "Confidential data cannot be transferred to an external MCP server or plugin."
         }
-        val requiredTaskPermissions = plugin?.manifest?.requiredPermissionIds ?: buildSet {
-            add("mcp.execute")
-            if (task.sensitivity == DataSensitivity.PERSONAL) add("mcp.personal_data")
+        val requiredTaskPermissions = if (plugin != null) {
+            val marketplace = requireNotNull(pluginMarketplaceManager)
+            marketplace.requiredPermissionIdsForTool(plugin.manifest.id, toolName).also {
+                require(it.isNotEmpty()) { "No active least-privilege permission mapping exists for this plugin operation." }
+            }
+        } else {
+            buildSet {
+                add("mcp.execute")
+                if (task.sensitivity == DataSensitivity.PERSONAL) add("mcp.personal_data")
+            }
         }
         AgentPluginPermissionPolicy.denialReason(
             agentId = task.agentId,
