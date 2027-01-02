@@ -41,6 +41,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -4556,6 +4557,7 @@ private fun SettingsScreen(
     }
     var settingsQuery by rememberSaveable { mutableStateOf("") }
     var settingsCategoryName by rememberSaveable { mutableStateOf(SettingsHubCategory.ALL.name) }
+    var selectedSettingsSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
     val selectedSettingsCategory = SettingsHubCategory.entries.firstOrNull {
         it.name == settingsCategoryName
     } ?: SettingsHubCategory.ALL
@@ -4567,8 +4569,36 @@ private fun SettingsScreen(
             title.contains(query, ignoreCase = true) ||
             keywords.contains(query, ignoreCase = true) ||
             category.label.contains(query, ignoreCase = true)
-        return categoryMatches && searchMatches
+        val contentSelected = when {
+            query.isNotBlank() -> true
+            selectedSettingsSectionKey.isNullOrBlank() -> false
+            else -> selectedSettingsSectionKey == "${category.name}:$title"
+        }
+        return categoryMatches && searchMatches && contentSelected
     }
+    data class SettingsSectionEntry(
+        val category: SettingsHubCategory,
+        val title: String,
+        val keywords: String,
+        val description: String
+    )
+    val settingsSectionEntries = listOf(
+        SettingsSectionEntry(SettingsHubCategory.GENERAL, "Connectivity", "network internet online offline connection", "Network state, availability and online/offline behavior."),
+        SettingsSectionEntry(SettingsHubCategory.GENERAL, "Owner authority", "approval permission autonomy risk sensitive actions", "Consent boundaries, approval policy and owner-controlled autonomy."),
+        SettingsSectionEntry(SettingsHubCategory.AI, "AI model providers", "Gemini Groq API key model catalogue generation health", "Cloud model connections, model discovery and generation health."),
+        SettingsSectionEntry(SettingsHubCategory.AI, "Local Master Brain", "llama GGUF inference context RAM model", "Local model installation, runtime memory and inference diagnostics."),
+        SettingsSectionEntry(SettingsHubCategory.VOICE, "Offline voice and wake word", "microphone Whisper ASR VAD TTS Bengali", "Microphone, wake phrase, offline transcription and speech output."),
+        SettingsSectionEntry(SettingsHubCategory.MEMORY, "Encrypted personal memory", "RAG knowledge semantic retrieval", "Encrypted personal memory and local document retrieval."),
+        SettingsSectionEntry(SettingsHubCategory.AUTOMATION, "Scheduled tasks", "scheduler workmanager background task", "Background task schedule, approval and recovery state."),
+        SettingsSectionEntry(SettingsHubCategory.DEVICE, "Live Screen Intelligence", "screen capture OCR MediaProjection", "Live screen analysis and on-device OCR."),
+        SettingsSectionEntry(SettingsHubCategory.DEVICE, "Screen permissions", "screen sharing permission privacy", "Screen capture permission, session and privacy controls."),
+        SettingsSectionEntry(SettingsHubCategory.DEVICE, "Android Device Operator", "accessibility automation phone", "Accessibility-based device control and action safety."),
+        SettingsSectionEntry(SettingsHubCategory.INTEGRATIONS, "Plugin Marketplace", "plugins marketplace mcp connectors install enable update uninstall", "Discover and manage owner-configured plugin connectors."),
+        SettingsSectionEntry(SettingsHubCategory.INTEGRATIONS, "Google and YouTube", "OAuth publishing upload channel", "Google account consent, channel metadata and publishing approvals."),
+        SettingsSectionEntry(SettingsHubCategory.INTEGRATIONS, "Connectors", "MCP plugins OAuth tools GitHub", "MCP, GitHub and external service connection management."),
+        SettingsSectionEntry(SettingsHubCategory.SECURITY, "Privacy and security", "secrets permissions audit encryption", "Credential protection, access control and security diagnostics.")
+    )
+    val showSettingsMenu = settingsQuery.isBlank() && selectedSettingsSectionKey.isNullOrBlank()
     val state by vm.state.collectAsStateWithLifecycle()
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
@@ -4702,7 +4732,10 @@ private fun SettingsScreen(
                 )
                 OutlinedTextField(
                     value = settingsQuery,
-                    onValueChange = { settingsQuery = it },
+                    onValueChange = {
+                        settingsQuery = it
+                        if (it.isNotBlank()) selectedSettingsSectionKey = null
+                    },
                     modifier = Modifier.fillMaxWidth().testTag("settings-search"),
                     singleLine = true,
                     label = { Text("Search settings") }
@@ -4717,10 +4750,75 @@ private fun SettingsScreen(
                     SettingsHubCategory.entries.forEach { category ->
                         FilterChip(
                             selected = selectedSettingsCategory == category,
-                            onClick = { settingsCategoryName = category.name },
+                            onClick = {
+                                settingsCategoryName = category.name
+                                selectedSettingsSectionKey = null
+                            },
                             label = { Text(category.label) }
                         )
                     }
+                }
+            }
+        }
+        if (showSettingsMenu) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        if (selectedSettingsCategory == SettingsHubCategory.ALL) "Configuration sections"
+                        else "${selectedSettingsCategory.label} settings",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    settingsSectionEntries
+                        .filter {
+                            selectedSettingsCategory == SettingsHubCategory.ALL ||
+                                selectedSettingsCategory == it.category
+                        }
+                        .forEach { entry ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedSettingsSectionKey = "${entry.category.name}:${entry.title}"
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            entry.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            entry.category.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            entry.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text("›", style = MaterialTheme.typography.headlineSmall)
+                                }
+                            }
+                        }
+                }
+            }
+        }
+        if (settingsQuery.isBlank() && !selectedSettingsSectionKey.isNullOrBlank()) {
+            item {
+                TextButton(onClick = { selectedSettingsSectionKey = null }) {
+                    Text("← All Settings")
                 }
             }
         }
