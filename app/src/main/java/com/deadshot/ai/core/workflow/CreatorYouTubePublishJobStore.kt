@@ -212,7 +212,7 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         } finally {
             encrypted.fill(0)
         }
-        try {
+        return try {
             require(plaintext.size <= MAX_JOB_PLAINTEXT_BYTES) {
                 "YouTube publish-job data exceeds the allowed size."
             }
