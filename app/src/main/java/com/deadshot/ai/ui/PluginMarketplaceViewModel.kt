@@ -29,9 +29,13 @@ class PluginMarketplaceViewModel(
 
     fun setQuery(value: String) {
         val next = value.take(120)
+        val search = runCatching { manager.search(next) }
         mutableState.value = mutableState.value.copy(
             query = next,
-            items = manager.search(next)
+            items = search.getOrDefault(emptyList()),
+            message = search.exceptionOrNull()?.let {
+                "Plugin registry unavailable: " + (it.message ?: it.javaClass.simpleName).take(220)
+            } ?: mutableState.value.message
         )
     }
 
@@ -89,6 +93,9 @@ class PluginMarketplaceViewModel(
         manager.uninstall(pluginId)
     }
 
+    private fun safeSearch(query: String): List<PluginMarketplaceItem> =
+        runCatching { manager.search(query) }.getOrDefault(emptyList())
+
     private fun runLifecycleAction(failurePrefix: String, action: suspend () -> Any) {
         if (mutableState.value.busy) return
         viewModelScope.launch {
@@ -96,21 +103,23 @@ class PluginMarketplaceViewModel(
             try {
                 action()
                 mutableState.value = mutableState.value.copy(
-                    items = manager.search(mutableState.value.query),
+                    items = safeSearch(mutableState.value.query),
                     busy = false,
-                    message = "Plugin lifecycle action completed."
+                    message = if (manager.registryAvailabilityError() != null) {
+                        manager.registryAvailabilityError()
+                    } else "Plugin lifecycle action completed."
                 )
             } catch (cancelled: CancellationException) {
                 mutableState.value = mutableState.value.copy(
                     busy = false,
-                    items = manager.search(mutableState.value.query),
+                    items = safeSearch(mutableState.value.query),
                     message = "Plugin action cancelled; review its current state."
                 )
                 throw cancelled
             } catch (failure: Exception) {
                 mutableState.value = mutableState.value.copy(
                     busy = false,
-                    items = manager.search(mutableState.value.query),
+                    items = safeSearch(mutableState.value.query),
                     message = "$failurePrefix: " +
                         (failure.message ?: failure.javaClass.simpleName).take(240)
                 )
