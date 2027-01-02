@@ -144,11 +144,11 @@ jobs:
 
       - name: Assemble Development Debug APK
         id: assemble_debug_apk
-        if: always()
+        if: always() && !cancelled()
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
 
       - name: Upload JVM unit test reports
-        if: always()
+        if: always() && !cancelled()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: deadshot-jvm-test-reports
@@ -161,7 +161,7 @@ jobs:
           retention-days: 14
 
       - name: Enable KVM for Android emulator
-        if: steps.assemble_debug_apk.outcome == 'success'
+        if: !cancelled() && steps.assemble_debug_apk.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
@@ -171,7 +171,7 @@ jobs:
 
       - name: Run API 30 Android instrumentation tests
         id: api30_instrumentation
-        if: steps.assemble_debug_apk.outcome == 'success'
+        if: !cancelled() && steps.assemble_debug_apk.outcome == 'success'
         uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: 30
@@ -183,7 +183,7 @@ jobs:
 
       - name: Summarize Android emulator test failures
         id: summarize_android_tests
-        if: always() && steps.assemble_debug_apk.outcome == 'success'
+        if: always() && !cancelled() && steps.assemble_debug_apk.outcome == 'success'
         shell: bash
         run: |
           python3 - <<'PY'
@@ -229,7 +229,7 @@ jobs:
           PY
 
       - name: Upload Android emulator test reports
-        if: always()
+        if: always() && !cancelled()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: deadshot-android-emulator-test-reports
@@ -286,7 +286,7 @@ jobs:
 
       - name: Prepare APK, SBOM checksums and build information
         id: prepare_artifacts
-        if: always() && steps.gradle_quality.outcome == 'success' && steps.assemble_debug_apk.outcome == 'success' && steps.verify_apk.outcome == 'success' && steps.generate_sbom.outcome == 'success' && steps.api30_instrumentation.outcome == 'success' && steps.summarize_android_tests.outcome == 'success'
+        if: always() && !cancelled() && steps.gradle_quality.outcome == 'success' && steps.assemble_debug_apk.outcome == 'success' && steps.verify_apk.outcome == 'success' && steps.generate_sbom.outcome == 'success' && steps.api30_instrumentation.outcome == 'success' && steps.summarize_android_tests.outcome == 'success'
         shell: bash
         env:
           SOURCE_BRANCH: ${{ github.head_ref || github.ref_name }}
@@ -342,7 +342,7 @@ jobs:
 
       - name: Upload installable Development Debug APK and SBOM
         id: upload_artifacts
-        if: always() && steps.prepare_artifacts.outcome == 'success'
+        if: always() && !cancelled() && steps.prepare_artifacts.outcome == 'success'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: deadshot-android-debug-${{ github.sha }}
