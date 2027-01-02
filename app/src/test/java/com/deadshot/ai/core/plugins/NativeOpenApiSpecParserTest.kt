@@ -75,6 +75,16 @@ class NativeOpenApiSpecParserTest {
     }
 
     @Test
+    fun encodedDotSegmentsSeparatorsBackslashesAndMalformedTemplatesAreRejected() {
+        assertRejected(spec(operationPath = "/files/%2e%2e/admin"))
+        assertRejected(spec(operationPath = "/files/%2Fadmin"))
+        assertRejected(spec(operationPath = "/files/%5cadmin"))
+        assertRejected(spec(operationPath = "/files\\\\admin"))
+        assertRejected(spec(operationPath = "/files/{fileId"))
+        assertRejected(spec(operationPath = "/files/fileId}"))
+    }
+
+    @Test
     fun duplicateOperationIdsAndUnsafePathsAreRejected() {
         assertRejected(spec(duplicateOperationId = true))
         assertRejected(spec(operationPath = "/files/../admin"))
