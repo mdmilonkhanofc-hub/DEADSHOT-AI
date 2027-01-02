@@ -158,6 +158,7 @@ fun PluginMarketplaceCard(
                 if (!state.busy) {
                     showOpenApiImport = false
                     openApiKey = ""
+                    allowOpenApiPersonalData = false
                     selectedOpenApiUri = null
                 }
             },
@@ -213,6 +214,7 @@ fun PluginMarketplaceCard(
                     onClick = {
                         showOpenApiImport = false
                         openApiKey = ""
+                        allowOpenApiPersonalData = false
                         selectedOpenApiUri = null
                     },
                     enabled = !state.busy
