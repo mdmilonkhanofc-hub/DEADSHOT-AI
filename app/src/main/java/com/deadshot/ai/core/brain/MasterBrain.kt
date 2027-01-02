@@ -127,7 +127,7 @@ class MasterBrain(
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             val startedAt = System.nanoTime()
             try {
-                val providerRequest = requestForProvider(groupedRequest, prompt, "SPECIALIST REQUEST")
+                val providerRequest = requestForProvider(groupedRequest, prompt, "SPECIALIST REQUEST", includeDocumentEvidence = provider.isLocal)
                 val response = modelRouter.withProviderPermit(provider.id) { provider.generate(providerRequest) }.getOrThrow()
                 require(response.providerId == provider.id) { "Provider identity mismatch." }
                 require(response.text.isNotBlank()) { "Provider returned an empty response." }
@@ -188,7 +188,8 @@ class MasterBrain(
             val startedAt = System.nanoTime()
             try {
                 val providerRequest = requestForProvider(
-                    groupedRequest, prompt, "SPECIALIST REQUEST"
+                    groupedRequest, prompt, "SPECIALIST REQUEST",
+                    includeDocumentEvidence = provider.isLocal
                 )
                 val response = if (provider is StreamingModelProvider) {
                     modelRouter.withProviderPermit(provider.id) {
@@ -349,7 +350,7 @@ class MasterBrain(
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             val startedAt = System.nanoTime()
             try {
-                val providerRequest = requestForProvider(request, requestText, "USER REQUEST")
+                val providerRequest = requestForProvider(request, requestText, "USER REQUEST", includeDocumentEvidence = provider.isLocal)
                 val response = modelRouter.withProviderPermit(provider.id) { provider.generate(providerRequest) }.getOrThrow()
                 require(response.providerId == provider.id) { "Provider identity mismatch." }
                 require(response.text.isNotBlank()) { "Provider returned an empty response." }
@@ -409,7 +410,7 @@ class MasterBrain(
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             val startedAt = System.nanoTime()
             try {
-                val providerRequest = requestForProvider(request, requestText, "USER REQUEST")
+                val providerRequest = requestForProvider(request, requestText, "USER REQUEST", includeDocumentEvidence = provider.isLocal)
                 val response = if (provider is StreamingModelProvider) {
                     modelRouter.withProviderPermit(provider.id) {
                         provider.generateStream(providerRequest) { chunk ->
@@ -461,12 +462,13 @@ class MasterBrain(
     private suspend fun requestForProvider(
         request: ModelRequest,
         originalPrompt: String,
-        label: String
+        label: String,
+        includeDocumentEvidence: Boolean
     ): ModelRequest {
         val compiler = memoryContextCompiler ?: return request
         // The owner explicitly authorized sharing conversation/project context with enabled
         // online providers. This compiler reads application memory, not the API-key vault.
-        val context = compiler.compile(originalPrompt)
+        val context = compiler.compile(originalPrompt, includeDocumentEvidence = includeDocumentEvidence)
         if (context.isBlank()) return request
         return request.copy(
             prompt = SYSTEM_INSTRUCTION + "\n\n" + context + "\n\n$label:\n" + originalPrompt
