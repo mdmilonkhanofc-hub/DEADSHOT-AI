@@ -233,7 +233,7 @@ class DeadshotAudioSessionFactory(
 
             // Direct listening: ASR/VAD receives the shared mic stream without KWS.
             val directProcessors = listOfNotNull(commandProcessor, environment)
-            directProcessors.forEach(AudioFrameBus::register)
+            directProcessors.forEach { processor -> AudioFrameBus.register(processor) }
             directSession = DirectAudioProcessorSession(directProcessors)
             AudioPipelineDiagnostics.report(
                 AudioPipelineStage.WAKE_WORD_ENGINE,
