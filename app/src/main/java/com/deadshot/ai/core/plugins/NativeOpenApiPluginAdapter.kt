@@ -331,6 +331,25 @@ class NativeOpenApiPluginCatalogSource(context: Context, private val vault: ApiK
         JSONObject().put("spec", definition.sourceJson).put("allowPersonalData", definition.allowPersonalData)
 }
 
+/** Least-privilege grant mapping for one imported operation. */
+internal object NativeOpenApiPermissionPolicy {
+    fun requiredForOperation(
+        operation: NativeOpenApiOperation,
+        manifestPermissions: Set<String>
+    ): Set<String> {
+        require("api.read" in manifestPermissions) { "The owner-approved manifest is missing api.read." }
+        val required = buildSet {
+            add("api.read")
+            if (!operation.isReadOnly) add("api.write")
+            if ("api.personal_data" in manifestPermissions) add("api.personal_data")
+        }
+        require(manifestPermissions.containsAll(required)) {
+            "The operation requires a permission outside the owner-approved manifest."
+        }
+        return required
+    }
+}
+
 /** Generic API-key/Bearer OpenAPI runtime. Every remote response remains untrusted. */
 class NativeOpenApiPluginRuntimeAdapter(
     private val catalog: NativeOpenApiPluginCatalogSource,
@@ -367,11 +386,10 @@ class NativeOpenApiPluginRuntimeAdapter(
         val definition = verify(manifest)
         val operation = definition.operations.singleOrNull { it.toolId == toolId }
             ?: return emptySet()
-        return buildSet {
-            add("api.read")
-            if (!operation.isReadOnly) add("api.write")
-            if ("api.personal_data" in manifest.requiredPermissionIds) add("api.personal_data")
-        }
+        return NativeOpenApiPermissionPolicy.requiredForOperation(
+            operation = operation,
+            manifestPermissions = manifest.requiredPermissionIds
+        )
     }
 
     override suspend fun invoke(
