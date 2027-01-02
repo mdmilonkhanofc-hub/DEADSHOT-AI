@@ -203,6 +203,7 @@ fun PluginMarketplaceCard(
                         val uri = selectedOpenApiUri
                         if (uri != null) onImportOpenApi(uri, openApiKey, allowOpenApiPersonalData)
                         openApiKey = ""
+                        allowOpenApiPersonalData = false
                         showOpenApiImport = false
                         selectedOpenApiUri = null
                     },
