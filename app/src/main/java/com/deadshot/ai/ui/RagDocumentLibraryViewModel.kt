@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.deadshot.ai.core.memory.EncryptedRagDocumentIndex
 import com.deadshot.ai.core.memory.RagDocumentImportService
 import com.deadshot.ai.core.memory.RagDocumentSummary
+import com.deadshot.ai.core.memory.RagDocumentScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,12 +58,17 @@ class RagDocumentLibraryViewModel(
         }
     }
 
-    fun importDocument(uri: Uri) {
+    fun importDocument(
+        uri: Uri,
+        scope: RagDocumentScope = RagDocumentScope.OWNER,
+        scopeId: String? = null,
+        tags: Set<String> = emptySet()
+    ) {
         if (mutableState.value.busy) return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busy = true, message = "Importing and indexing the selected document locally…")
             try {
-                val summary = importer.importDocument(uri)
+                val summary = importer.importDocument(uri, scope, scopeId, tags)
                 val documents = index.list()
                 mutableState.value = mutableState.value.copy(
                     documents = documents,
