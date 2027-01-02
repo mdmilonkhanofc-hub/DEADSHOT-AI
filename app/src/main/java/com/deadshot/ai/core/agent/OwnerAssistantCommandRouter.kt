@@ -27,7 +27,7 @@ object OwnerAssistantCommandParser {
         """(?iu)\bboard\s*(?:room\s*)?meeting\b|\bboardroom\b|বোর্ড\s*মিটিং|বোর্ডরুম"""
     )
     private val boardAction = Regex(
-        """(?iu)\b(?:call|start|convene|summon|hold)\b|ডাকো|ডেকে\s+নাও|শুরু\s+করো|আহ্বান\s+করো|বসাও"""
+        """(?iu)\b(?:call|start|convene|summon|hold|open|launch)\b|ডাকো|ডেকে\s+নাও|শুরু\s+করো|আহ্বান\s+করো|বসাও|খোলো|খুলে\s+দাও|চালু\s+করো"""
     )
     private val normalMode = Regex("""(?iu)\bnormal\b|নরমাল|স্বাভাবিক""")
     private val darkMode = Regex("""(?iu)\bdark\b|ডার্ক""")

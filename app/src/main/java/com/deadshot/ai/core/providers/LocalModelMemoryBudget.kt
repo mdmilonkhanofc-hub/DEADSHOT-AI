@@ -4,19 +4,25 @@ package com.deadshot.ai.core.providers
  * RAM admission for the mmap-backed ARM64 CPU profile.
  *
  * Qwen2.5-1.5B has 28 layers and 2 KV heads. With the native Q8_0 K/V cache,
- * 16 KiB/token is used as a conservative planning estimate. A separate 384 MiB
- * remains reserved for other foreground skills; the Android allocator is authoritative.
+ * 16 KiB/token is used as a conservative planning estimate. The budget also includes
+ * 96 MiB for UI, 384 MiB for other Skills, runtime/audio working sets, and 512 MiB
+ * (768 MiB during audio capture) that must remain free after admission. Android's
+ * allocator remains authoritative and the app rechecks memory before ASR inference.
  */
 internal object LocalModelMemoryBudget {
     private const val MIB = 1024L * 1024L
-    private const val MINIMUM_AVAILABLE_RAM_BYTES = 512L * MIB
+    // Minimum free memory that must remain AFTER the local model is admitted.
+    // Whisper Tiny independently requires 768 MiB before its CPU inference starts.
+    private const val MINIMUM_REMAINING_RAM_BYTES = 512L * MIB
+    private const val MINIMUM_REMAINING_RAM_WITH_AUDIO_BYTES = 768L * MIB
     private const val RUNTIME_HEADROOM_BYTES = 192L * MIB
     private const val WEIGHT_WORKING_SET_DIVISOR = 16L
     const val QWEN_Q8_CONTEXT_BYTES_PER_TOKEN = 16L * 1024L
     const val IMPORTED_CONTEXT_BYTES_PER_TOKEN = 64L * 1024L
     private const val DEFAULT_UI_RESERVE_BYTES = 96L * MIB
     private const val SKILL_RUNTIME_RESERVE_BYTES = 384L * MIB
-    private const val AUDIO_WORKER_RESERVE_BYTES = 24L * MIB
+    // Whisper Tiny encoder/decoder (~99 MiB), PCM/features, VAD/KWS and native workspace.
+    private const val AUDIO_WORKER_RESERVE_BYTES = 192L * MIB
 
     private val qwenContextProfiles = intArrayOf(32_768, 16_384, 8_192, 4_096, 2_048)
 
@@ -53,7 +59,14 @@ internal object LocalModelMemoryBudget {
                 audioReserve
             )
         )
-        return maxOf(MINIMUM_AVAILABLE_RAM_BYTES, base)
+        val remainingHeadroom = if (concurrentAudioWorkers > 0) {
+            MINIMUM_REMAINING_RAM_WITH_AUDIO_BYTES
+        } else {
+            MINIMUM_REMAINING_RAM_BYTES
+        }
+        // Available RAM is measured BEFORE loading the model. Add all model/runtime
+        // allocations AND the minimum free headroom that must remain after admission.
+        return Math.addExact(base, remainingHeadroom)
     }
 
     fun largestAdmissibleContextTokens(

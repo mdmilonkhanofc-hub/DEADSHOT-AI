@@ -73,8 +73,17 @@ data class MotionFrame(val elapsedMillis: Long = 0L, val intensity: Float = 1f) 
  * Use for explicitly owner-required product interactions such as the drawer;
  * custom frame-driven motions continue to use MotionFrameClock directly.
  */
+/**
+ * Instrumentation-only clock policy. Production never sets this flag, so normal
+ * device motion and the non-zero reduced-motion floor remain unchanged.
+ */
+internal object MotionTestOverrides {
+    @Volatile var deterministic: Boolean = false
+}
+
 internal object DeadshotMotionDurationScale : MotionDurationScale {
-    override val scaleFactor: Float = 1f
+    override val scaleFactor: Float
+        get() = if (MotionTestOverrides.deterministic) 0f else 1f
 }
 
 val LocalMotionFrame = staticCompositionLocalOf<State<MotionFrame>> {
@@ -219,7 +228,7 @@ fun rememberMotionFrameClock(intensity: Float): State<MotionFrame> {
                 intensity < 0.75f -> 33_000_000L
                 else -> 0L
             }
-            while (true) {
+            while (!MotionTestOverrides.deterministic) {
                 withFrameNanos { frameNanos ->
                     if (originNanos == 0L) originNanos = frameNanos
                     if (minimumFrameIntervalNanos == 0L ||
@@ -231,6 +240,9 @@ fun rememberMotionFrameClock(intensity: Float): State<MotionFrame> {
                         lastPublishedNanos = frameNanos
                     }
                 }
+            }
+            if (MotionTestOverrides.deterministic) {
+                state.value = MotionFrame(elapsedMillis = 0L, intensity = intensity)
             }
         }
     }

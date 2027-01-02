@@ -16,7 +16,7 @@ import org.junit.runner.RunWith
 class EncryptedPersonalAgentBoardroomStoreInstrumentedTest {
     @Test
     fun completeBoardroomTranscriptSurvivesStoreRecreation() {
-        val testContext: Context = InstrumentationRegistry.getInstrumentation().context
+        val testContext: Context = InstrumentationRegistry.getInstrumentation().targetContext
         val session = AgentBoardroomSession(
             id = "board-persistence-test",
             topic = "Persistence verification",

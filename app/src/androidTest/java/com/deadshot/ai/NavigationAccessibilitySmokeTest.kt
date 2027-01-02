@@ -2,17 +2,20 @@ package com.deadshot.ai
 
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.deadshot.ai.ui.MotionTestOverrides
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
@@ -21,6 +24,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -31,53 +35,85 @@ class NavigationAccessibilitySmokeTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
+    private var previousDeterministicMotion = false
+
     @Before
     fun pauseContinuousProductMotionForDeterministicUiTests() {
-        // Keep the perpetual product frame clock deterministic, but explicitly advance
-        // startup frames after the activity has composed so bounded entrances can finish.
-        compose.mainClock.autoAdvance = false
-        repeat(75) { compose.mainClock.advanceTimeByFrame() }
+        // Restore the process-global test override after each test; otherwise later
+        // instrumentation classes can accidentally inherit zero-scaled app motion.
+        previousDeterministicMotion = MotionTestOverrides.deterministic
+        MotionTestOverrides.deterministic = true
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    @After
+    fun restoreProductMotionAfterUiTest() {
+        MotionTestOverrides.deterministic = previousDeterministicMotion
     }
 
     private fun settleMotionTransitions() {
-        // Step the frame clock rather than jumping the clock once. A destination's
-        // LaunchedEffect may only subscribe to its first frame after the click recomposes.
-        repeat(90) { compose.mainClock.advanceTimeByFrame() }
+        // Compose auto-advances finite entrance and scroll animations. Drawer motion
+        // is already zero-scaled by MotionTestOverrides in instrumentation.
+        compose.waitForIdle()
     }
 
-    private fun openChatShortcut(text: String) {
-        compose.onNodeWithTag("chat-scroll")
-            .performScrollToNode(hasText(text))
-        compose.onNodeWithText(text, substring = false)
+    private fun openWorkspace(title: String) {
+        // Specialist surfaces are opened contextually from Chat, not exposed as permanent
+        // primary navigation destinations.
+        compose.onNode(hasSetTextAction())
+            .performTextInput("Open $title")
+        compose.onNodeWithContentDescription("Send message")
             .assertHasClickAction()
             .performClick()
+        // Sending the command is asynchronous: Compose becoming idle does not mean
+        // the ViewModel has delivered the contextual-surface request yet. Wait for the
+        // actual navigation state instead of racing the event channel on fast emulators.
+        waitForContentDescription("Return to Chat")
+        compose.onNodeWithContentDescription("Return to Chat").assertHasClickAction()
         settleMotionTransitions()
     }
 
     private fun waitForText(text: String) {
-        compose.waitUntil(timeoutMillis = 5_000L) {
-            compose.mainClock.advanceTimeByFrame()
-            compose.onAllNodesWithText(text, substring = false).fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onAllNodesWithText(text, substring = false)[0].assertIsDisplayed()
-    }
-
-    private fun waitForTag(tag: String) {
-        compose.waitUntil(timeoutMillis = 5_000L) {
-            compose.mainClock.advanceTimeByFrame()
-            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        compose.waitUntil(timeoutMillis = 15_000L) {
+            val matches = compose.onAllNodesWithText(text, substring = false)
+            matches.fetchSemanticsNodes().indices.any { index ->
+                runCatching { matches[index].assertIsDisplayed() }.isSuccess
+            }
         }
     }
 
     private fun waitForContentDescription(description: String) {
-        compose.waitUntil(timeoutMillis = 5_000L) {
-            compose.mainClock.advanceTimeByFrame()
-            compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+        compose.waitUntil(timeoutMillis = 15_000L) {
+            val matches = compose.onAllNodesWithContentDescription(description)
+            matches.fetchSemanticsNodes().indices.any { index ->
+                runCatching {
+                    matches[index].assertIsDisplayed().assertHasClickAction()
+                }.isSuccess
+            }
         }
-        compose.onNodeWithContentDescription(description).assertIsDisplayed()
     }
 
-    @Test
+    private fun waitForAccessibleControl(vararg descriptions: String) {
+        require(descriptions.isNotEmpty()) { "At least one accessible label is required." }
+        var visibleDescription: String? = null
+        compose.waitUntil(timeoutMillis = 15_000L) {
+            visibleDescription = descriptions.firstOrNull { description ->
+                val matches = compose.onAllNodesWithContentDescription(description)
+                matches.fetchSemanticsNodes().indices.any { index ->
+                    runCatching {
+                        matches[index].assertIsDisplayed().assertHasClickAction()
+                    }.isSuccess
+                }
+            }
+            visibleDescription != null
+        }
+        compose.onNodeWithContentDescription(requireNotNull(visibleDescription))
+            .assertIsDisplayed()
+            .assertHasClickAction()
+    }
+
+    @Test(timeout = 90_000)
     fun drawerNavigatesBetweenChatHistoryAndSettings() {
         waitForText("Chat")
 
@@ -106,65 +142,35 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithText("GitHub personal access token").assertIsDisplayed()
     }
 
-    @Test
+    @Test(timeout = 90_000)
     fun browserAndDocumentStudioAreContextualSurfacesWithBackNavigation() {
-        openChatShortcut("Open browser")
+        openWorkspace("Browser")
         waitForText("HTTPS address")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("DEADSHOT AI")
+        waitForText("Chat")
 
-        openChatShortcut("Open Document Studio")
+        openWorkspace("Document Studio")
         waitForText("Output format")
         waitForText("Import DOCX, XLSX, CSV or TXT")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("DEADSHOT AI")
+        waitForText("Chat")
     }
 
-    @Test
-    fun personalAgentCenterOpensAndReturnsToChat() {
-        openChatShortcut("Personal Agent Center")
-        waitForText("PERSONAL AGENT CENTER")
-        compose.onNodeWithContentDescription("Return to Chat")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
-        waitForText("Open browser")
-    }
-
-    @Test
-    fun personalAgentWorkspaceOpensIsolatedPrivateConversation() {
-        openChatShortcut("Personal Agent Center")
-        waitForTag("personal-agent-workspace-list")
-        compose.onNodeWithTag("personal-agent-workspace-list")
-            .performScrollToNode(hasText("OPEN PRIVATE CONVERSATION"))
-        compose.onNodeWithText("OPEN PRIVATE CONVERSATION")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
-        waitForText("BACK TO AGENTS")
-        waitForText("Private encrypted conversation loaded.")
-        compose.onNodeWithContentDescription("Return to Chat")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
-        waitForText("Open browser")
-    }
-
-    @Test
+    @Test(timeout = 90_000)
     fun creatorStudioOpensSavedTimelineBrowserAndReturnsToChat() {
-        openChatShortcut("Creator Studio")
+        openWorkspace("Creator Studio")
         waitForText("CREATOR STUDIO")
         compose.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
         settleMotionTransitions()
-        waitForText("Open browser")
+        waitForText("Chat")
     }
 
     @Test
@@ -224,14 +230,46 @@ class NavigationAccessibilitySmokeTest {
         return output.toByteArray()
     }
 
-    @Test
-    fun homeOrbAndNavigationControlExposeAccessibleNames() {
-        waitForContentDescription("DEADSHOT প্রস্তুত")
+
+    @Test(timeout = 90_000)
+    fun chatIsCleanAndBoardroomAndAgentsHaveNoVisualNavigationRoute() {
+        waitForText("Chat")
+        compose.onNodeWithText("SYSTEM DASHBOARD", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("AGENT BOARD ROOM", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("PERSONAL AGENT CENTER", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("SCREEN INTELLIGENCE", substring = false).assertDoesNotExist()
+
+        openWorkspace("System Dashboard")
+        waitForText("SYSTEM DASHBOARD")
+        compose.onNodeWithText("SCREEN INTELLIGENCE", substring = false).assertIsDisplayed()
+        waitForText("DEVICE DIAGNOSTICS")
+        compose.onNodeWithTag("system-dashboard-scroll")
+            .performScrollToNode(hasText("Available RAM"))
+        waitForText("Available RAM")
+        compose.onNodeWithTag("system-dashboard-scroll")
+            .performScrollToNode(hasText("Available internal storage"))
+        waitForText("Available internal storage")
+        compose.onNodeWithText("Details", substring = false)
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
+        compose.onNodeWithText("PHASE 0–9 ACCEPTANCE", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Return to Chat")
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
+        waitForText("Chat")
+    }
+
+    @Test(timeout = 45_000)
+    fun navigationAndVoiceControlsExposeAccessibleNames() {
+        // This integration test also runs when earlier tests have populated Chat.
+        waitForText("Chat")
         compose.onNodeWithContentDescription("Open navigation")
             .assertIsDisplayed()
             .assertHasClickAction()
-        waitForContentDescription("Turn voice mode on")
-        compose.onNodeWithContentDescription("Turn voice mode on").assertHasClickAction()
+        // The toggle's accessible name reflects the persisted owner preference.
+        waitForAccessibleControl("Turn voice mode on", "Turn voice mode off")
         waitForContentDescription("Send message")
     }
 }

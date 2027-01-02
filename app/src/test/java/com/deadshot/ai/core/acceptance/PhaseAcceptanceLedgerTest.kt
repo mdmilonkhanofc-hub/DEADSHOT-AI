@@ -7,58 +7,123 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PhaseAcceptanceLedgerTest {
+    private val validProof = PhaseCheckEvidence(
+        evidenceUri = "https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI/actions/runs/123456",
+        commitSha = "a".repeat(40),
+        reviewer = "independent-reviewer",
+        verifiedAtEpochMillis = 1L
+    )
+
     @Test
-    fun initialLedgerDoesNotMarkAnyPhaseComplete() {
+    fun initialLedgerContainsZeroThroughNineAndAcceptsNothing() {
         val evidence = PhaseAcceptanceLedger.initialEvidence()
 
+        assertEquals((0..9).toList(), evidence.map { it.phaseNumber })
         assertEquals(10, evidence.size)
         assertEquals(0, PhaseAcceptanceLedger.acceptedCount(evidence))
         assertTrue(evidence.none { it.isComplete })
     }
 
     @Test
-    fun missingMotionVerificationPreventsCompletion() {
-        assertFalse(completeEvidence(2).copy(motionVerified = false).isComplete)
-    }
+    fun everyPhaseRequiresItsOwnCompleteEvidenceSet() {
+        for (phase in 0..9) {
+            val incomplete = PhaseAcceptanceEvidence(
+                phaseNumber = phase,
+                checks = PhaseAcceptanceLedger.requiredChecks(phase).toList().dropLast(1)
+                    .associateWith { validProof }
+            )
+            assertFalse("Phase $phase must remain open when one check is missing.", incomplete.isComplete)
 
-    @Test
-    fun phasesOneThroughNineRequireEveryExecutionGate() {
-        for (phase in 1..9) {
-            assertTrue(completeEvidence(phase).isComplete)
-            assertFalse(completeEvidence(phase).copy(behaviorVerified = false).isComplete)
-            assertFalse(completeEvidence(phase).copy(deviceAcceptancePassed = false).isComplete)
+            val complete = completeEvidence(phase)
+            assertTrue("Phase $phase should complete with all valid check evidence.", complete.isComplete)
         }
     }
 
     @Test
-    fun phaseTenAlsoRequiresSecurityAndReleaseRollbackEvidence() {
-        val core = completeEvidence(10)
-        assertFalse(core.isComplete)
-        assertFalse(core.copy(securityReviewed = true).isComplete)
-        assertTrue(core.copy(securityReviewed = true, releaseAndRollbackVerified = true).isComplete)
-    }
-
-    @Test
-    fun ledgerRejectsMissingOrDuplicatePhaseRecords() {
+    fun evidenceRequiresExactCommitReviewerAndTimestamp() {
         assertThrows(IllegalArgumentException::class.java) {
-            PhaseAcceptanceLedger.acceptedCount(PhaseAcceptanceLedger.initialEvidence().dropLast(1))
+            PhaseAcceptanceLedger.recordCheck(
+                PhaseAcceptanceEvidence(0),
+                PhaseAcceptanceCheck.REPOSITORY_ACCESS_VERIFIED,
+                validProof.copy(commitSha = "short")
+            )
         }
         assertThrows(IllegalArgumentException::class.java) {
-            PhaseAcceptanceLedger.acceptedCount(
-                PhaseAcceptanceLedger.initialEvidence().dropLast(1) + PhaseAcceptanceEvidence(1)
+            PhaseAcceptanceLedger.recordCheck(
+                PhaseAcceptanceEvidence(0),
+                PhaseAcceptanceCheck.REPOSITORY_ACCESS_VERIFIED,
+                validProof.copy(reviewer = " ")
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PhaseAcceptanceLedger.recordCheck(
+                PhaseAcceptanceEvidence(0),
+                PhaseAcceptanceCheck.REPOSITORY_ACCESS_VERIFIED,
+                validProof.copy(verifiedAtEpochMillis = 0L)
             )
         }
     }
 
-    private fun completeEvidence(phase: Int) = PhaseAcceptanceEvidence(
-        phaseNumber = phase,
-        featureImplemented = true,
-        integrationVerified = true,
-        motionVerified = true,
-        behaviorVerified = true,
-        automatedTestsPassed = true,
-        deviceAcceptancePassed = true,
-        securityReviewed = false,
-        releaseAndRollbackVerified = false
-    )
+    @Test
+    fun phaseRejectsEvidenceFromAnotherPhase() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PhaseAcceptanceEvidence(
+                phaseNumber = 0,
+                checks = mapOf(PhaseAcceptanceCheck.PRODUCT_SHELL_IMPLEMENTED to validProof)
+            )
+        }
+    }
+
+    @Test
+    fun phaseNineRequiresReleaseAndRollbackEvidence() {
+        val complete = completeEvidence(9)
+        assertTrue(complete.isComplete)
+        val missingRollback = complete.copy(
+            checks = complete.checks - PhaseAcceptanceCheck.ROLLBACK_AND_RECOVERY_VERIFIED
+        )
+        assertFalse(missingRollback.isComplete)
+        assertTrue(
+            PhaseAcceptanceLedger.requiredChecks(9).containsAll(
+                setOf(
+                    PhaseAcceptanceCheck.EXACT_HEAD_CI_ALL_PASSED,
+                    PhaseAcceptanceCheck.SIGNED_INSTALLABLE_APK_VERIFIED,
+                    PhaseAcceptanceCheck.APK_SHA256_AND_PROVENANCE_VERIFIED,
+                    PhaseAcceptanceCheck.SBOM_AND_THIRD_PARTY_LICENCES_REVIEWED,
+                    PhaseAcceptanceCheck.INSTALL_UPGRADE_AND_DATA_MIGRATION_VERIFIED,
+                    PhaseAcceptanceCheck.ROLLBACK_AND_RECOVERY_VERIFIED,
+                    PhaseAcceptanceCheck.FINAL_INFINIX_X6812_ACCEPTANCE_PASSED
+                )
+            )
+        )
+    }
+
+    @Test
+    fun ledgerRejectsMissingDuplicateOrUnknownPhaseRecords() {
+        val initial = PhaseAcceptanceLedger.initialEvidence()
+        assertThrows(IllegalArgumentException::class.java) {
+            PhaseAcceptanceLedger.acceptedCount(initial.dropLast(1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PhaseAcceptanceLedger.acceptedCount(initial.dropLast(1) + PhaseAcceptanceEvidence(0))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PhaseAcceptanceEvidence(10)
+        }
+    }
+
+    @Test
+    fun acceptedCountCountsOnlyPhasesWithAllRequiredEvidence() {
+        val evidence = PhaseAcceptanceLedger.initialEvidence().toMutableList()
+        evidence[0] = completeEvidence(0)
+        evidence[9] = completeEvidence(9)
+
+        assertEquals(2, PhaseAcceptanceLedger.acceptedCount(evidence))
+    }
+
+    private fun completeEvidence(phase: Int): PhaseAcceptanceEvidence =
+        PhaseAcceptanceEvidence(
+            phaseNumber = phase,
+            checks = PhaseAcceptanceLedger.requiredChecks(phase)
+                .associateWith { validProof }
+        )
 }

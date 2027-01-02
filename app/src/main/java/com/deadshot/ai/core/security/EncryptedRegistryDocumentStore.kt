@@ -43,7 +43,7 @@ class EncryptedRegistryDocumentStore(
     @Synchronized
     fun read(): JSONArray {
         val baseFile = atomicFile.baseFile
-        if (!baseFile.exists()) return JSONArray()
+        if (!hasStoredDocument()) return JSONArray()
         return try {
             val envelope = JSONObject(String(atomicFile.readFully(), StandardCharsets.UTF_8))
             require(envelope.getInt("version") == FORMAT_VERSION) {
@@ -55,7 +55,7 @@ class EncryptedRegistryDocumentStore(
                 "Encrypted registry envelope has invalid lengths."
             }
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.init(Cipher.DECRYPT_MODE, getKey(createIfMissing = false), GCMParameterSpec(GCM_TAG_BITS, iv))
             val cleartext = cipher.doFinal(ciphertext)
             JSONArray(String(cleartext, StandardCharsets.UTF_8))
         } catch (failure: Exception) {
@@ -68,9 +68,12 @@ class EncryptedRegistryDocumentStore(
 
     @Synchronized
     fun write(document: JSONArray) {
-        val iv = ByteArray(GCM_IV_BYTES).also(java.security.SecureRandom()::nextBytes)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        // Android Keystore requires randomized encryption to generate the GCM IV itself.
+        // Supplying an IV here is rejected by Keystore and risks IV reuse if mishandled.
+        cipher.init(Cipher.ENCRYPT_MODE, getKey(createIfMissing = !hasStoredDocument()))
+        val iv = requireNotNull(cipher.iv) { "Android Keystore did not generate a GCM IV." }
+        require(iv.size == GCM_IV_BYTES) { "Android Keystore generated an invalid GCM IV." }
         val ciphertext = cipher.doFinal(document.toString().toByteArray(StandardCharsets.UTF_8))
         val envelope = JSONObject()
             .put("version", FORMAT_VERSION)
@@ -87,9 +90,17 @@ class EncryptedRegistryDocumentStore(
         }
     }
 
-    private fun getOrCreateKey(): SecretKey {
+    private fun hasStoredDocument(): Boolean {
+        val base = atomicFile.baseFile
+        return base.exists() || File(base.absolutePath + ".bak").exists()
+    }
+
+    private fun getKey(createIfMissing: Boolean): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         (keyStore.getKey(keyAlias, null) as? SecretKey)?.let { return it }
+        check(createIfMissing || !hasStoredDocument()) {
+            "The Android Keystore key for an existing dynamic registry is missing. Refusing to replace it."
+        }
 
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(

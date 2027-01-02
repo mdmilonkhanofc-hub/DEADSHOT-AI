@@ -120,7 +120,6 @@ import com.deadshot.ai.core.skills.PersonalScheduleSkill
 import com.deadshot.ai.core.skills.StructuredDataAnalysisSkill
 import com.deadshot.ai.ui.McpServerSettingsViewModel
 import com.deadshot.ai.core.providers.OpenRouterConfiguration
-import com.deadshot.ai.core.providers.OpenRouterModelProvider
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.LocalLlamaProvider
 import com.deadshot.ai.core.device.LiveScreenShareSession
@@ -212,11 +211,9 @@ class AppContainer(context: Context) {
         }
     )
     val mcpServerManager = McpServerManager(mcpServerRegistry, mcpToolGateway, apiKeyVault)
-    val openRouterConfig = OpenRouterConfiguration(context.applicationContext)
-    val openRouterProvider = OpenRouterModelProvider(
-        apiKey = { apiKeyVault.getForAdapter("openrouter") },
-        configuration = openRouterConfig
-    )
+    // Disable any saved legacy OpenRouter preference, but do not instantiate or expose that provider.
+    private val legacyOpenRouterPreferenceDisabled: Unit =
+        OpenRouterConfiguration(context.applicationContext).setEnabled(false)
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
     val youtubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
     // Single atomic commit boundary for ordinary app-owned generated artifacts.
@@ -242,8 +239,10 @@ class AppContainer(context: Context) {
         apiKey = { apiKeyVault.getForAdapter(UnifiedProviderConfiguration.GROQ_ID) },
         configuration = unifiedProviderConfiguration
     )
+    // Online inference is restricted to the five Gemini slots and one Groq slot.
+    // A legacy OpenRouter key may remain encrypted for migration, but it is not routable.
     val modelRouter = ModelRouter(
-        geminiProviders + listOf(groqProvider, openRouterProvider, localLlamaProvider)
+        geminiProviders + listOf(groqProvider, localLlamaProvider)
     )
     val parallelProviderCoordinator = ParallelProviderCoordinator(
         modelRouter,
@@ -732,8 +731,6 @@ class AppContainer(context: Context) {
         ProviderSettingsViewModel(
             context.applicationContext,
             apiKeyVault,
-            openRouterProvider,
-            openRouterConfig,
             localLlamaRuntime,
             unifiedProviderConfiguration,
             groqProvider,
@@ -750,6 +747,7 @@ class AppContainer(context: Context) {
     val audioSessionFactory = DeadshotAudioSessionFactory(
         installer = audioModelPackInstaller,
         asr = offlineAsrRuntime,
+        releaseLocalModelForAudio = { localLlamaRuntime.unloadModel() },
         onTranscript = { transcription ->
             val conversationHistory = chats.fullConversationHistory()
             chats.add("user", transcription.text, "voice")

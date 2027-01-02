@@ -7,6 +7,7 @@ import com.deadshot.ai.core.media.CreatorVideoMediaProbe
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
+import kotlin.io.path.createTempDirectory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -14,7 +15,7 @@ import org.junit.Test
 
 class CreatorMediaQualitySkillVerificationTest {
     @Test fun mediaQaReopensAndReprobesExactArtifactBeforeIssuingReceipt() = runBlocking {
-        val root = createTempDir(prefix = "deadshot-media-qa-")
+        val root = createTempDirectory(prefix = "deadshot-media-qa-").toFile()
         try {
             val file = File(root, "review.mp4").apply { writeBytes(ByteArray(4_096) { (it % 251).toByte() }) }
             val inspections = AtomicInteger()
@@ -57,7 +58,7 @@ class CreatorMediaQualitySkillVerificationTest {
     }
 
     @Test fun mediaQaRejectsArtifactChangedAfterTheInitialPass() = runBlocking {
-        val root = createTempDir(prefix = "deadshot-media-qa-tamper-")
+        val root = createTempDirectory(prefix = "deadshot-media-qa-tamper-").toFile()
         try {
             val file = File(root, "review.mp4").apply { writeBytes(ByteArray(4_096) { 7 }) }
             val probe = CreatorVideoMediaProbe {

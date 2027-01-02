@@ -37,6 +37,37 @@ class DeviceUiCommandParserTest {
         )
     }
 
+    @Test fun parsesExplicitDialerCommandWithoutPlacingCall() {
+        val action = DeviceUiCommandParser.parse("Deadshot dial number +880 1712-345678")
+        assertEquals(DeviceUiActionType.DIAL_NUMBER, action?.type)
+        assertEquals("+8801712345678", action?.target)
+    }
+
+    @Test fun parsesBengaliDialerCommand() {
+        val action = DeviceUiCommandParser.parse("ডেডশট ডায়ালার খোলো +8801712345678")
+        assertEquals(DeviceUiActionType.DIAL_NUMBER, action?.type)
+        assertEquals("+8801712345678", action?.target)
+    }
+
+    @Test fun parsesSmsComposerCommandAndPreservesMessageCase() {
+        val action = DeviceUiCommandParser.parse(
+            "DEADSHOT compose SMS to +8801712345678 message: Hello Monir, Your OTP is not included."
+        )
+        assertEquals(DeviceUiActionType.COMPOSE_SMS, action?.type)
+        assertEquals("+8801712345678", action?.target)
+        assertEquals("Hello Monir, Your OTP is not included.", action?.value)
+    }
+
+    @Test fun rejectsUnprefixedOrOverlongCommunicationCommands() {
+        assertNull(DeviceUiCommandParser.parse("Dial +8801712345678"))
+        assertNull(DeviceUiCommandParser.parse("Send SMS to +8801712345678: hello"))
+        assertNull(
+            DeviceUiCommandParser.parse(
+                "deadshot compose sms to +8801712345678 message: " + "x".repeat(501)
+            )
+        )
+    }
+
     @Test fun rejectsUnprefixedCommandsAndArbitraryCoordinates() {
         assertNull(DeviceUiCommandParser.parse("Tap Pay now"))
         assertNull(DeviceUiCommandParser.parse("deadshot tap at 400,900"))

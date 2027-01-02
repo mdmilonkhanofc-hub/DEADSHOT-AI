@@ -2,6 +2,8 @@ package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.device.DeviceOwnerCommandExecutor
+import com.deadshot.ai.core.device.DeviceUiCommandParser
+import com.deadshot.ai.core.device.DeviceUiActionType
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -15,6 +17,16 @@ class AndroidDeviceOperatorSkill(
 ) : DeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
+
+    override fun requiresOwnerApproval(task: BrainTask): Boolean {
+        val ownerCommand = OWNER_COMMAND.find(task.instruction)?.groupValues?.get(1)
+            ?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()
+            ?: return false
+        return DeviceUiCommandParser.parse(ownerCommand)?.type in setOf(
+            DeviceUiActionType.DIAL_NUMBER,
+            DeviceUiActionType.COMPOSE_SMS
+        )
+    }
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match Android device operator." }
