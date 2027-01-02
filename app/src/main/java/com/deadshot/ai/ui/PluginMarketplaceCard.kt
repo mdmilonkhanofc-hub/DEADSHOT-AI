@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.deadshot.ai.core.plugins.InstalledPlugin
 import com.deadshot.ai.core.plugins.PluginLifecycleState
 import com.deadshot.ai.core.plugins.PluginMarketplaceItem
+import com.deadshot.ai.core.plugins.PluginTransport
 
 private enum class PluginAction { INSTALL, UPDATE, UNINSTALL }
 private data class PendingPluginAction(
@@ -36,8 +37,8 @@ private data class PendingPluginAction(
 )
 
 /**
- * The first marketplace source is deliberately limited to owner-configured MCP connectors.
- * It shows the real source and exact scopes; it does not invent public marketplace listings.
+ * Marketplace cards render real configured connector and built-in native API catalog entries.
+ * No arbitrary marketplace code is downloaded or executed in-process.
  */
 @Composable
 fun PluginMarketplaceCard(
@@ -202,6 +203,15 @@ private fun PluginMarketplaceItemCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(item.manifest.description, style = MaterialTheme.typography.bodySmall)
+            if (item.manifest.transport == PluginTransport.NATIVE_GITHUB) {
+                Text(
+                    "Account requirement: connect GitHub first in Settings → Integrations → Connectors. " +
+                        "This plugin reuses the encrypted GitHub credential already stored by DEADSHOT AI; " +
+                        "disabling or uninstalling this plugin does not remove that separate account connection.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(
                 "Tools: " + item.manifest.toolIds.sorted().joinToString(", "),
                 style = MaterialTheme.typography.bodySmall
