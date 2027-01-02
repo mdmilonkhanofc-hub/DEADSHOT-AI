@@ -163,8 +163,6 @@ data class ModelImage(val mimeType: String, val bytes: ByteArray) {
 
 enum class ProviderMode { AUTO, LOCAL_ONLY, CLOUD_ONLY }
 
-enum class ProviderPurpose { PRIMARY, INDEPENDENT_REVIEW }
-
 data class BrainHealth(
     val registeredSkills: Int,
     val configuredModelProviders: List<String>,
