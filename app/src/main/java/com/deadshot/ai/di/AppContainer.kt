@@ -68,7 +68,7 @@ import com.deadshot.ai.core.audio.AudioModelPackInstaller
 import com.deadshot.ai.core.audio.VoiceModeCommand
 import com.deadshot.ai.core.audio.VoiceModeStore
 import com.deadshot.ai.core.audio.DeadshotAudioSessionFactory
-import com.deadshot.ai.core.audio.OfflineAsrRuntime
+import com.deadshot.ai.core.audio.TinyAsrRuntime
 import com.deadshot.ai.core.capability.CapabilityRegistry
 import com.deadshot.ai.core.capability.OfflineBehavior
 import com.deadshot.ai.core.capability.RiskLevel
@@ -163,7 +163,7 @@ class AppContainer(context: Context) {
     ).build()
     val connectivityMonitor = ConnectivityMonitor(context.applicationContext)
     val voiceModeStore = VoiceModeStore(context.applicationContext)
-    val offlineAsrRuntime = OfflineAsrRuntime(context.applicationContext)
+    val tinyAsrRuntime = TinyAsrRuntime(context.applicationContext)
     val audioModelPackInstaller = AudioModelPackInstaller(context.applicationContext)
     val narrationEngine = AndroidPlatformNarrationEngine(context.applicationContext)
     private val mutableSpeechOutputState = MutableStateFlow(SpeechOutputState.IDLE)
@@ -730,11 +730,11 @@ class AppContainer(context: Context) {
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
     val ownerAutonomyFactory = factory { OwnerAutonomyViewModel(ownerAutonomyGrantStore) }
     val audioSettingsFactory = factory {
-        AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, offlineAsrRuntime, speechOutput)
+        AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, tinyAsrRuntime, speechOutput)
     }
     val audioSessionFactory = DeadshotAudioSessionFactory(
         installer = audioModelPackInstaller,
-        asr = offlineAsrRuntime,
+        asr = tinyAsrRuntime,
         onTranscript = { transcription ->
             val conversationHistory = chats.fullConversationHistory()
             chats.add("user", transcription.text, "voice")

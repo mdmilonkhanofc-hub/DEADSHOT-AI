@@ -44,7 +44,14 @@ internal object ContentRangeParser {
 }
 
 /** CPU-only multilingual Whisper Tiny ASR using sherpa-onnx. */
-class OfflineAsrRuntime(context: Context) {
+class OfflineAsrRuntime(context: Context) : SpeechRecognitionRuntime {
+    override val engineName: String = "Whisper Tiny (rollback)"
+    override val selectedLanguage: String = "auto"
+    override suspend fun installRequiredModels() = downloadModel()
+    override suspend fun setLanguage(language: String) {
+        require(language in setOf("auto", "bn", "en"))
+        // This rollback recognizer currently performs built-in language detection.
+    }
     private val appContext = context.applicationContext
     private val modelDirectory = File(appContext.filesDir, "asr/whisper-tiny").apply {
         if (!exists() && !mkdirs()) throw IOException("Could not create private ASR model storage.")
@@ -239,7 +246,7 @@ class OfflineAsrRuntime(context: Context) {
      * Re-hashes every Whisper file before Security advertises the pack as ready.
      * This runs off the main thread and serializes with model download/inference.
      */
-    suspend fun verifyInstalled(): Boolean = modelAccessMutex.withLock {
+    override suspend fun verifyInstalled(): Boolean = modelAccessMutex.withLock {
         withContext(Dispatchers.IO) {
             if (!isInstalled) return@withContext false
             verifiedForProcess = false
@@ -372,7 +379,7 @@ class OfflineAsrRuntime(context: Context) {
      * Transcribes an utterance already captured by DeadshotAudioCaptureService.
      * This path does not open a second AudioRecord, so Always-Ready mode keeps one mic owner.
      */
-    suspend fun transcribeSamples(samples: FloatArray): OfflineTranscription =
+    override suspend fun transcribeSamples(samples: FloatArray): OfflineTranscription =
         modelAccessMutex.withLock { withContext(Dispatchers.IO) {
             require(isInstalled) { "Download the offline Whisper Tiny speech model first." }
             require(samples.size in (SAMPLE_RATE / 2)..(SAMPLE_RATE * MAX_RECORD_SECONDS)) {

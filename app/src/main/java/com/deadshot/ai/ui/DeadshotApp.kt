@@ -81,7 +81,7 @@ import com.deadshot.ai.core.audio.AudioUiMode
 import com.deadshot.ai.core.audio.AudioUiStateStore
 import com.deadshot.ai.core.audio.AudioModelPackInstaller
 import com.deadshot.ai.core.audio.AudioMonitoringPreferences
-import com.deadshot.ai.core.audio.OfflineAsrRuntime
+import com.deadshot.ai.core.audio.SpeechRecognitionRuntime
 import com.deadshot.ai.core.audio.VoiceModeCommand
 import com.deadshot.ai.core.audio.VoiceModeStore
 import com.deadshot.ai.core.audio.CharacterVoicePolicy
@@ -2734,8 +2734,8 @@ private fun SystemDashboardCard(
                         )
                         DashboardPhaseRow(
                             "03 · Bengali voice and perception",
-                            "Whisper ASR: ${if (audio.asrInstalled) "installed" else "missing"} · Wake-word: ${if (audio.wakeWordInstalled) "installed" else "missing"} · Silero VAD: ${if (audio.sileroInstalled) "installed" else "not installed"} · bn-BD offline voices: ${audio.banglaOfflineVoices.size}/${CharacterVoicePolicy.requiredVoiceSlots().size} unique character slots · microphone: ${if (listening) "active" else "stopped"}",
-                            if (audio.asrInstalled && audio.wakeWordInstalled && audio.sileroInstalled && audio.banglaOfflineVoices.size >= CharacterVoicePolicy.requiredVoiceSlots().size) "Voice prerequisites ready" else "Voice setup incomplete",
+                            "TinyASR: ${if (audio.asrInstalled) "installed" else "missing"} · Wake-word: ${if (audio.wakeWordInstalled) "installed" else "missing"} · Silero VAD: ${if (audio.sileroInstalled) "installed" else "not installed"} · bn-BD offline voices: ${audio.banglaOfflineVoices.size}/${CharacterVoicePolicy.requiredVoiceSlots().size} unique character slots · microphone: ${if (listening) "active" else "stopped"}",
+                            if (audio.asrInstalled && audio.sileroInstalled) "Voice recognition ready" else "Voice setup incomplete",
                             DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
@@ -2903,7 +2903,7 @@ private fun ChatScreen(
         if (result[Manifest.permission.RECORD_AUDIO] == true) {
             // Permission may return after the owner has already turned Voice Mode off.
             if (vm.voiceModeEnabled.value) {
-                if (audioRuntime.asrInstalled && audioRuntime.wakeWordInstalled) {
+                if (audioRuntime.asrInstalled) {
                     audioVm.startListening(context)
                 } else if (!audioRuntime.installing && !autoModelsInstallAttempted) {
                     autoModelsInstallAttempted = true
@@ -2942,10 +2942,10 @@ private fun ChatScreen(
             return@LaunchedEffect
         }
         autoStartPermissionRequested = true
-        if (!audioRuntime.asrInstalled || !audioRuntime.wakeWordInstalled) {
+        if (!audioRuntime.asrInstalled) {
             if (!audioRuntime.installing && !autoModelsInstallAttempted) {
                 autoModelsInstallAttempted = true
-                audioVm.setMessage("Voice Mode-এর জন্য hash-verified Whisper ও Wake Word model স্বয়ংক্রিয়ভাবে install হচ্ছে…")
+                audioVm.setMessage("Voice Mode-এর জন্য TinyASR Bengali ও English packs install হচ্ছে…")
                 audioVm.installRequiredModels()
             }
             return@LaunchedEffect
@@ -4913,11 +4913,11 @@ private fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        "বাংলা/English voice command-এর জন্য Whisper Tiny ASR, English “Deadshot” wake-word model এবং optional Silero VAD ফোনে install হবে। Model download শুধু এই button চাপলে হবে; install-এর আগে কোনো microphone capture চালু হবে না।",
+                        "TinyASR-এর Bengali ও English speech pack এবং integrated Silero VAD ফোনে install হবে। Wake Word model optional; এটি ছাড়া Start Listening চাপলে direct command listening চালু হবে।",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        "Whisper ASR: " + if (audioState.asrInstalled) "verified and installed" else "not installed",
+                        "TinyASR: " + if (audioState.asrInstalled) "verified and installed" else "not installed",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (audioState.asrInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -4927,7 +4927,7 @@ private fun SettingsScreen(
                         color = if (audioState.wakeWordInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "Silero VAD: " + if (audioState.sileroInstalled) "verified and installed" else "optional / not installed",
+                        "TinyASR integrated Silero VAD: " + if (audioState.sileroInstalled) "verified and installed" else "not installed",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (audioState.sileroInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -4944,6 +4944,18 @@ private fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (audioState.banglaOfflineVoices.size >= CharacterVoicePolicy.requiredVoiceSlots().size) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(
+                            enabled = !audioState.installing && audioState.selectedLanguage != "bn",
+                            onClick = { audioVm.setLanguage("bn") }
+                        ) { Text("বাংলা") }
+                        OutlinedButton(
+                            enabled = !audioState.installing && audioState.selectedLanguage != "en",
+                            onClick = { audioVm.setLanguage("en") }
+                        ) { Text("English") }
+                        Text("Active: " + if (audioState.selectedLanguage == "bn") "বাংলা" else "English",
+                            style = MaterialTheme.typography.labelSmall)
+                    }
                     Button(
                         onClick = { audioVm.installRequiredModels() },
                         enabled = !audioState.installing
@@ -4954,9 +4966,13 @@ private fun SettingsScreen(
                         }
                         Text(if (audioState.installing) "Installing and verifying…" else "Install voice models")
                     }
+                    OutlinedButton(
+                        onClick = { audioVm.installWakeWordModel() },
+                        enabled = !audioState.installing && !audioState.wakeWordInstalled
+                    ) { Text(if (audioState.wakeWordInstalled) "Wake Word installed" else "Install optional Wake Word") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            enabled = !listening && audioState.asrInstalled && audioState.wakeWordInstalled && !audioState.installing,
+                            enabled = !listening && audioState.asrInstalled && !audioState.installing,
                             onClick = {
                                 if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                                     audioVm.startListening(context)
@@ -5581,6 +5597,7 @@ data class AudioRuntimeUiState(
     val asrInstalled: Boolean = false,
     val wakeWordInstalled: Boolean = false,
     val sileroInstalled: Boolean = false,
+    val selectedLanguage: String = "bn",
     val environmentInstalled: Boolean = false,
     val environmentMonitoringEnabled: Boolean = false,
     val banglaOfflineVoices: List<String> = emptyList(),
@@ -5592,7 +5609,7 @@ data class AudioRuntimeUiState(
 class AudioRuntimeViewModel(
     private val context: Context,
     private val installer: AudioModelPackInstaller,
-    private val asr: OfflineAsrRuntime,
+    private val asr: SpeechRecognitionRuntime,
     private val speechOutput: com.deadshot.ai.core.audio.AndroidSpeechOutput
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
@@ -5609,13 +5626,15 @@ class AudioRuntimeViewModel(
         viewModelScope.launch {
             val asrReady = runCatchingCancellable { asr.verifyInstalled() }.getOrDefault(false)
             val wakeReady = runCatchingCancellable { installer.installedWakeWordModelOrNull() != null }.getOrDefault(false)
-            val sileroReady = runCatchingCancellable { installer.installedSileroVadModelOrNull() != null }.getOrDefault(false)
+            // The Silero VAD helper is packaged with the verified TinyASR model set.
+            val sileroReady = asrReady
             val environmentReady = runCatchingCancellable { installer.installedEnvironmentalSoundModelOrNull() != null }.getOrDefault(false)
             val offlineVoices = runCatchingCancellable { speechOutput.availableOfflineVoices("bn-BD").map { it.name } }.getOrDefault(emptyList())
             mutableState.value = mutableState.value.copy(
                 asrInstalled = asrReady,
                 wakeWordInstalled = wakeReady,
                 sileroInstalled = sileroReady,
+                selectedLanguage = asr.selectedLanguage,
                 environmentInstalled = environmentReady,
                 environmentMonitoringEnabled = AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context),
                 banglaOfflineVoices = offlineVoices
@@ -5629,23 +5648,21 @@ class AudioRuntimeViewModel(
             mutableState.value = mutableState.value.copy(installing = true, message = "ফোনে hash-verified voice models install করা হচ্ছে…")
             try {
                 if (!asr.verifyInstalled()) {
-                    asr.downloadModel()
-                    check(asr.verifyInstalled()) { "Whisper ASR model verification failed." }
+                    asr.installRequiredModels()
+                    check(asr.verifyInstalled()) { "TinyASR model verification failed." }
                 }
-                if (installer.installedWakeWordModelOrNull() == null) {
-                    installer.installWakeWordPack()
-                }
-                val sileroReady = installer.installedSileroVadModelOrNull() != null ||
-                    runCatchingCancellable { installer.installSileroVadPack() }.isSuccess
+                val wakeReady = installer.installedWakeWordModelOrNull() != null
+                val sileroReady = asr.verifyInstalled()
                 mutableState.value = mutableState.value.copy(
                     asrInstalled = asr.verifyInstalled(),
-                    wakeWordInstalled = installer.installedWakeWordModelOrNull() != null,
+                    wakeWordInstalled = wakeReady,
                     sileroInstalled = sileroReady,
+                    selectedLanguage = asr.selectedLanguage,
                     installing = false,
                     message = if (sileroReady) {
-                        "Whisper, wake-word এবং Silero model files install ও integrity-check হয়েছে।"
+                        "TinyASR Bengali/English packs ও integrated Silero VAD install এবং verify হয়েছে। Wake Word optional."
                     } else {
-                        "Whisper ও wake-word model verified; Silero VAD install হয়নি। Bounded energy-gate fallback থাকবে।"
+                        "TinyASR model setup incomplete; check the installation diagnostics."
                     }
                 )
             } catch (cancelled: CancellationException) {
@@ -5660,6 +5677,46 @@ class AudioRuntimeViewModel(
                     message = "Voice model setup সম্পূর্ণ হয়নি: " + (failure.message ?: failure.javaClass.simpleName)
                 )
             }
+        }
+    }
+
+    fun installWakeWordModel() {
+        if (mutableState.value.installing || mutableState.value.wakeWordInstalled) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(installing = true, message = "Optional Wake Word model install হচ্ছে…")
+            try {
+                installer.installWakeWordPack()
+                mutableState.value = mutableState.value.copy(
+                    installing = false,
+                    wakeWordInstalled = installer.installedWakeWordModelOrNull() != null,
+                    message = "Wake Word model verified. Wake phrase activation is now available."
+                )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(installing = false, message = "Wake Word installation cancelled.")
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    installing = false,
+                    message = "Wake Word model install হয়নি: " + (failure.message ?: failure.javaClass.simpleName)
+                )
+            }
+        }
+    }
+
+    fun setLanguage(language: String) {
+        viewModelScope.launch {
+            runCatchingCancellable { asr.setLanguage(language) }
+                .onSuccess {
+                    mutableState.value = mutableState.value.copy(
+                        selectedLanguage = asr.selectedLanguage,
+                        message = "Voice recognition language updated."
+                    )
+                }
+                .onFailure { failure ->
+                    mutableState.value = mutableState.value.copy(
+                        message = failure.message ?: "Voice language could not be changed."
+                    )
+                }
         }
     }
 
@@ -5708,12 +5765,16 @@ class AudioRuntimeViewModel(
 
     fun startListening(context: Context) {
         val current = mutableState.value
-        if (!current.asrInstalled || !current.wakeWordInstalled) {
-            setMessage("আগে verified Whisper ও wake-word model install করতে হবে।")
+        if (!current.asrInstalled) {
+            setMessage("আগে TinyASR Bengali ও English model pack install করতে হবে।")
             return
         }
-        AudioCaptureController.start(context)
-        setMessage("Foreground microphone service start request পাঠানো হয়েছে। Permission/service state যাচাই হচ্ছে।")
+        val started = AudioCaptureController.start(context)
+        setMessage(
+            if (started && current.wakeWordInstalled) "Wake Word listening শুরু হয়েছে।"
+            else if (started) "Direct microphone listening শুরু হয়েছে। Wake Word pack optional."
+            else "Microphone service start করা যায়নি। Diagnostic status দেখুন।"
+        )
     }
 
     fun stopListening(context: Context) {

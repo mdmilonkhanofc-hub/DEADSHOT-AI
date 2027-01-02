@@ -99,7 +99,7 @@ object AudioUiStateStore {
     fun listening() = synchronized(eventLock) {
         mutable.value = mutable.value.copy(
             mode = AudioUiMode.LISTENING,
-            status = "Wake phrase detected. Listening for your command.",
+            status = "Microphone is listening for your command.",
         )
     }
 

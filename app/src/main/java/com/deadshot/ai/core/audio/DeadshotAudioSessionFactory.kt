@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.Closeable
+import java.util.concurrent.atomic.AtomicBoolean
 
 fun interface AudioIntelligenceSessionFactory {
     suspend fun create(context: Context, scope: CoroutineScope): Closeable?
@@ -14,20 +15,16 @@ object AudioIntelligenceServiceBridge {
     @Volatile var factory: AudioIntelligenceSessionFactory? = null
 }
 
-/**
- * Creates an offline voice pipeline only from verified, already-installed model packs.
- * It never downloads weights during microphone start and never uploads microphone audio.
- */
+/** Explicit Start Listening works without Wake Word; wake-word activation remains optional. */
 class DeadshotAudioSessionFactory(
     private val installer: AudioModelPackInstaller,
-    private val asr: OfflineAsrRuntime,
+    private val asr: SpeechRecognitionRuntime,
     private val onTranscript: suspend (OfflineTranscription) -> String,
     private val onEnvironmentEvents: (List<DetectedSoundEvent>) -> Unit = {}
 ) : AudioIntelligenceSessionFactory {
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
         if (!asr.verifyInstalled()) return null
-        val wake = installer.installedWakeWordModelOrNull() ?: return null
-        val silero = installer.installedSileroVadModelOrNull()
+        val wake = installer.installedWakeWordModelOrNull()
         val environment = if (AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) {
             installer.installedEnvironmentalSoundModelOrNull()?.let { model ->
                 SherpaEnvironmentalSoundProcessor(
@@ -39,79 +36,93 @@ class DeadshotAudioSessionFactory(
         } else null
 
         lateinit var coordinator: AudioIntelligenceCoordinator
-        val onCommandComplete = { coordinator.finishCommand() }
-        val transcriptHandler: suspend (OfflineTranscription) -> Unit = { transcription ->
-            val id = AudioUiStateStore.transcript(transcription.text)
-            scope.launch {
-                try {
-                    val response = onTranscript(transcription)
-                    AudioUiStateStore.response(id, response)
-                } catch (cancelled: CancellationException) {
-                    AudioUiStateStore.thinkingFinished("Voice request cancelled.")
-                    throw cancelled
-                } catch (failure: Exception) {
-                    AudioUiStateStore.error(
-                        "Voice request failed: " + (failure.message ?: failure.javaClass.simpleName)
-                    )
+        val commandProcessor = SharedStreamCommandTranscriber(
+            asr = asr,
+            scope = scope,
+            onTranscript = { transcription ->
+                val id = AudioUiStateStore.transcript(transcription.text)
+                scope.launch {
+                    try {
+                        val response = onTranscript(transcription)
+                        AudioUiStateStore.response(id, response)
+                    } catch (cancelled: CancellationException) {
+                        AudioUiStateStore.thinkingFinished("Voice request cancelled.")
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        AudioUiStateStore.error("Voice request failed: ${failure.message ?: failure.javaClass.simpleName}")
+                    } catch (failure: LinkageError) {
+                        AudioUiStateStore.error("Voice runtime failed: ${failure.message ?: failure.javaClass.simpleName}")
+                    }
                 }
+            },
+            onError = { failure ->
+                AudioUiStateStore.error("Voice capture or transcription failed: ${failure.message ?: failure.javaClass.simpleName}")
+            },
+            onCommandComplete = { if (wake != null) coordinator.finishCommand() }
+        )
+
+        return if (wake != null) {
+            val wakeProcessor = SherpaWakeWordProcessor(
+                modelConfig = wake.config,
+                keywordsFile = wake.keywordsFile.absolutePath,
+                onWakeWord = { coordinator.onWakeWordDetected(it) }
+            )
+            coordinator = AudioIntelligenceCoordinator(
+                wakeWordProcessor = wakeProcessor,
+                commandVadProcessor = commandProcessor,
+                environmentProcessor = environment,
+                onWakeWord = { AudioUiStateStore.listening() }
+            )
+            coordinator.attach()
+            coordinator.setEnvironmentMonitoring(environment != null)
+            AudioUiStateStore.armed()
+            coordinator
+        } else {
+            DirectCommandListeningSession(commandProcessor, environment).also {
+                it.attach()
+                AudioUiStateStore.listening()
             }
         }
-        val onError: (Throwable) -> Unit = { failure ->
-            AudioUiStateStore.error(
-                "Voice capture or transcription failed: " + (failure.message ?: failure.javaClass.simpleName)
-            )
-        }
-        val commandProcessor: AudioFrameProcessor = if (silero != null) {
-            SileroVadCommandTranscriber(
-                modelPath = silero.modelFile.absolutePath,
-                asr = asr,
-                scope = scope,
-                onTranscript = transcriptHandler,
-                onError = onError,
-                onCommandComplete = onCommandComplete
-            )
-        } else {
-            SharedStreamCommandTranscriber(
-                asr = asr,
-                scope = scope,
-                onTranscript = transcriptHandler,
-                onError = onError,
-                onCommandComplete = onCommandComplete
-            )
-        }
-        val wakeProcessor = SherpaWakeWordProcessor(
-            modelConfig = wake.config,
-            keywordsFile = wake.keywordsFile.absolutePath,
-            onWakeWord = { coordinator.onWakeWordDetected(it) }
-        )
-        coordinator = AudioIntelligenceCoordinator(
-            wakeWordProcessor = wakeProcessor,
-            commandVadProcessor = commandProcessor,
-            environmentProcessor = environment,
-            onWakeWord = { AudioUiStateStore.listening() }
-        )
-        coordinator.attach()
-        coordinator.setEnvironmentMonitoring(environment != null)
-        AudioUiStateStore.armed()
-        return coordinator
     }
 }
 
-/** Shared microphone stream segmentation; bounded PCM, 300 ms pre-roll and 15 s maximum. */
+private class DirectCommandListeningSession(
+    private val commandProcessor: AudioFrameProcessor,
+    private val environmentProcessor: AudioFrameProcessor?
+) : AudioFrameProcessor, Closeable {
+    private val closed = AtomicBoolean(false)
+    fun attach() {
+        check(!closed.get()) { "Direct listening session is closed." }
+        AudioFrameBus.register(this)
+    }
+    override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
+        if (closed.get()) return
+        commandProcessor.onAudioFrame(samples, sampleRate)
+        environmentProcessor?.onAudioFrame(samples, sampleRate)
+    }
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        AudioFrameBus.unregister(this)
+        (commandProcessor as? Closeable)?.close()
+        (environmentProcessor as? Closeable)?.close()
+    }
+}
+
+/** Bounded 16 kHz mono utterance segmentation; TinyASR supplies the integrated neural VAD. */
 class SharedStreamCommandTranscriber(
-    private val asr: OfflineAsrRuntime,
+    private val asr: SpeechRecognitionRuntime,
     private val scope: CoroutineScope,
     private val onTranscript: suspend (OfflineTranscription) -> Unit,
     private val onError: (Throwable) -> Unit,
     private val onCommandComplete: () -> Unit
 ) : AudioFrameProcessor, Closeable {
-    private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val processing = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val closed = AtomicBoolean(false)
+    private val processing = AtomicBoolean(false)
     private val lock = Any()
     private val preRoll = ArrayDeque<FloatArray>()
     private val utterance = ArrayList<FloatArray>()
     private var speechStarted = false
-    private var elapsedSinceWake = 0
+    private var elapsedSinceStart = 0
     private var trailingSilence = 0
     private var utteranceSamples = 0
 
@@ -124,7 +135,7 @@ class SharedStreamCommandTranscriber(
             val frame = samples.copyOf()
             val voice = rms(frame) >= SPEECH_RMS_THRESHOLD
             if (!speechStarted) {
-                elapsedSinceWake += frame.size
+                elapsedSinceStart += frame.size
                 preRoll.addLast(frame)
                 while (preRoll.size > PRE_ROLL_FRAMES) preRoll.removeFirst()
                 if (voice) {
@@ -134,7 +145,7 @@ class SharedStreamCommandTranscriber(
                         utterance.add(item)
                         utteranceSamples += item.size
                     }
-                } else if (elapsedSinceWake >= SAMPLE_RATE * INITIAL_SPEECH_TIMEOUT_SECONDS) {
+                } else if (elapsedSinceStart >= SAMPLE_RATE * INITIAL_SPEECH_TIMEOUT_SECONDS) {
                     resetLocked()
                     timedOut = true
                 }
@@ -161,9 +172,11 @@ class SharedStreamCommandTranscriber(
                 val result = asr.transcribeSamples(audio)
                 if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
             } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
+                throw cancelled
+            } catch (failure: Exception) {
                 if (!closed.get()) onError(failure)
+            } catch (failure: LinkageError) {
+                if (!closed.get()) onError(IllegalStateException("Native ASR library could not load.", failure))
             } finally {
                 synchronized(lock) { resetLocked() }
                 processing.set(false)
@@ -171,7 +184,6 @@ class SharedStreamCommandTranscriber(
             }
         }
     }
-
     private fun flattenLocked(): FloatArray {
         val result = FloatArray(utteranceSamples)
         var offset = 0
@@ -184,26 +196,22 @@ class SharedStreamCommandTranscriber(
         }
         return if (offset == result.size) result else result.copyOf(offset)
     }
-
     private fun resetLocked() {
         preRoll.clear()
         utterance.clear()
         speechStarted = false
-        elapsedSinceWake = 0
+        elapsedSinceStart = 0
         trailingSilence = 0
         utteranceSamples = 0
     }
-
     private fun rms(samples: FloatArray): Float {
         var energy = 0.0
         samples.forEach { energy += it.toDouble() * it.toDouble() }
         return kotlin.math.sqrt(energy / samples.size).toFloat()
     }
-
     override fun close() {
         if (closed.compareAndSet(false, true)) synchronized(lock) { resetLocked() }
     }
-
     companion object {
         private const val SAMPLE_RATE = 16_000
         private const val PRE_ROLL_FRAMES = 3
@@ -211,89 +219,5 @@ class SharedStreamCommandTranscriber(
         private const val SILENCE_TAIL_SECONDS = 1.2
         private const val MAX_COMMAND_SECONDS = 15
         private const val SPEECH_RMS_THRESHOLD = 0.012f
-    }
-}
-
-/** Optional Silero VAD segmenter; it has no microphone ownership and caps command duration at 20 s. */
-class SileroVadCommandTranscriber(
-    modelPath: String,
-    private val asr: OfflineAsrRuntime,
-    private val scope: CoroutineScope,
-    private val onTranscript: suspend (OfflineTranscription) -> Unit,
-    private val onError: (Throwable) -> Unit,
-    private val onCommandComplete: () -> Unit
-) : AudioFrameProcessor, Closeable {
-    private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val processing = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val timeoutSignalled = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val elapsedSamples = java.util.concurrent.atomic.AtomicLong(0L)
-    private val vad: SherpaSileroVadProcessor
-
-    init {
-        lateinit var instance: SherpaSileroVadProcessor
-        instance = SherpaSileroVadProcessor(modelPath) { segment, sampleRate ->
-            if (closed.get() || sampleRate != SAMPLE_RATE) return@SherpaSileroVadProcessor
-            if (segment.size < MIN_SEGMENT_SAMPLES) {
-                instance.reset()
-                completeCommand()
-                return@SherpaSileroVadProcessor
-            }
-            if (!processing.compareAndSet(false, true)) return@SherpaSileroVadProcessor
-            elapsedSamples.set(0L)
-            timeoutSignalled.set(false)
-            val owned = segment.copyOf()
-            scope.launch {
-                try {
-                    val result = asr.transcribeSamples(owned)
-                    if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    if (!closed.get()) onError(failure)
-                } finally {
-                    processing.set(false)
-                    if (!closed.get()) {
-                        instance.reset()
-                        completeCommand()
-                    }
-                }
-            }
-        }
-        vad = instance
-    }
-
-    override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
-        if (closed.get() || processing.get() || sampleRate != SAMPLE_RATE || samples.isEmpty()) return
-        val elapsed = elapsedSamples.addAndGet(samples.size.toLong())
-        if (elapsed >= MAX_COMMAND_CAPTURE_SAMPLES && !processing.get() &&
-            timeoutSignalled.compareAndSet(false, true)) {
-            vad.reset()
-            completeCommand()
-            return
-        }
-        runCatching { vad.onAudioFrame(samples, sampleRate) }.onFailure { failure ->
-            if (!closed.get()) onError(failure)
-            if (!closed.get() && !processing.get()) {
-                vad.reset()
-                completeCommand()
-            }
-        }
-    }
-
-    private fun completeCommand() {
-        elapsedSamples.set(0L)
-        timeoutSignalled.set(false)
-        onCommandComplete()
-    }
-
-    override fun close() {
-        if (closed.compareAndSet(false, true)) vad.close()
-    }
-
-    companion object {
-        private const val SAMPLE_RATE = 16_000
-        private const val MIN_SEGMENT_SAMPLES = 8_000
-        private const val MAX_COMMAND_CAPTURE_SECONDS = 20L
-        private const val MAX_COMMAND_CAPTURE_SAMPLES = SAMPLE_RATE * MAX_COMMAND_CAPTURE_SECONDS
     }
 }

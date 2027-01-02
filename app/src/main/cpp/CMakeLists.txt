@@ -1,7 +1,5 @@
 cmake_minimum_required(VERSION 3.31.6)
-
 project("ai-chat" VERSION 1.0.0 LANGUAGES C CXX)
-
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 17)
@@ -13,15 +11,14 @@ endif()
 
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(GGML_SYSTEM_ARCH "ARM")
+    set(TINYASR_TRIPLE "aarch64-linux-android")
 elseif(ANDROID_ABI STREQUAL "x86_64")
     set(GGML_SYSTEM_ARCH "x86")
+    set(TINYASR_TRIPLE "x86_64-linux-android")
 else()
-    message(FATAL_ERROR "Unsupported DEADSHOT local inference ABI: ${ANDROID_ABI}. Supported ABIs are arm64-v8a and x86_64.")
+    message(FATAL_ERROR "Unsupported DEADSHOT Android ABI: ${ANDROID_ABI}.")
 endif()
 
-# The active reconstructed app builds from the repository root, while the
-# legacy recovery path builds from .ci/incoming/<project>. The pinned source is
-# prepared once at repository-root/.ci/llama.cpp; resolve it from either layout.
 set(LLAMA_SRC_CANDIDATES
     "${CMAKE_CURRENT_LIST_DIR}/../../../../.ci/llama.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../../../llama.cpp"
@@ -35,9 +32,13 @@ foreach(candidate IN LISTS LLAMA_SRC_CANDIDATES)
     endif()
 endforeach()
 if(LLAMA_SRC STREQUAL "")
-    message(FATAL_ERROR
-        "Pinned llama.cpp source was not prepared. Searched repository-root .ci/llama.cpp, repository-root llama.cpp, and the legacy project-relative fallback."
-    )
+    message(FATAL_ERROR "Pinned llama.cpp source was not prepared.")
+endif()
+
+set(TINYASR_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../../.ci/tinyasr")
+set(TINYASR_LIBRARY "${TINYASR_ROOT}/target/${TINYASR_TRIPLE}/release/libtinyasr.a")
+if(NOT EXISTS "${TINYASR_ROOT}/include/tinyasr.h" OR NOT EXISTS "${TINYASR_LIBRARY}")
+    message(FATAL_ERROR "Pinned TinyASR headers or Android static library are missing; run the TinyASR preparation step.")
 endif()
 
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -57,26 +58,18 @@ set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF)
 
 add_subdirectory("${LLAMA_SRC}" "${CMAKE_CURRENT_BINARY_DIR}/build-llama")
+add_library(tinyasr STATIC IMPORTED GLOBAL)
+set_target_properties(tinyasr PROPERTIES IMPORTED_LOCATION "${TINYASR_LIBRARY}")
 
-add_library(ai-chat SHARED ai_chat.cpp)
-
+add_library(ai-chat SHARED ai_chat.cpp TinyAsrBridge.cpp)
 target_compile_definitions(ai-chat PRIVATE
     GGML_SYSTEM_ARCH=${GGML_SYSTEM_ARCH}
     GGML_CPU_KLEIDIAI=$<BOOL:${GGML_CPU_KLEIDIAI}>
     GGML_OPENMP=$<BOOL:${GGML_OPENMP}>
 )
-
 target_include_directories(ai-chat PRIVATE
-    "${LLAMA_SRC}"
-    "${LLAMA_SRC}/common"
-    "${LLAMA_SRC}/include"
-    "${LLAMA_SRC}/ggml/include"
-    "${LLAMA_SRC}/ggml/src"
+    "${LLAMA_SRC}" "${LLAMA_SRC}/common" "${LLAMA_SRC}/include"
+    "${LLAMA_SRC}/ggml/include" "${LLAMA_SRC}/ggml/src"
+    "${TINYASR_ROOT}/include"
 )
-
-target_link_libraries(ai-chat PRIVATE
-    llama
-    llama-common
-    android
-    log
-)
+target_link_libraries(ai-chat PRIVATE llama llama-common tinyasr android log dl m)

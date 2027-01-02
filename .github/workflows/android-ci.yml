@@ -2,10 +2,8 @@ name: DEADSHOT AI — Android CI, verification and supply-chain checks
 
 on:
   workflow_dispatch:
-  # Run the full pipeline once on the consolidated PR, not again on its merge push.
   pull_request:
-    branches:
-      - main
+    branches: [main]
     paths:
       - "gradlew"
       - "gradle/**"
@@ -18,8 +16,6 @@ permissions:
   contents: read
 
 concurrency:
-  # Do not terminate native compilation mid-build. Keep the newest pending PR run queued.
-  # Manual/non-PR runs are grouped by ref.
   group: deadshot-android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
@@ -27,8 +23,6 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # Production/local builds default to ARM64. CI adds x86_64 solely so the
-    # API-30 emulator can load the native inference library during instrumentation.
     env:
       DEADSHOT_ANDROID_ABIS: arm64-v8a,x86_64
     steps:
@@ -48,6 +42,29 @@ jobs:
 
       - name: Install Android platform, NDK and CMake
         run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
+
+      - name: Set up Rust and Android targets for TinyASR
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Build pinned TinyASR Android static libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          TINYASR_DIR="$GITHUB_WORKSPACE/.ci/tinyasr"
+          mkdir -p "$(dirname "$TINYASR_DIR")"
+          git clone https://github.com/dkaraush/tinyasr.git "$TINYASR_DIR"
+          git -C "$TINYASR_DIR" checkout --detach 82df8aaa266baacd80f54f80459028dd24e55b31
+          test "$(git -C "$TINYASR_DIR" rev-parse HEAD)" = "82df8aaa266baacd80f54f80459028dd24e55b31"
+          NDK="$ANDROID_HOME/ndk/29.0.13113456"
+          TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android30-clang"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TOOLCHAIN/x86_64-linux-android30-clang"
+          cargo build --manifest-path "$TINYASR_DIR/Cargo.toml" --release --features c-api --target aarch64-linux-android
+          cargo build --manifest-path "$TINYASR_DIR/Cargo.toml" --release --features c-api --target x86_64-linux-android
+          test -s "$TINYASR_DIR/target/aarch64-linux-android/release/libtinyasr.a"
+          test -s "$TINYASR_DIR/target/x86_64-linux-android/release/libtinyasr.a"
 
       - name: Fetch pinned llama.cpp native source
         shell: bash
@@ -146,17 +163,11 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-
           report_roots = [
               Path("app/build/outputs/androidTest-results/connected/debug"),
               Path("app/build/reports/androidTests/connected/debug"),
           ]
-          reports = sorted({
-              report
-              for root in report_roots
-              if root.exists()
-              for report in root.rglob("*.xml")
-          })
+          reports = sorted({report for root in report_roots if root.exists() for report in root.rglob("*.xml")})
           if not reports:
               print("No Android instrumentation XML reports were produced.")
           failures = 0
@@ -167,15 +178,11 @@ jobs:
                   print(f"Could not parse {report}: {error}")
                   continue
               for case in document.iter("testcase"):
-                  result = case.find("failure")
-                  if result is None:
-                      result = case.find("error")
+                  result = case.find("failure") or case.find("error")
                   if result is None:
                       continue
                   failures += 1
-                  identity = ".".join(
-                      part for part in (case.get("classname"), case.get("name")) if part
-                  )
+                  identity = ".".join(part for part in (case.get("classname"), case.get("name")) if part)
                   print(f"ANDROID TEST FAILURE: {identity or report}")
                   print(f"Message: {result.get('message', '(no message)')}")
                   details = (result.text or "").strip()
