@@ -276,7 +276,7 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("Default retrieval is owner-private", self.rag_instrumented_test)
 
     def test_rag_import_uses_the_service_api_and_startup_recovers_scheduler_state(self):
-        self.assertIn("importer.importDocument(uri)", self.rag_import_view_model)
+        self.assertIn("importer.importDocument(uri, scope, scopeId, tags)", self.rag_import_view_model)
         self.assertNotIn("importer.import(uri)", self.rag_import_view_model)
         self.assertIn("reconcileMissingScheduledWork()", self.application_bootstrap)
         self.assertIn("reconcileInterruptedRunningExecutions()", self.application_bootstrap)
@@ -339,8 +339,10 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("suspend fun invoke(", self.plugin_marketplace_source)
         self.assertIn("current.state == PluginLifecycleState.ENABLED", self.plugin_marketplace_source)
         self.assertIn("toolId in current.manifest.toolIds", self.plugin_marketplace_source)
-        self.assertIn('"mcp.execute" in current.approvedPermissionIds', self.plugin_marketplace_source)
-        self.assertIn('"mcp.personal_data" in current.approvedPermissionIds', self.plugin_marketplace_source)
+        self.assertIn("current.approvedPermissionIds.containsAll(current.manifest.requiredPermissionIds)", self.plugin_marketplace_source)
+        self.assertIn("val personalDataPermission = when (current.manifest.transport)", self.plugin_marketplace_source)
+        self.assertIn('PluginTransport.REMOTE_MCP -> "mcp.personal_data"', self.plugin_marketplace_source)
+        self.assertIn('PluginTransport.NATIVE_GITHUB -> "github.private_repositories"', self.plugin_marketplace_source)
         self.assertIn("DataSensitivity.CONFIDENTIAL", self.plugin_marketplace_source)
         self.assertIn("manager.callTool(", self.plugin_marketplace_source)
         self.assertIn("McpRuntimeMemoryBudget.requireCharacters", self.plugin_marketplace_source)
