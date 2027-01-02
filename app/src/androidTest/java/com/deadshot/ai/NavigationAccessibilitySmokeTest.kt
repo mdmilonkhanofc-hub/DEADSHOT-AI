@@ -124,6 +124,7 @@ class NavigationAccessibilitySmokeTest {
 
         // assertDoesNotExist is a SemanticsNodeInteraction member, not a top-level import.
         compose.onNodeWithText("Browser").assertDoesNotExist()
+        compose.onNodeWithText("Fullboard").assertDoesNotExist()
         compose.onNodeWithText("Studio").assertDoesNotExist()
         compose.onNodeWithText("History").assertIsDisplayed().performClick()
         settleMotionTransitions()
@@ -143,15 +144,7 @@ class NavigationAccessibilitySmokeTest {
     }
 
     @Test(timeout = 90_000)
-    fun browserAndDocumentStudioAreContextualSurfacesWithBackNavigation() {
-        openWorkspace("Browser")
-        waitForText("HTTPS address")
-        compose.onNodeWithContentDescription("Return to Chat")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
-        waitForText("Chat")
-
+    fun documentStudioIsAContextualSurfaceWithBackNavigation() {
         openWorkspace("Document Studio")
         waitForText("Output format")
         waitForText("Import DOCX, XLSX, PPTX, CSV or TXT")
@@ -160,6 +153,18 @@ class NavigationAccessibilitySmokeTest {
             .performClick()
         settleMotionTransitions()
         waitForText("Chat")
+    }
+
+    @Test(timeout = 45_000)
+    fun browserAndFullboardAreNotUserFacingNavigationDestinations() {
+        waitForText("Chat")
+        compose.onNodeWithContentDescription("Open navigation")
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
+        compose.onNodeWithText("Browser", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("Fullboard", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("Boardroom", substring = false).assertDoesNotExist()
     }
 
     @Test(timeout = 90_000)
