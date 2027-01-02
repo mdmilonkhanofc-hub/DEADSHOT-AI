@@ -16,7 +16,8 @@ internal object LocalModelMemoryBudget {
     private const val MINIMUM_REMAINING_RAM_BYTES = 512L * MIB
     private const val MINIMUM_REMAINING_RAM_WITH_AUDIO_BYTES = 768L * MIB
     private const val RUNTIME_HEADROOM_BYTES = 192L * MIB
-    private const val WEIGHT_WORKING_SET_DIVISOR = 16L
+    private const val MMAP_RESIDENT_WORKING_SET_DIVISOR = 2L
+    private const val MMAP_PAGE_CACHE_HEADROOM_DIVISOR = 16L
     const val QWEN_Q8_CONTEXT_BYTES_PER_TOKEN = 16L * 1024L
     const val IMPORTED_CONTEXT_BYTES_PER_TOKEN = 64L * 1024L
     private const val DEFAULT_UI_RESERVE_BYTES = 96L * MIB
@@ -48,12 +49,16 @@ internal object LocalModelMemoryBudget {
         require(uiReserveBytes >= 0L) { "UI reserve cannot be negative." }
         require(contextBytesPerToken > 0L) { "Context memory estimate must be positive." }
 
-        val weightWorkingSet = modelBytes / WEIGHT_WORKING_SET_DIVISOR
+        // The model is loaded with llama.cpp mmap/lazy mode. Reserve a conservative
+        // half-model resident working set, not the entire file as non-reclaimable RAM.
+        // Add a separate 1/16-file allowance for page-cache/native mapping overhead.
+        val weightWorkingSet = modelBytes / MMAP_RESIDENT_WORKING_SET_DIVISOR
+        val pageCacheHeadroom = modelBytes / MMAP_PAGE_CACHE_HEADROOM_DIVISOR
         val contextReserve = Math.multiplyExact(contextTokens.toLong(), contextBytesPerToken)
         val audioReserve = Math.multiplyExact(concurrentAudioWorkers.toLong(), AUDIO_WORKER_RESERVE_BYTES)
         val base = Math.addExact(
             Math.addExact(
-                Math.addExact(modelBytes, weightWorkingSet),
+                Math.addExact(weightWorkingSet, pageCacheHeadroom),
                 Math.addExact(RUNTIME_HEADROOM_BYTES, contextReserve)
             ),
             Math.addExact(
