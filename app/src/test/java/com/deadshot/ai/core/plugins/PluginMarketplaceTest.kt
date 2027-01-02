@@ -168,6 +168,80 @@ class PluginMarketplaceTest {
     }
 
     @Test
+    fun runtimeActivationIsRolledBackWhenEnabledStateCannotBePersisted() = runBlocking {
+        val persistence = MemoryPersistence()
+        val registry = PluginMarketplaceRegistry(persistence)
+        val manifest = manifest()
+        val runtime = FakeRuntime()
+        val manager = PluginMarketplaceManager(registry, MutableCatalog(listOf(manifest)), runtime)
+        manager.refreshCatalog()
+        manager.install(manifest.id, manifest.requiredPermissionIds)
+
+        persistence.failWrites = true
+        var rejected = false
+        try {
+            manager.enable(manifest.id)
+        } catch (_: IllegalStateException) {
+            rejected = true
+        }
+
+        assertTrue(rejected)
+        assertTrue("Persistence failure must trigger runtime detachment.", runtime.events.contains("disable"))
+        assertTrue(manager.availableTools().isEmpty())
+        assertEquals(PluginLifecycleState.INSTALLED, registry.find(manifest.id)?.state)
+    }
+
+    @Test
+    fun failedTransportDisableStillRemovesPluginFromAgentDiscovery() = runBlocking {
+        val manifest = manifest()
+        val registry = PluginMarketplaceRegistry(MemoryPersistence())
+        val runtime = FakeRuntime()
+        val manager = PluginMarketplaceManager(registry, MutableCatalog(listOf(manifest)), runtime)
+        manager.refreshCatalog()
+        manager.install(manifest.id, manifest.requiredPermissionIds)
+        manager.enable(manifest.id)
+        assertEquals(1, manager.availableTools().size)
+
+        runtime.failDisable = true
+        var failed = false
+        try {
+            manager.disable(manifest.id)
+        } catch (_: IllegalStateException) {
+            failed = true
+        }
+
+        assertTrue(failed)
+        assertEquals(PluginLifecycleState.DISABLED, registry.find(manifest.id)?.state)
+        assertTrue(manager.availableTools().isEmpty())
+        assertTrue(manager.requiresOwnerApproval(manifest.id, "calendar.read"))
+        assertTrue(registry.find(manifest.id)?.stateMessage.orEmpty().contains("remains disabled"))
+    }
+
+    @Test
+    fun failedUninstallLeavesDisabledRecordAndNeverRestoresAgentToolAccess() = runBlocking {
+        val manifest = manifest()
+        val registry = PluginMarketplaceRegistry(MemoryPersistence())
+        val runtime = FakeRuntime()
+        val manager = PluginMarketplaceManager(registry, MutableCatalog(listOf(manifest)), runtime)
+        manager.refreshCatalog()
+        manager.install(manifest.id, manifest.requiredPermissionIds)
+        manager.enable(manifest.id)
+
+        runtime.failUninstall = true
+        var failed = false
+        try {
+            manager.uninstall(manifest.id)
+        } catch (_: IllegalStateException) {
+            failed = true
+        }
+
+        assertTrue(failed)
+        assertEquals(PluginLifecycleState.DISABLED, registry.find(manifest.id)?.state)
+        assertTrue(manager.availableTools().isEmpty())
+        assertTrue(registry.find(manifest.id)?.stateMessage.orEmpty().contains("uninstall cleanup failed"))
+    }
+
+    @Test
     fun searchIndexesServerPublisherAndToolNames() {
         val registry = PluginMarketplaceRegistry(MemoryPersistence())
         val catalog = MutableCatalog(listOf(manifest()))
@@ -289,10 +363,12 @@ class PluginMarketplaceTest {
     )
 
     private class MemoryPersistence(
-        var rows: List<InstalledPlugin> = emptyList()
+        var rows: List<InstalledPlugin> = emptyList(),
+        var failWrites: Boolean = false
     ) : PluginRegistryPersistence {
         override fun load(): List<InstalledPlugin> = rows.toList()
         override fun save(records: List<InstalledPlugin>) {
+            check(!failWrites) { "Encrypted plugin registry persistence failed." }
             rows = records.toList()
         }
     }
@@ -306,6 +382,8 @@ class PluginMarketplaceTest {
     private class FakeRuntime : PluginRuntimeAdapter {
         val events = mutableListOf<String>()
         var lastOwnerApproved: Boolean? = null
+        var failDisable: Boolean = false
+        var failUninstall: Boolean = false
 
         override fun requiresOwnerApproval(manifest: PluginManifest, toolId: String): Boolean =
             toolId !in manifest.toolIds
@@ -315,9 +393,11 @@ class PluginMarketplaceTest {
         }
         override suspend fun disable(manifest: PluginManifest) {
             events += "disable"
+            check(!failDisable) { "Runtime detach failed." }
         }
         override suspend fun uninstall(manifest: PluginManifest) {
             events += "uninstall"
+            check(!failUninstall) { "Runtime uninstall failed." }
         }
         override suspend fun invoke(
             manifest: PluginManifest,

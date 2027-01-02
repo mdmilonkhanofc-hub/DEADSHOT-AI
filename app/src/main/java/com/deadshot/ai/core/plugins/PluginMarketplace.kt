@@ -8,6 +8,9 @@ import com.deadshot.ai.core.mcp.McpAvailableTool
 import com.deadshot.ai.core.security.EncryptedRegistryDocumentStore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -589,6 +592,11 @@ class PluginMarketplaceManager(
             registry.install(manifest, approvedPermissions)
         }
 
+    /**
+     * Runtime activation and encrypted lifecycle persistence form one fail-closed
+     * transition. If the runtime starts but the ENABLED state cannot be committed,
+     * detach it again before returning; the agent planner never sees a half-enabled entry.
+     */
     suspend fun enable(pluginId: String): InstalledPlugin = lifecycleMutex.withLock {
         val current = requireNotNull(registry.find(pluginId)) { "Plugin is not installed." }
         check(current.state != PluginLifecycleState.NEEDS_OWNER_REVIEW) {
@@ -606,25 +614,90 @@ class PluginMarketplaceManager(
                 state = PluginLifecycleState.ENABLED,
                 stateMessage = "Enabled. Tool access is limited to the saved owner-approved transport, manifest and permission scopes."
             ))
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                val cleanup = runCatching { runtime.disable(current.manifest) }.exceptionOrNull()
+                val message = if (cleanup == null) {
+                    "Activation was cancelled; runtime detachment was attempted and the plugin remains unavailable."
+                } else {
+                    "Activation was cancelled and runtime detachment needs review: " +
+                        (cleanup.message ?: cleanup.javaClass.simpleName).take(220)
+                }
+                runCatching {
+                    registry.update(current.copy(state = PluginLifecycleState.FAILED, stateMessage = message))
+                }
+            }
+            throw cancelled
         } catch (failure: Exception) {
-            registry.update(current.copy(
-                state = PluginLifecycleState.FAILED,
-                stateMessage = "Activation failed closed: " +
-                    (failure.message ?: failure.javaClass.simpleName).take(300)
-            ))
+            val cleanup = withContext(NonCancellable) {
+                runCatching { runtime.disable(current.manifest) }.exceptionOrNull()
+            }
+            val message = buildString {
+                append("Activation failed closed: ")
+                append((failure.message ?: failure.javaClass.simpleName).take(220))
+                if (cleanup != null) {
+                    append(". Runtime detachment needs review: ")
+                    append((cleanup.message ?: cleanup.javaClass.simpleName).take(180))
+                } else {
+                    append(". Runtime detachment was attempted.")
+                }
+            }
+            withContext(NonCancellable) {
+                runCatching {
+                    registry.update(current.copy(state = PluginLifecycleState.FAILED, stateMessage = message))
+                }
+            }
             throw failure
         }
     }
 
+    /**
+     * Persist DISABLED before touching the transport. If disconnect fails, the local
+     * registry still stops exposing this plugin to agents and rejects new invocations.
+     */
     suspend fun disable(pluginId: String): InstalledPlugin = lifecycleMutex.withLock {
         val current = requireNotNull(registry.find(pluginId)) { "Plugin is not installed." }
-        if (current.state == PluginLifecycleState.ENABLED) runtime.disable(current.manifest)
-        registry.update(current.copy(
+        val detachRuntime = current.state == PluginLifecycleState.ENABLED ||
+            current.state == PluginLifecycleState.FAILED ||
+            current.stateMessage.orEmpty().contains("detachment failed", ignoreCase = true) ||
+            current.stateMessage.orEmpty().contains("detachment was interrupted", ignoreCase = true)
+        val disabled = registry.update(current.copy(
             state = PluginLifecycleState.DISABLED,
-            stateMessage = "Disabled by owner. Runtime connection was detached."
+            stateMessage = "Disabled by owner. Runtime detachment is being reconciled."
         ))
+        if (!detachRuntime) return@withLock registry.update(disabled.copy(
+            stateMessage = "Disabled by owner. Runtime connection is detached."
+        ))
+
+        try {
+            runtime.disable(current.manifest)
+            registry.update(disabled.copy(stateMessage = "Disabled by owner. Runtime connection is detached."))
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                runCatching {
+                    registry.update(disabled.copy(
+                        stateMessage = "Plugin remains disabled. Runtime detachment was interrupted; review connector state before reconnecting."
+                    ))
+                }
+            }
+            throw cancelled
+        } catch (failure: Exception) {
+            withContext(NonCancellable) {
+                runCatching {
+                    registry.update(disabled.copy(
+                        stateMessage = "Plugin remains disabled, but transport detachment failed and needs review: " +
+                            (failure.message ?: failure.javaClass.simpleName).take(220)
+                    ))
+                }
+            }
+            throw failure
+        }
     }
 
+    /**
+     * Updates are committed as DISABLED before transport cleanup. The owner must
+     * explicitly re-enable the reviewed manifest after the old runtime is detached.
+     */
     suspend fun update(pluginId: String, approvedPermissions: Set<String>): InstalledPlugin =
         lifecycleMutex.withLock {
             val current = requireNotNull(registry.find(pluginId)) { "Plugin is not installed." }
@@ -638,13 +711,45 @@ class PluginMarketplaceManager(
                 approvedPermissions.all { it in latest.requiredPermissionIds }) {
                 "Re-approve the complete current plugin permission set before updating."
             }
-            if (current.state == PluginLifecycleState.ENABLED) runtime.disable(current.manifest)
-            registry.update(current.copy(
+
+            val needsDetach = current.state == PluginLifecycleState.ENABLED ||
+                current.state == PluginLifecycleState.FAILED ||
+                current.stateMessage.orEmpty().contains("detachment failed", ignoreCase = true) ||
+                current.stateMessage.orEmpty().contains("detachment was interrupted", ignoreCase = true)
+            val updated = registry.update(current.copy(
                 manifest = latest,
                 state = PluginLifecycleState.DISABLED,
                 approvedPermissionIds = approvedPermissions,
-                stateMessage = "Updated after owner review. Enable explicitly to reconnect the runtime."
+                stateMessage = "Updated after owner review. Runtime detachment is being reconciled; enable explicitly afterward."
             ))
+            if (!needsDetach) return@withLock registry.update(updated.copy(
+                stateMessage = "Updated after owner review. Enable explicitly to connect the runtime."
+            ))
+            try {
+                runtime.disable(current.manifest)
+                registry.update(updated.copy(
+                    stateMessage = "Updated after owner review. Runtime detached; enable explicitly to connect the new manifest."
+                ))
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) {
+                    runCatching {
+                        registry.update(updated.copy(
+                            stateMessage = "Updated and disabled. Runtime detachment was interrupted; review connector state before enabling."
+                        ))
+                    }
+                }
+                throw cancelled
+            } catch (failure: Exception) {
+                withContext(NonCancellable) {
+                    runCatching {
+                        registry.update(updated.copy(
+                            stateMessage = "Updated and disabled, but old runtime detachment failed and needs review: " +
+                                (failure.message ?: failure.javaClass.simpleName).take(220)
+                        ))
+                    }
+                }
+                throw failure
+            }
         }
 
     /**
@@ -699,10 +804,44 @@ class PluginMarketplaceManager(
         )
     }
 
+    /**
+     * Uninstall removes agent access before transport cleanup. If remote cleanup fails,
+     * the disabled registry entry remains visible for retry instead of becoming callable.
+     */
     suspend fun uninstall(pluginId: String) = lifecycleMutex.withLock {
         val current = requireNotNull(registry.find(pluginId)) { "Plugin is not installed." }
-        runtime.uninstall(current.manifest)
-        registry.remove(pluginId)
+        val needsDetach = current.state == PluginLifecycleState.ENABLED ||
+            current.state == PluginLifecycleState.FAILED ||
+            current.stateMessage.orEmpty().contains("detachment failed", ignoreCase = true) ||
+            current.stateMessage.orEmpty().contains("detachment was interrupted", ignoreCase = true)
+        val disabled = registry.update(current.copy(
+            state = PluginLifecycleState.DISABLED,
+            stateMessage = "Uninstall requested. Runtime access is disabled while cleanup runs."
+        ))
+        try {
+            if (needsDetach) runtime.disable(current.manifest)
+            runtime.uninstall(current.manifest)
+            registry.remove(pluginId)
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                runCatching {
+                    registry.update(disabled.copy(
+                        stateMessage = "Plugin remains disabled. Uninstall cleanup was interrupted; review connector state before retrying."
+                    ))
+                }
+            }
+            throw cancelled
+        } catch (failure: Exception) {
+            withContext(NonCancellable) {
+                runCatching {
+                    registry.update(disabled.copy(
+                        stateMessage = "Plugin remains disabled, but uninstall cleanup failed: " +
+                            (failure.message ?: failure.javaClass.simpleName).take(220)
+                    ))
+                }
+            }
+            throw failure
+        }
     }
 
     private companion object {
