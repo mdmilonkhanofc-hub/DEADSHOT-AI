@@ -84,16 +84,45 @@ class AndroidSpeechOutput(
 
     suspend fun availableOfflineVoices(languageTag: String): List<OfflineVoiceDescriptor> =
         withContext(Dispatchers.Main.immediate) {
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.OFFLINE_TTS_INITIALIZATION,
+                AudioPipelineStatus.CHECKING,
+                "Checking Android offline Text-to-Speech engine."
+            )
             if (closed || withTimeout(INIT_TIMEOUT_MS) { initResult.await() } != TextToSpeech.SUCCESS) {
+                AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.OFFLINE_TTS_INITIALIZATION,
+                    AudioPipelineStatus.UNAVAILABLE,
+                    "Android Text-to-Speech did not initialize."
+                )
                 return@withContext emptyList()
             }
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.OFFLINE_TTS_INITIALIZATION,
+                AudioPipelineStatus.READY,
+                "Android Text-to-Speech engine initialized."
+            )
             val language = Locale.forLanguageTag(languageTag)
-            if (language.language.isBlank() || language.language == "und") return@withContext emptyList()
-            tts.voices.orEmpty()
+            if (language.language.isBlank() || language.language == "und") {
+                AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.OFFLINE_TTS_VOICE,
+                    AudioPipelineStatus.UNAVAILABLE,
+                    "The requested offline voice language tag is invalid."
+                )
+                return@withContext emptyList()
+            }
+            val voices = tts.voices.orEmpty()
                 .filter { !it.isNetworkConnectionRequired && it.locale.language.equals(language.language, true) }
                 .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency }.thenBy { it.name })
                 .distinctBy { it.name }
                 .map { OfflineVoiceDescriptor(it.name, it.locale.toLanguageTag(), it.quality, it.latency) }
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.OFFLINE_TTS_VOICE,
+                if (voices.isEmpty()) AudioPipelineStatus.UNAVAILABLE else AudioPipelineStatus.READY,
+                if (voices.isEmpty()) "No installed offline voice matches $languageTag."
+                else "${voices.size} installed offline voice(s) match $languageTag."
+            )
+            voices
         }
 
     suspend fun speak(
@@ -124,6 +153,11 @@ class AndroidSpeechOutput(
         ) {
             return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Invalid character or voice profile.")
         }
+        AudioPipelineDiagnostics.report(
+            AudioPipelineStage.OFFLINE_TTS_INITIALIZATION,
+            AudioPipelineStatus.CHECKING,
+            "Initializing Android Text-to-Speech before offline playback."
+        )
         val initWait = CompletableDeferred<Int>()
         activeInitialization.set(initWait)
         initializedStatus?.let { initWait.complete(it) }
@@ -139,6 +173,11 @@ class AndroidSpeechOutput(
         } catch (cancelled: CancellationException) {
             // Distinguish a local initialization timeout from owner/caller cancellation.
             currentCoroutineContext().ensureActive()
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.OFFLINE_TTS_INITIALIZATION,
+                AudioPipelineStatus.UNAVAILABLE,
+                "Android TTS initialization timed out."
+            )
             onState(SpeechOutputState.UNAVAILABLE)
             return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Android TTS did not initialize.")
         } catch (_: Exception) {
@@ -155,6 +194,11 @@ class AndroidSpeechOutput(
             )
         }
         if (closed || initStatus != TextToSpeech.SUCCESS) {
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.OFFLINE_TTS_INITIALIZATION,
+                AudioPipelineStatus.FAILED,
+                "Android TTS initialization returned an unsuccessful status."
+            )
             onState(SpeechOutputState.UNAVAILABLE)
             return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Android TTS is unavailable.")
         }
@@ -223,15 +267,30 @@ class AndroidSpeechOutput(
                 .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency }.thenBy { it.name })
                 .distinctBy { it.name }
             if (voices.isEmpty()) {
+                AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.OFFLINE_TTS_VOICE,
+                    AudioPipelineStatus.UNAVAILABLE,
+                    "No installed offline voice matches $languageTag."
+                )
                 onState(SpeechOutputState.UNAVAILABLE)
                 return@withContext null
             }
 
             val selected = selectLockedVoice(voices, characterId, locale, voiceProfileId)
             if (selected == null || tts.setVoice(selected) != TextToSpeech.SUCCESS) {
+                AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.OFFLINE_TTS_VOICE,
+                    AudioPipelineStatus.FAILED,
+                    "The selected character voice could not be activated."
+                )
                 onState(SpeechOutputState.UNAVAILABLE)
                 return@withContext null
             }
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.OFFLINE_TTS_VOICE,
+                AudioPipelineStatus.READY,
+                "Selected installed offline voice: " + selected.name
+            )
             val prosody = CharacterVoicePolicy.prosody(characterId)
             // Prosody complements, but never substitutes for, the member's
             // separately locked installed voice identity.
@@ -242,6 +301,11 @@ class AndroidSpeechOutput(
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String) {
                     if (id == firstChunkId) {
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.OFFLINE_TTS_PLAYBACK,
+                            AudioPipelineStatus.RUNNING,
+                            "Android TTS began offline playback."
+                        )
                         onState(SpeechOutputState.SPEAKING)
                         emitPlayback(SpeechPlaybackPhase.STARTED, selected.name)
                     }
@@ -249,6 +313,11 @@ class AndroidSpeechOutput(
                 override fun onDone(id: String) {
                     if (id == finalChunkId && !complete.isCompleted) {
                         // Publish the terminal event before resuming the waiting coroutine.
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.OFFLINE_TTS_PLAYBACK,
+                            AudioPipelineStatus.SUCCEEDED,
+                            "Android TTS completed every queued speech chunk."
+                        )
                         emitPlayback(SpeechPlaybackPhase.COMPLETED, selected.name)
                         complete.complete(true)
                     }
@@ -256,6 +325,11 @@ class AndroidSpeechOutput(
                 @Deprecated("Deprecated by Android; required for API compatibility.")
                 override fun onError(id: String) {
                     if (id in chunkIdSet && !complete.isCompleted) {
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.OFFLINE_TTS_PLAYBACK,
+                            AudioPipelineStatus.FAILED,
+                            "Android TTS reported a playback error."
+                        )
                         emitPlayback(SpeechPlaybackPhase.FAILED, selected.name)
                         complete.complete(false)
                     }
@@ -268,6 +342,11 @@ class AndroidSpeechOutput(
                 }
                 override fun onStop(id: String, interrupted: Boolean) {
                     if (id in chunkIdSet && !complete.isCompleted) {
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.OFFLINE_TTS_PLAYBACK,
+                            AudioPipelineStatus.FAILED,
+                            "Android TTS playback was interrupted."
+                        )
                         emitPlayback(SpeechPlaybackPhase.INTERRUPTED, selected.name)
                         complete.complete(false)
                     }
@@ -285,6 +364,11 @@ class AndroidSpeechOutput(
                 val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
                 val status = tts.speak(chunk, queueMode, Bundle(), chunkIds[index])
                 if (status != TextToSpeech.SUCCESS) {
+                    AudioPipelineDiagnostics.report(
+                        AudioPipelineStage.OFFLINE_TTS_PLAYBACK,
+                        AudioPipelineStatus.FAILED,
+                        "Android TTS rejected an utterance for playback."
+                    )
                     complete.complete(false)
                     activePlayback.compareAndSet(complete, null)
                     runCatching { tts.stop() }
@@ -297,6 +381,13 @@ class AndroidSpeechOutput(
         }
 
         if (started == null) {
+            if (!rejectedByPlaybackGuard) {
+                AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.OFFLINE_TTS_PLAYBACK,
+                    AudioPipelineStatus.UNAVAILABLE,
+                    "Offline speech did not start because no compatible local voice was available."
+                )
+            }
             onState(SpeechOutputState.IDLE)
             if (!rejectedByPlaybackGuard) emitPlayback(SpeechPlaybackPhase.UNAVAILABLE)
             return@withLock SpeechPlaybackResult(
@@ -332,6 +423,16 @@ class AndroidSpeechOutput(
         }
         if (!completed && !terminalWasEmitted()) {
             emitPlayback(SpeechPlaybackPhase.INTERRUPTED, voice.name)
+        }
+        if (!completed && AudioPipelineDiagnostics.snapshot().none {
+                it.stage == AudioPipelineStage.OFFLINE_TTS_PLAYBACK &&
+                    it.status == AudioPipelineStatus.FAILED
+            }) {
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.OFFLINE_TTS_PLAYBACK,
+                AudioPipelineStatus.FAILED,
+                "Offline TTS playback did not complete before its timeout."
+            )
         }
         SpeechPlaybackResult(
             started = completed,
