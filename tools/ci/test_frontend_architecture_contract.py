@@ -23,6 +23,7 @@ BROWSER_RESEARCH_EXTRACTOR = ROOT / "app/src/main/java/com/deadshot/ai/core/brow
 MASTER_BRAIN = ROOT / "app/src/main/java/com/deadshot/ai/core/brain/MasterBrain.kt"
 LOCAL_MEMORY_CONTEXT_COMPILER = ROOT / "app/src/main/java/com/deadshot/ai/core/memory/LocalMemoryContextCompiler.kt"
 RAG_IMPORT_VIEW_MODEL = ROOT / "app/src/main/java/com/deadshot/ai/ui/RagDocumentLibraryViewModel.kt"
+PLUGIN_MARKETPLACE_SOURCE = ROOT / "app/src/main/java/com/deadshot/ai/core/plugins/PluginMarketplace.kt"
 APPLICATION_BOOTSTRAP = ROOT / "app/src/main/java/com/deadshot/ai/DeadshotApplication.kt"
 RAG_INDEX = ROOT / "app/src/main/java/com/deadshot/ai/core/memory/EncryptedRagDocumentIndex.kt"
 BROWSER_PINNED_LOADER = ROOT / "app/src/main/java/com/deadshot/ai/core/browser/PinnedHttpsBrowserResourceLoader.kt"
@@ -52,6 +53,7 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.master_brain = MASTER_BRAIN.read_text(encoding="utf-8")
         cls.local_memory_context_compiler = LOCAL_MEMORY_CONTEXT_COMPILER.read_text(encoding="utf-8")
         cls.rag_import_view_model = RAG_IMPORT_VIEW_MODEL.read_text(encoding="utf-8")
+        cls.plugin_marketplace_source = PLUGIN_MARKETPLACE_SOURCE.read_text(encoding="utf-8")
         cls.application_bootstrap = APPLICATION_BOOTSTRAP.read_text(encoding="utf-8")
         cls.scheduler_source = (ROOT / "app/src/main/java/com/deadshot/ai/core/scheduling/OwnerTaskScheduler.kt").read_text(encoding="utf-8")
         cls.rag_index = RAG_INDEX.read_text(encoding="utf-8")
@@ -252,6 +254,16 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("publication/update date separately", self.browser_automation_skill)
         self.assertIn("BrowserUrlPolicy.isAllowedHttpsUrl(normalized)", self.browser_research_extractor)
         self.assertIn("seenHosts.add(source.host)", self.browser_research_extractor)
+
+    def test_plugin_tool_execution_is_gated_by_enabled_manifest_and_owner_scopes(self):
+        self.assertIn("suspend fun invoke(", self.plugin_marketplace_source)
+        self.assertIn("current.state == PluginLifecycleState.ENABLED", self.plugin_marketplace_source)
+        self.assertIn("toolId in current.manifest.toolIds", self.plugin_marketplace_source)
+        self.assertIn('"mcp.execute" in current.approvedPermissionIds', self.plugin_marketplace_source)
+        self.assertIn('"mcp.personal_data" in current.approvedPermissionIds', self.plugin_marketplace_source)
+        self.assertIn("DataSensitivity.CONFIDENTIAL", self.plugin_marketplace_source)
+        self.assertIn("manager.callTool(", self.plugin_marketplace_source)
+        self.assertIn("McpRuntimeMemoryBudget.requireCharacters", self.plugin_marketplace_source)
 
     def test_boardroom_and_agent_set_are_backend_only_not_contextual_screens(self):
         enum_start = self.app.index("private enum class ContextualSurface")
