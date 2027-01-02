@@ -4,6 +4,7 @@ import android.content.Context
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.mcp.McpServerManager
 import com.deadshot.ai.core.mcp.McpRuntimeMemoryBudget
+import com.deadshot.ai.core.mcp.McpAvailableTool
 import com.deadshot.ai.core.security.EncryptedRegistryDocumentStore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -12,7 +13,7 @@ import org.json.JSONObject
 import java.net.URI
 import java.security.MessageDigest
 
-enum class PluginTransport { REMOTE_MCP }
+enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB }
 
 enum class PluginLifecycleState {
     INSTALLED, ENABLED, DISABLED, NEEDS_OWNER_REVIEW, FAILED
@@ -43,16 +44,44 @@ data class PluginManifest(
         require(category.matches(Regex("[a-z][a-z0-9._-]{1,48}")))
         require(serverId.matches(Regex("[A-Za-z0-9._-]{3,80}")))
         require(endpointHost.matches(Regex("[A-Za-z0-9.-]{1,253}")))
-        require(transport == PluginTransport.REMOTE_MCP)
         require(toolIds.isNotEmpty() && toolIds.size <= 128)
         require(toolIds.all { it.matches(Regex("[A-Za-z0-9_.:-]{1,160}")) })
         require(requiredPermissionIds.isNotEmpty() && requiredPermissionIds.size <= 16)
         require(requiredPermissionIds.all { it.matches(Regex("[a-z][a-z0-9._-]{1,80}")) })
-        require("mcp.execute" in requiredPermissionIds) {
-            "Remote MCP plugins must declare mcp.execute."
-        }
-        require(requiredPermissionIds.all { it == "mcp.execute" || it == "mcp.personal_data" }) {
-            "The manifest requests an unsupported MCP permission."
+        when (transport) {
+            PluginTransport.REMOTE_MCP -> {
+                require("mcp.execute" in requiredPermissionIds) {
+                    "Remote MCP plugins must declare mcp.execute."
+                }
+                require(requiredPermissionIds.all { it == "mcp.execute" || it == "mcp.personal_data" }) {
+                    "The manifest requests an unsupported MCP permission."
+                }
+            }
+            PluginTransport.NATIVE_GITHUB -> {
+                require(id == GitHubNativePluginDefinition.PLUGIN_ID &&
+                    serverId == GitHubNativePluginDefinition.SERVER_ID &&
+                    endpointHost.equals(GitHubNativePluginDefinition.API_HOST, ignoreCase = true)
+                ) { "Native GitHub manifest identity and API host are fixed by the built-in adapter." }
+                require("github.read" in requiredPermissionIds) {
+                    "Native GitHub plugins must declare read access."
+                }
+                require(requiredPermissionIds.all {
+                    it in setOf("github.read", "github.write", "github.private_repositories")
+                }) { "The native GitHub manifest requests an unsupported permission." }
+                require(toolIds.all { it in GitHubNativePluginDefinition.allTools }) {
+                    "The native GitHub manifest declares an unsupported API operation."
+                }
+                if (toolIds.any { it in GitHubNativePluginDefinition.writeTools }) {
+                    require("github.write" in requiredPermissionIds) {
+                        "Native GitHub mutations must declare write access."
+                    }
+                }
+                if (toolIds.any { it in setOf("github.list_repositories", "github.list_branches", "github.read_file") }) {
+                    require("github.private_repositories" in requiredPermissionIds) {
+                        "Private repository access must be explicitly declared."
+                    }
+                }
+            }
         }
     }
 }
@@ -85,6 +114,13 @@ data class PluginInvocationReceipt(
 
 fun interface PluginCatalogSource {
     fun discover(): List<PluginManifest>
+}
+
+class CompositePluginCatalogSource(
+    private val sources: List<PluginCatalogSource>
+) : PluginCatalogSource {
+    override fun discover(): List<PluginManifest> =
+        sources.flatMap { it.discover() }
 }
 
 interface PluginRegistryPersistence {
@@ -169,6 +205,8 @@ interface PluginRuntimeAdapter {
     suspend fun enable(manifest: PluginManifest, approvedPermissionIds: Set<String>)
     suspend fun disable(manifest: PluginManifest)
     suspend fun uninstall(manifest: PluginManifest)
+
+    fun availableTools(manifest: PluginManifest): List<McpAvailableTool> = emptyList()
 
     fun requiresOwnerApproval(manifest: PluginManifest, toolId: String): Boolean = true
 
@@ -290,6 +328,40 @@ class McpPluginCatalogSource(
             }
         ).also { it.validate() }
     }
+}
+
+/** Dispatches built-in native API and MCP adapters without loading marketplace code. */
+class CompositePluginRuntimeAdapter(
+    private val adapters: Map<PluginTransport, PluginRuntimeAdapter>
+) : PluginRuntimeAdapter {
+    private fun adapter(manifest: PluginManifest): PluginRuntimeAdapter =
+        requireNotNull(adapters[manifest.transport]) {
+            "No built-in runtime adapter is registered for ${manifest.transport}."
+        }
+
+    override suspend fun enable(manifest: PluginManifest, approvedPermissionIds: Set<String>) =
+        adapter(manifest).enable(manifest, approvedPermissionIds)
+
+    override suspend fun disable(manifest: PluginManifest) =
+        adapter(manifest).disable(manifest)
+
+    override suspend fun uninstall(manifest: PluginManifest) =
+        adapter(manifest).uninstall(manifest)
+
+    override fun availableTools(manifest: PluginManifest): List<McpAvailableTool> =
+        adapter(manifest).availableTools(manifest)
+
+    override fun requiresOwnerApproval(manifest: PluginManifest, toolId: String): Boolean =
+        adapter(manifest).requiresOwnerApproval(manifest, toolId)
+
+    override suspend fun invoke(
+        manifest: PluginManifest,
+        toolId: String,
+        arguments: JSONObject,
+        ownerApproved: Boolean,
+        sensitivity: DataSensitivity
+    ): PluginInvocationReceipt =
+        adapter(manifest).invoke(manifest, toolId, arguments, ownerApproved, sensitivity)
 }
 
 /** Encrypted lifecycle registry. Runtime-enabled entries are safely disabled after restart. */
