@@ -4637,6 +4637,7 @@ private fun SettingsScreen(
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     // Deliberately not saveable: a PAT must not enter Android saved-instance state.
     var githubTokenDraft by remember { mutableStateOf("") }
+    var githubOAuthClientIdDraft by remember { mutableStateOf("") }
     var editingGithubToken by remember { mutableStateOf(false) }
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
     val youtubeConnected by youtubeOAuthSession.connectedState
@@ -5841,10 +5842,64 @@ private fun SettingsScreen(
                         if (githubState.connected) {
                             "Authenticated as ${githubState.login.orEmpty()}."
                         } else {
-                            "Connect a GitHub fine-grained personal access token. It is password-masked, cleared after submission, and never saved to Android instance state."
+                            "Connect with GitHub OAuth Device Flow or use the fine-grained PAT fallback. Credentials are encrypted in the Android Keystore-backed vault."
                         },
                         style = MaterialTheme.typography.bodySmall
                     )
+                    OutlinedTextField(
+                        value = githubOAuthClientIdDraft,
+                        onValueChange = { githubOAuthClientIdDraft = it.take(120) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !githubState.busy,
+                        label = { Text("GitHub OAuth App Client ID") },
+                        supportingText = {
+                            Text("Use a public Client ID from an OAuth App with Device Flow enabled. No client secret is accepted or stored. The repo scope is broad; keep external mutations behind exact owner approval.")
+                        }
+                    )
+                    Button(
+                        enabled = !githubState.busy && githubOAuthClientIdDraft.isNotBlank(),
+                        onClick = { githubVm.connectWithOAuthDeviceFlow(githubOAuthClientIdDraft) }
+                    ) {
+                        if (githubState.busy) MotionSpinner(Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                        Text("Connect with GitHub OAuth")
+                    }
+                    if (!githubState.deviceUserCode.isNullOrBlank()) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("One-time GitHub device code", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    githubState.deviceUserCode.orEmpty(),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    "Open GitHub verification on this or another device and enter the code above. Return here after account approval.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                OutlinedButton(
+                                    enabled = !githubState.deviceVerificationUri.isNullOrBlank(),
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(githubState.deviceVerificationUri))
+                                            )
+                                        }.onFailure { githubVm.cancelOAuthDeviceFlow() }
+                                    }
+                                ) { Text("Open GitHub verification page") }
+                                TextButton(onClick = { githubVm.cancelOAuthDeviceFlow() }) {
+                                    Text("Cancel OAuth")
+                                }
+                            }
+                        }
+                    }
+                    Text("Manual PAT fallback", style = MaterialTheme.typography.labelLarge)
                     if (!githubState.connected || editingGithubToken) {
                         OutlinedTextField(
                             value = githubTokenDraft,
@@ -5852,7 +5907,7 @@ private fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             enabled = !githubState.busy,
-                            label = { Text("GitHub personal access token") },
+                            label = { Text("GitHub fine-grained personal access token") },
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             supportingText = {
