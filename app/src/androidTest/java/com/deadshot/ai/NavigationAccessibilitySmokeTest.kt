@@ -1,20 +1,21 @@
 package com.deadshot.ai
 
-import androidx.compose.ui.test.assertHasClickAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
+import androidx.composeRule.ui.test.assertHasClickAction
+import androidx.composeRule.ui.test.hasText
+import androidx.composeRule.ui.test.onNodeWithTag
+import androidx.composeRule.ui.test.onAllNodesWithText
+import androidx.composeRule.ui.test.performTextInput
+import androidx.composeRule.ui.test.performScrollToNode
+import androidx.composeRule.ui.test.assertIsDisplayed
+import androidx.composeRule.ui.test.performClick
+import androidx.composeRule.ui.test.junit4.createAndroidComposeRule
+import androidx.composeRule.ui.test.onNodeWithContentDescription
+import androidx.composeRule.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
+import com.deadshot.ai.ui.MotionFrameClockTestControl
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -22,36 +23,56 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class NavigationAccessibilitySmokeTest {
+    private val composeRule = createAndroidComposeRule<MainActivity>()
+
+    private val freezeMotionForUiTest = object : TestRule {
+        override fun apply(base: Statement, description: Description): Statement =
+            object : Statement() {
+                override fun evaluate() {
+                    MotionFrameClockTestControl.freezeContinuousUpdates = true
+                    try {
+                        base.evaluate()
+                    } finally {
+                        MotionFrameClockTestControl.freezeContinuousUpdates = false
+                    }
+                }
+            }
+    }
+
     @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    val rules: TestRule = RuleChain.outerRule(freezeMotionForUiTest).around(composeRule)
 
     private fun sendCharacterModeCommand(command: String) {
-        compose.onNodeWithTag("chat-composer").performTextInput(command)
-        compose.onNodeWithContentDescription("Send message").performClick()
+        composeRule.onNodeWithTag("chat-composer").performTextInput(command)
+        composeRule.onNodeWithContentDescription("Send message").performClick()
     }
 
     private fun waitForMode(label: String) {
-        compose.waitUntil(timeoutMillis = 5_000L) {
-            compose.onAllNodesWithText(label, substring = false)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(label, substring = false)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText(label, substring = false).assertIsDisplayed()
+        composeRule.onNodeWithText(label, substring = false).assertIsDisplayed()
     }
 
     private fun waitForConfirmation(text: String) {
-        compose.waitUntil(timeoutMillis = 5_000L) {
-            compose.onAllNodesWithText(text, substring = true)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(text, substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }
 
     @Test
     fun switchingConversationModesKeepsChatAndNavigationAlive() {
-        compose.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
+        composeRule.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
 
         sendCharacterModeCommand("normal mode")
         waitForConfirmation("Normal mode সক্রিয়")
@@ -65,57 +86,57 @@ class NavigationAccessibilitySmokeTest {
         waitForConfirmation("Normal mode সক্রিয়")
         waitForMode("NORMAL CHARACTER")
 
-        compose.onNodeWithContentDescription("Open navigation")
+        composeRule.onNodeWithContentDescription("Open navigation")
             .assertHasClickAction()
             .performClick()
-        compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
-        compose.onNodeWithText("AI model providers").assertIsDisplayed()
+        composeRule.onNodeWithText("Settings").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("AI model providers").assertIsDisplayed()
     }
 
     @Test
     fun drawerNavigatesBetweenChatHistoryAndSettings() {
-        compose.onNodeWithText("Chat").assertIsDisplayed()
+        composeRule.onNodeWithText("Chat").assertIsDisplayed()
 
-        compose.onNodeWithContentDescription("Open navigation")
+        composeRule.onNodeWithContentDescription("Open navigation")
             .assertHasClickAction()
             .performClick()
 
-        compose.onNodeWithText("Browser").assertDoesNotExist()
-        compose.onNodeWithText("Studio").assertDoesNotExist()
-        compose.onNodeWithText("History").assertIsDisplayed().performClick()
-        compose.onNodeWithText("History").assertIsDisplayed()
-        compose.onNodeWithText("Search chat history").assertIsDisplayed()
+        composeRule.onNodeWithText("Browser").assertDoesNotExist()
+        composeRule.onNodeWithText("Studio").assertDoesNotExist()
+        composeRule.onNodeWithText("History").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("History").assertIsDisplayed()
+        composeRule.onNodeWithText("Search chat history").assertIsDisplayed()
 
-        compose.onNodeWithContentDescription("Open navigation").performClick()
-        compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
-        compose.onNodeWithText("AI model providers").assertIsDisplayed()
-        compose.onNodeWithTag("settings-scroll")
+        composeRule.onNodeWithContentDescription("Open navigation").performClick()
+        composeRule.onNodeWithText("Settings").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("AI model providers").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings-scroll")
             .performScrollToNode(hasText("Plugins"))
-        compose.onNodeWithText("Plugins").assertIsDisplayed()
-        compose.onNodeWithText("Search apps and services").assertIsDisplayed()
-        compose.onNodeWithText("Connect YouTube · read-only").assertIsDisplayed()
-        compose.onNodeWithText("All categories").performClick()
-        compose.onNodeWithText("Development").performClick()
-        compose.onNodeWithText("GitHub").assertIsDisplayed()
-        compose.onNodeWithText("Gmail").assertDoesNotExist()
-        compose.onNodeWithText("MCP HTTPS endpoint").assertDoesNotExist()
-        compose.onNodeWithText("GitHub personal access token").assertDoesNotExist()
+        composeRule.onNodeWithText("Plugins").assertIsDisplayed()
+        composeRule.onNodeWithText("Search apps and services").assertIsDisplayed()
+        composeRule.onNodeWithText("Connect YouTube · read-only").assertIsDisplayed()
+        composeRule.onNodeWithText("All categories").performClick()
+        composeRule.onNodeWithText("Development").performClick()
+        composeRule.onNodeWithText("GitHub").assertIsDisplayed()
+        composeRule.onNodeWithText("Gmail").assertDoesNotExist()
+        composeRule.onNodeWithText("MCP HTTPS endpoint").assertDoesNotExist()
+        composeRule.onNodeWithText("GitHub personal access token").assertDoesNotExist()
     }
 
     @Test
     fun browserRemainsInternalAndDocumentStudioKeepsBackNavigation() {
-        compose.onNodeWithText("Open browser").assertDoesNotExist()
-        compose.onNodeWithText("Browser").assertDoesNotExist()
+        composeRule.onNodeWithText("Open browser").assertDoesNotExist()
+        composeRule.onNodeWithText("Browser").assertDoesNotExist()
 
-        compose.onNodeWithText("Open Document Studio")
+        composeRule.onNodeWithText("Open Document Studio")
             .assertHasClickAction()
             .performClick()
-        compose.onNodeWithText("Output format").assertIsDisplayed()
-        compose.onNodeWithText("Import DOCX, XLSX, CSV or TXT").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Return to Chat")
+        composeRule.onNodeWithText("Output format").assertIsDisplayed()
+        composeRule.onNodeWithText("Import DOCX, XLSX, CSV or TXT").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
-        compose.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
+        composeRule.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
     }
 
     @Test
@@ -177,14 +198,14 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun homeOrbAndNavigationControlExposeAccessibleNames() {
-        compose.onNodeWithContentDescription("DEADSHOT প্রস্তুত").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Open navigation")
+        composeRule.onNodeWithContentDescription("DEADSHOT প্রস্তুত").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Open navigation")
             .assertIsDisplayed()
             .assertHasClickAction()
-        compose.onNodeWithContentDescription("Start voice listening")
+        composeRule.onNodeWithContentDescription("Start voice listening")
             .assertIsDisplayed()
             .assertHasClickAction()
-        compose.onNodeWithContentDescription("Send message")
+        composeRule.onNodeWithContentDescription("Send message")
             .assertIsDisplayed()
     }
 }
