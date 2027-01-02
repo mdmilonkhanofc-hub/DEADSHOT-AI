@@ -131,7 +131,7 @@ Source changes in this increment:
 
 Verification:
 - The prior exact-head CI run #1219 exposed three Kotlin compile errors. Those source errors were fixed and read back from the branch.
-- The latest branch CI run is #1236 for exact head `2f9a6469cafd425d365dd61e540c52903bf44e7d`; it is pending/in progress and is the authority for this increment. Earlier runs cancelled by newer commits are not accepted results.
+- The latest branch CI run is #1237 for exact head `b49f223497e4cfd3acf5703ae39f662bbb9b2380`; it is still in progress at the TinyASR native build stage. Earlier runs cancelled by newer commits are not accepted results.
 - Voice identity policy and automated tests reserve exactly eight slots (six Personal Agents plus Normal and Dark character). This does not prove eight distinct offline Bengali timbres exist on the target device; inventory and playback acceptance remain open.
 - TinyASR's Android native/JNI integration is in source; download, model validation, JNI inference, Start Listening and sustained capture still require successful exact-head CI and physical-device testing.
 - Settings uses scrollable, content-sized Compose layouts and Bengali-aware typography tests; large-font and narrow-device screenshot/overlap acceptance remain open.
