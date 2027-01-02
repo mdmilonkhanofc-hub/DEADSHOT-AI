@@ -66,7 +66,7 @@ class CharacterVoicePolicyTest {
                 "creator", "economist", "ethicist", "futurist", "verifier", "specialist.custom"
             ).forEach { character ->
                 val index = CharacterVoicePolicy.preferredVoiceIndex(character, count)
-                assertTrue(index in 0 until count)
+                assertTrue(index != null && index in 0 until count)
             }
         }
     }
