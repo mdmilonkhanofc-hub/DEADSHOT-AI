@@ -22,7 +22,7 @@ data class OwnerAssistantCommandReply(
 /** Deterministic parser for owner roster, Board and named-Agent commands. */
 object OwnerAssistantCommandParser {
     private val sixAgentMissionPhrase = Regex(
-        """(?iu)^\\s*(?:delegate\\s+to\\s+all\\s+six\\s+agents|coordinate\\s+all\\s+six\\s+agents|run\\s+all\\s+six\\s+agents|six[- ]agent\\s+mission|ছয়\\s+এজেন্ট\\s+দিয়ে|ছয়\\s+এজেন্ট\\s+দিয়ে|ছয়টি\\s+এজেন্ট\\s+দিয়ে|ছয়টি\\s+এজেন্ট\\s+দিয়ে)\\s*(?:[:,-]\\s*)?(.+)$"""
+        """(?iu)^\s*(?:delegate\s+to\s+all\s+six\s+agents|coordinate\s+all\s+six\s+agents|run\s+all\s+six\s+agents|six[- ]agent\s+mission|ছয়\s+এজেন্ট\s+দিয়ে|ছয়\s+এজেন্ট\s+দিয়ে|ছয়টি\s+এজেন্ট\s+দিয়ে|ছয়টি\s+এজেন্ট\s+দিয়ে)\s*(?:[:,-]\s*)?(.+)$"""
     )
     private val englishRoster = Regex(
         """(?iu)\b(?:list|show)\s+(?:my\s+)?agents?\b|\bwho\s+are\s+my\s+agents?\b|\bmy\s+agents?\s+list\b|\b(?:list|show)\s+(?:my\s+)?board\s+members?\b|\bwho\s+are\s+my\s+board\s+members?\b"""
