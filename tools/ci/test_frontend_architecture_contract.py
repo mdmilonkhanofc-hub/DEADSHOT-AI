@@ -19,6 +19,9 @@ DEVICE_UI_PARSER = ROOT / "app/src/main/java/com/deadshot/ai/core/device/DeviceU
 DEVICE_UI_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/device/DeviceUiCommandParserTest.kt"
 BROWSER_CONTROLLER = ROOT / "app/src/main/java/com/deadshot/ai/core/browser/BrowserSessionController.kt"
 BROWSER_AUTOMATION_SKILL = ROOT / "app/src/main/java/com/deadshot/ai/core/skills/BrowserAutomationSkill.kt"
+MASTER_BRAIN = ROOT / "app/src/main/java/com/deadshot/ai/core/brain/MasterBrain.kt"
+LOCAL_MEMORY_CONTEXT_COMPILER = ROOT / "app/src/main/java/com/deadshot/ai/core/memory/LocalMemoryContextCompiler.kt"
+RAG_INDEX = ROOT / "app/src/main/java/com/deadshot/ai/core/memory/EncryptedRagDocumentIndex.kt"
 BROWSER_PINNED_LOADER = ROOT / "app/src/main/java/com/deadshot/ai/core/browser/PinnedHttpsBrowserResourceLoader.kt"
 BROWSER_POLICY_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/browser/PinnedBrowserRequestPolicyTest.kt"
 
@@ -42,6 +45,9 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.device_ui_tests = DEVICE_UI_TESTS.read_text(encoding="utf-8")
         cls.browser_controller = BROWSER_CONTROLLER.read_text(encoding="utf-8")
         cls.browser_automation_skill = BROWSER_AUTOMATION_SKILL.read_text(encoding="utf-8")
+        cls.master_brain = MASTER_BRAIN.read_text(encoding="utf-8")
+        cls.local_memory_context_compiler = LOCAL_MEMORY_CONTEXT_COMPILER.read_text(encoding="utf-8")
+        cls.rag_index = RAG_INDEX.read_text(encoding="utf-8")
         cls.browser_pinned_loader = BROWSER_PINNED_LOADER.read_text(encoding="utf-8")
         cls.browser_policy_tests = BROWSER_POLICY_TESTS.read_text(encoding="utf-8")
 
@@ -199,6 +205,27 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertNotIn("openRouterProvider", app_container)
         self.assertNotIn("OpenRouterModelProvider(", app_container)
         self.assertIn("geminiProviders + listOf(groqProvider, localLlamaProvider)", app_container)
+
+    def test_imported_document_rag_is_local_provider_only_by_default(self):
+        self.assertIn(
+            "includeDocumentEvidence: Boolean = false",
+            self.local_memory_context_compiler,
+        )
+        self.assertIn(
+            "if (includeDocumentEvidence)",
+            self.local_memory_context_compiler,
+        )
+        self.assertEqual(
+            4,
+            self.master_brain.count(
+                "includeDocumentEvidence = provider.isLocal"
+            ),
+            "Every provider generation lane must pass the actual provider locality.",
+        )
+        self.assertIn("EncryptedRegistryDocumentStore", self.rag_index)
+        self.assertIn("LocalBm25Retriever.rank", self.rag_index)
+        self.assertIn("contentSha256", self.rag_index)
+        self.assertIn("UNTRUSTED OWNER-IMPORTED DOCUMENT EVIDENCE", self.rag_index)
 
     def test_boardroom_and_agent_set_are_backend_only_not_contextual_screens(self):
         enum_start = self.app.index("private enum class ContextualSurface")
