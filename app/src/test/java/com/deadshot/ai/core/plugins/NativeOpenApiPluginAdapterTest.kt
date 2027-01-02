@@ -51,7 +51,7 @@ class NativeOpenApiPluginAdapterTest {
     fun rejectsRemoteSchemaReferencesAndUnsafeParameterLocations() {
         val externalReference = readOnlySpec().replace(
             "\"schema\":{\"type\":\"string\"}",
-            "\"schema\":{\"\\$ref\":\"https://attacker.invalid/schema.json#/Item\"}"
+            "\"schema\":{\"\$ref\":\"https://attacker.invalid/schema.json#/Item\"}"
         )
         val headerParameter = readOnlySpec().replace(
             "\"in\":\"query\"",
