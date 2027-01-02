@@ -22,14 +22,13 @@ class DeadshotAudioSessionFactory(
     private val installer: AudioModelPackInstaller,
     private val asr: OfflineAsrRuntime,
     private val onTranscript: suspend (OfflineTranscription) -> String,
-    private val onEnvironmentEvents: (List<DetectedSoundEvent>) -> Unit = {},
-    private val releaseLocalModelForAudio: suspend () -> Unit = {}
+    private val onEnvironmentEvents: (List<DetectedSoundEvent>) -> Unit = {}
 ) : AudioIntelligenceSessionFactory {
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
         AudioPipelineDiagnostics.report(
             AudioPipelineStage.MODEL_INTEGRITY,
             AudioPipelineStatus.CHECKING,
-            "Verifying installed offline Whisper assets."
+            "Verifying the installed offline speech-recognition model."
         )
         val asrReady = try {
             asr.verifyInstalled()
@@ -45,33 +44,33 @@ class DeadshotAudioSessionFactory(
             AudioPipelineDiagnostics.report(
                 AudioPipelineStage.MODEL_INTEGRITY,
                 AudioPipelineStatus.UNAVAILABLE,
-                "Verified Whisper model files are not installed."
+                "No verified offline speech-recognition model is installed."
             )
             return null
         }
         AudioPipelineDiagnostics.report(
             AudioPipelineStage.MODEL_INTEGRITY,
             AudioPipelineStatus.SUCCEEDED,
-            "Whisper asset hashes and model manifest verified."
+            "Offline speech-recognition assets and model manifest verified."
         )
+        // Wake-word activation is optional. Explicit Start Listening works with ASR/VAD
+        // even when no wake-word pack is installed.
         val wake = installer.installedWakeWordModelOrNull()
         if (wake == null) {
             AudioPipelineDiagnostics.report(
                 AudioPipelineStage.WAKE_WORD_ENGINE,
                 AudioPipelineStatus.UNAVAILABLE,
-                "Verified wake-word model pack is not installed."
+                "Wake-word pack is not installed; direct Start Listening remains available."
             )
-            return null
+        } else {
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.WAKE_WORD_ENGINE,
+                AudioPipelineStatus.CHECKING,
+                "Initializing the optional offline keyword spotter."
+            )
         }
-        AudioPipelineDiagnostics.report(
-            AudioPipelineStage.WAKE_WORD_ENGINE,
-            AudioPipelineStatus.CHECKING,
-            "Initializing the offline keyword spotter."
-        )
-        // Whisper Tiny and a local LLM must not compete for the same limited mobile RAM.
-        // Only release the GGUF model after all mandatory voice prerequisites are ready.
-        releaseLocalModelForAudio()
-        // Check real available RAM after releasing the local LLM, before loading voice processors.
+        // Voice startup must not silently unload the Local Brain. Runtime lifecycles
+        // are independent; model admission is checked without destroying the brain state.
         try {
             asr.requireInferenceHeadroom()
         } catch (failure: Exception) {
@@ -85,6 +84,7 @@ class DeadshotAudioSessionFactory(
         val silero = installer.installedSileroVadModelOrNull()
         val ownedResources = mutableListOf<Closeable>()
         var coordinator: AudioIntelligenceCoordinator? = null
+        var directSession: DirectAudioProcessorSession? = null
         try {
             val environment = if (AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) {
                 installer.installedEnvironmentalSoundModelOrNull()?.let { model ->
@@ -182,58 +182,66 @@ class DeadshotAudioSessionFactory(
                 else "Bounded energy-gate segmentation fallback is ready."
             )
 
-            val wakeProcessor = SherpaWakeWordProcessor(
-                modelConfig = wake.config,
-                keywordsFile = wake.keywordsFile.absolutePath,
-                onWakeWord = { detected ->
-                    AudioPipelineDiagnostics.report(
-                        AudioPipelineStage.WAKE_WORD_DETECTION,
-                        AudioPipelineStatus.SUCCEEDED,
-                        "Offline keyword spotter detected the configured wake phrase."
-                    )
-                    coordinator?.onWakeWordDetected(detected)
-                    Unit
-                },
-                onError = { failure ->
-                    AudioPipelineDiagnostics.report(
-                        AudioPipelineStage.WAKE_WORD_ENGINE,
-                        AudioPipelineStatus.FAILED,
-                        failure.message ?: failure.javaClass.simpleName
-                    )
-                }
-            )
+            val wakeProcessor = wake?.let { installed ->
+                SherpaWakeWordProcessor(
+                    modelConfig = installed.config,
+                    keywordsFile = installed.keywordsFile.absolutePath,
+                    onWakeWord = { detected ->
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.WAKE_WORD_DETECTION,
+                            AudioPipelineStatus.SUCCEEDED,
+                            "Offline keyword spotter detected the configured wake phrase."
+                        )
+                        coordinator?.onWakeWordDetected(detected)
+                        Unit
+                    },
+                    onError = { failure ->
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.WAKE_WORD_ENGINE,
+                            AudioPipelineStatus.FAILED,
+                            failure.message ?: failure.javaClass.simpleName
+                        )
+                    }
+                ).also(ownedResources::add)
+            }
+
+            if (wakeProcessor != null) {
+                val createdCoordinator = AudioIntelligenceCoordinator(
+                    wakeWordProcessor = wakeProcessor,
+                    commandVadProcessor = commandProcessor,
+                    environmentProcessor = environment,
+                    onWakeWord = {
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.ASR_TRANSCRIPTION,
+                            AudioPipelineStatus.RUNNING,
+                            "Wake phrase accepted; waiting for the owner command."
+                        )
+                        AudioUiStateStore.listening()
+                    }
+                )
+                coordinator = createdCoordinator
+                createdCoordinator.attach()
+                createdCoordinator.setEnvironmentMonitoring(environment != null)
+                AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.WAKE_WORD_ENGINE,
+                    AudioPipelineStatus.READY,
+                    "Hands-free wake word, command segmentation and ASR are attached to the shared audio stream."
+                )
+                ownedResources.clear()
+                return createdCoordinator
+            }
+
+            // Direct listening: ASR/VAD receives the shared mic stream without KWS.
+            val directProcessors = listOfNotNull(commandProcessor, environment)
+            directProcessors.forEach(AudioFrameBus::register)
+            directSession = DirectAudioProcessorSession(directProcessors)
             AudioPipelineDiagnostics.report(
                 AudioPipelineStage.WAKE_WORD_ENGINE,
-                AudioPipelineStatus.READY,
-                "Sherpa-ONNX keyword spotter initialized."
+                AudioPipelineStatus.UNAVAILABLE,
+                "Direct listening is active; install a wake-word pack only for hands-free activation."
             )
-            ownedResources += wakeProcessor
-
-            val createdCoordinator = AudioIntelligenceCoordinator(
-                wakeWordProcessor = wakeProcessor,
-                commandVadProcessor = commandProcessor,
-                environmentProcessor = environment,
-                onWakeWord = {
-                    AudioPipelineDiagnostics.report(
-                        AudioPipelineStage.ASR_TRANSCRIPTION,
-                        AudioPipelineStatus.RUNNING,
-                        "Wake phrase accepted; waiting for the owner command."
-                    )
-                    AudioUiStateStore.listening()
-                }
-            )
-            coordinator = createdCoordinator
-            createdCoordinator.attach()
-            createdCoordinator.setEnvironmentMonitoring(environment != null)
-            AudioPipelineDiagnostics.report(
-                AudioPipelineStage.WAKE_WORD_ENGINE,
-                AudioPipelineStatus.READY,
-                "Offline wake word, command segmentation and ASR are attached to the shared audio stream."
-            )
-
-            // Ownership transfers to the coordinator only after successful attachment.
             ownedResources.clear()
-            return createdCoordinator
+            return directSession!!
         } catch (failure: Throwable) {
             AudioPipelineDiagnostics.report(
                 AudioPipelineStage.WAKE_WORD_ENGINE,
@@ -243,12 +251,33 @@ class DeadshotAudioSessionFactory(
             val activeCoordinator = coordinator
             if (activeCoordinator != null) {
                 runCatching { activeCoordinator.close() }
+            } else if (directSession != null) {
+                runCatching { directSession?.close() }
             } else {
                 ownedResources.asReversed().forEach { resource ->
                     runCatching { resource.close() }
                 }
             }
             throw failure
+        }
+    }
+}
+
+/**
+ * Explicit Start Listening session used when the optional wake-word pack is absent.
+ * It registers processors on the single shared audio frame bus; it never creates a
+ * second AudioRecord or microphone owner.
+ */
+private class DirectAudioProcessorSession(
+    private val processors: List<AudioFrameProcessor>
+) : Closeable {
+    private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        processors.forEach(AudioFrameBus::unregister)
+        processors.asReversed().forEach { processor ->
+            runCatching { (processor as? Closeable)?.close() }
         }
     }
 }

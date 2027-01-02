@@ -906,7 +906,6 @@ class AppContainer(context: Context) {
     val audioSessionFactory = DeadshotAudioSessionFactory(
         installer = audioModelPackInstaller,
         asr = offlineAsrRuntime,
-        releaseLocalModelForAudio = { localLlamaRuntime.unloadModel() },
         onTranscript = { transcription ->
             val conversationHistory = chats.fullConversationHistory()
             chats.add("user", transcription.text, "voice")
