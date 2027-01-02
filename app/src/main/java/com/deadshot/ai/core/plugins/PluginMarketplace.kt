@@ -170,6 +170,8 @@ interface PluginRuntimeAdapter {
     suspend fun disable(manifest: PluginManifest)
     suspend fun uninstall(manifest: PluginManifest)
 
+    fun requiresOwnerApproval(manifest: PluginManifest, toolId: String): Boolean = true
+
     suspend fun invoke(
         manifest: PluginManifest,
         toolId: String,
@@ -214,6 +216,11 @@ class McpPluginRuntimeAdapter(
     override suspend fun uninstall(manifest: PluginManifest) {
         manager.remove(manifest.serverId)
     }
+
+    override fun requiresOwnerApproval(manifest: PluginManifest, toolId: String): Boolean =
+        manifest.transport != PluginTransport.REMOTE_MCP ||
+            toolId !in manifest.toolIds ||
+            manager.requiresOwnerApproval(manifest.serverId, toolId)
 
     override suspend fun invoke(
         manifest: PluginManifest,
@@ -421,6 +428,25 @@ class PluginMarketplaceManager(
     }
 
     fun registryAvailabilityError(): String? = registry.availabilityError()
+
+    /** Returns the installed plugin that owns a server/tool pair, including disabled entries. */
+    fun installedPluginForTool(serverId: String, toolId: String): InstalledPlugin? {
+        val matches = registry.all().filter {
+            it.manifest.serverId == serverId && toolId in it.manifest.toolIds
+        }
+        require(matches.size <= 1) { "Multiple installed plugins claim the same MCP server/tool pair." }
+        return matches.singleOrNull()
+    }
+
+    /** Fail closed when lifecycle, manifest scope or live transport approval is uncertain. */
+    fun requiresOwnerApproval(pluginId: String, toolId: String): Boolean {
+        val current = runCatching { registry.find(pluginId) }.getOrNull() ?: return true
+        if (current.state != PluginLifecycleState.ENABLED) return true
+        if ("mcp.execute" !in current.approvedPermissionIds || toolId !in current.manifest.toolIds) {
+            return true
+        }
+        return runtime.requiresOwnerApproval(current.manifest, toolId)
+    }
 
     fun search(query: String): List<PluginMarketplaceItem> {
         val installed = registry.all().associateBy { it.manifest.id }
