@@ -26,6 +26,10 @@ RAG_IMPORT_VIEW_MODEL = ROOT / "app/src/main/java/com/deadshot/ai/ui/RagDocument
 PLUGIN_MARKETPLACE_SOURCE = ROOT / "app/src/main/java/com/deadshot/ai/core/plugins/PluginMarketplace.kt"
 MCP_GATEWAY_SKILL = ROOT / "app/src/main/java/com/deadshot/ai/core/skills/McpToolGatewaySkill.kt"
 APP_CONTAINER = ROOT / "app/src/main/java/com/deadshot/ai/di/AppContainer.kt"
+NATIVE_GITHUB_PLUGIN = ROOT / "app/src/main/java/com/deadshot/ai/core/plugins/GitHubNativePluginAdapter.kt"
+NATIVE_GITHUB_TEST = ROOT / "app/src/test/java/com/deadshot/ai/core/plugins/GitHubNativePluginAdapterTest.kt"
+NATIVE_GITHUB_MARKETPLACE_TEST = ROOT / "app/src/test/java/com/deadshot/ai/core/plugins/GitHubNativePluginMarketplaceTest.kt"
+PLUGIN_MARKETPLACE_CARD = ROOT / "app/src/main/java/com/deadshot/ai/ui/PluginMarketplaceCard.kt"
 SCHEDULE_WORK_POLICY = ROOT / "app/src/main/java/com/deadshot/ai/core/scheduling/OwnerScheduleWorkPolicy.kt"
 APPLICATION_BOOTSTRAP = ROOT / "app/src/main/java/com/deadshot/ai/DeadshotApplication.kt"
 RAG_INDEX = ROOT / "app/src/main/java/com/deadshot/ai/core/memory/EncryptedRagDocumentIndex.kt"
@@ -62,6 +66,10 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.plugin_marketplace_source = PLUGIN_MARKETPLACE_SOURCE.read_text(encoding="utf-8")
         cls.mcp_gateway_skill = MCP_GATEWAY_SKILL.read_text(encoding="utf-8")
         cls.app_container = APP_CONTAINER.read_text(encoding="utf-8")
+        cls.native_github_plugin = NATIVE_GITHUB_PLUGIN.read_text(encoding="utf-8")
+        cls.native_github_test = NATIVE_GITHUB_TEST.read_text(encoding="utf-8")
+        cls.native_github_marketplace_test = NATIVE_GITHUB_MARKETPLACE_TEST.read_text(encoding="utf-8")
+        cls.plugin_marketplace_card = PLUGIN_MARKETPLACE_CARD.read_text(encoding="utf-8")
         cls.schedule_work_policy = SCHEDULE_WORK_POLICY.read_text(encoding="utf-8")
         cls.application_bootstrap = APPLICATION_BOOTSTRAP.read_text(encoding="utf-8")
         cls.scheduler_source = (ROOT / "app/src/main/java/com/deadshot/ai/core/scheduling/OwnerTaskScheduler.kt").read_text(encoding="utf-8")
@@ -304,6 +312,28 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("fun installedPluginForTool(serverId: String, toolId: String)", self.plugin_marketplace_source)
         self.assertIn("current.state == PluginLifecycleState.ENABLED", self.plugin_marketplace_source)
         self.assertIn("runtime.requiresOwnerApproval(current.manifest, toolId)", self.plugin_marketplace_source)
+
+    def test_native_github_plugin_uses_vault_backed_rest_client_and_marketplace_approval_gates(self):
+        self.assertIn("enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB }", self.plugin_marketplace_source)
+        self.assertIn("CompositePluginCatalogSource(", self.plugin_marketplace_source)
+        self.assertIn("CompositePluginRuntimeAdapter(", self.plugin_marketplace_source)
+        self.assertIn("GitHubNativePluginCatalogSource()", self.app_container)
+        self.assertIn("GitHubNativePluginRuntimeAdapter(githubRestClient)", self.app_container)
+        self.assertIn("CompositePluginCatalogSource(", self.app_container)
+        self.assertIn("PluginTransport.NATIVE_GITHUB to GitHubNativePluginRuntimeAdapter", self.app_container)
+        self.assertIn('const val API_HOST = "api.github.com"', self.native_github_plugin)
+        self.assertIn('const val PLUGIN_ID = "native.github"', self.native_github_plugin)
+        self.assertIn("private val client: GitHubRestClient", self.native_github_plugin)
+        self.assertIn("val identity = client.verifyIdentity()", self.native_github_plugin)
+        self.assertIn("GitHubNativePluginDefinition.writeTools", self.native_github_plugin)
+        self.assertIn("github.private_repositories", self.native_github_plugin)
+        self.assertIn("PluginTransport.NATIVE_GITHUB", self.mcp_gateway_skill)
+        self.assertIn("pluginMarketplaceManager?.availableTools()", self.mcp_gateway_skill)
+        self.assertIn("github.write", self.plugin_marketplace_card)
+        self.assertIn("connect GitHub first in Settings", self.plugin_marketplace_card)
+        self.assertIn("writeToolsCannotBeDeclaredWithoutAnExplicitWritePermission", self.native_github_test)
+        self.assertIn("ownerApproved = false", self.native_github_marketplace_test)
+        self.assertIn("PluginTransport.NATIVE_GITHUB to runtime", self.native_github_marketplace_test)
 
     def test_plugin_tool_execution_is_gated_by_enabled_manifest_and_owner_scopes(self):
         self.assertIn("suspend fun invoke(", self.plugin_marketplace_source)
