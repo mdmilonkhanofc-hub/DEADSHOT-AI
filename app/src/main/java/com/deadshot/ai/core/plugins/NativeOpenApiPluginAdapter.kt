@@ -335,13 +335,14 @@ class NativeOpenApiPluginCatalogSource(context: Context, private val vault: ApiK
 internal object NativeOpenApiPermissionPolicy {
     fun requiredForOperation(
         operation: NativeOpenApiOperation,
-        manifestPermissions: Set<String>
+        manifestPermissions: Set<String>,
+        sensitivity: DataSensitivity
     ): Set<String> {
         require("api.read" in manifestPermissions) { "The owner-approved manifest is missing api.read." }
         val required = buildSet {
             add("api.read")
             if (!operation.isReadOnly) add("api.write")
-            if ("api.personal_data" in manifestPermissions) add("api.personal_data")
+            if (sensitivity == DataSensitivity.PERSONAL) add("api.personal_data")
         }
         require(manifestPermissions.containsAll(required)) {
             "The operation requires a permission outside the owner-approved manifest."
@@ -382,13 +383,18 @@ class NativeOpenApiPluginRuntimeAdapter(
     override fun requiresOwnerApproval(manifest: PluginManifest, toolId: String): Boolean =
         verify(manifest).operations.singleOrNull { it.toolId == toolId }?.isReadOnly != true
 
-    override fun requiredPermissionIds(manifest: PluginManifest, toolId: String): Set<String> {
+    override fun requiredPermissionIds(
+        manifest: PluginManifest,
+        toolId: String,
+        sensitivity: DataSensitivity
+    ): Set<String> {
         val definition = verify(manifest)
         val operation = definition.operations.singleOrNull { it.toolId == toolId }
             ?: return emptySet()
         return NativeOpenApiPermissionPolicy.requiredForOperation(
             operation = operation,
-            manifestPermissions = manifest.requiredPermissionIds
+            manifestPermissions = manifest.requiredPermissionIds,
+            sensitivity = sensitivity
         )
     }
 
