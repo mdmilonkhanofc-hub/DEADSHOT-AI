@@ -82,6 +82,52 @@ class NativeOpenApiSpecParserTest {
     }
 
     @Test
+    fun perOperationAgentGrantsDoNotExposeWriteOrPersonalScopesToPublicReads() {
+        val definition = NativeOpenApiSpecParser.parse(spec(includeWrite = true, allowPersonalData = true))
+        val read = definition.operations.single { it.method == "GET" }
+        val write = definition.operations.single { it.method == "POST" }
+        val manifestPermissions = definition.manifest.requiredPermissionIds
+
+        assertEquals(
+            setOf("api.read"),
+            NativeOpenApiPermissionPolicy.requiredForOperation(
+                read, manifestPermissions, com.deadshot.ai.core.brain.DataSensitivity.PUBLIC
+            )
+        )
+        assertEquals(
+            setOf("api.read", "api.personal_data"),
+            NativeOpenApiPermissionPolicy.requiredForOperation(
+                read, manifestPermissions, com.deadshot.ai.core.brain.DataSensitivity.PERSONAL
+            )
+        )
+        assertEquals(
+            setOf("api.read", "api.write"),
+            NativeOpenApiPermissionPolicy.requiredForOperation(
+                write, manifestPermissions, com.deadshot.ai.core.brain.DataSensitivity.PUBLIC
+            )
+        )
+        assertEquals(
+            setOf("api.read", "api.write", "api.personal_data"),
+            NativeOpenApiPermissionPolicy.requiredForOperation(
+                write, manifestPermissions, com.deadshot.ai.core.brain.DataSensitivity.PERSONAL
+            )
+        )
+    }
+
+    @Test
+    fun personalOperationGrantCannotBeSynthesizedWhenOwnerDidNotApproveManifestScope() {
+        val definition = NativeOpenApiSpecParser.parse(spec(includeWrite = true, allowPersonalData = false))
+        val read = definition.operations.single { it.method == "GET" }
+        val result = runCatching {
+            NativeOpenApiPermissionPolicy.requiredForOperation(
+                read, definition.manifest.requiredPermissionIds,
+                com.deadshot.ai.core.brain.DataSensitivity.PERSONAL
+            )
+        }
+        assertFalse(result.isSuccess)
+    }
+
+    @Test
     fun writeOperationsRequireDeclaredJsonBodySchemaAndAreNeverReadOnly() {
         val definition = NativeOpenApiSpecParser.parse(spec(includeWrite = true))
         val write = definition.operations.single { it.method == "POST" }
