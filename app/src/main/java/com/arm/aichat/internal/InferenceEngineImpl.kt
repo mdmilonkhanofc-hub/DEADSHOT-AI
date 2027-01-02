@@ -86,7 +86,7 @@ internal class InferenceEngineImpl private constructor(
     private external fun load(modelPath: String): Int
 
     @FastNative
-    private external fun prepare(): Int
+    private external fun prepare(contextTokens: Int): Int
 
     @FastNative
     private external fun systemInfo(): String
@@ -150,11 +150,12 @@ internal class InferenceEngineImpl private constructor(
     /**
      * Load the LLM
      */
-    override suspend fun loadModel(pathToModel: String) =
+    override suspend fun loadModel(pathToModel: String, contextTokens: Int) =
         withContext(llamaDispatcher) {
             check(_state.value is InferenceEngine.State.Initialized) {
                 "Cannot load model in ${_state.value.javaClass.simpleName}!"
             }
+            require(contextTokens > 0) { "The computed local context size must be positive." }
 
             try {
                 Log.i(TAG, "Checking access to model file... \n$pathToModel")
@@ -171,10 +172,10 @@ internal class InferenceEngineImpl private constructor(
                     // TODO-han.yin: find a better way to pass other error codes
                     if (it != 0) throw UnsupportedArchitectureException()
                 }
-                prepare().let {
-                    if (it != 0) throw IOException("Failed to prepare resources")
+                prepare(contextTokens).let {
+                    if (it != 0) throw IOException("Failed to prepare native resources for context size $contextTokens")
                 }
-                Log.i(TAG, "Model loaded!")
+                Log.i(TAG, "Model loaded with requested context size $contextTokens tokens (native runtime clamps to model metadata).")
                 _readyForSystemPrompt = true
 
                 _cancelGeneration = false
