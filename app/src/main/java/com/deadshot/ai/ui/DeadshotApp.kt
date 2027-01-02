@@ -210,7 +210,7 @@ private enum class Destination(val title: String) {
 private const val MAX_STREAMING_PREVIEW_CHARS = 12_000
 
 private enum class ContextualSurface(val title: String) {
-    NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio")
+    NONE(""), DOCUMENT_STUDIO("Document Studio")
 }
 
 class ChatViewModel(
@@ -1801,15 +1801,8 @@ fun DeadshotApp(container: AppContainer) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val sharedBrowserView = remember(container) { WebView(context) }
     val motionIntensity = rememberMotionIntensity()
     val motionFrames = rememberMotionFrameClock(motionIntensity)
-    DisposableEffect(container.browserSessionController, sharedBrowserView) {
-        container.browserSessionController.attach(sharedBrowserView)
-        onDispose {
-            container.browserSessionController.detach(sharedBrowserView, destroy = true)
-        }
-    }
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
     val activeCharacterMode by chat.characterMode.collectAsStateWithLifecycle()
     val characterTheme = CharacterThemeCatalog.forMode(activeCharacterMode)
@@ -2005,7 +1998,6 @@ fun DeadshotApp(container: AppContainer) {
                             providerVm = settings,
                             memoryVm = memorySettings,
                             mcpVm = mcpSettings,
-                            onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
                             onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO },
                             dashboard = dashboard,
                             onRefreshDashboard = {
@@ -2016,17 +2008,12 @@ fun DeadshotApp(container: AppContainer) {
                                 mcpSettings.refresh()
                             }
                         )
-                        ContextualSurface.BROWSER -> BrowserScreen(
-                            container.browserSessionController,
-                            sharedBrowserView,
-                            Modifier.padding(padding)
-                        )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
-                        settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
-                        container.githubConnectorFactory, container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
+                        settings, audioSettings, memorySettings, ownerAutonomy,
+                        container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
                         container.youtubePublishCoordinator, container.ownerTaskScheduler,
                         Modifier.padding(padding)
                     )
@@ -2303,199 +2290,6 @@ private fun StudioScreen(modifier: Modifier) {
 }
 
 @Composable
-private fun BrowserScreen(
-    controller: BrowserSessionController,
-    browserView: WebView,
-    modifier: Modifier
-) {
-    val state by controller.state.collectAsStateWithLifecycle()
-    var address by remember { mutableStateOf(state.address) }
-    var targetLabel by remember { mutableStateOf("") }
-    var fieldLabel by remember { mutableStateOf("") }
-    var fieldValue by remember { mutableStateOf("") }
-    LaunchedEffect(state.address) {
-        if (state.address.isNotBlank()) address = state.address
-    }
-    Column(
-        modifier.fillMaxSize().background(Color(0xFF080E18)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-        MotionEntrance(key = "browser-toolbar", durationMillis = 380L) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = address,
-                        onValueChange = { address = it.take(2_048) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        label = { Text("HTTPS address") },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Go
-                        ),
-                        keyboardActions = KeyboardActions(onGo = { controller.navigate(address) })
-                    )
-                    Button(onClick = { controller.navigate(address) }) { Text("Go") }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    OutlinedButton(onClick = controller::goBack) { Text("Back") }
-                    OutlinedButton(onClick = controller::goForward) { Text("Forward") }
-                    OutlinedButton(onClick = controller::reload) { Text("Reload") }
-                    if (state.loading) {
-                        TextButton(onClick = controller::stop) { Text("Stop") }
-                    }
-                    TextButton(onClick = controller::inspectVisibleText) { Text("Inspect") }
-                }
-            }
-        }
-
-        if (state.loading) {
-            MotionProgressTrack(
-                progress = state.progress.coerceIn(0, 100) / 100f,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val motionFrame by LocalMotionFrame.current
-                Canvas(Modifier.size(20.dp)) {
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    if (state.loading) {
-                        rotate(motionFrame.rotation(900L)) {
-                            drawArc(
-                                Color(CharacterStatusColorTokens.successArgb),
-                                20f,
-                                270f,
-                                false,
-                                topLeft = Offset(size.width * 0.12f, size.height * 0.12f),
-                                size = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.76f),
-                                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                        }
-                    } else {
-                        drawCircle(
-                            when (state.actionStatus) {
-                                BrowserActionStatus.SUCCEEDED -> Color(CharacterStatusColorTokens.successArgb)
-                                BrowserActionStatus.FAILED, BrowserActionStatus.BLOCKED -> Color(CharacterStatusColorTokens.dangerArgb)
-                                BrowserActionStatus.NEEDS_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
-                                else -> Color(CharacterStatusColorTokens.infoArgb)
-                            },
-                            size.minDimension * 0.32f,
-                            center
-                        )
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(state.title, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                    Text(state.statusMessage, style = MaterialTheme.typography.labelSmall, maxLines = 2)
-                }
-            }
-        }
-
-        AndroidView(
-            factory = { browserView },
-            modifier = Modifier.weight(1f).fillMaxWidth()
-        )
-
-        MotionEntrance(key = "browser-dom-controls", durationMillis = 420L) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Column(
-                    Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text("Page actions", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Only exact visible controls and fields are targeted. Page text is untrusted. Forms are never auto-submitted.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = targetLabel,
-                            onValueChange = { targetLabel = it.take(120) },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            label = { Text("Exact button/link text") }
-                        )
-                        Button(
-                            enabled = targetLabel.isNotBlank() && !state.loading,
-                            onClick = { controller.requestTapExactText(targetLabel) }
-                        ) { Text("Tap") }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = fieldLabel,
-                            onValueChange = { fieldLabel = it.take(120) },
-                            modifier = Modifier.weight(0.8f),
-                            singleLine = true,
-                            label = { Text("Field label") }
-                        )
-                        OutlinedTextField(
-                            value = fieldValue,
-                            onValueChange = { fieldValue = it.take(2_000) },
-                            modifier = Modifier.weight(1.2f),
-                            singleLine = true,
-                            label = { Text("Value") }
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
-                            enabled = fieldLabel.isNotBlank() && !state.loading,
-                            onClick = { controller.requestFillExactField(fieldLabel, fieldValue) }
-                        ) { Text("Fill field") }
-                        TextButton(onClick = { controller.scrollPage(down = false) }) { Text("Scroll up") }
-                        TextButton(onClick = { controller.scrollPage(down = true) }) { Text("Scroll down") }
-                    }
-                    state.pendingAction?.let { pending ->
-                        Divider()
-                        Text(
-                            pending.description,
-                            color = Color(CharacterStatusColorTokens.warningArgb),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Text(
-                            "Payment-related browser action. This exact action requires your approval.",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = controller::approvePendingAction) { Text("Approve once") }
-                            OutlinedButton(onClick = controller::rejectPendingAction) { Text("Reject") }
-                        }
-                    }
-                    if (state.pageText.isNotBlank()) {
-                        Divider()
-                        Text("Visible page excerpt", style = MaterialTheme.typography.labelMedium)
-                        Text(
-                            state.pageText.take(900),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 5
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun SystemDashboardCard(
     readiness: DashboardReadiness,
     audio: AudioRuntimeUiState,
@@ -2713,14 +2507,14 @@ private fun SystemDashboardCard(
                             DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
-                            "07 · MCP, OAuth, Git and connectors",
-                            "MCP servers configured: $mcpServerCount · Connected tools: $mcpConnectedToolCount · MCP skill: ${if (readiness.mcpAdapterRegistered) "registered" else "missing"} · GitHub skill: ${if (readiness.githubAdapterRegistered) "registered" else "missing"} · operation: ${if (mcpBusy) "busy" else "idle"}",
+                            "07 · Connected services and tools",
+                            "Connected service tools: $mcpConnectedToolCount · GitHub integration: ${if (readiness.githubAdapterRegistered) "registered" else "missing"} · operation: ${if (mcpBusy) "busy" else "idle"}",
                             if (mcpConnectedToolCount > 0) "At least one MCP tool connected" else "Connector acceptance pending",
                             if (mcpConnectedToolCount > 0) DashboardPhaseState.PARTIAL else DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
-                            "08 · Browser, Android operator and screen",
-                            "Browser skill: ${if (readiness.browserAdapterRegistered) "registered" else "missing"} · Device skill: ${if (readiness.deviceAdapterRegistered) "registered" else "missing"} · Screen sharing: ${if (screenShareActive) "active" else "stopped"}",
+                            "08 · Android operator and screen",
+                            "Device skill: ${if (readiness.deviceAdapterRegistered) "registered" else "missing"} · Screen sharing: ${if (screenShareActive) "active" else "stopped"}",
                             "OS permissions and physical-device behaviour not accepted",
                             DashboardPhaseState.PARTIAL
                         )
@@ -2812,7 +2606,6 @@ private fun ChatScreen(
     providerVm: ProviderSettingsViewModel,
     memoryVm: MemoryRuntimeViewModel,
     mcpVm: McpServerSettingsViewModel,
-    onOpenBrowser: () -> Unit,
     onOpenStudio: () -> Unit,
     dashboard: DashboardReadiness,
     onRefreshDashboard: () -> Unit
@@ -2961,11 +2754,6 @@ private fun ChatScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onOpenBrowser) {
-                    Icon(Icons.Default.Language, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Open browser")
-                }
                 TextButton(onClick = onOpenStudio) {
                     Icon(Icons.Default.Description, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
@@ -3599,144 +3387,6 @@ private fun DebateTurnCard(turn: com.deadshot.ai.core.character.DebateTurn) {
 private const val MAX_VISIBLE_DEBATE_TURNS = 6
 
 @Composable
-private fun McpServerSettingsCard(
-    state: McpServerSettingsState,
-    onServerId: (String) -> Unit,
-    onEndpoint: (String) -> Unit,
-    onToken: (String) -> Unit,
-    onApprovedTools: (String) -> Unit,
-    onReadOnlyTools: (String) -> Unit,
-    onLowRiskTools: (String) -> Unit,
-    onSaveAndConnect: () -> Unit,
-    onConnect: (String) -> Unit,
-    onDisable: (String) -> Unit,
-    onRemove: (String) -> Unit
-) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("MCP CONNECTORS", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Owner-approved remote tools are connected through MCP Streamable HTTP. Only listed server/tool IDs are callable. Bearer credentials are encrypted in Android Keystore-backed storage and are never shown again.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            OutlinedTextField(
-                value = state.serverId,
-                onValueChange = onServerId,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Server ID (stable name)") },
-                singleLine = true
-            )
-            OutlinedTextField(
-                value = state.endpoint,
-                onValueChange = onEndpoint,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("MCP HTTPS endpoint") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
-            )
-            OutlinedTextField(
-                value = state.bearerToken,
-                onValueChange = onToken,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Bearer token (optional)") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-            )
-            OutlinedTextField(
-                value = state.approvedToolIds,
-                onValueChange = onApprovedTools,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Approved tool IDs (comma separated)") },
-                minLines = 2,
-                supportingText = { Text("Exact allowlist. Do not paste wildcard or tool patterns.") }
-            )
-            OutlinedTextField(
-                value = state.readOnlyToolIds,
-                onValueChange = onReadOnlyTools,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Read-only tool IDs") },
-                minLines = 1
-            )
-            OutlinedTextField(
-                value = state.lowRiskToolIds,
-                onValueChange = onLowRiskTools,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Low-risk write tool IDs") },
-                minLines = 1,
-                supportingText = { Text("Unclassified tools remain high-risk and require exact owner approval.") }
-            )
-            Text(
-                "Owner-authorized conversation and project context may be shared with this enabled server through its exact tool allowlist. API keys remain in secure local storage; high-risk actions still require exact owner approval.",
-                style = MaterialTheme.typography.labelSmall
-            )
-            Button(
-                onClick = onSaveAndConnect,
-                enabled = !state.busy && state.serverId.isNotBlank() && state.endpoint.isNotBlank() &&
-                    state.approvedToolIds.isNotBlank()
-            ) {
-                if (state.busy) MotionSpinner(Modifier.size(17.dp))
-                Spacer(Modifier.width(7.dp))
-                Text("Save encrypted allowlist & connect")
-            }
-            state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            if (state.servers.isNotEmpty()) {
-                Divider()
-                Text("Saved owner-approved servers", style = MaterialTheme.typography.titleSmall)
-                state.servers.forEach { server ->
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(server.serverId, style = MaterialTheme.typography.labelMedium)
-                                Text(
-                                    server.endpoint,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                if (server.enabled) "ENABLED" else "DISABLED",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (server.enabled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            "Approved: ${server.approvedToolIds.size} · Read-only: ${server.readOnlyToolIds.size} · Low-risk: ${server.lowRiskToolIds.size}",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            OutlinedButton(enabled = !state.busy, onClick = { onConnect(server.serverId) }) { Text("Connect") }
-                            OutlinedButton(enabled = !state.busy && server.enabled, onClick = { onDisable(server.serverId) }) { Text("Disable") }
-                            TextButton(enabled = !state.busy, onClick = { onRemove(server.serverId) }) { Text("Remove") }
-                        }
-                    }
-                }
-            }
-            if (state.connectedTools.isNotEmpty()) {
-                Divider()
-                Text("Live discovered tools", style = MaterialTheme.typography.titleSmall)
-                state.connectedTools.forEach { tool ->
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(tool.serverId + " / " + tool.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                            Text(
-                                tool.risk.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = when (tool.risk) {
-                                    com.deadshot.ai.core.mcp.McpToolRisk.HIGH_RISK -> Color(CharacterStatusColorTokens.warningArgb)
-                                    else -> Color(CharacterStatusColorTokens.successArgb)
-                                }
-                            )
-                        }
-                        Text(tool.description.take(240), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun WorkflowApprovalCard(
     approval: PendingWorkflowApproval,
     busy: Boolean,
@@ -3975,7 +3625,6 @@ private fun SettingsScreen(
     vm: ProviderSettingsViewModel,
     audioVm: AudioRuntimeViewModel,
     memoryVm: MemoryRuntimeViewModel,
-    mcpVm: McpServerSettingsViewModel,
     ownerAutonomyVm: OwnerAutonomyViewModel,
     githubConnectorFactory: androidx.lifecycle.ViewModelProvider.Factory,
     connectivityMonitor: ConnectivityMonitor,
@@ -3989,7 +3638,6 @@ private fun SettingsScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
-    val mcpState by mcpVm.state.collectAsStateWithLifecycle()
     val ownerAutonomyState by ownerAutonomyVm.state.collectAsStateWithLifecycle()
     val githubVm: GitHubConnectorViewModel = viewModel(factory = githubConnectorFactory)
     val githubState by githubVm.state.collectAsStateWithLifecycle()
@@ -4279,24 +3927,11 @@ private fun SettingsScreen(
         }
         item {
             MotionEntrance(key = "settings-panel-05", durationMillis = 460L) {
-            McpServerSettingsCard(
-                state = mcpState,
-                onServerId = mcpVm::setServerId,
-                onEndpoint = mcpVm::setEndpoint,
-                onToken = mcpVm::setBearerToken,
-                onApprovedTools = mcpVm::setApprovedToolIds,
-                onReadOnlyTools = mcpVm::setReadOnlyToolIds,
-                onLowRiskTools = mcpVm::setLowRiskToolIds,
-                onSaveAndConnect = mcpVm::saveAndConnect,
-                onConnect = mcpVm::connect,
-                onDisable = mcpVm::disable,
-                onRemove = mcpVm::remove
-            )
             }
         }
         item {
             MotionEntrance(key = "settings-panel-06", durationMillis = 460L) {
-            Text("Google / YouTube Connector", style = MaterialTheme.typography.titleLarge)
+            Text("Plugins · Google / YouTube", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -4891,118 +4526,6 @@ private fun SettingsScreen(
                     audioState.message?.let {
                         Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                     }
-                }
-            }
-            }
-        }
-        item {
-            MotionEntrance(key = "settings-panel-13", durationMillis = 460L) {
-            Text("Connectors", style = MaterialTheme.typography.titleLarge)
-            Card(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("GitHub REST connector", style = MaterialTheme.typography.titleMedium)
-                        if (githubState.busy) MotionSpinner(Modifier.size(18.dp))
-                    }
-                    Text(
-                        if (githubState.connected) {
-                            "Authenticated as ${githubState.login.orEmpty()}."
-                        } else {
-                            "Connect a GitHub fine-grained personal access token. It is password-masked, cleared after submission, and never saved to Android instance state."
-                        },
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    if (!githubState.connected || editingGithubToken) {
-                        OutlinedTextField(
-                            value = githubTokenDraft,
-                            onValueChange = { githubTokenDraft = it.take(8_192) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            enabled = !githubState.busy,
-                            label = { Text("GitHub personal access token") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            supportingText = {
-                                Text("Use a fine-grained token scoped only to the repositories and permissions you need.")
-                            }
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (githubState.connected && !editingGithubToken) {
-                            OutlinedButton(
-                                enabled = !githubState.busy,
-                                onClick = { editingGithubToken = true }
-                            ) { Text("Change token") }
-                            OutlinedButton(
-                                enabled = !githubState.busy,
-                                onClick = { githubVm.disconnect() }
-                            ) { Text("Disconnect") }
-                        } else {
-                            Button(
-                                enabled = !githubState.busy && githubTokenDraft.isNotBlank(),
-                                onClick = {
-                                    val candidate = githubTokenDraft
-                                    githubTokenDraft = ""
-                                    editingGithubToken = false
-                                    githubVm.connect(candidate)
-                                }
-                            ) {
-                                if (githubState.busy) MotionSpinner(Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
-                                Text("Verify & connect")
-                            }
-                            if (githubState.hasStoredToken) {
-                                OutlinedButton(
-                                    enabled = !githubState.busy,
-                                    onClick = {
-                                        githubVm.disconnect()
-                                        githubTokenDraft = ""
-                                        editingGithubToken = false
-                                    }
-                                ) { Text("Remove saved token") }
-                            }
-                            if (githubState.connected && editingGithubToken) {
-                                TextButton(
-                                    enabled = !githubState.busy,
-                                    onClick = {
-                                        githubTokenDraft = ""
-                                        editingGithubToken = false
-                                    }
-                                ) { Text("Cancel") }
-                            }
-                        }
-                        TextButton(
-                            enabled = !githubState.busy,
-                            onClick = { githubVm.refresh() }
-                        ) { Text("Refresh identity") }
-                    }
-                    githubState.message?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (githubState.connected) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Divider()
-                    Text(
-                        "Available: identity/repository listing, branch and commit listing, branch creation, bounded repository-tree listing and branch comparison, file read/write, issue creation, and pull-request listing/creation. Updating a file requires its current SHA. Mutations follow owner-authority and approval rules. This REST adapter is not a local Git clone/object database or merge engine; GitHub Actions management is not exposed.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        "YouTube uses Google Identity OAuth scopes. MCP uses owner-approved Streamable HTTP servers with encrypted credentials and tool allowlists. AI-provider keys and connector credentials remain separate.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
             }
