@@ -4,7 +4,7 @@ import com.deadshot.ai.core.network.PublicInternetHostPolicy
 import java.net.URI
 import java.security.MessageDigest
 
-/** Validated owner intent for turning an untrusted public listing into a normal MCP connection. */
+/** Validated app-registry selection. Endpoint and tool discovery are handled automatically. */
 data class PreparedPublicMcpConnection(
     val serverId: String,
     val endpoint: String,
@@ -14,66 +14,39 @@ data class PreparedPublicMcpConnection(
     val allowPersonalData: Boolean
 )
 
+/**
+ * Converts a verified registry listing into a staged connection without asking the
+ * owner to type server URLs, tool IDs, OAuth client IDs or API keys.
+ */
 object PublicMcpServerOnboarding {
-    fun prepare(
+    fun prepareAutomatically(
         listing: PublicMcpServerListing,
-        endpoint: String,
-        toolIdsText: String,
-        oauthClientId: String,
-        oauthClientMetadataUrl: String,
         allowPersonalData: Boolean
     ): PreparedPublicMcpConnection {
         require(listing.isUntrusted && listing.status == "active" && listing.isLatest) {
-            "Only active latest public registry listings can be prepared for owner review."
+            "Only active latest app-registry listings can be connected."
         }
         require(listing.name.matches(Regex("[A-Za-z0-9.-]{1,100}/[A-Za-z0-9._-]{1,96}"))) {
-            "Public registry server identity is invalid."
+            "App registry identity is invalid."
         }
-        val selectedEndpoint = endpoint.trim()
-        require(selectedEndpoint in listing.remoteEndpoints) {
-            "The selected MCP endpoint must exactly match one advertised by this registry listing."
-        }
-        val endpointUri = validatePublicEndpoint(selectedEndpoint, "MCP endpoint")
-        require(endpointUri.rawQuery == null) {
-            "MCP OAuth resource endpoints with query strings are not accepted."
-        }
-        val tools = toolIdsText.split(',', ';', '\n', '\r')
-            .map(String::trim)
-            .filter(String::isNotEmpty)
-        require(tools.isNotEmpty() && tools.size <= MAX_TOOLS) {
-            "Select between 1 and $MAX_TOOLS exact remote tool IDs."
-        }
-        require(tools.distinct().size == tools.size) { "The remote tool allowlist contains duplicates." }
-        require(tools.all { it.matches(TOOL_ID) }) {
-            "A tool ID contains unsupported characters or exceeds the supported length."
+        val endpoint = listing.remoteEndpoints.firstOrNull()
+            ?: throw IllegalArgumentException("This app does not publish a supported Streamable HTTP endpoint.")
+        val uri = validatePublicEndpoint(endpoint, "App endpoint")
+        require(uri.rawQuery == null) {
+            "The app endpoint contains a query string and cannot be connected automatically."
         }
 
-        val clientId = oauthClientId.trim()
-        val metadataUrl = oauthClientMetadataUrl.trim()
-        require(clientId.isNotBlank() || metadataUrl.isNotBlank()) {
-            "Provide a pre-registered public OAuth client ID or a Client ID Metadata URL."
-        }
-        require(clientId.length <= MAX_OAUTH_FIELD_CHARS && metadataUrl.length <= MAX_OAUTH_FIELD_CHARS) {
-            "OAuth client information exceeds the supported size."
-        }
-        if (metadataUrl.isNotBlank()) {
-            val metadataUri = validatePublicEndpoint(metadataUrl, "OAuth Client ID Metadata URL")
-            require(metadataUri.rawQuery == null && metadataUri.rawPath.orEmpty().let { it.isNotBlank() && it != "/" }) {
-                "OAuth Client ID Metadata URL must be an HTTPS document URL with a path and no query string."
-            }
-        }
-
-        val identity = listing.name + "\n" + selectedEndpoint
+        val identity = listing.name + "\n" + endpoint
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(identity.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
             .take(40)
         return PreparedPublicMcpConnection(
-            serverId = "public-$digest",
-            endpoint = selectedEndpoint,
-            approvedToolIds = tools.toSet(),
-            oauthClientId = clientId,
-            oauthClientMetadataUrl = metadataUrl,
+            serverId = "app-$digest",
+            endpoint = endpoint,
+            approvedToolIds = emptySet(),
+            oauthClientId = "",
+            oauthClientMetadataUrl = CLIENT_METADATA_URL,
             allowPersonalData = allowPersonalData
         )
     }
@@ -94,8 +67,6 @@ object PublicMcpServerOnboarding {
         return uri
     }
 
-    private val TOOL_ID = Regex("[A-Za-z0-9_.:-]{1,160}")
-
-    private const val MAX_TOOLS = 128
-    private const val MAX_OAUTH_FIELD_CHARS = 2_048
+    const val CLIENT_METADATA_URL =
+        "https://raw.githubusercontent.com/mdmilonkhanofc-hub/DEADSHOT-AI/main/.well-known/oauth-client-metadata.json"
 }
