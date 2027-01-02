@@ -77,6 +77,17 @@ internal object DeadshotMotionDurationScale : MotionDurationScale {
     override val scaleFactor: Float = 1f
 }
 
+/**
+ * Instrumentation-only switch for disabling the continuously publishing app frame
+ * clock while Espresso/Compose UI tests inspect semantics and navigation.
+ *
+ * Production motion remains enabled; the test rule sets this before MainActivity starts.
+ */
+internal object MotionFrameClockTestControl {
+    @Volatile
+    var freezeContinuousUpdates: Boolean = false
+}
+
 val LocalMotionFrame = staticCompositionLocalOf<State<MotionFrame>> {
     mutableStateOf(MotionFrame())
 }
@@ -209,7 +220,13 @@ fun rememberMotionIntensity(): Float {
 fun rememberMotionFrameClock(intensity: Float): State<MotionFrame> {
     val state = remember { mutableStateOf(MotionFrame()) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner, intensity) {
+    LaunchedEffect(lifecycleOwner, intensity, MotionFrameClockTestControl.freezeContinuousUpdates) {
+        if (MotionFrameClockTestControl.freezeContinuousUpdates) {
+            // Use a settled frame so entrance effects are complete while oscillating
+            // decorative elements remain deterministic and do not keep Espresso busy.
+            state.value = MotionFrame(elapsedMillis = 60_000L, intensity = intensity)
+            return@LaunchedEffect
+        }
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var originNanos = 0L
             var lastPublishedNanos = 0L
