@@ -404,7 +404,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(
     }
 
     // Handle context overflow
-    const int max_batch_size = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM;
+    const int max_batch_size = static_cast<int>(llama_n_ctx(g_context)) - OVERFLOW_HEADROOM;
     if ((int) system_tokens.size() > max_batch_size) {
         LOGe("%s: System prompt too long for context! %d tokens, max: %d",
              __func__, (int) system_tokens.size(), max_batch_size);
@@ -450,7 +450,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
     // Reserve room for the system prompt, this user message, and the requested
     // response. Reject oversized input rather than silently truncating private context.
     const int user_prompt_size = (int) user_tokens.size();
-    const int remaining_context = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM - current_position - n_predict;
+    const int remaining_context = static_cast<int>(llama_n_ctx(g_context)) - OVERFLOW_HEADROOM - current_position - n_predict;
     if (remaining_context <= 0 || user_prompt_size > remaining_context) {
         LOGe("%s: Prompt exceeds available context (input=%d, remaining=%d, output=%d)",
              __func__, user_prompt_size, remaining_context, n_predict);
@@ -510,7 +510,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_generateNextToken(
         jobject /*unused*/
 ) {
     // Infinite text generation via context shifting
-    if (current_position >= DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM) {
+    if (current_position >= static_cast<int>(llama_n_ctx(g_context)) - OVERFLOW_HEADROOM) {
         LOGw("%s: Context full! Shifting...", __func__);
         shift_context();
     }
