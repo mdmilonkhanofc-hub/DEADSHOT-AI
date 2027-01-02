@@ -71,7 +71,8 @@ class CreatorTextArtifactSkill(
                 group = BrainGroup.MULTIMODAL_CREATIVE
             )
         ).getOrThrow()
-        val artifact = response.text.trim()
+        // Preserve the provider's exact artifact bytes, including intentional trailing newlines.
+        val artifact = response.text
         require(artifact.isNotBlank()) { "The selected Brain provider returned an empty Creator artifact." }
 
         val saved = history.save(

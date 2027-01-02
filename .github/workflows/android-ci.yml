@@ -141,6 +141,17 @@ jobs:
         id: assemble_debug_apk
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
 
+      - name: Upload JVM unit test reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: deadshot-jvm-test-reports
+          path: |
+            app/build/test-results/testDebugUnitTest/**
+            app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Enable KVM for Android emulator
         if: steps.assemble_debug_apk.outcome == 'success'
         shell: bash

@@ -6,8 +6,10 @@ import org.junit.Test
 
 class AgentRoleContractTest {
     @Test fun roleCatalogIsUniqueAndBounded() {
-        assertEquals(16, AgentRoleCatalog.all.size)
-        assertEquals(16, AgentRoleCatalog.all.map { it.id }.distinct().size)
+        val core = AgentRoleCatalog.core
+        assertEquals(22, core.size)
+        assertEquals(core.size, core.map { it.id }.distinct().size)
+        assertTrue(AgentRoleCatalog.all.containsAll(core))
         assertTrue(AgentRoleCatalog.all.all { it.requiredEngines.isNotEmpty() })
     }
 

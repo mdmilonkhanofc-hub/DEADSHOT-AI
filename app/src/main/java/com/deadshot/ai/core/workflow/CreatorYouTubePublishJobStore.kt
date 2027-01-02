@@ -153,6 +153,9 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         val job = get(id) ?: throw IOException("Publish job not found.")
         require(job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_PENDING &&
             job.visibility != CreatorYouTubeVisibility.PRIVATE)
+        require(job.lastError.isNullOrBlank()) {
+            "Visibility outcome is uncertain; a fresh YouTube channel read must reconcile it before marking published."
+        }
         val receipt = job.approval ?: throw IllegalStateException("Fresh visibility approval required.")
         require(receipt.matches(job.videoSha256, job.metadataSha256, job.visibility))
         return job.copy(state = CreatorYouTubeJobState.PUBLISHED,
@@ -173,7 +176,47 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         ).also(::write)
     }
 
-        /** A failed visibility update leaves the uploaded video private and retryable only after fresh approval. */
+        /**
+     * Reconcile an uncertain visibility change only after the host has fetched the
+     * current visibility for this exact video from YouTube's read API.
+     */
+    @Synchronized fun reconcileVisibilityOutcome(
+        id: String,
+        observedVisibility: CreatorYouTubeVisibility
+    ): CreatorYouTubePublishJob {
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_PENDING && !job.lastError.isNullOrBlank()) {
+            "Only an uncertain visibility outcome can be reconciled."
+        }
+        require(job.youtubeVideoId?.isNotBlank() == true) {
+            "A verified YouTube video ID is required for reconciliation."
+        }
+        return when (observedVisibility) {
+            job.visibility -> {
+                val receipt = job.approval ?: throw IllegalStateException("The original owner approval is missing.")
+                require(receipt.matches(job.videoSha256, job.metadataSha256, job.visibility)) {
+                    "The original visibility approval no longer matches the exact media and metadata."
+                }
+                job.copy(
+                    state = CreatorYouTubeJobState.PUBLISHED,
+                    lastError = null,
+                    updatedAtEpochMillis = System.currentTimeMillis()
+                ).also(::write)
+            }
+            CreatorYouTubeVisibility.PRIVATE -> job.copy(
+                state = CreatorYouTubeJobState.UPLOADED_PRIVATE,
+                visibility = CreatorYouTubeVisibility.PRIVATE,
+                approval = null,
+                lastError = "YouTube read-back confirmed PRIVATE; a new visibility approval is required.",
+                updatedAtEpochMillis = System.currentTimeMillis()
+            ).also(::write)
+            else -> throw IllegalStateException(
+                "YouTube read-back returned a visibility different from both the approved target and PRIVATE; the job remains pending for manual reconciliation."
+            )
+        }
+    }
+
+    /** A failed visibility update leaves the uploaded video private and retryable only after fresh approval. */
     @Synchronized fun markVisibilityFailed(id: String, reason: String): CreatorYouTubePublishJob {
         require(reason.isNotBlank())
         val job = get(id) ?: throw IOException("Publish job not found.")

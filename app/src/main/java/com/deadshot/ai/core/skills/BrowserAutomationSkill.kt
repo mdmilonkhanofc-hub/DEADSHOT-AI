@@ -21,7 +21,7 @@ class BrowserAutomationSkill(
         require(task.skillId == id) { "Task skill ID does not match browser adapter." }
         require(task.instruction.length <= MAX_TASK_CHARS) { "Browser task exceeds the supported size." }
         val action = ACTION.find(task.instruction)?.groupValues?.get(1)?.uppercase()
-            ?: throw IllegalArgumentException("BROWSER_ACTION: OPEN_AND_INSPECT is required.")
+            ?: throw IllegalArgumentException("Only read-only browser inspection is supported; BROWSER_ACTION must be OPEN_AND_INSPECT or INSPECT_CURRENT.")
         require(action == "OPEN_AND_INSPECT" || action == "INSPECT_CURRENT") {
             "Only read-only browser inspection is supported by this skill."
         }

@@ -104,7 +104,7 @@ object ActionRiskPolicy {
     }
 
     private val SENSITIVE_INTENT = Regex(
-        """\b(publish(?:ed|ing)?|post(?:ed|ing)?|upload(?:ed|ing)?|schedule(?:d|ing)?|pay(?:ment)?|purchase(?:d)?|buy|transfer|send|share|grant|revoke|refund|reply to comment|change account|change password|create[_ ]branch|write[_ ]file|create[_ ]issue|create[_ ]pull[_ ]request|commit(?:ted|ting)?|push(?:ed|ing)?)\b"""
+        """\b(publish(?:ed|ing)?|post(?:ed|ing)?|upload(?:ed|ing)?|pay(?:ment)?|purchase(?:d)?|buy|transfer|send|share|grant|revoke|refund|reply to comment|change account|change password|create[_ ]branch|write[_ ]file|create[_ ]issue|create[_ ]pull[_ ]request|commit(?:ted|ting)?|push(?:ed|ing)?)\b"""
     )
     private val DESTRUCTIVE_INTENT = Regex(
         """\b(delete|deleted|deleting|remove|removed|erase|erased|overwrite|overwritten|uninstall|permanently delete)\b"""

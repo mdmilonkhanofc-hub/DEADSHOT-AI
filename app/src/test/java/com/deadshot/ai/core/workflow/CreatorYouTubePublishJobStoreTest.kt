@@ -138,6 +138,40 @@ class CreatorYouTubePublishJobStoreTest {
     }
 
     @Test
+    fun uncertainVisibilityCanOnlyBeResolvedByExactRemoteReadBack() {
+        val store = store()
+        val draft = store.saveDraft(newJob())
+        store.approve(draft.id, approval(draft, CreatorYouTubeVisibility.PRIVATE))
+        store.beginUpload(draft.id)
+        store.markUploadedPrivate(draft.id, "youtube-video-confirmed")
+        store.approveVisibilityChange(draft.id, approval(draft, CreatorYouTubeVisibility.PUBLIC))
+        store.beginVisibilityChange(draft.id)
+        store.recordVisibilityUncertain(draft.id, "Lost response after PUT.")
+
+        val published = store.reconcileVisibilityOutcome(draft.id, CreatorYouTubeVisibility.PUBLIC)
+        assertEquals(CreatorYouTubeJobState.PUBLISHED, published.state)
+        assertNull(published.lastError)
+    }
+
+    @Test
+    fun privateReadBackAfterUncertainVisibilityRequiresFreshApproval() {
+        val store = store()
+        val draft = store.saveDraft(newJob())
+        store.approve(draft.id, approval(draft, CreatorYouTubeVisibility.PRIVATE))
+        store.beginUpload(draft.id)
+        store.markUploadedPrivate(draft.id, "youtube-video-still-private")
+        store.approveVisibilityChange(draft.id, approval(draft, CreatorYouTubeVisibility.PUBLIC))
+        store.beginVisibilityChange(draft.id)
+        store.recordVisibilityUncertain(draft.id, "Lost response after PUT.")
+
+        val recovered = store.reconcileVisibilityOutcome(draft.id, CreatorYouTubeVisibility.PRIVATE)
+        assertEquals(CreatorYouTubeJobState.UPLOADED_PRIVATE, recovered.state)
+        assertEquals(CreatorYouTubeVisibility.PRIVATE, recovered.visibility)
+        assertNull(recovered.approval)
+        assertTrue(recovered.lastError.orEmpty().contains("fresh visibility approval"))
+    }
+
+    @Test
     fun uncertainUploadOutcomeCannotBeReapprovedOrRetried() {
         val store = store()
         val draft = store.saveDraft(newJob())

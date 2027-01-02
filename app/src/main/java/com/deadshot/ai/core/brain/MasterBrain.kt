@@ -26,13 +26,13 @@ class FastDecisionEngine {
             FastDecisionRoute.DETERMINISTIC_ACTION,
             "Actions are handled by registered host capabilities and Sentinel, never by model text."
         )
-        connectivity == ConnectivityState.ONLINE_READY && hasOnlineModel -> FastDecision(
-            FastDecisionRoute.ONLINE_MODEL,
-            "An explicitly permitted online provider is preferred while connectivity is healthy."
-        )
         hasLocalModel -> FastDecision(
             FastDecisionRoute.LOCAL_MODEL,
-            "No eligible online provider is ready; use the local model when available."
+            "Prefer on-device inference when a local model is available; online inference is the fallback."
+        )
+        connectivity == ConnectivityState.ONLINE_READY && hasOnlineModel -> FastDecision(
+            FastDecisionRoute.ONLINE_MODEL,
+            "No local model is ready; use an explicitly permitted online provider while connectivity is healthy."
         )
         else -> FastDecision(
             FastDecisionRoute.UNAVAILABLE,

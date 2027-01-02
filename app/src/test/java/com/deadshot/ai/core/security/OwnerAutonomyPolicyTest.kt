@@ -222,15 +222,15 @@ class OwnerAutonomyPolicyTest {
                     command
                 )
             )
-            assertFalse(
-                command,
-                OwnerAutonomyPolicy.requiresOwnerApproval(
-                    ActionKind.SEND_MESSAGE,
-                    command,
-                    standingAuthorityEnabled = true
-                )
-            )
         }
+        assertTrue(
+            "Sending an email remains a sensitive external action requiring per-operation approval.",
+            OwnerAutonomyPolicy.requiresOwnerApproval(
+                ActionKind.SEND_MESSAGE,
+                "Send an email to my colleague.",
+                standingAuthorityEnabled = true
+            )
+        )
     }
 
     @Test fun bankTransferAndCurrencyAmountRemainFinancial() {

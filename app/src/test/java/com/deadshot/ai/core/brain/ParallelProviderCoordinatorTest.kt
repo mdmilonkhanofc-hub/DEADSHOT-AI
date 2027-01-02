@@ -197,12 +197,14 @@ class ParallelProviderCoordinatorTest {
                 item("b", "B", dependsOn = setOf("a"))
             )
         )
+        Unit
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsDuplicateTaskIds() = runBlocking {
         val coordinator = ParallelProviderCoordinator(ModelRouter(emptyList()))
         coordinator.execute(listOf(item("same", "A"), item("same", "B")))
+        Unit
     }
 
     private fun item(

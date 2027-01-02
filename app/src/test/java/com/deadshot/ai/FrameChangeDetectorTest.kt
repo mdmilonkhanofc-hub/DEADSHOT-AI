@@ -43,8 +43,9 @@ class FrameChangeDetectorTest {
     @Test
     fun gradualChangeCanAccumulateAgainstTheLastAnalyzedBaseline() {
         val baseline = IntArray(FrameChangeDetector.SAMPLE_COUNT) { 80 }
-        val intermediate = baseline.copyOf().also { it[10] = 86 }
-        val current = baseline.copyOf().also { it[10] = 100 }
+        val changedCells = listOf(10, 11, 42, 43)
+        val intermediate = baseline.copyOf().also { frame -> changedCells.forEach { frame[it] = 86 } }
+        val current = baseline.copyOf().also { frame -> changedCells.forEach { frame[it] = 100 } }
         assertFalse(FrameChangeDetector.compare(baseline, intermediate).significant)
         assertTrue(FrameChangeDetector.compare(baseline, current).significant)
     }

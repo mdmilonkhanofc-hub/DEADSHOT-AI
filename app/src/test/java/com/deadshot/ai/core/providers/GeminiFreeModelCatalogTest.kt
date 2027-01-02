@@ -58,14 +58,14 @@ class GeminiFreeModelCatalogTest {
         val bytes = byteArrayOf(0x01, 0x02, 0x03)
         val input = GeminiInteractionsRequestPolicy.buildInput(
             "Describe this image.",
-            ModelImage("image/png", bytes)
+            ModelImage("image/jpeg", bytes)
         )
 
         assertTrue(input is JSONArray)
         val blocks = input as JSONArray
         assertEquals(2, blocks.length())
         assertEquals("image", blocks.getJSONObject(0).getString("type"))
-        assertEquals("image/png", blocks.getJSONObject(0).getString("mime_type"))
+        assertEquals("image/jpeg", blocks.getJSONObject(0).getString("mime_type"))
         assertEquals("AQID", blocks.getJSONObject(0).getString("data"))
         assertEquals("text", blocks.getJSONObject(1).getString("type"))
         assertEquals("Describe this image.", blocks.getJSONObject(1).getString("text"))
