@@ -2507,7 +2507,7 @@ private fun SystemDashboardCard(
                         DashboardPhaseRow(
                             "07 · Connected services and tools",
                             "Connected service tools: $mcpConnectedToolCount · GitHub integration: ${if (readiness.githubAdapterRegistered) "registered" else "missing"} · operation: ${if (mcpBusy) "busy" else "idle"}",
-                            if (mcpConnectedToolCount > 0) "At least one MCP tool connected" else "Connector acceptance pending",
+                            if (mcpConnectedToolCount > 0) "At least one service tool connected" else "Plugin adapter verification pending",
                             if (mcpConnectedToolCount > 0) DashboardPhaseState.PARTIAL else DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
