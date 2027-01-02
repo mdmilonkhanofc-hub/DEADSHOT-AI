@@ -14,7 +14,7 @@ endif()
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(GGML_SYSTEM_ARCH "ARM")
 elseif(ANDROID_ABI STREQUAL "x86_64")
-    set(GGML_SYSTEM_ARCH "X86")
+    set(GGML_SYSTEM_ARCH "x86")
 else()
     message(FATAL_ERROR
         "Unsupported DEADSHOT local inference ABI: ${ANDROID_ABI}. Supported ABIs: arm64-v8a and x86_64."
