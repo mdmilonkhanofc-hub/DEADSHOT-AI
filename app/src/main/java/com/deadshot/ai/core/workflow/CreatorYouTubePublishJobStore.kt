@@ -207,7 +207,7 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
                 state = CreatorYouTubeJobState.UPLOADED_PRIVATE,
                 visibility = CreatorYouTubeVisibility.PRIVATE,
                 approval = null,
-                lastError = "YouTube read-back confirmed PRIVATE; a new visibility approval is required.",
+                lastError = "YouTube read-back confirmed PRIVATE; a fresh visibility approval is required.",
                 updatedAtEpochMillis = System.currentTimeMillis()
             ).also(::write)
             else -> throw IllegalStateException(
