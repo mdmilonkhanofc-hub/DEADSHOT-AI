@@ -5,6 +5,7 @@ import com.deadshot.ai.core.mcp.McpAvailableTool
 import com.deadshot.ai.core.mcp.McpToolGateway
 import com.deadshot.ai.core.mcp.McpRuntimeMemoryBudget
 import com.deadshot.ai.core.plugins.PluginMarketplaceManager
+import com.deadshot.ai.core.plugins.PluginTransport
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
@@ -39,9 +40,22 @@ class McpToolGatewaySkill(
     fun acceptsToolName(toolName: String): Boolean =
         McpToolNameRoutingPolicy.accepts(toolName, allowedToolNamePattern)
 
+    private fun nativeMarketplaceTool(serverId: String, toolName: String): Boolean =
+        runCatching {
+            pluginMarketplaceManager
+                ?.installedPluginForTool(serverId, toolName)
+                ?.manifest
+                ?.transport == PluginTransport.NATIVE_GITHUB
+        }.getOrDefault(false)
+
+    private fun acceptsResolvedTool(tool: McpAvailableTool): Boolean =
+        (allowedToolNamePattern == null && nativeMarketplaceTool(tool.serverId, tool.name)) ||
+            acceptsToolName(tool.name)
+
     /**
-     * Exposes only live MCP tools and tools from installed/enabled Marketplace
-     * runtimes. Native API adapters use the same bounded schema and task contract.
+     * Exposes live owner-configured MCP tools and enabled Marketplace tools.
+     * Native GitHub tools are allowed through the generic gateway as a fixed
+     * built-in transport; arbitrary domain-scoped MCP names remain reserved.
      */
     fun availableTools(): List<McpAvailableTool> {
         val marketplaceTools = runCatching {
@@ -49,17 +63,18 @@ class McpToolGatewaySkill(
         }.getOrDefault(emptyList())
         return (gateway.availableTools() + marketplaceTools)
             .distinctBy { it.serverId to it.name }
-            .filter { acceptsToolName(it.name) }
+            .filter(::acceptsResolvedTool)
     }
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean {
         val serverId = field(SERVER_ID, task.instruction) ?: return true
         val toolName = field(TOOL_NAME, task.instruction) ?: return true
-        if (!acceptsToolName(toolName)) return true
-        if (availableTools().none { it.serverId == serverId && it.name == toolName }) return true
         val plugin = runCatching {
             pluginMarketplaceManager?.installedPluginForTool(serverId, toolName)
         }.getOrElse { return true }
+        val nativeMarketplace = plugin?.manifest?.transport == PluginTransport.NATIVE_GITHUB
+        if (!(allowedToolNamePattern == null && nativeMarketplace) && !acceptsToolName(toolName)) return true
+        if (availableTools().none { it.serverId == serverId && it.name == toolName }) return true
         if (plugin != null) {
             val marketplace = pluginMarketplaceManager ?: return true
             return forceOwnerApproval || marketplace.requiresOwnerApproval(plugin.manifest.id, toolName)
@@ -73,8 +88,10 @@ class McpToolGatewaySkill(
             ?: throw IllegalArgumentException("MCP_SERVER_ID is required.")
         val toolName = field(TOOL_NAME, task.instruction)
             ?: throw IllegalArgumentException("MCP_TOOL_NAME is required.")
-        require(acceptsToolName(toolName)) {
-            "The selected MCP tool is outside this Personal Agent capability's domain allowlist. No external action was performed."
+        val plugin = pluginMarketplaceManager?.installedPluginForTool(serverId, toolName)
+        val nativeMarketplace = plugin?.manifest?.transport == PluginTransport.NATIVE_GITHUB
+        require((allowedToolNamePattern == null && nativeMarketplace) || acceptsToolName(toolName)) {
+            "The selected tool is outside this capability's domain allowlist. No external action was performed."
         }
         require(availableTools().any { it.serverId == serverId && it.name == toolName }) {
             "No matching live MCP tool is connected and owner-approved for this capability. Configure and connect the provider first. No external action was performed."
@@ -82,7 +99,6 @@ class McpToolGatewaySkill(
         val json = argumentsBlock(task.instruction)
             ?: throw IllegalArgumentException("MCP_ARGUMENTS_JSON block is required.")
         val arguments = JSONObject(json)
-        val plugin = pluginMarketplaceManager?.installedPluginForTool(serverId, toolName)
         val serialized: String
         val resultServerId: String
         val resultToolName: String
