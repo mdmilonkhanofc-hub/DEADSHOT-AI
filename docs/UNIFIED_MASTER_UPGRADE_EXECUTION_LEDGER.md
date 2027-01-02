@@ -114,3 +114,27 @@ No physical-device evidence is attached yet. Append exact commit SHA, workflow U
 A bounded owner-imported OpenAPI REST transport is now present in the Marketplace source. The owner selects a JSON document and supplies an API key/Bearer token; the document is stored in the encrypted registry and the credential is stored separately in the encrypted API vault. The import parser accepts OpenAPI 3.0/3.1, one public HTTPS server, one global header API-key/Bearer scheme, unique operation IDs, scalar path/query parameters and inline object-shaped JSON request bodies with declared scalar properties. It rejects private/local endpoints, remote schema references, server variables, anonymous or alternate per-operation security overrides, OAuth scopes, unsafe headers, undeclared request fields and oversized documents/results. Tool invocation is limited to imported operations, per-operation permissions are rechecked, non-read-only calls require owner approval, personal-data use needs an explicit manifest scope and per-invocation approval for read and write calls, and confidential data is blocked. HTTP redirects are disabled, DNS is pinned to a validated public address set, and static routes plus dynamic path parameters reject dot-segments, backslashes and encoded separators to prevent path-normalization traversal.
 
 The implementation does not claim generic OAuth login, GraphQL, multipart/binary payloads, arbitrary SDK execution, automatic public package trust, or live account acceptance. Those remain separate Marketplace adapter work. Exact-head CI and instrumented tests are still required before this source change is accepted.
+
+
+## Repository implementation increment — 2027-01-02
+
+Working branch: `work/unified-upgrade-recovery-voice-marketplace-2027-01-02`  
+Draft PR: [#28](https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI/pull/28), stacked on the unified master-upgrade PR #27. The default `main` branch has not been modified or merged by this increment.
+
+Source changes in this increment:
+- Fixed the exact-head Android CI Kotlin compilation blockers: consolidated the MCP tool gateway approval TTL into its single companion object and removed the stale Marketplace constructor argument from AppContainer.
+- Wrapped TinyASR native linkage failures during install preflight and transcription in an actionable runtime exception so a missing/mismatched ABI library is reported as a voice-runtime failure rather than an uncaught JVM LinkageError. Native process faults such as segmentation faults still require native/device diagnostics.
+- Replaced user-facing Browser icon treatment with the Research visual identity; the internal research service remains backend-only.
+- Connected the public app-directory UI to the existing official OAuth discovery flow. A listing receives a Connect action only after its advertised HTTPS endpoint passes pinned-host OAuth metadata discovery and advertises managed public-client metadata support. The owner sees an explicit consent dialog; personal-data sharing is off by default. The connection flow revalidates the discovery metadata before opening the provider authorization page.
+- Updated the public onboarding unit tests from the removed manual endpoint/client-ID API to the automatic listing-derived onboarding contract.
+- Updated Marketplace wording to describe connected-app credentials rather than a separate connector setup.
+
+Verification:
+- The prior exact-head CI run #1219 exposed three Kotlin compile errors. Those source errors were fixed and read back from the branch.
+- The latest branch CI run is #1236 for exact head `2f9a6469cafd425d365dd61e540c52903bf44e7d`; it is pending/in progress and is the authority for this increment. Earlier runs cancelled by newer commits are not accepted results.
+- Voice identity policy and automated tests reserve exactly eight slots (six Personal Agents plus Normal and Dark character). This does not prove eight distinct offline Bengali timbres exist on the target device; inventory and playback acceptance remain open.
+- TinyASR's Android native/JNI integration is in source; download, model validation, JNI inference, Start Listening and sustained capture still require successful exact-head CI and physical-device testing.
+- Settings uses scrollable, content-sized Compose layouts and Bengali-aware typography tests; large-font and narrow-device screenshot/overlap acceptance remain open.
+- The repository also contains a separate Draft PR #29 on a different base branch. It is not part of this stacked PR chain. Reconcile that branch before choosing a single release candidate; do not merge competing upgrade drafts blindly.
+
+No phase or release is marked accepted by this source increment. Required remaining gates include exact-head Android/JVM/Lint/emulator CI, eight-voice Android inventory/playback, real microphone and TinyASR inference, Local Brain GGUF load/generation and adaptive-context stress, live provider OAuth/tool/revocation checks, Settings font-scale visual tests, scheduler process-death/Doze tests, security review, and physical Android 11 device acceptance.
