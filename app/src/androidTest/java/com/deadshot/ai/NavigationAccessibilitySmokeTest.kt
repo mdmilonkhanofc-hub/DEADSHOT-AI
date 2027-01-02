@@ -123,7 +123,7 @@ class NavigationAccessibilitySmokeTest {
 
         composeRule.onNodeWithText("Browser").assertDoesNotExist()
         composeRule.onNodeWithText("Studio").assertDoesNotExist()
-        composeRule.onNodeWithText("History").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("History", substring = false).assertIsDisplayed().performClick()
         waitForDisplayedText("Search chat history")
         composeRule.onNodeWithText("Search chat history").assertIsDisplayed()
 
