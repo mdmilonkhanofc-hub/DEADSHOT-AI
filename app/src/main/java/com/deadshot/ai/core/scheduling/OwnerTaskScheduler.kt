@@ -390,6 +390,43 @@ class OwnerTaskScheduler(
         return reconciled
     }
 
+    /**
+     * Repairs the narrow crash window where the encrypted schedule journal was
+     * committed but the process stopped before WorkManager accepted the request.
+     *
+     * Only SCHEDULED/WAITING_FOR_NETWORK rows with no WorkManager record are
+     * restored. RUNNING, approval and uncertain terminal states are deliberately
+     * excluded and are handled by the review/reconciliation paths below.
+     */
+    suspend fun reconcileMissingScheduledWork(): Int {
+        val candidates = store.list().filter {
+            it.enabled && it.status in setOf(
+                OwnerScheduleStatus.SCHEDULED,
+                OwnerScheduleStatus.WAITING_FOR_NETWORK
+            )
+        }
+        var restored = 0
+        candidates.forEach { candidate ->
+            val existing = workManager
+                .getWorkInfosForUniqueWork(uniqueName(candidate.id))
+                .awaitCancellable()
+            if (existing.isNotEmpty()) return@forEach
+
+            val current = store.find(candidate.id) ?: return@forEach
+            if (!current.enabled || current.status !in setOf(
+                    OwnerScheduleStatus.SCHEDULED,
+                    OwnerScheduleStatus.WAITING_FOR_NETWORK
+                )
+            ) return@forEach
+
+            // Unique work name and journal-state recheck prevent duplicate startup
+            // enqueues. No command is replayed when a WorkManager record exists.
+            enqueue(current)
+            restored += 1
+        }
+        return restored
+    }
+
     /** Record a rejected or interrupted scheduled workflow without replaying it. */
     suspend fun markApprovalNeedsReview(id: String, message: String): Boolean {
         if (store.find(id) == null) return false
