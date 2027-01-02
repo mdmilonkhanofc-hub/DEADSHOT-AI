@@ -145,76 +145,76 @@ object PluginMarketplaceCatalog {
             "Android document picker and local file actions.",
             PluginAvailability.ADAPTER_PENDING, listOf("Files", "Share"))
 
-        ,MarketplacePlugin("google-docs", "Google Docs", PluginCategory.GOOGLE_WORKSPACE,
+        MarketplacePlugin("google-docs", "Google Docs", PluginCategory.GOOGLE_WORKSPACE,
             "Create, search and manage Google documents.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Documents", "Editing"))
-        ,MarketplacePlugin("google-sheets", "Google Sheets", PluginCategory.GOOGLE_WORKSPACE,
+            PluginAvailability.ADAPTER_PENDING, listOf("Documents", "Editing")),
+        MarketplacePlugin("google-sheets", "Google Sheets", PluginCategory.GOOGLE_WORKSPACE,
             "Read and manage spreadsheets.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Spreadsheets", "Data"))
-        ,MarketplacePlugin("google-keep", "Google Keep", PluginCategory.GOOGLE_WORKSPACE,
+            PluginAvailability.ADAPTER_PENDING, listOf("Spreadsheets", "Data")),
+        MarketplacePlugin("google-keep", "Google Keep", PluginCategory.GOOGLE_WORKSPACE,
             "Search and manage notes and lists.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Notes", "Lists"))
-        ,MarketplacePlugin("google-tasks", "Google Tasks", PluginCategory.GOOGLE_WORKSPACE,
+            PluginAvailability.ADAPTER_PENDING, listOf("Notes", "Lists")),
+        MarketplacePlugin("google-tasks", "Google Tasks", PluginCategory.GOOGLE_WORKSPACE,
             "Manage tasks and due dates.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Tasks"))
-        ,MarketplacePlugin("google-meet", "Google Meet", PluginCategory.MEETINGS,
+            PluginAvailability.ADAPTER_PENDING, listOf("Tasks")),
+        MarketplacePlugin("google-meet", "Google Meet", PluginCategory.MEETINGS,
             "Meeting links and supported meeting operations.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Meetings"))
-        ,MarketplacePlugin("outlook", "Outlook", PluginCategory.MICROSOFT_365,
+            PluginAvailability.ADAPTER_PENDING, listOf("Meetings")),
+        MarketplacePlugin("outlook", "Outlook", PluginCategory.MICROSOFT_365,
             "Email, calendar and contacts through approved Microsoft APIs.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Email", "Calendar"))
-        ,MarketplacePlugin("onedrive", "OneDrive", PluginCategory.MICROSOFT_365,
+            PluginAvailability.ADAPTER_PENDING, listOf("Email", "Calendar")),
+        MarketplacePlugin("onedrive", "OneDrive", PluginCategory.MICROSOFT_365,
             "Search and manage Microsoft cloud files.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Files"))
-        ,MarketplacePlugin("microsoft-teams", "Microsoft Teams", PluginCategory.MICROSOFT_365,
+            PluginAvailability.ADAPTER_PENDING, listOf("Files")),
+        MarketplacePlugin("microsoft-teams", "Microsoft Teams", PluginCategory.MICROSOFT_365,
             "Teams messages, meetings and collaboration.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Messages", "Meetings"))
-        ,MarketplacePlugin("word", "Microsoft Word", PluginCategory.MICROSOFT_365,
+            PluginAvailability.ADAPTER_PENDING, listOf("Messages", "Meetings")),
+        MarketplacePlugin("word", "Microsoft Word", PluginCategory.MICROSOFT_365,
             "Create and manage Word documents.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Documents"))
-        ,MarketplacePlugin("excel", "Microsoft Excel", PluginCategory.MICROSOFT_365,
+            PluginAvailability.ADAPTER_PENDING, listOf("Documents")),
+        MarketplacePlugin("excel", "Microsoft Excel", PluginCategory.MICROSOFT_365,
             "Read and manage Excel workbooks.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Spreadsheets"))
-        ,MarketplacePlugin("powerpoint", "Microsoft PowerPoint", PluginCategory.MICROSOFT_365,
+            PluginAvailability.ADAPTER_PENDING, listOf("Spreadsheets")),
+        MarketplacePlugin("powerpoint", "Microsoft PowerPoint", PluginCategory.MICROSOFT_365,
             "Create and manage presentations.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Presentations"))
-        ,MarketplacePlugin("microsoft-todo", "Microsoft To Do", PluginCategory.MICROSOFT_365,
+            PluginAvailability.ADAPTER_PENDING, listOf("Presentations")),
+        MarketplacePlugin("microsoft-todo", "Microsoft To Do", PluginCategory.MICROSOFT_365,
             "Tasks, lists and reminders.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Tasks"))
-        ,MarketplacePlugin("sharepoint", "SharePoint", PluginCategory.MICROSOFT_365,
+            PluginAvailability.ADAPTER_PENDING, listOf("Tasks")),
+        MarketplacePlugin("sharepoint", "SharePoint", PluginCategory.MICROSOFT_365,
             "Approved site, list and document library operations.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Sites", "Files"))
-        ,MarketplacePlugin("clickup", "ClickUp", PluginCategory.PRODUCTIVITY,
+            PluginAvailability.ADAPTER_PENDING, listOf("Sites", "Files")),
+        MarketplacePlugin("clickup", "ClickUp", PluginCategory.PRODUCTIVITY,
             "Tasks, docs and project workflows.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Tasks", "Projects"))
-        ,MarketplacePlugin("ticktick", "TickTick", PluginCategory.PRODUCTIVITY,
+            PluginAvailability.ADAPTER_PENDING, listOf("Tasks", "Projects")),
+        MarketplacePlugin("ticktick", "TickTick", PluginCategory.PRODUCTIVITY,
             "Tasks, habits and reminders.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Tasks", "Reminders"))
-        ,MarketplacePlugin("monday", "Monday.com", PluginCategory.PROJECT_MANAGEMENT,
+            PluginAvailability.ADAPTER_PENDING, listOf("Tasks", "Reminders")),
+        MarketplacePlugin("monday", "Monday.com", PluginCategory.PROJECT_MANAGEMENT,
             "Boards, projects and work management.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Boards", "Projects"))
-        ,MarketplacePlugin("linear", "Linear", PluginCategory.PROJECT_MANAGEMENT,
+            PluginAvailability.ADAPTER_PENDING, listOf("Boards", "Projects")),
+        MarketplacePlugin("linear", "Linear", PluginCategory.PROJECT_MANAGEMENT,
             "Issues, projects and engineering workflows.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Issues", "Projects"))
-        ,MarketplacePlugin("bitbucket", "Bitbucket", PluginCategory.DEVELOPMENT,
+            PluginAvailability.ADAPTER_PENDING, listOf("Issues", "Projects")),
+        MarketplacePlugin("bitbucket", "Bitbucket", PluginCategory.DEVELOPMENT,
             "Repositories, pull requests and pipelines.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Repositories", "Pull requests"))
-        ,MarketplacePlugin("netlify", "Netlify", PluginCategory.CLOUD,
+            PluginAvailability.ADAPTER_PENDING, listOf("Repositories", "Pull requests")),
+        MarketplacePlugin("netlify", "Netlify", PluginCategory.CLOUD,
             "Sites, deployments and build diagnostics.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Deployments", "Logs"))
-        ,MarketplacePlugin("box", "Box", PluginCategory.FILE_STORAGE,
+            PluginAvailability.ADAPTER_PENDING, listOf("Deployments", "Logs")),
+        MarketplacePlugin("box", "Box", PluginCategory.FILE_STORAGE,
             "Enterprise cloud content search and management.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Files", "Search"))
-        ,MarketplacePlugin("make", "Make", PluginCategory.AUTOMATION,
+            PluginAvailability.ADAPTER_PENDING, listOf("Files", "Search")),
+        MarketplacePlugin("make", "Make", PluginCategory.AUTOMATION,
             "Owner-authorized visual workflow automation.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Automations"))
-        ,MarketplacePlugin("ifttt", "IFTTT", PluginCategory.AUTOMATION,
+            PluginAvailability.ADAPTER_PENDING, listOf("Automations")),
+        MarketplacePlugin("ifttt", "IFTTT", PluginCategory.AUTOMATION,
             "Approved applets and cross-service automation.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Automations"))
-        ,MarketplacePlugin("together-ai", "Together AI", PluginCategory.AI_PROVIDERS,
+            PluginAvailability.ADAPTER_PENDING, listOf("Automations")),
+        MarketplacePlugin("together-ai", "Together AI", PluginCategory.AI_PROVIDERS,
             "Hosted model inference and model catalogue.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Models", "Inference"))
-        ,MarketplacePlugin("anthropic-claude", "Claude", PluginCategory.AI_PROVIDERS,
+            PluginAvailability.ADAPTER_PENDING, listOf("Models", "Inference")),
+        MarketplacePlugin("anthropic-claude", "Claude", PluginCategory.AI_PROVIDERS,
             "Anthropic model provider capabilities.",
             PluginAvailability.ADAPTER_PENDING, listOf("Models", "Inference"))
     )
