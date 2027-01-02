@@ -3,11 +3,13 @@ package com.deadshot.ai.core.providers
 /**
  * RAM admission for the mmap-backed ARM64 CPU profile.
  *
- * Qwen2.5-1.5B has 28 layers and 2 KV heads. With the native Q8_0 K/V cache,
- * 16 KiB/token is used as a conservative planning estimate. The budget also includes
- * 96 MiB for UI, 384 MiB for other Skills, runtime/audio working sets, and 512 MiB
- * (768 MiB during audio capture) that must remain free after admission. Android's
- * allocator remains authoritative and the app rechecks memory before ASR inference.
+ * GGUF weights are memory-mapped, not copied wholesale into a non-reclaimable Java heap.
+ * Android may reclaim clean file-backed pages and fault them back in later. Admission
+ * therefore reserves a conservative half-model resident working set plus separate
+ * page-cache headroom rather than treating the entire disk file as resident RAM.
+ * Qwen's Q8_0 KV cache is budgeted at 16 KiB/token. UI, other-Skill, runtime/audio
+ * reserves and minimum post-admission free memory remain explicit. Android's allocator
+ * and low-memory killer remain authoritative.
  */
 internal object LocalModelMemoryBudget {
     private const val MIB = 1024L * 1024L
