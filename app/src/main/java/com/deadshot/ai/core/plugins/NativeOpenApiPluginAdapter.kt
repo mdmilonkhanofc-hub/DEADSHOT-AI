@@ -95,7 +95,9 @@ internal object NativeOpenApiSpecParser {
         require(PublicInternetHostPolicy.isPublicInternetHost(base.host)) {
             "Private, local and reserved API hosts are not allowed."
         }
-        require(base.rawPath.orEmpty().split('/').none { it == "." || it == ".." }) { "Server path has a dot-segment." }
+        require(!OpenApiPathSafety.hasUnsafePathEncoding(base.rawPath.orEmpty()) &&
+            base.path.orEmpty().split('/').none { it == "." || it == ".." }
+        ) { "Server path contains an encoded separator, backslash or dot-segment." }
 
         val auth = parseAuth(root)
         val fingerprint = sha256(title.lowercase(Locale.ROOT) + "\n" + baseUrl.lowercase(Locale.ROOT)).take(16)
@@ -110,8 +112,16 @@ internal object NativeOpenApiSpecParser {
         val keys = paths.keys()
         while (keys.hasNext()) {
             val path = keys.next()
-            require(path.startsWith("/") && path.length <= 240 && '?' !in path && '#' !in path) { "Invalid OpenAPI path." }
-            require(path.split('/').none { it == "." || it == ".." }) { "OpenAPI path contains a dot-segment." }
+            require(path.startsWith("/") && path.length <= 240 && '?' !in path && '#' !in path &&
+                '\\' !in path && !OpenApiPathSafety.hasUnsafePathEncoding(path)
+            ) { "Invalid OpenAPI path or encoded separator." }
+            require(path.split('/').none { it == "." || it == ".." } &&
+                URI("https://openapi.invalid" + path).path.split('/').none { it == "." || it == ".." }
+            ) { "OpenAPI path contains a dot-segment." }
+            val withoutTemplates = pathPattern.replace(path, "")
+            require('{' !in withoutTemplates && '}' !in withoutTemplates) {
+                "OpenAPI path contains malformed or unsupported path-template braces."
+            }
             val item = paths.getJSONObject(path)
             val shared = parseParameters(item.optJSONArray("parameters"))
             methods.forEach { method ->
@@ -620,6 +630,13 @@ class NativeOpenApiPluginRuntimeAdapter(
         const val MAX_RESPONSE_CHARS = 256 * 1024
         const val MAX_PARAM_CHARS = 2_048
     }
+}
+
+/** Reject path encodings that proxies and origin servers may normalize differently. */
+internal object OpenApiPathSafety {
+    private val encodedBoundary = Regex("(?i)%2e|%2f|%5c|%00")
+    fun hasUnsafePathEncoding(path: String): Boolean =
+        '\\\\' in path || encodedBoundary.containsMatchIn(path)
 }
 
 private object OpenApiPathEncoder {
