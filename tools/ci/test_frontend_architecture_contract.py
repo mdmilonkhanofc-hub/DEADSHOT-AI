@@ -24,6 +24,8 @@ MASTER_BRAIN = ROOT / "app/src/main/java/com/deadshot/ai/core/brain/MasterBrain.
 LOCAL_MEMORY_CONTEXT_COMPILER = ROOT / "app/src/main/java/com/deadshot/ai/core/memory/LocalMemoryContextCompiler.kt"
 RAG_IMPORT_VIEW_MODEL = ROOT / "app/src/main/java/com/deadshot/ai/ui/RagDocumentLibraryViewModel.kt"
 PLUGIN_MARKETPLACE_SOURCE = ROOT / "app/src/main/java/com/deadshot/ai/core/plugins/PluginMarketplace.kt"
+MCP_GATEWAY_SKILL = ROOT / "app/src/main/java/com/deadshot/ai/core/skills/McpToolGatewaySkill.kt"
+APP_CONTAINER = ROOT / "app/src/main/java/com/deadshot/ai/di/AppContainer.kt"
 SCHEDULE_WORK_POLICY = ROOT / "app/src/main/java/com/deadshot/ai/core/scheduling/OwnerScheduleWorkPolicy.kt"
 APPLICATION_BOOTSTRAP = ROOT / "app/src/main/java/com/deadshot/ai/DeadshotApplication.kt"
 RAG_INDEX = ROOT / "app/src/main/java/com/deadshot/ai/core/memory/EncryptedRagDocumentIndex.kt"
@@ -55,6 +57,8 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.local_memory_context_compiler = LOCAL_MEMORY_CONTEXT_COMPILER.read_text(encoding="utf-8")
         cls.rag_import_view_model = RAG_IMPORT_VIEW_MODEL.read_text(encoding="utf-8")
         cls.plugin_marketplace_source = PLUGIN_MARKETPLACE_SOURCE.read_text(encoding="utf-8")
+        cls.mcp_gateway_skill = MCP_GATEWAY_SKILL.read_text(encoding="utf-8")
+        cls.app_container = APP_CONTAINER.read_text(encoding="utf-8")
         cls.schedule_work_policy = SCHEDULE_WORK_POLICY.read_text(encoding="utf-8")
         cls.application_bootstrap = APPLICATION_BOOTSTRAP.read_text(encoding="utf-8")
         cls.scheduler_source = (ROOT / "app/src/main/java/com/deadshot/ai/core/scheduling/OwnerTaskScheduler.kt").read_text(encoding="utf-8")
@@ -265,6 +269,16 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("WorkInfo.State.ENQUEUED", self.schedule_work_policy)
         self.assertIn("WorkInfo.State.RUNNING", self.schedule_work_policy)
         self.assertIn("WorkInfo.State.BLOCKED", self.schedule_work_policy)
+
+    def test_agent_mcp_execution_cannot_bypass_marketplace_lifecycle(self):
+        self.assertIn("pluginMarketplaceManager: PluginMarketplaceManager? = null", self.mcp_gateway_skill)
+        self.assertIn("installedPluginForTool(serverId, toolName)", self.mcp_gateway_skill)
+        self.assertIn("marketplace.requiresOwnerApproval(plugin.manifest.id, toolName)", self.mcp_gateway_skill)
+        self.assertIn("marketplace.invoke(", self.mcp_gateway_skill)
+        self.assertIn("pluginMarketplaceManager = pluginMarketplaceManager", self.app_container)
+        self.assertIn("fun installedPluginForTool(serverId: String, toolId: String)", self.plugin_marketplace_source)
+        self.assertIn("current.state == PluginLifecycleState.ENABLED", self.plugin_marketplace_source)
+        self.assertIn("runtime.requiresOwnerApproval(current.manifest, toolId)", self.plugin_marketplace_source)
 
     def test_plugin_tool_execution_is_gated_by_enabled_manifest_and_owner_scopes(self):
         self.assertIn("suspend fun invoke(", self.plugin_marketplace_source)
