@@ -1,5 +1,6 @@
 package com.deadshot.ai.ui
 
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,7 +18,7 @@ class DeadshotDesignTokensTest {
 
     @Test
     fun semanticDarkPaletteAndAccessibleTouchTargetAreDefined() {
-        assertEquals(0xFF070B13.toInt(), DeadshotDesignTokens.colorScheme.background.value.toLong().toInt())
+        assertEquals(Color(0xFF070B13), DeadshotDesignTokens.colorScheme.background)
         assertEquals(48, DeadshotDesignTokens.Spacing.touchTarget.value.toInt())
         assertTrue(DeadshotDesignTokens.Spacing.screenHorizontal.value >= 16f)
         assertTrue(DeadshotDesignTokens.Spacing.cardPadding.value >= 16f)

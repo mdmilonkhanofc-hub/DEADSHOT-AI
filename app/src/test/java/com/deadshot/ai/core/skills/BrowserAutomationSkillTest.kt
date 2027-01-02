@@ -90,12 +90,12 @@ class BrowserAutomationSkillTest {
                     - Duplicate host page — https://publisher-one.example.org/follow-up
                 """.trimIndent()
             } else {
-                "URL: $url\\nTITLE: inspected source\\nVISIBLE_TEXT: independent source content"
+                "URL: $url\nTITLE: inspected source\nVISIBLE_TEXT: independent source content"
             }
         }
 
         val result = skill(browser).execute(
-            task("BROWSER_ACTION: SEARCH_AND_INSPECT\\nBROWSER_QUERY: incident publication and event dates")
+            task("BROWSER_ACTION: SEARCH_AND_INSPECT\nBROWSER_QUERY: incident publication and event dates")
         )
 
         assertTrue(result.isSuccess)
