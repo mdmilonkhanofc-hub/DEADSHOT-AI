@@ -240,7 +240,7 @@ class PluginMarketplaceViewModel(
             } catch (failure: Exception) {
                 prepared?.let { saved ->
                     if (!authorizationStarted) {
-                        withContext(NonCancellable) { runCatching { mcp.remove(saved.serverId) } }
+                        withContext(NonCancellable + Dispatchers.IO) { runCatching { mcp.remove(saved.serverId) } }
                     }
                 }
                 mutableState.value = mutableState.value.copy(
