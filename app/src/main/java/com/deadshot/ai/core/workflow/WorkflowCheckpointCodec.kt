@@ -322,6 +322,7 @@ object WorkflowCheckpointCodec {
         JSONObject()
             .put("task_id", receipt.taskId)
             .put("skill_id", receipt.skillId)
+            .put("sensitivity", receipt.sensitivity.name)
             .put("execution_nonce", receipt.executionNonce)
             .put("verifier_id", receipt.verifierId)
             .put("verifier_version", receipt.verifierVersion)
@@ -335,6 +336,7 @@ object WorkflowCheckpointCodec {
     private fun decodeReceipt(json: JSONObject) = SkillVerificationReceipt(
         taskId = json.getString("task_id"),
         skillId = json.getString("skill_id"),
+        sensitivity = DataSensitivity.valueOf(json.getString("sensitivity")),
         executionNonce = json.getString("execution_nonce"),
         verifierId = json.getString("verifier_id"),
         verifierVersion = json.getString("verifier_version"),
