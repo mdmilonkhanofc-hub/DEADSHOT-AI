@@ -62,6 +62,28 @@ class NativeOpenApiPermissionPolicyTest {
     }
 
     @Test
+    fun personalReadRequiresPerInvocationOwnerApprovalWhenConnectorHasPersonalScope() {
+        assertFalse(
+            NativeOpenApiPermissionPolicy.requiresOwnerApproval(
+                operation = readOperation,
+                manifestPermissions = setOf("api.read")
+            )
+        )
+        assertTrue(
+            NativeOpenApiPermissionPolicy.requiresOwnerApproval(
+                operation = readOperation,
+                manifestPermissions = setOf("api.read", "api.personal_data")
+            )
+        )
+        assertTrue(
+            NativeOpenApiPermissionPolicy.requiresOwnerApproval(
+                operation = writeOperation,
+                manifestPermissions = setOf("api.read", "api.write")
+            )
+        )
+    }
+
+    @Test
     fun missingWriteOrPersonalDataScopeFailsClosed() {
         assertFalse(runCatching {
             NativeOpenApiPermissionPolicy.requiredForOperation(

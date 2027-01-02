@@ -386,6 +386,16 @@ class NativeOpenApiPluginCatalogSource(context: Context, private val vault: ApiK
 
 /** Least-privilege grant mapping for one imported operation. */
 internal object NativeOpenApiPermissionPolicy {
+    /**
+     * Read-only does not mean approval-free when a connector has explicitly
+     * requested personal-data scope. The tool call still needs an exact,
+     * per-invocation owner decision before personal content can leave the device.
+     */
+    fun requiresOwnerApproval(
+        operation: NativeOpenApiOperation,
+        manifestPermissions: Set<String>
+    ): Boolean = !operation.isReadOnly || "api.personal_data" in manifestPermissions
+
     fun requiredForOperation(
         operation: NativeOpenApiOperation,
         manifestPermissions: Set<String>,
@@ -438,7 +448,12 @@ class NativeOpenApiPluginRuntimeAdapter(
 
     override fun requiresOwnerApproval(manifest: PluginManifest, toolId: String): Boolean =
         runCatching {
-            verify(manifest).operations.singleOrNull { it.toolId == toolId }?.isReadOnly != true
+            val operation = verify(manifest).operations.singleOrNull { it.toolId == toolId }
+                ?: return@runCatching true
+            NativeOpenApiPermissionPolicy.requiresOwnerApproval(
+                operation = operation,
+                manifestPermissions = manifest.requiredPermissionIds
+            )
         }.getOrDefault(true)
 
     override fun requiredPermissionIds(
