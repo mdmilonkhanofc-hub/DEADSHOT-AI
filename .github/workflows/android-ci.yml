@@ -270,8 +270,9 @@ jobs:
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-badging.txt"
           grep -F "package: name='com.deadshot.ai'" "$RUNNER_TEMP/apk-badging.txt"
           grep -F "sdkVersion:'30'" "$RUNNER_TEMP/apk-badging.txt"
-          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/apk-badging.txt"
-          grep -F "native-code: 'x86_64'" "$RUNNER_TEMP/apk-badging.txt"
+          # AAPT emits both ABIs on one native-code line; match each ABI on that line.
+          grep -E "^native-code:.*'arm64-v8a'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -E "^native-code:.*'x86_64'" "$RUNNER_TEMP/apk-badging.txt"
 
       - name: Generate CycloneDX dependency SBOM
         id: generate_sbom
