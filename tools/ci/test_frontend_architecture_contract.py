@@ -178,10 +178,16 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("asr.downloadModel()", audio_vm)
         self.assertNotIn("asr.installBundledModel()", audio_vm)
         voice_factory = (ROOT / "app/src/main/java/com/deadshot/ai/core/audio/DeadshotAudioSessionFactory.kt").read_text()
-        self.assertLess(
-            voice_factory.index("val wake = installer.installedWakeWordModelOrNull() ?: return null"),
-            voice_factory.index("releaseLocalModelForAudio()"),
+        wake_model_lookup = voice_factory.index("val wake = installer.installedWakeWordModelOrNull()")
+        missing_wake_diagnostic = voice_factory.index(
+            "Verified wake-word model pack is not installed."
         )
+        local_model_release = voice_factory.index("releaseLocalModelForAudio()")
+        self.assertLess(wake_model_lookup, missing_wake_diagnostic)
+        self.assertLess(missing_wake_diagnostic, local_model_release)
+        self.assertIn("if (wake == null)", voice_factory)
+        self.assertIn("AudioPipelineStage.WAKE_WORD_ENGINE", voice_factory)
+        self.assertIn("AudioPipelineStatus.UNAVAILABLE", voice_factory)
         self.assertIn("asr.verifyInstalled()", voice_factory)
 
     def test_online_provider_surface_is_exactly_five_gemini_plus_groq(self):
