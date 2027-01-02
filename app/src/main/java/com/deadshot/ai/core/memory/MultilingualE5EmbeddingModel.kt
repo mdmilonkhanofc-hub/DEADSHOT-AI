@@ -62,9 +62,10 @@ class MultilingualE5EmbeddingModel(context: Context) : TextEmbeddingProvider, Au
 
     suspend fun install(
         onProgress: ((artifact: String, downloadedBytes: Long, totalBytes: Long) -> Unit)? = null
-    ) = withContext(Dispatchers.IO) {
-        modelMutex.withLock {
-            check(modelDirectory.isDirectory || modelDirectory.mkdirs()) {
+    ) = inferenceMutex.withLock {
+        withContext(Dispatchers.IO) {
+            modelMutex.withLock {
+                check(modelDirectory.isDirectory || modelDirectory.mkdirs()) {
                 "Local semantic model storage could not be created."
             }
             val modelMissing = !verifiedFile(modelFile, MODEL_SHA256, MIN_MODEL_BYTES, MAX_MODEL_BYTES)
@@ -98,12 +99,15 @@ class MultilingualE5EmbeddingModel(context: Context) : TextEmbeddingProvider, Au
                     onProgress = onProgress
                 )
             }
-            check(verifiedFile(modelFile, MODEL_SHA256, MIN_MODEL_BYTES, MAX_MODEL_BYTES))
-            check(verifiedFile(tokenizerFile, TOKENIZER_SHA256, TOKENIZER_BYTES, TOKENIZER_BYTES))
+                check(verifiedFile(modelFile, MODEL_SHA256, MIN_MODEL_BYTES, MAX_MODEL_BYTES))
+                check(verifiedFile(tokenizerFile, TOKENIZER_SHA256, TOKENIZER_BYTES, TOKENIZER_BYTES))
+            }
         }
     }
 
-    suspend fun load(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun load(): Boolean = inferenceMutex.withLock { loadWithInferenceLock() }
+
+    private suspend fun loadWithInferenceLock(): Boolean = withContext(Dispatchers.IO) {
         modelMutex.withLock {
             if (ready && session != null && tokenizer != null) return@withLock true
             require(isInstalled) {
@@ -155,7 +159,7 @@ class MultilingualE5EmbeddingModel(context: Context) : TextEmbeddingProvider, Au
             "Embedding input is empty or exceeds the local model budget."
         }
         inferenceMutex.withLock {
-            if (!ready) load()
+            if (!ready) loadWithInferenceLock()
             val model = requireNotNull(tokenizer) { "SentencePiece tokenizer is not loaded." }
             val activeSession = requireNotNull(session) { "ONNX embedding session is not loaded." }
             val prefix = if (task == EmbeddingTask.RETRIEVAL_QUERY) "query: " else "passage: "
@@ -217,18 +221,29 @@ class MultilingualE5EmbeddingModel(context: Context) : TextEmbeddingProvider, Au
         }
     }
 
-    suspend fun unload() = withContext(Dispatchers.IO) {
-        modelMutex.withLock {
-            ready = false
-            tokenizer = null
-            session?.let { runCatching { it.close() } }
-            session = null
-            sessionOptions?.let { runCatching { it.close() } }
-            sessionOptions = null
+    /** Serialize teardown with inference so native ONNX sessions are never closed mid-run. */
+    suspend fun unload() = inferenceMutex.withLock {
+        withContext(Dispatchers.IO) {
+            modelMutex.withLock { closeNativeResources() }
         }
     }
 
+    /** Best-effort synchronous cleanup; busy sessions are left for the serialized suspend path. */
     override fun close() {
+        if (!inferenceMutex.tryLock()) return
+        try {
+            if (!modelMutex.tryLock()) return
+            try {
+                closeNativeResources()
+            } finally {
+                modelMutex.unlock()
+            }
+        } finally {
+            inferenceMutex.unlock()
+        }
+    }
+
+    private fun closeNativeResources() {
         ready = false
         tokenizer = null
         session?.let { runCatching { it.close() } }

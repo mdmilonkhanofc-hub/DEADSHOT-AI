@@ -264,6 +264,8 @@ class AppContainer(context: Context) {
         mcpAuditStore,
         mcpOAuthTokenProvider
     )
+    val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
+    val youtubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
     val pluginMarketplaceManager = PluginMarketplaceManager(
         registry = PluginMarketplaceRegistry(
             EncryptedPluginRegistryPersistence(context.applicationContext)
@@ -289,8 +291,6 @@ class AppContainer(context: Context) {
     // Disable any saved legacy OpenRouter preference, but do not instantiate or expose that provider.
     private val legacyOpenRouterPreferenceDisabled: Unit =
         OpenRouterConfiguration(context.applicationContext).setEnabled(false)
-    val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
-    val youtubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
     // Single atomic commit boundary for ordinary app-owned generated artifacts.
     // Room, Keystore-backed stores, Creator projects and Board/Debate stores keep their own
     // purpose-built transactional persistence.
