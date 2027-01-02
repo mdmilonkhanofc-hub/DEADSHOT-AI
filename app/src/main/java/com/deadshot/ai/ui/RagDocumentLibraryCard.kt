@@ -24,11 +24,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.deadshot.ai.core.memory.RagDocumentSummary
+import com.deadshot.ai.core.memory.RagDocumentScope
 
 @Composable
 fun RagDocumentLibraryCard(
     state: RagDocumentLibraryUiState,
-    onImport: () -> Unit,
+    onImport: (RagDocumentScope, String?, Set<String>) -> Unit,
     onRefresh: () -> Unit,
     onDelete: (String) -> Unit,
     onDeleteAll: () -> Unit,
@@ -36,6 +37,11 @@ fun RagDocumentLibraryCard(
 ) {
     var pendingDelete by remember { mutableStateOf<RagDocumentSummary?>(null) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
+    var selectedScopeName by remember { mutableStateOf(RagDocumentScope.OWNER.name) }
+    var scopeMenuExpanded by remember { mutableStateOf(false) }
+    var scopeIdDraft by remember { mutableStateOf("") }
+    var tagsDraft by remember { mutableStateOf("") }
+    val selectedScope = RagDocumentScope.valueOf(selectedScopeName)
 
     Card(modifier.fillMaxWidth()) {
         Column(
@@ -48,11 +54,59 @@ fun RagDocumentLibraryCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Text("Import destination", style = MaterialTheme.typography.labelLarge)
+            androidx.compose.foundation.layout.Box {
+                OutlinedButton(onClick = { scopeMenuExpanded = true }, enabled = !state.busy) {
+                    Text(selectedScope.name + " scope")
+                }
+                androidx.compose.material3.DropdownMenu(
+                    expanded = scopeMenuExpanded,
+                    onDismissRequest = { scopeMenuExpanded = false }
+                ) {
+                    RagDocumentScope.entries.forEach { scope ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(scope.name.lowercase().replaceFirstChar(Char::uppercase)) },
+                            onClick = {
+                                selectedScopeName = scope.name
+                                scopeMenuExpanded = false
+                                if (scope == RagDocumentScope.OWNER) scopeIdDraft = ""
+                            }
+                        )
+                    }
+                }
+            }
+            if (selectedScope != RagDocumentScope.OWNER) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = scopeIdDraft,
+                    onValueChange = { scopeIdDraft = it.take(120) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(if (selectedScope == RagDocumentScope.PROJECT) "Project ID" else "Agent ID") },
+                    supportingText = { Text("Use a stable ID; documents are visible only in this exact scope.") }
+                )
+            }
+            androidx.compose.material3.OutlinedTextField(
+                value = tagsDraft,
+                onValueChange = { tagsDraft = it.take(400) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Tags (comma-separated, optional)") }
+            )
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(onClick = onImport, enabled = !state.busy) { Text("Import document") }
+                Button(
+                    onClick = {
+                        val scopeId = if (selectedScope == RagDocumentScope.OWNER) null else scopeIdDraft.trim()
+                        val tags = tagsDraft.split(',').map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+                        onImport(selectedScope, scopeId, tags)
+                    },
+                    enabled = !state.busy && (
+                        selectedScope == RagDocumentScope.OWNER ||
+                            scopeIdDraft.trim().matches(Regex("[A-Za-z0-9._:-]{1,120}"))
+                        )
+                ) { Text("Import document") }
                 OutlinedButton(onClick = onRefresh, enabled = !state.busy) { Text("Refresh") }
                 if (state.busy) {
                     Spacer(Modifier.width(2.dp))
