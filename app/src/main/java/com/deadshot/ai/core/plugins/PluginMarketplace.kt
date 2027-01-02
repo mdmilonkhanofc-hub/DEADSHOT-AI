@@ -16,7 +16,7 @@ import org.json.JSONObject
 import java.net.URI
 import java.security.MessageDigest
 
-enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB, NATIVE_YOUTUBE }
+enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB, NATIVE_YOUTUBE, NATIVE_GOOGLE_DRIVE }
 
 enum class PluginLifecycleState {
     INSTALLED, ENABLED, DISABLED, NEEDS_OWNER_REVIEW, FAILED
@@ -105,6 +105,21 @@ data class PluginManifest(
                 }
                 require(toolIds.none { it in NativeYouTubePluginDefinition.mutationTools }) {
                     "YouTube mutations remain in Creator's exact-payload approval workflow."
+                }
+            }
+            PluginTransport.NATIVE_GOOGLE_DRIVE -> {
+                val expected = NativeGoogleDrivePluginDefinition.manifest
+                require(
+                    id == expected.id &&
+                        serverId == expected.serverId &&
+                        endpointHost.equals(expected.endpointHost, ignoreCase = true) &&
+                        publisher == expected.publisher
+                ) { "Native Google Drive identity and API host are fixed by the built-in adapter." }
+                require(requiredPermissionIds == expected.requiredPermissionIds) {
+                    "Google Drive scope must exactly match the built-in read-only manifest."
+                }
+                require(toolIds.isNotEmpty() && toolIds.all { it in expected.toolIds }) {
+                    "Native Google Drive tool allowlist is outside the built-in read-only API set."
                 }
             }
         }
@@ -783,6 +798,7 @@ class PluginMarketplaceManager(
                 PluginTransport.REMOTE_MCP -> "mcp.personal_data"
                 PluginTransport.NATIVE_GITHUB -> "github.private_repositories"
                 PluginTransport.NATIVE_YOUTUBE -> "youtube.account.read"
+                PluginTransport.NATIVE_GOOGLE_DRIVE -> "google.drive.read"
             }
             check(personalDataPermission in current.approvedPermissionIds) {
                 "This plugin was not approved to receive personal/private account data."

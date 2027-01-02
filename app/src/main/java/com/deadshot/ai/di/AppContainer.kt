@@ -125,6 +125,9 @@ import com.deadshot.ai.core.plugins.PluginTransport
 import com.deadshot.ai.core.plugins.GitHubNativePluginCatalogSource
 import com.deadshot.ai.core.plugins.GitHubNativePluginRuntimeAdapter
 import com.deadshot.ai.core.plugins.NativeYouTubePluginCatalogSource
+import com.deadshot.ai.core.plugins.NativeGoogleDrivePluginCatalogSource
+import com.deadshot.ai.core.plugins.NativeGoogleDrivePluginRuntimeAdapter
+import com.deadshot.ai.core.plugins.GoogleDriveApiClient
 import com.deadshot.ai.core.plugins.NativeYouTubePluginRuntimeAdapter
 import com.deadshot.ai.core.plugins.PluginMarketplaceManager
 import com.deadshot.ai.core.plugins.OfficialMcpRegistryClient
@@ -274,7 +277,8 @@ class AppContainer(context: Context) {
             listOf(
                 McpPluginCatalogSource(mcpServerManager),
                 GitHubNativePluginCatalogSource(),
-                NativeYouTubePluginCatalogSource()
+                NativeYouTubePluginCatalogSource(),
+                NativeGoogleDrivePluginCatalogSource()
             )
         ),
         runtime = CompositePluginRuntimeAdapter(
@@ -283,6 +287,10 @@ class AppContainer(context: Context) {
                 PluginTransport.NATIVE_GITHUB to GitHubNativePluginRuntimeAdapter(githubRestClient),
                 PluginTransport.NATIVE_YOUTUBE to NativeYouTubePluginRuntimeAdapter(
                     youtubeApiClient,
+                    youtubeOAuthSession
+                ),
+                PluginTransport.NATIVE_GOOGLE_DRIVE to NativeGoogleDrivePluginRuntimeAdapter(
+                    GoogleDriveApiClient(youtubeOAuthSession),
                     youtubeOAuthSession
                 )
             )

@@ -5176,7 +5176,7 @@ private fun SettingsScreen(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Read-only channel inspection is the default. Upload, channel-management and analytics scopes are requested separately only when needed. Video upload begins as PRIVATE; publish, schedule, visibility changes, metadata edits and destructive channel actions require a fresh payload-bound owner approval.",
+                        "Read-only channel inspection is the default. Upload, channel-management, analytics and Google Drive read scopes are requested separately only when needed. Video upload begins as PRIVATE; publish, schedule, visibility changes, metadata edits and destructive channel actions require a fresh payload-bound owner approval.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
@@ -5192,6 +5192,7 @@ private fun SettingsScreen(
                                 GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_UPLOAD -> "upload"
                                 GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_MANAGE -> "channel management"
                                 GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_ANALYTICS -> "analytics"
+                                GoogleYouTubeOAuthSession.SCOPE_GOOGLE_DRIVE_READ -> "Google Drive read-only"
                                 else -> scope
                             }
                         },
@@ -5245,6 +5246,18 @@ private fun SettingsScreen(
                             }.onFailure { youtubeMessage = it.message ?: "Analytics consent could not start." }
                         }
                     ) { Text("Grant analytics read") }
+                    OutlinedButton(
+                        enabled = youtubeConnected,
+                        onClick = {
+                            val activity = context.findActivity()
+                            if (activity != null) runCatching {
+                                youtubeOAuthSession.beginAuthorization(
+                                    activity, youtubeAuthorizationLauncher,
+                                    setOf(GoogleYouTubeOAuthSession.SCOPE_GOOGLE_DRIVE_READ)
+                                )
+                            }.onFailure { youtubeMessage = it.message ?: "Google Drive read consent could not start." }
+                        }
+                    ) { Text("Grant Google Drive read") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             enabled = youtubeConnected,
