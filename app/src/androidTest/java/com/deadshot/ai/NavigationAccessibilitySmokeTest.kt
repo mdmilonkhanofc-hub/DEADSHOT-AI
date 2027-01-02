@@ -46,21 +46,18 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
         compose.onNodeWithText("AI model providers").assertIsDisplayed()
         compose.onNodeWithTag("settings-scroll")
-            .performScrollToNode(hasText("GitHub REST connector"))
-        compose.onNodeWithText("GitHub REST connector").assertIsDisplayed()
-        compose.onNodeWithText("GitHub personal access token").assertIsDisplayed()
+            .performScrollToNode(hasText("Plugins"))
+        compose.onNodeWithText("Plugins").assertIsDisplayed()
+        compose.onNodeWithText("Search apps and services").assertIsDisplayed()
+        compose.onNodeWithText("Connect YouTube · read-only").assertIsDisplayed()
+        compose.onNodeWithText("MCP HTTPS endpoint").assertDoesNotExist()
+        compose.onNodeWithText("GitHub personal access token").assertDoesNotExist()
     }
 
     @Test
-    fun browserAndDocumentStudioAreContextualSurfacesWithBackNavigation() {
-        compose.onNodeWithText("Open browser")
-            .assertHasClickAction()
-            .performClick()
-        compose.onNodeWithText("HTTPS address").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Return to Chat")
-            .assertHasClickAction()
-            .performClick()
-        compose.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
+    fun browserRemainsInternalAndDocumentStudioKeepsBackNavigation() {
+        compose.onNodeWithText("Open browser").assertDoesNotExist()
+        compose.onNodeWithText("Browser").assertDoesNotExist()
 
         compose.onNodeWithText("Open Document Studio")
             .assertHasClickAction()
