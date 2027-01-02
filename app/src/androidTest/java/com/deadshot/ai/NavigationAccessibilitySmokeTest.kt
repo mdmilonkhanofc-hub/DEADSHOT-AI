@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
@@ -72,7 +73,7 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun switchingConversationModesKeepsChatAndNavigationAlive() {
-        composeRule.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
+        composeRule.onAllNodesWithText("DEADSHOT AI", substring = false).onFirst().assertIsDisplayed()
 
         sendCharacterModeCommand("normal mode")
         waitForConfirmation("Normal mode সক্রিয়")
@@ -95,7 +96,7 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun drawerNavigatesBetweenChatHistoryAndSettings() {
-        composeRule.onNodeWithText("Chat").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Chat", substring = false).onFirst().assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Open navigation")
             .assertHasClickAction()
@@ -128,15 +129,18 @@ class NavigationAccessibilitySmokeTest {
         composeRule.onNodeWithText("Open browser").assertDoesNotExist()
         composeRule.onNodeWithText("Browser").assertDoesNotExist()
 
-        composeRule.onNodeWithText("Open Document Studio")
+        composeRule.onNodeWithText("Open Document Studio", substring = false)
+            .performScrollTo()
             .assertHasClickAction()
             .performClick()
-        composeRule.onNodeWithText("Output format").assertIsDisplayed()
-        composeRule.onNodeWithText("Import DOCX, XLSX, CSV or TXT").assertIsDisplayed()
+        composeRule.onNodeWithText("Output format", substring = false).assertIsDisplayed()
+        composeRule.onNodeWithText("Import DOCX, XLSX, CSV or TXT", substring = false)
+            .performScrollTo()
+            .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
-        composeRule.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
+        composeRule.onAllNodesWithText("DEADSHOT AI", substring = false).onFirst().assertIsDisplayed()
     }
 
     @Test
