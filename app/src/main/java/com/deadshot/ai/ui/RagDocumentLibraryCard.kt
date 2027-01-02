@@ -87,6 +87,13 @@ fun RagDocumentLibraryCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                Text(
+                                    "Scope: " + document.scope.name +
+                                        (document.scopeId?.let { " · $it" } ?: "") +
+                                        (document.tags.takeIf { it.isNotEmpty() }?.let { " · tags: " + it.sorted().joinToString(", ") } ?: ""),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                             TextButton(
                                 enabled = !state.busy,
