@@ -176,7 +176,7 @@ class DynamicAgentRegistry(
         adapter: SpecialistWorkerAdapter
     ): DynamicAgentRecord {
         lifecycleMutex.lock()
-        try {
+        return try {
         val current = synchronized(this) {
             records[agentId] ?: error("Dynamic agent was not found.")
         }
