@@ -143,6 +143,7 @@ import com.deadshot.ai.core.brain.ProviderPurpose
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
+import com.deadshot.ai.core.memory.RagDocumentScope
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.device.LiveScreenShareSnapshot
@@ -4545,10 +4546,20 @@ private fun SettingsScreen(
     modifier: Modifier
 ) {
     val context = LocalContext.current
+    var pendingRagScope by rememberSaveable { mutableStateOf(RagDocumentScope.OWNER.name) }
+    var pendingRagScopeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingRagTags by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val ragDocumentPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) ragVm.importDocument(uri)
+        if (uri != null) {
+            ragVm.importDocument(
+                uri = uri,
+                scope = RagDocumentScope.valueOf(pendingRagScope),
+                scopeId = pendingRagScopeId,
+                tags = pendingRagTags.toSet()
+            )
+        }
     }
     var settingsQuery by rememberSaveable { mutableStateOf("") }
     var settingsCategoryName by rememberSaveable { mutableStateOf(SettingsHubCategory.ALL.name) }
@@ -5563,7 +5574,10 @@ private fun SettingsScreen(
             MotionEntrance(key = "settings-rag-document-library", durationMillis = 460L) {
                 RagDocumentLibraryCard(
                     state = ragDocumentState,
-                    onImport = {
+                    onImport = { scope, scopeId, tags ->
+                        pendingRagScope = scope.name
+                        pendingRagScopeId = scopeId
+                        pendingRagTags = tags.toList()
                         ragDocumentPicker.launch(
                             arrayOf(
                                 "application/pdf",
