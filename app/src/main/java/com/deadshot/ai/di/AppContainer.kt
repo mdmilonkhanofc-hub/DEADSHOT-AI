@@ -124,6 +124,8 @@ import com.deadshot.ai.core.plugins.CompositePluginRuntimeAdapter
 import com.deadshot.ai.core.plugins.PluginTransport
 import com.deadshot.ai.core.plugins.GitHubNativePluginCatalogSource
 import com.deadshot.ai.core.plugins.GitHubNativePluginRuntimeAdapter
+import com.deadshot.ai.core.plugins.NativeYouTubePluginCatalogSource
+import com.deadshot.ai.core.plugins.NativeYouTubePluginRuntimeAdapter
 import com.deadshot.ai.core.plugins.PluginMarketplaceManager
 import com.deadshot.ai.core.plugins.OfficialMcpRegistryClient
 import com.deadshot.ai.ui.PluginMarketplaceViewModel
@@ -269,13 +271,18 @@ class AppContainer(context: Context) {
         catalogSource = CompositePluginCatalogSource(
             listOf(
                 McpPluginCatalogSource(mcpServerManager),
-                GitHubNativePluginCatalogSource()
+                GitHubNativePluginCatalogSource(),
+                NativeYouTubePluginCatalogSource()
             )
         ),
         runtime = CompositePluginRuntimeAdapter(
             mapOf(
                 PluginTransport.REMOTE_MCP to McpPluginRuntimeAdapter(mcpServerManager),
-                PluginTransport.NATIVE_GITHUB to GitHubNativePluginRuntimeAdapter(githubRestClient)
+                PluginTransport.NATIVE_GITHUB to GitHubNativePluginRuntimeAdapter(githubRestClient),
+                PluginTransport.NATIVE_YOUTUBE to NativeYouTubePluginRuntimeAdapter(
+                    youtubeApiClient,
+                    youtubeOAuthSession
+                )
             )
         )
     )

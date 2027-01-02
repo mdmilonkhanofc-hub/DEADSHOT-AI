@@ -13,7 +13,7 @@ import org.json.JSONObject
 import java.net.URI
 import java.security.MessageDigest
 
-enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB }
+enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB, NATIVE_YOUTUBE }
 
 enum class PluginLifecycleState {
     INSTALLED, ENABLED, DISABLED, NEEDS_OWNER_REVIEW, FAILED
@@ -80,6 +80,28 @@ data class PluginManifest(
                     require("github.private_repositories" in requiredPermissionIds) {
                         "Private repository access must be explicitly declared."
                     }
+                }
+            }
+            PluginTransport.NATIVE_YOUTUBE -> {
+                val expected = when (id) {
+                    NativeYouTubePluginDefinition.READ_PLUGIN_ID -> NativeYouTubePluginDefinition.readManifest
+                    NativeYouTubePluginDefinition.ANALYTICS_PLUGIN_ID -> NativeYouTubePluginDefinition.analyticsManifest
+                    else -> throw IllegalArgumentException("Native YouTube plugin identity is not registered.")
+                }
+                require(
+                    id == expected.id &&
+                        serverId == expected.serverId &&
+                        endpointHost.equals(expected.endpointHost, ignoreCase = true) &&
+                        publisher == "Google"
+                ) { "Native YouTube identity and API host are fixed by the built-in adapter." }
+                require(requiredPermissionIds == expected.requiredPermissionIds) {
+                    "Native YouTube required permission scopes must exactly match the built-in manifest."
+                }
+                require(toolIds.isNotEmpty() && toolIds.all { it in expected.toolIds }) {
+                    "Native YouTube tool allowlist is outside the built-in read-only API set."
+                }
+                require(toolIds.none { it in NativeYouTubePluginDefinition.mutationTools }) {
+                    "YouTube mutations remain in Creator's exact-payload approval workflow."
                 }
             }
         }
@@ -655,6 +677,7 @@ class PluginMarketplaceManager(
             val personalDataPermission = when (current.manifest.transport) {
                 PluginTransport.REMOTE_MCP -> "mcp.personal_data"
                 PluginTransport.NATIVE_GITHUB -> "github.private_repositories"
+                PluginTransport.NATIVE_YOUTUBE -> "youtube.account.read"
             }
             check(personalDataPermission in current.approvedPermissionIds) {
                 "This plugin was not approved to receive personal/private account data."
