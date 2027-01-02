@@ -5728,6 +5728,31 @@ private fun SettingsScreen(
                             onClick = { audioVm.stopListening(context) }
                         ) { Text("Stop") }
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            enabled = !audioState.installing && !audioState.ttsTestBusy,
+                            onClick = { audioVm.refresh() }
+                        ) { Text("Refresh diagnostics") }
+                        Button(
+                            enabled = !listening && !audioState.installing && !audioState.ttsTestBusy &&
+                                audioState.banglaOfflineVoices.size >= CharacterVoicePolicy.requiredVoiceSlots().size,
+                            onClick = audioVm::testOfflineBanglaSpeech
+                        ) {
+                            if (audioState.ttsTestBusy) {
+                                MotionSpinner(Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(if (audioState.ttsTestBusy) "Testing offline speech…" else "Test Bengali offline speech")
+                        }
+                    }
+                    Text(
+                        "Bengali speech self-test plays through the installed offline Android TTS engine; it does not contact a Cloud AI provider. The dedicated eight-slot voice inventory is required so identities are never silently substituted.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Text(
                         if (listening) "মাইক্রোফোন foreground service চালু। Stop চাপলে capture বন্ধ হবে।"
                         else "Listening বন্ধ। Start listening চাপা না পর্যন্ত audio capture হয় না।",
@@ -6453,6 +6478,7 @@ data class AudioRuntimeUiState(
     val environmentMonitoringEnabled: Boolean = false,
     val banglaOfflineVoices: List<String> = emptyList(),
     val installing: Boolean = false,
+    val ttsTestBusy: Boolean = false,
     val message: String? = null
 )
 
@@ -6527,6 +6553,52 @@ class AudioRuntimeViewModel(
                 mutableState.value = mutableState.value.copy(
                     installing = false,
                     message = "Voice model setup সম্পূর্ণ হয়নি: " + (failure.message ?: failure.javaClass.simpleName)
+                )
+            }
+        }
+    }
+
+    fun testOfflineBanglaSpeech() {
+        val current = mutableState.value
+        if (current.installing || current.ttsTestBusy || AudioCaptureController.isActive) return
+        if (current.banglaOfflineVoices.size < CharacterVoicePolicy.requiredVoiceSlots().size) {
+            setMessage("Dedicated offline Bengali voice inventory is incomplete. Install the required Normal, Dark and six Agent voices; no voice will be silently substituted.")
+            return
+        }
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                ttsTestBusy = true,
+                message = "Offline Bengali TTS playback test is running. No Cloud AI provider is used."
+            )
+            try {
+                val playback = speechOutput.speak(
+                    text = "ডেডশট এআই-এর বাংলা অফলাইন ভয়েস পরীক্ষা সফলভাবে শুরু হয়েছে।",
+                    languageTag = "bn-BD",
+                    characterId = "normal",
+                    voiceProfileId = "normal",
+                    speakerId = "speaker.normal"
+                )
+                mutableState.value = mutableState.value.copy(
+                    ttsTestBusy = false,
+                    message = if (playback.started) {
+                        "Offline Bengali TTS playback completed using " +
+                            (playback.voiceName ?: "the installed Normal voice") + "."
+                    } else {
+                        "Offline Bengali TTS playback did not complete: " +
+                            (playback.reason ?: "Android did not confirm playback completion.")
+                    }
+                )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    ttsTestBusy = false,
+                    message = "Offline speech test cancelled."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    ttsTestBusy = false,
+                    message = "Offline Bengali TTS self-test failed: " +
+                        (failure.message ?: failure.javaClass.simpleName).take(220)
                 )
             }
         }
