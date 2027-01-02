@@ -9,7 +9,7 @@ class LocalMemoryContextCompiler(
     private val knowledgeProvider: LocalKnowledgeContextProvider,
     private val documentIndex: EncryptedRagDocumentIndex? = null
 ) {
-    suspend fun compile(query: String): String {
+    suspend fun compile(query: String, includeDocumentEvidence: Boolean = false): String {
         if (query.isBlank()) return ""
         val retrievedMemories = try {
             memoryStore.searchRelevant(query, limit = 20, maxCharacters = 8_000)
@@ -38,13 +38,15 @@ class LocalMemoryContextCompiler(
         } catch (_: Exception) {
             ""
         }
-        val documentEvidence = try {
-            documentIndex?.contextFor(query).orEmpty()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            ""
-        }
+        val documentEvidence = if (includeDocumentEvidence) {
+            try {
+                documentIndex?.contextFor(query).orEmpty()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ""
+            }
+        } else ""
         if (memories.isEmpty() && knowledge.isBlank() && documentEvidence.isBlank()) return ""
         return buildString {
             if (memories.isNotEmpty()) {
