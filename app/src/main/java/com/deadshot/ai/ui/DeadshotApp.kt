@@ -29,6 +29,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -2134,7 +2136,10 @@ private fun StudioScreen(modifier: Modifier) {
     ) { uri -> scope.launch { export(uri, OfficeArtifactFormat.XLSX) } }
 
     Column(
-        modifier.fillMaxSize().background(Color(0xFF080E18)).padding(16.dp),
+        modifier.fillMaxSize()
+            .background(Color(0xFF080E18))
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         MotionEntrance(key = "studio-header", durationMillis = 420L) {
@@ -2655,9 +2660,14 @@ private fun ChatScreen(
         )
     ) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            Modifier.fillMaxSize().padding(horizontal = 18.dp)
         ) {
+            // Keep the composer anchored at the bottom on compact devices. The
+            // dashboard, board room and message history share the scrollable area.
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             Spacer(Modifier.height(10.dp))
             Text(
                 "DEADSHOT AI",
@@ -2796,7 +2806,7 @@ private fun ChatScreen(
             Spacer(Modifier.height(8.dp))
             LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 280.dp),
                 contentPadding = PaddingValues(top = 10.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -2866,6 +2876,7 @@ private fun ChatScreen(
                         }
                     }
                 }
+            }
             }
             Surface(
                 color = MaterialTheme.colorScheme.surface,
