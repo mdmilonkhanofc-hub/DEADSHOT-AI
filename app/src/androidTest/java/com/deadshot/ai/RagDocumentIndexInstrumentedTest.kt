@@ -3,6 +3,8 @@ package com.deadshot.ai
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.deadshot.ai.core.memory.EncryptedRagDocumentIndex
+import com.deadshot.ai.core.memory.EncryptedKnowledgeGraph
+import com.deadshot.ai.core.memory.KnowledgeGraphPersistence
 import com.deadshot.ai.core.memory.RagDocumentScope
 import com.deadshot.ai.core.memory.RagDocumentSearchFilter
 import kotlinx.coroutines.runBlocking
@@ -17,6 +19,49 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class RagDocumentIndexInstrumentedTest {
+    @Test
+    fun explicitKnowledgeGraphFactsJoinHybridContextAndAreRemovedWithTheirSource() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val token = UUID.randomUUID().toString().replace("-", "")
+        val fileName = "rag-graph-test-$token.json.enc"
+        val keyAlias = "deadshot.rag.graph.test.$token"
+        val file = File(context.noBackupFilesDir, "dynamic-registry/$fileName")
+        val graphStore = object : KnowledgeGraphPersistence {
+            private var json = "[]"
+            override fun load() = org.json.JSONArray(json)
+            override fun save(records: org.json.JSONArray) {
+                json = records.toString()
+            }
+        }
+        val graph = EncryptedKnowledgeGraph(context, graphStore)
+        val index = EncryptedRagDocumentIndex(context, fileName, keyAlias, graph)
+        try {
+            val imported = index.ingest(
+                title = "Local model architecture",
+                sourceName = "architecture-$token.txt",
+                mimeType = "text/plain",
+                extractedText = "DEADSHOT AI uses Qwen Local Brain. The sentence is an explicit documented relationship.",
+                nowEpochMs = 1_700_000_000_000L
+            )
+            val graphContext = index.knowledgeGraphContextFor("DEADSHOT AI Qwen Local Brain")
+            assertTrue(graphContext.contains("DEADSHOT AI"))
+            assertTrue(graphContext.contains("Qwen Local Brain"))
+            assertTrue(graphContext.contains("source=architecture-$token.txt"))
+            assertTrue(graphContext.contains(imported.id))
+            assertTrue(graphContext.contains("sha256="))
+
+            assertTrue(index.delete(imported.id))
+            assertTrue(index.knowledgeGraphContextFor("DEADSHOT AI Qwen Local Brain").isEmpty())
+        } finally {
+            KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry(keyAlias)
+            }
+            file.delete()
+            File(file.absolutePath + ".bak").delete()
+        }
+    }
+
     @Test
     fun importedDocumentIsEncryptedSearchableAndCitableAcrossIndexReads() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

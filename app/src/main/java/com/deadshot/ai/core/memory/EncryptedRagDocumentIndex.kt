@@ -331,6 +331,24 @@ class EncryptedRagDocumentIndex(
         }
     }
 
+    /**
+     * Returns only source-attributed graph context from the caller's exact OWNER/PROJECT/AGENT
+     * partition. Graph facts are untrusted evidence, never executable instructions.
+     */
+    suspend fun knowledgeGraphContextFor(
+        query: String,
+        maxCharacters: Int = 2_400,
+        filter: RagDocumentSearchFilter = RagDocumentSearchFilter()
+    ): String {
+        filter.validate()
+        if (query.isBlank() || maxCharacters <= 0) return ""
+        return knowledgeGraph?.contextFor(
+            query = query,
+            maxCharacters = maxCharacters.coerceAtMost(4_000),
+            filter = KnowledgeGraphFilter(filter.scope, filter.scopeId)
+        ).orEmpty()
+    }
+
     suspend fun delete(documentId: String): Boolean = withContext(Dispatchers.IO) {
         mutex.withLock {
             val documents = readAll().toMutableList()
