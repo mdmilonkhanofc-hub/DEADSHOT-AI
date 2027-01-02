@@ -3626,7 +3626,6 @@ private fun SettingsScreen(
     audioVm: AudioRuntimeViewModel,
     memoryVm: MemoryRuntimeViewModel,
     ownerAutonomyVm: OwnerAutonomyViewModel,
-    githubConnectorFactory: androidx.lifecycle.ViewModelProvider.Factory,
     connectivityMonitor: ConnectivityMonitor,
     youtubeOAuthSession: GoogleYouTubeOAuthSession,
     youtubeApiClient: CreatorYouTubeApiClient,
@@ -3639,12 +3638,7 @@ private fun SettingsScreen(
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
     val ownerAutonomyState by ownerAutonomyVm.state.collectAsStateWithLifecycle()
-    val githubVm: GitHubConnectorViewModel = viewModel(factory = githubConnectorFactory)
-    val githubState by githubVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
-    // Deliberately not saveable: a PAT must not enter Android saved-instance state.
-    var githubTokenDraft by remember { mutableStateOf("") }
-    var editingGithubToken by remember { mutableStateOf(false) }
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
     val youtubeConnected by youtubeOAuthSession.connectedState
     val youtubeStatus by youtubeOAuthSession.statusState
