@@ -17,6 +17,9 @@ import androidx.work.await
 import androidx.work.workDataOf
 import com.deadshot.ai.DeadshotApplication
 import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.DeadshotApplication
+import com.deadshot.ai.core.network.ConnectivityMonitor
+import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.workflow.WorkflowStatus
 import com.deadshot.ai.core.workflow.WorkflowExecutionResult
 import kotlinx.coroutines.CancellationException
@@ -35,7 +38,9 @@ class OwnerTaskScheduler(
     context: Context,
     private val store: EncryptedOwnerScheduleStore
 ) {
-    private val workManager = WorkManager.getInstance(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val workManager = WorkManager.getInstance(appContext)
+
 
     suspend fun schedule(
         command: String,
@@ -62,7 +67,9 @@ class OwnerTaskScheduler(
             intervalMillis = intervalMillis,
             requiresNetwork = requiresNetwork,
             enabled = true,
-            status = OwnerScheduleStatus.SCHEDULED,
+            status = if (requiresNetwork && !hasNetwork()) {
+                OwnerScheduleStatus.WAITING_FOR_NETWORK
+            } else OwnerScheduleStatus.SCHEDULED,
             createdAtEpochMillis = now
         )
         store.put(task)
@@ -107,6 +114,106 @@ class OwnerTaskScheduler(
         }
         return cancelled
     }
+
+    /**
+     * Projects actual connectivity into the durable schedule journal. WorkManager
+     * continues to own network gating; this status only makes the wait visible.
+     */
+    suspend fun syncNetworkStatus(networkAvailable: Boolean): Int {
+        val candidates = store.list().filter {
+            it.enabled && it.requiresNetwork &&
+                it.status in setOf(OwnerScheduleStatus.SCHEDULED, OwnerScheduleStatus.WAITING_FOR_NETWORK)
+        }
+        var changed = 0
+        candidates.forEach { candidate ->
+            store.update(candidate.id) { current ->
+                val desired = if (networkAvailable) {
+                    OwnerScheduleStatus.SCHEDULED
+                } else {
+                    OwnerScheduleStatus.WAITING_FOR_NETWORK
+                }
+                if (current.status != desired &&
+                    current.status in setOf(OwnerScheduleStatus.SCHEDULED, OwnerScheduleStatus.WAITING_FOR_NETWORK)
+                ) {
+                    changed += 1
+                    current.copy(
+                        status = desired,
+                        lastResult = if (networkAvailable) {
+                            "Network is available. WorkManager will execute when Android releases the constrained job."
+                        } else {
+                            "Waiting for validated internet. Android WorkManager retains the durable constrained task."
+                        }
+                    )
+                } else current
+            }
+        }
+        return changed
+    }
+
+    /**
+     * Explicit owner resume for a task safely paused while offline. The command
+     * is re-enqueued only after the owner taps Resume and runtime prerequisites exist.
+     */
+    suspend fun resumePaused(id: String): OwnerScheduledTask {
+        val current = store.find(id) ?: error("Scheduled task was not found.")
+        require(current.status in setOf(
+            OwnerScheduleStatus.PAUSED_OFFLINE,
+            OwnerScheduleStatus.NEEDS_OWNER_RESUME
+        )) {
+            "Only a task paused for offline resources can be resumed."
+        }
+        require(!current.requiresNetwork || hasNetwork()) {
+            "This task requires internet. It remains paused until a validated network is available."
+        }
+        require(hasNetwork() || localBrainReady()) {
+            "No local Brain is loaded while offline. Load a local model or reconnect to the internet before resuming."
+        }
+        val updated = store.update(id) { latest ->
+            check(latest.status in setOf(
+                OwnerScheduleStatus.PAUSED_OFFLINE,
+                OwnerScheduleStatus.NEEDS_OWNER_RESUME
+            )) { "Scheduled task is no longer paused." }
+            latest.copy(
+                enabled = true,
+                status = OwnerScheduleStatus.SCHEDULED,
+                runAtEpochMillis = System.currentTimeMillis() + MINIMUM_LEAD_TIME_MILLIS,
+                lastResult = "Owner resumed the paused task. It was re-enqueued explicitly."
+            )
+        }
+        try {
+            enqueue(updated)
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                runCatching {
+                    store.update(id) {
+                        it.copy(
+                            enabled = false,
+                            status = OwnerScheduleStatus.NEEDS_OWNER_RESUME,
+                            lastResult = "Owner requested resume, but Android could not enqueue the task. Tap Resume again after checking device/network state."
+                        )
+                    }
+                }
+            }
+            throw cancelled
+        } catch (failure: Exception) {
+            store.update(id) {
+                it.copy(
+                    enabled = false,
+                    status = OwnerScheduleStatus.NEEDS_OWNER_RESUME,
+                    lastResult = "Resume enqueue failed: " +
+                        (failure.message ?: failure.javaClass.simpleName).take(400)
+                )
+            }
+            throw failure
+        }
+        return updated
+    }
+
+    private fun hasNetwork(): Boolean =
+        ConnectivityMonitor(appContext).state.value != ConnectivityState.OFFLINE_LOCAL
+
+    private fun localBrainReady(): Boolean =
+        (appContext as? DeadshotApplication)?.container?.masterBrain?.health()?.localModelReady == true
 
     suspend fun list(): List<OwnerScheduledTask> = store.list()
 
