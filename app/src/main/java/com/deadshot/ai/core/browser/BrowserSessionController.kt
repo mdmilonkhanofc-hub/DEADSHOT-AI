@@ -25,7 +25,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
-enum class BrowserActionStatus { IDLE, RUNNING, NEEDS_APPROVAL, SUCCEEDED, FAILED, BLOCKED }
+enum class BrowserActionStatus { IDLE, RUNNING, NEEDS_APPROVAL, SUCCEEDED, FAILED, BLOCKED, CANCELLED }
 
 data class BrowserPendingAction(
     val id: String,
