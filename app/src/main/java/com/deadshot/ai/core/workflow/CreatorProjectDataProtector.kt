@@ -29,7 +29,7 @@ class AesGcmCreatorProjectDataProtector(
         val iv = cipher.iv ?: throw IOException("AES-GCM did not provide a fresh initialization vector.")
         require(iv.size == GCM_IV_BYTES) { "Unexpected AES-GCM initialization vector length." }
         val encrypted = cipher.doFinal(plaintext)
-        try {
+        return try {
             ByteBuffer.allocate(MAGIC.size + 1 + iv.size + encrypted.size)
                 .put(MAGIC)
                 .put(iv.size.toByte())
@@ -57,7 +57,7 @@ class AesGcmCreatorProjectDataProtector(
         buffer.get(iv)
         val encrypted = ByteArray(buffer.remaining())
         buffer.get(encrypted)
-        try {
+        return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             // Decryption must never create a replacement key: a missing key means
             // the existing ciphertext is unrecoverable and must remain untouched.
