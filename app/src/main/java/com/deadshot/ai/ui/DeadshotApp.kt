@@ -2388,8 +2388,11 @@ private fun SystemDashboardScreen(
         modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
             .testTag("system-dashboard-scroll")
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(
+                horizontal = DeadshotDesignTokens.Spacing.screenHorizontal,
+                vertical = DeadshotDesignTokens.Spacing.screenVertical
+            ),
+        verticalArrangement = Arrangement.spacedBy(DeadshotDesignTokens.Spacing.rowGap)
     ) {
         Text("SYSTEM DASHBOARD", style = MaterialTheme.typography.titleLarge)
         Text(
@@ -4711,8 +4714,11 @@ private fun SettingsScreen(
     }
     LazyColumn(
         modifier.fillMaxSize().testTag("settings-scroll"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(
+            horizontal = DeadshotDesignTokens.Spacing.screenHorizontal,
+            vertical = DeadshotDesignTokens.Spacing.screenVertical
+        ),
+        verticalArrangement = Arrangement.spacedBy(DeadshotDesignTokens.Spacing.sectionGap)
     ) {
         item {
             Column(
