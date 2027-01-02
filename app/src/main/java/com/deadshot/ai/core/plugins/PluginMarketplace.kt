@@ -198,7 +198,9 @@ class McpPluginRuntimeAdapter(
 class McpPluginCatalogSource(
     private val manager: McpServerManager
 ) : PluginCatalogSource {
-    override fun discover(): List<PluginManifest> = manager.configurations().map { configuration ->
+    override fun discover(): List<PluginManifest> = manager.configurations()
+        .filter { it.approvedToolIds.isNotEmpty() }
+        .map { configuration ->
         val host = requireNotNull(URI(configuration.endpoint).host) { "MCP endpoint has no hostname." }
         val suffix = MessageDigest.getInstance("SHA-256")
             .digest(configuration.serverId.toByteArray(Charsets.UTF_8))
@@ -231,24 +233,50 @@ class PluginMarketplaceRegistry(
     private val persistence: PluginRegistryPersistence
 ) {
     private val records = LinkedHashMap<String, InstalledPlugin>()
+    @Volatile private var unavailableReason: String? = null
 
     init {
-        persistence.load().forEach { saved ->
-            saved.manifest.validate()
-            require(saved.manifest.id !in records) { "Duplicate persisted plugin ID." }
-            records[saved.manifest.id] = if (saved.state == PluginLifecycleState.ENABLED) {
-                saved.copy(
-                    state = PluginLifecycleState.DISABLED,
-                    updatedAtEpochMillis = System.currentTimeMillis(),
-                    stateMessage = "App restarted; runtime connections are not restored automatically. Enable explicitly."
-                )
-            } else saved
+        try {
+            persistence.load().forEach { saved ->
+                saved.manifest.validate()
+                require(saved.manifest.id !in records) { "Duplicate persisted plugin ID." }
+                records[saved.manifest.id] = if (saved.state == PluginLifecycleState.ENABLED) {
+                    saved.copy(
+                        state = PluginLifecycleState.DISABLED,
+                        updatedAtEpochMillis = System.currentTimeMillis(),
+                        stateMessage = "App restarted; runtime connections are not restored automatically. Enable explicitly."
+                    )
+                } else saved
+            }
+            // Persist the safe post-restart DISABLED state. If the encrypted store cannot
+            // be read or written, fail closed and never silently replace/corrupt the registry.
+            persistLocked()
+        } catch (failure: Exception) {
+            records.clear()
+            unavailableReason =
+                "Encrypted plugin registry is unavailable. No stored entries were reset. " +
+                (failure.message ?: failure.javaClass.simpleName).take(180)
         }
-        persistLocked()
     }
 
-    @Synchronized fun all(): List<InstalledPlugin> = records.values.toList()
-    @Synchronized fun find(pluginId: String): InstalledPlugin? = records[pluginId]
+    @Synchronized
+    fun availabilityError(): String? = unavailableReason
+
+    private fun ensureAvailable() {
+        unavailableReason?.let { throw IllegalStateException(it) }
+    }
+
+    @Synchronized
+    fun all(): List<InstalledPlugin> {
+        ensureAvailable()
+        return records.values.toList()
+    }
+
+    @Synchronized
+    fun find(pluginId: String): InstalledPlugin? {
+        ensureAvailable()
+        return records[pluginId]
+    }
 
     @Synchronized
     fun install(
@@ -256,6 +284,7 @@ class PluginMarketplaceRegistry(
         approvedPermissions: Set<String>,
         now: Long = System.currentTimeMillis()
     ): InstalledPlugin {
+        ensureAvailable()
         manifest.validate()
         require(manifest.id !in records) { "Plugin is already installed." }
         require(approvedPermissions.containsAll(manifest.requiredPermissionIds) &&
@@ -277,6 +306,7 @@ class PluginMarketplaceRegistry(
 
     @Synchronized
     fun update(record: InstalledPlugin): InstalledPlugin {
+        ensureAvailable()
         record.manifest.validate()
         require(record.manifest.id in records) { "Plugin is not installed." }
         require(record.approvedPermissionIds.all { it in record.manifest.requiredPermissionIds }) {
@@ -294,6 +324,7 @@ class PluginMarketplaceRegistry(
 
     @Synchronized
     fun remove(pluginId: String): Boolean {
+        ensureAvailable()
         if (records.remove(pluginId) == null) return false
         persistLocked()
         return true
