@@ -4929,13 +4929,38 @@ private fun SettingsScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = when (task.status) {
                                                 OwnerScheduleStatus.COMPLETED -> Color(CharacterStatusColorTokens.successArgb)
-                                                OwnerScheduleStatus.FAILED,
+                                                OwnerScheduleStatus.FAILED -> MaterialTheme.colorScheme.error
+                                                OwnerScheduleStatus.NEEDS_REVIEW,
                                                 OwnerScheduleStatus.AWAITING_APPROVAL,
                                                 OwnerScheduleStatus.APPROVAL_EXECUTING,
-                                                OwnerScheduleStatus.NEEDS_REVIEW -> MaterialTheme.colorScheme.error
+                                                OwnerScheduleStatus.PAUSED_OFFLINE,
+                                                OwnerScheduleStatus.NEEDS_OWNER_RESUME,
+                                                OwnerScheduleStatus.WAITING_FOR_NETWORK -> Color(CharacterStatusColorTokens.warningArgb)
                                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                                             }
                                         )
+                                        Text(
+                                            if (task.requiresNetwork) "Internet required" else "Local-capable task; actual offline execution still depends on Local Brain and installed skills",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            com.deadshot.ai.core.scheduling.OwnerScheduleStatusPresentation.guidance(
+                                                task.status,
+                                                task.requiresNetwork
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (task.status == OwnerScheduleStatus.NEEDS_REVIEW) {
+                                                MaterialTheme.colorScheme.error
+                                            } else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        task.lastRunAtEpochMillis?.let { lastRun ->
+                                            Text(
+                                                "Last run: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastRun)),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                         task.lastResult?.let {
                                             Text(it.take(240), style = MaterialTheme.typography.labelSmall, maxLines = 3)
                                         }
