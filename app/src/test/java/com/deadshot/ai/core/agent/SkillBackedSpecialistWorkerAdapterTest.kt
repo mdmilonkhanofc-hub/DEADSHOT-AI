@@ -50,6 +50,69 @@ class SkillBackedSpecialistWorkerAdapterTest {
     }
 
     @Test
+    fun forwardsHostResolvedAgentIdentityPermissionsAndTransferConsentToBrainTask() = runBlocking {
+        var received: BrainTask? = null
+        val registry = SkillRegistry().apply {
+            register(object : DeadshotSkill {
+                override val id = "voice_director"
+                override val displayName = "Agent-scoped test skill"
+                override suspend fun execute(task: BrainTask): Result<String> {
+                    received = task
+                    return Result.success("Completed within the granted scope.")
+                }
+            })
+        }
+        val adapter = SkillBackedSpecialistWorkerAdapter(
+            roleId = "voice_director",
+            adapterId = "production.voice_director",
+            skillId = "voice_director",
+            skills = registry
+        )
+        val grantedPermissions = setOf("mcp.execute", "mcp.personal_data")
+        val result = adapter.execute(
+            AgentTask(
+                id = "agent-scope-task-01",
+                roleId = "voice_director",
+                instruction = "Run the owner-authorized task.",
+                agentId = "phantom",
+                scope = AgentTaskScope(
+                    allowedEngineIds = setOf("tts-engine"),
+                    dataClass = AgentDataClass.PERSONAL,
+                    maxOutputChars = 2_000,
+                    allowNetwork = false,
+                    ownerApprovedDataTransfer = true,
+                    permissionIds = grantedPermissions
+                )
+            )
+        )
+
+        assertEquals(AgentExecutionStatus.SUCCEEDED_UNVERIFIED, result.status)
+        assertEquals("phantom", received?.agentId)
+        assertEquals(grantedPermissions, received?.permissionIds)
+        assertTrue(received?.ownerApprovedDataTransfer == true)
+        assertEquals("phantom", result.agentId)
+    }
+
+    @Test
+    fun verificationInputHashBindsAgentIdentityPermissionsAndTransferConsent() {
+        val base = BrainTask(
+            id = "brain-scope-task-01",
+            instruction = "Read the owner-approved source.",
+            skillId = "mcp_gateway",
+            agentId = "phantom",
+            permissionIds = setOf("mcp.execute")
+        )
+        val otherAgent = base.copy(agentId = "muse")
+        val extraPermission = base.copy(permissionIds = setOf("mcp.execute", "mcp.personal_data"))
+        val transferApproved = base.copy(ownerApprovedDataTransfer = true)
+
+        val baseHash = com.deadshot.ai.core.brain.SkillVerificationReceipt.inputSha256(base)
+        assertTrue(baseHash != com.deadshot.ai.core.brain.SkillVerificationReceipt.inputSha256(otherAgent))
+        assertTrue(baseHash != com.deadshot.ai.core.brain.SkillVerificationReceipt.inputSha256(extraPermission))
+        assertTrue(baseHash != com.deadshot.ai.core.brain.SkillVerificationReceipt.inputSha256(transferApproved))
+    }
+
+    @Test
     fun labelsPersistedStoryArtifactsAsNonRenderedOutput() = runBlocking {
         val registry = SkillRegistry().apply {
             register(object : DeadshotSkill {
