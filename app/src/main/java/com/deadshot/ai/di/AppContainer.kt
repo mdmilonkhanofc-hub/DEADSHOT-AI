@@ -130,6 +130,8 @@ import com.deadshot.ai.core.plugins.NativeGoogleDrivePluginRuntimeAdapter
 import com.deadshot.ai.core.plugins.GoogleDriveApiClient
 import com.deadshot.ai.core.plugins.NativeYouTubePluginRuntimeAdapter
 import com.deadshot.ai.core.plugins.PluginMarketplaceManager
+import com.deadshot.ai.core.plugins.NativeOpenApiPluginCatalogSource
+import com.deadshot.ai.core.plugins.NativeOpenApiPluginRuntimeAdapter
 import com.deadshot.ai.core.plugins.OfficialMcpRegistryClient
 import com.deadshot.ai.ui.PluginMarketplaceViewModel
 import com.deadshot.ai.core.mcp.McpToolGateway
@@ -269,6 +271,7 @@ class AppContainer(context: Context) {
     )
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
     val youtubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
+    val nativeOpenApiPluginCatalogSource = NativeOpenApiPluginCatalogSource(context.applicationContext, apiKeyVault)
     val pluginMarketplaceManager = PluginMarketplaceManager(
         registry = PluginMarketplaceRegistry(
             EncryptedPluginRegistryPersistence(context.applicationContext)
@@ -278,7 +281,8 @@ class AppContainer(context: Context) {
                 McpPluginCatalogSource(mcpServerManager),
                 GitHubNativePluginCatalogSource(),
                 NativeYouTubePluginCatalogSource(),
-                NativeGoogleDrivePluginCatalogSource()
+                NativeGoogleDrivePluginCatalogSource(),
+                nativeOpenApiPluginCatalogSource
             )
         ),
         runtime = CompositePluginRuntimeAdapter(
@@ -292,7 +296,8 @@ class AppContainer(context: Context) {
                 PluginTransport.NATIVE_GOOGLE_DRIVE to NativeGoogleDrivePluginRuntimeAdapter(
                     GoogleDriveApiClient(youtubeOAuthSession),
                     youtubeOAuthSession
-                )
+                ),
+                PluginTransport.NATIVE_OPENAPI to NativeOpenApiPluginRuntimeAdapter(nativeOpenApiPluginCatalogSource, apiKeyVault)
             )
         )
     )
@@ -882,6 +887,7 @@ class AppContainer(context: Context) {
             manager = pluginMarketplaceManager,
             publicRegistry = OfficialMcpRegistryClient(),
             mcpServerManager = mcpServerManager,
+            nativeOpenApiCatalog = nativeOpenApiPluginCatalogSource,
             context = context.applicationContext
         )
     }
