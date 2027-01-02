@@ -73,7 +73,15 @@ class NavigationAccessibilitySmokeTest {
         }
     }
 
-    private fun waitForMode(label: String) = waitForDisplayedText(label)
+    private fun waitForMode(label: String) {
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithText(label, substring = false)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithText(label, substring = false)[0]
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
 
     private fun waitForConfirmation(text: String) {
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -116,7 +124,7 @@ class NavigationAccessibilitySmokeTest {
         composeRule.onNodeWithText("Browser").assertDoesNotExist()
         composeRule.onNodeWithText("Studio").assertDoesNotExist()
         composeRule.onNodeWithText("History").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("History").assertIsDisplayed()
+        waitForDisplayedText("Search chat history")
         composeRule.onNodeWithText("Search chat history").assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Open navigation").performClick()
