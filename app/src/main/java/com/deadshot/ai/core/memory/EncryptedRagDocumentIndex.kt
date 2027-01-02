@@ -149,7 +149,8 @@ object RagTextChunker {
 class EncryptedRagDocumentIndex(
     context: Context,
     fileName: String = "rag-documents.v1.json.enc",
-    keyAlias: String = "deadshot.rag.documents.aes.v1"
+    keyAlias: String = "deadshot.rag.documents.aes.v1",
+    private val knowledgeGraph: EncryptedKnowledgeGraph? = null
 ) {
     private val store = EncryptedRegistryDocumentStore(
         context.applicationContext,
@@ -226,6 +227,9 @@ class EncryptedRagDocumentIndex(
                 )
                 documents += record
                 persist(documents)
+                // Conservatively index only explicit subject–predicate–object statements.
+                // This is best-effort so a full/corrupt graph never rolls back the encrypted document.
+                indexExplicitGraphFacts(record)
                 record.toSummary()
             }
         }
@@ -328,13 +332,20 @@ class EncryptedRagDocumentIndex(
         mutex.withLock {
             val documents = readAll().toMutableList()
             val removed = documents.removeAll { it.id == documentId }
-            if (removed) persist(documents)
+            if (removed) {
+                persist(documents)
+                knowledgeGraph?.removeBySource(documentId)
+            }
             removed
         }
     }
 
     suspend fun deleteAll() = withContext(Dispatchers.IO) {
-        mutex.withLock { persist(emptyList()) }
+        mutex.withLock {
+            val ids = readAll().map { it.id }.toSet()
+            persist(emptyList())
+            knowledgeGraph?.clearSources(ids)
+        }
     }
 
     private fun readAll(): List<RagDocumentRecord> {
@@ -428,6 +439,30 @@ class EncryptedRagDocumentIndex(
         scopeId = scopeId,
         tags = tags
     )
+
+    private suspend fun indexExplicitGraphFacts(record: RagDocumentRecord) {
+        val graph = knowledgeGraph ?: return
+        val facts = KnowledgeGraphFactExtractor.extract(record.chunks.joinToString("\\n") { it.text })
+        facts.forEach { fact ->
+            try {
+                graph.addFact(
+                    subject = fact.subject,
+                    relation = fact.relation,
+                    objectLabel = fact.objectLabel,
+                    sourceId = record.id,
+                    sourceName = record.sourceName,
+                    sourceSha256 = record.contentSha256,
+                    scope = record.scope,
+                    scopeId = record.scopeId,
+                    confidence = 0.72f
+                )
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The encrypted document remains authoritative if graph indexing is unavailable.
+            }
+        }
+    }
 
     private fun matchesFilter(
         record: RagDocumentRecord,

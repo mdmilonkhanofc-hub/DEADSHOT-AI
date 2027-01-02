@@ -143,6 +143,8 @@ import com.deadshot.ai.core.device.DeviceOwnerCommandExecutor
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.memory.LocalMemoryContextCompiler
 import com.deadshot.ai.core.memory.EncryptedRagDocumentIndex
+import com.deadshot.ai.core.memory.EncryptedKnowledgeGraph
+import com.deadshot.ai.core.memory.EncryptedKnowledgeGraphPersistence
 import com.deadshot.ai.ui.RagDocumentLibraryViewModel
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.skills.MotionIntensity
@@ -275,12 +277,19 @@ class AppContainer(context: Context) {
     val localLlamaRuntime = LocalLlamaRuntime.getInstance(context.applicationContext)
     val localLlamaProvider = LocalLlamaProvider(localLlamaRuntime)
     val encryptedMemoryStore = EncryptedMemoryStore(context.applicationContext)
-    val encryptedRagDocumentIndex = EncryptedRagDocumentIndex(context.applicationContext)
+    val encryptedKnowledgeGraph = EncryptedKnowledgeGraph(
+        EncryptedKnowledgeGraphPersistence(context.applicationContext)
+    )
+    val encryptedRagDocumentIndex = EncryptedRagDocumentIndex(
+        context.applicationContext,
+        knowledgeGraph = encryptedKnowledgeGraph
+    )
     val knowledgeContextProvider = LocalKnowledgeContextProvider(context.applicationContext)
     val localMemoryContextCompiler = LocalMemoryContextCompiler(
         encryptedMemoryStore,
         knowledgeContextProvider,
-        encryptedRagDocumentIndex
+        encryptedRagDocumentIndex,
+        encryptedKnowledgeGraph
     )
     val unifiedProviderConfiguration = UnifiedProviderConfiguration(context.applicationContext)
     val geminiProviders = UnifiedProviderConfiguration.GEMINI_SLOTS.map { slot ->
