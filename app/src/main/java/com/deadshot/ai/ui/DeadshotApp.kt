@@ -3008,8 +3008,8 @@ private fun SystemDashboardCard(
                         )
                         DashboardPhaseRow(
                             "03 · Bengali voice and perception",
-                            "Whisper ASR: ${if (audio.asrInstalled) "installed" else "missing"} · Wake-word: ${if (audio.wakeWordInstalled) "installed" else "missing"} · Silero VAD: ${if (audio.sileroInstalled) "installed" else "not installed"} · bn-BD offline voices: ${audio.banglaOfflineVoices.size}/${CharacterVoicePolicy.requiredVoiceSlots().size} unique character slots · microphone: ${if (listening) "active" else "stopped"}",
-                            if (audio.asrInstalled && audio.wakeWordInstalled && audio.sileroInstalled && audio.banglaOfflineVoices.size >= CharacterVoicePolicy.requiredVoiceSlots().size) "Voice prerequisites ready" else "Voice setup incomplete",
+                            "TinyASR: ${if (audio.asrInstalled) "installed" else "missing"} · Wake Word: ${if (audio.wakeWordInstalled) "optional / installed" else "optional / not installed"} · Integrated VAD: included · bn-BD offline voices: ${audio.banglaOfflineVoices.size}/${CharacterVoicePolicy.requiredVoiceSlots().size} voice slots · microphone: ${if (listening) "active" else "stopped"}",
+                            if (audio.asrInstalled) "TinyASR direct listening ready; Wake Word is optional" else "Install TinyASR to enable offline listening",
                             DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
@@ -3168,7 +3168,7 @@ private fun ChatScreen(
         if (result[Manifest.permission.RECORD_AUDIO] == true) {
             // Permission may return after the owner has already turned Voice Mode off.
             if (vm.voiceModeEnabled.value) {
-                if (audioRuntime.asrInstalled && audioRuntime.wakeWordInstalled) {
+                if (audioRuntime.asrInstalled) {
                     audioVm.startListening(context)
                 } else if (!audioRuntime.installing && !autoModelsInstallAttempted) {
                     autoModelsInstallAttempted = true
@@ -3207,10 +3207,10 @@ private fun ChatScreen(
             return@LaunchedEffect
         }
         autoStartPermissionRequested = true
-        if (!audioRuntime.asrInstalled || !audioRuntime.wakeWordInstalled) {
+        if (!audioRuntime.asrInstalled) {
             if (!audioRuntime.installing && !autoModelsInstallAttempted) {
                 autoModelsInstallAttempted = true
-                audioVm.setMessage("Voice Mode-এর জন্য hash-verified Whisper ও Wake Word model স্বয়ংক্রিয়ভাবে install হচ্ছে…")
+                audioVm.setMessage("Voice Mode-এর জন্য TinyASR Bengali ও English model স্বয়ংক্রিয়ভাবে install হচ্ছে…")
                 audioVm.installRequiredModels()
             }
             return@LaunchedEffect
@@ -4386,7 +4386,7 @@ private fun SettingsScreen(
         SettingsSectionEntry(SettingsHubCategory.GENERAL, "Owner authority", "approval permission autonomy risk sensitive actions", "Consent boundaries, approval policy and owner-controlled autonomy."),
         SettingsSectionEntry(SettingsHubCategory.AI, "AI model providers", "Gemini Groq API key model catalogue generation health", "Cloud model connections, model discovery and generation health."),
         SettingsSectionEntry(SettingsHubCategory.AI, "Local Master Brain", "llama GGUF inference context RAM model", "Local model installation, runtime memory and inference diagnostics."),
-        SettingsSectionEntry(SettingsHubCategory.VOICE, "Offline voice and wake word", "microphone Whisper ASR VAD TTS Bengali", "Microphone, wake phrase, offline transcription and speech output."),
+        SettingsSectionEntry(SettingsHubCategory.VOICE, "Offline voice and wake word", "microphone TinyASR ASR VAD TTS Bengali", "Microphone, wake phrase, offline transcription and speech output."),
         SettingsSectionEntry(SettingsHubCategory.MEMORY, "Encrypted personal memory", "RAG knowledge semantic retrieval", "Encrypted personal memory and local document retrieval."),
         SettingsSectionEntry(SettingsHubCategory.AUTOMATION, "Scheduled tasks", "scheduler workmanager background task", "Background task schedule, approval and recovery state."),
         SettingsSectionEntry(SettingsHubCategory.DEVICE, "Live Screen Intelligence", "screen capture OCR MediaProjection", "Live screen analysis and on-device OCR."),
@@ -5514,11 +5514,11 @@ private fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        "বাংলা/English voice command-এর জন্য Whisper Tiny ASR, English “Deadshot” wake-word model এবং optional Silero VAD ফোনে install হবে। Model download শুধু এই button চাপলে হবে; install-এর আগে কোনো microphone capture চালু হবে না।",
+                        "বাংলা ও English voice command-এর জন্য TinyASR offline model এবং integrated VAD install হবে। English “Deadshot” Wake Word hands-free activation-এর জন্য optional; direct Start Listening-এর জন্য প্রয়োজন নেই। Model install শেষ না হওয়া পর্যন্ত microphone capture শুরু হবে না।",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        "Whisper ASR: " + if (audioState.asrInstalled) "verified and installed" else "not installed",
+                        "TinyASR Bengali + English: " + if (audioState.asrInstalled) "verified and installed" else "not installed",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (audioState.asrInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -5528,7 +5528,7 @@ private fun SettingsScreen(
                         color = if (audioState.wakeWordInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "Silero VAD: " + if (audioState.sileroInstalled) "verified and installed" else "optional / not installed",
+                        "Speech VAD: integrated in TinyASR",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (audioState.sileroInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -5553,11 +5553,15 @@ private fun SettingsScreen(
                             MotionSpinner(Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                         }
-                        Text(if (audioState.installing) "Installing and verifying…" else "Install voice models")
+                        Text(if (audioState.installing) "Installing and verifying…" else "Install TinyASR models")
                     }
+                    OutlinedButton(
+                        enabled = !audioState.installing && !audioState.wakeWordInstalled,
+                        onClick = audioVm::installWakeWordModel
+                    ) { Text(if (audioState.wakeWordInstalled) "Wake Word installed" else "Install optional Wake Word") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            enabled = !listening && audioState.asrInstalled && audioState.wakeWordInstalled && !audioState.installing,
+                            enabled = !listening && audioState.asrInstalled && !audioState.installing,
                             onClick = {
                                 if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                                     audioVm.startListening(context)
