@@ -1,7 +1,9 @@
 package com.deadshot.ai.core.plugins
 
 import android.content.Context
+import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.mcp.McpServerManager
+import com.deadshot.ai.core.mcp.McpRuntimeMemoryBudget
 import com.deadshot.ai.core.security.EncryptedRegistryDocumentStore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -69,6 +71,16 @@ data class PluginMarketplaceItem(
     val installed: InstalledPlugin?,
     val updateAvailable: Boolean,
     val catalogAvailable: Boolean
+)
+
+/** Host-observed result of one allowlisted plugin tool invocation. */
+data class PluginInvocationReceipt(
+    val pluginId: String,
+    val serverId: String,
+    val toolId: String,
+    val content: String,
+    val untrusted: Boolean,
+    val completedAtEpochMillis: Long
 )
 
 fun interface PluginCatalogSource {
@@ -157,6 +169,16 @@ interface PluginRuntimeAdapter {
     suspend fun enable(manifest: PluginManifest, approvedPermissionIds: Set<String>)
     suspend fun disable(manifest: PluginManifest)
     suspend fun uninstall(manifest: PluginManifest)
+
+    suspend fun invoke(
+        manifest: PluginManifest,
+        toolId: String,
+        arguments: JSONObject,
+        ownerApproved: Boolean,
+        sensitivity: DataSensitivity
+    ): PluginInvocationReceipt {
+        throw UnsupportedOperationException("This plugin transport does not expose a tool invocation adapter.")
+    }
 }
 
 /** Reuses the host's MCP transport, OAuth vault, tool allowlist and risk/approval gateway. */
@@ -191,6 +213,41 @@ class McpPluginRuntimeAdapter(
 
     override suspend fun uninstall(manifest: PluginManifest) {
         manager.remove(manifest.serverId)
+    }
+
+    override suspend fun invoke(
+        manifest: PluginManifest,
+        toolId: String,
+        arguments: JSONObject,
+        ownerApproved: Boolean,
+        sensitivity: DataSensitivity
+    ): PluginInvocationReceipt {
+        require(manifest.transport == PluginTransport.REMOTE_MCP)
+        require(toolId in manifest.toolIds) { "The requested tool is not declared by this plugin manifest." }
+        val result = manager.callTool(
+            serverId = manifest.serverId,
+            toolName = toolId,
+            arguments = arguments,
+            ownerApproved = ownerApproved,
+            sensitivity = sensitivity
+        )
+        val serialized = result.content.joinToString("\n") { item ->
+            when (item.optString("type")) {
+                "text" -> item.optString("text")
+                "image", "audio", "resource" ->
+                    "[" + item.optString("type") + " content returned; binary/reference data is not expanded]"
+                else -> item.toString()
+            }
+        }
+        McpRuntimeMemoryBudget.requireCharacters(serialized.length.toLong(), "Plugin tool result")
+        return PluginInvocationReceipt(
+            pluginId = manifest.id,
+            serverId = result.serverId,
+            toolId = result.toolName,
+            content = serialized,
+            untrusted = true,
+            completedAtEpochMillis = System.currentTimeMillis()
+        )
     }
 }
 
@@ -456,9 +513,56 @@ class PluginMarketplaceManager(
             ))
         }
 
+    /**
+     * Invokes only a tool declared by an installed, enabled plugin whose exact
+     * permission set was approved. The lifecycle mutex prevents disable/update/
+     * uninstall from racing an in-flight invocation. MCP execution still passes
+     * through the central schema, data-sensitivity, risk and audit gateway.
+     */
+    suspend fun invoke(
+        pluginId: String,
+        toolId: String,
+        arguments: JSONObject,
+        ownerApproved: Boolean,
+        sensitivity: DataSensitivity
+    ): PluginInvocationReceipt = lifecycleMutex.withLock {
+        val current = requireNotNull(registry.find(pluginId)) { "Plugin is not installed." }
+        check(current.state == PluginLifecycleState.ENABLED) {
+            "Plugin must be explicitly enabled before its tools can execute."
+        }
+        check("mcp.execute" in current.approvedPermissionIds) {
+            "Plugin execution permission was not approved by the owner."
+        }
+        require(toolId in current.manifest.toolIds) {
+            "The requested tool is outside this plugin's declared tool allowlist."
+        }
+        require(arguments.toString().length in 2..MAX_PLUGIN_ARGUMENT_CHARS) {
+            "Plugin tool arguments exceed the supported request limit."
+        }
+        if (sensitivity == DataSensitivity.PERSONAL) {
+            check("mcp.personal_data" in current.approvedPermissionIds) {
+                "This plugin was not approved to receive personal data."
+            }
+        }
+        if (sensitivity == DataSensitivity.CONFIDENTIAL) {
+            throw SecurityException("Confidential data is blocked from remote plugin tools.")
+        }
+        runtime.invoke(
+            manifest = current.manifest,
+            toolId = toolId,
+            arguments = arguments,
+            ownerApproved = ownerApproved,
+            sensitivity = sensitivity
+        )
+    }
+
     suspend fun uninstall(pluginId: String) = lifecycleMutex.withLock {
         val current = requireNotNull(registry.find(pluginId)) { "Plugin is not installed." }
         runtime.uninstall(current.manifest)
         registry.remove(pluginId)
+    }
+
+    private companion object {
+        const val MAX_PLUGIN_ARGUMENT_CHARS = 32 * 1024
     }
 }
