@@ -30,6 +30,8 @@ SCHEDULE_WORK_POLICY = ROOT / "app/src/main/java/com/deadshot/ai/core/scheduling
 APPLICATION_BOOTSTRAP = ROOT / "app/src/main/java/com/deadshot/ai/DeadshotApplication.kt"
 RAG_INDEX = ROOT / "app/src/main/java/com/deadshot/ai/core/memory/EncryptedRagDocumentIndex.kt"
 RAG_INSTRUMENTED_TEST = ROOT / "app/src/androidTest/java/com/deadshot/ai/RagDocumentIndexInstrumentedTest.kt"
+RAG_METADATA_FILTER_TEST = ROOT / "app/src/test/java/com/deadshot/ai/core/memory/RagDocumentMetadataFilterTest.kt"
+RAG_LIBRARY_CARD = ROOT / "app/src/main/java/com/deadshot/ai/ui/RagDocumentLibraryCard.kt"
 BROWSER_PINNED_LOADER = ROOT / "app/src/main/java/com/deadshot/ai/core/browser/PinnedHttpsBrowserResourceLoader.kt"
 BROWSER_POLICY_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/browser/PinnedBrowserRequestPolicyTest.kt"
 
@@ -65,6 +67,8 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.scheduler_source = (ROOT / "app/src/main/java/com/deadshot/ai/core/scheduling/OwnerTaskScheduler.kt").read_text(encoding="utf-8")
         cls.rag_index = RAG_INDEX.read_text(encoding="utf-8")
         cls.rag_instrumented_test = RAG_INSTRUMENTED_TEST.read_text(encoding="utf-8")
+        cls.rag_metadata_filter_test = RAG_METADATA_FILTER_TEST.read_text(encoding="utf-8")
+        cls.rag_library_card = RAG_LIBRARY_CARD.read_text(encoding="utf-8")
         cls.browser_pinned_loader = BROWSER_PINNED_LOADER.read_text(encoding="utf-8")
         cls.browser_policy_tests = BROWSER_POLICY_TESTS.read_text(encoding="utf-8")
 
@@ -255,6 +259,12 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("importer.importDocument(uri, scope, scopeId, tags)", self.rag_import_view_model)
         self.assertIn("RagDocumentScope.PROJECT", self.rag_instrumented_test)
         self.assertIn("RagDocumentScope.AGENT", self.rag_instrumented_test)
+        self.assertIn("RagDocumentScope.PROJECT", self.rag_library_card)
+        self.assertIn("Project ID", self.rag_library_card)
+        self.assertIn("Agent ID", self.rag_library_card)
+        self.assertIn("pendingRagScope", self.app)
+        self.assertIn("RagDocumentScope.valueOf(pendingRagScope)", self.app)
+        self.assertIn("ownerScopeDoesNotAcceptAProjectOrAgentId", self.rag_metadata_filter_test)
         self.assertIn("Default retrieval is owner-private", self.rag_instrumented_test)
 
     def test_rag_import_uses_the_service_api_and_startup_recovers_scheduler_state(self):
