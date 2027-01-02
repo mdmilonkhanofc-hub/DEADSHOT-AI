@@ -363,6 +363,17 @@ class NativeOpenApiPluginRuntimeAdapter(
     override fun requiresOwnerApproval(manifest: PluginManifest, toolId: String): Boolean =
         verify(manifest).operations.singleOrNull { it.toolId == toolId }?.isReadOnly != true
 
+    override fun requiredPermissionIds(manifest: PluginManifest, toolId: String): Set<String> {
+        val definition = verify(manifest)
+        val operation = definition.operations.singleOrNull { it.toolId == toolId }
+            ?: return emptySet()
+        return buildSet {
+            add("api.read")
+            if (!operation.isReadOnly) add("api.write")
+            if ("api.personal_data" in manifest.requiredPermissionIds) add("api.personal_data")
+        }
+    }
+
     override suspend fun invoke(
         manifest: PluginManifest,
         toolId: String,
