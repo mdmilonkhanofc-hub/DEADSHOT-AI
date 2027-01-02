@@ -51,6 +51,7 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.local_memory_context_compiler = LOCAL_MEMORY_CONTEXT_COMPILER.read_text(encoding="utf-8")
         cls.rag_import_view_model = RAG_IMPORT_VIEW_MODEL.read_text(encoding="utf-8")
         cls.application_bootstrap = APPLICATION_BOOTSTRAP.read_text(encoding="utf-8")
+        cls.scheduler_source = (ROOT / "app/src/main/java/com/deadshot/ai/core/scheduling/OwnerTaskScheduler.kt").read_text(encoding="utf-8")
         cls.rag_index = RAG_INDEX.read_text(encoding="utf-8")
         cls.browser_pinned_loader = BROWSER_PINNED_LOADER.read_text(encoding="utf-8")
         cls.browser_policy_tests = BROWSER_POLICY_TESTS.read_text(encoding="utf-8")
@@ -234,10 +235,12 @@ class FrontendArchitectureContractTest(unittest.TestCase):
     def test_rag_import_uses_the_service_api_and_startup_recovers_scheduler_state(self):
         self.assertIn("importer.importDocument(uri)", self.rag_import_view_model)
         self.assertNotIn("importer.import(uri)", self.rag_import_view_model)
+        self.assertIn("reconcileMissingScheduledWork()", self.application_bootstrap)
         self.assertIn("reconcileInterruptedRunningExecutions()", self.application_bootstrap)
         self.assertIn("reconcileInterruptedApprovalExecutions()", self.application_bootstrap)
         self.assertIn("syncNetworkStatus(", self.application_bootstrap)
         self.assertIn("connectivityMonitor.state.collect", self.application_bootstrap)
+        self.assertIn("suspend fun reconcileMissingScheduledWork()", self.scheduler_source)
 
     def test_boardroom_and_agent_set_are_backend_only_not_contextual_screens(self):
         enum_start = self.app.index("private enum class ContextualSurface")
