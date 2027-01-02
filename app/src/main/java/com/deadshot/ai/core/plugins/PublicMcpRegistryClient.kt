@@ -14,7 +14,7 @@ import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
 
 /**
- * Public, read-only MCP Registry discovery. Records are untrusted publisher metadata:
+ * Public, read-only app integration registry discovery. Records are untrusted publisher metadata:
  * this client never creates PluginManifest instances, connects to remotes, downloads
  * packages, launches publisher code or grants permissions.
  */
@@ -45,7 +45,7 @@ class OfficialMcpRegistryClient(
         require(maxResults in 1..MAX_RESULTS) { "Public registry result limit is outside the supported range." }
         val normalizedQuery = query.trim().take(MAX_QUERY_CHARS)
         require(query.isEmpty() || normalizedQuery.length >= MIN_SERVER_SEARCH_CHARS) {
-            "Public MCP Registry search requires at least three characters."
+            "App registry search requires at least three characters."
         }
 
         val result = linkedMapOf<String, PublicMcpServerListing>()
@@ -56,7 +56,7 @@ class OfficialMcpRegistryClient(
             if (result.size >= maxResults) break
             val page = pageSource.get(buildListUrl(normalizedQuery, cursor))
             val rows = page.optJSONArray("servers") ?: JSONArray()
-            require(rows.length() <= PAGE_SIZE) { "Public MCP Registry returned more than one bounded page." }
+            require(rows.length() <= PAGE_SIZE) { "App registry returned more than one bounded page." }
             for (index in 0 until rows.length()) {
                 if (result.size >= maxResults) break
                 val row = rows.optJSONObject(index) ?: continue
@@ -68,7 +68,7 @@ class OfficialMcpRegistryClient(
                 ?.optString("nextCursor")
                 ?.takeIf { it.isNotBlank() && it != "null" }
             if (next == null) break
-            require(next.length <= MAX_CURSOR_CHARS) { "Public MCP Registry cursor exceeds its size budget." }
+            require(next.length <= MAX_CURSOR_CHARS) { "Public app registry cursor exceeds its size budget." }
             if (next == cursor || !seenCursors.add(next)) break
             cursor = next
         }
@@ -111,7 +111,7 @@ class OfficialMcpRegistryClient(
         for (index in 0 until remotes.length()) {
             val remote = remotes.optJSONObject(index) ?: continue
             val type = remote.optString("type")
-            if (type != "streamable-http" && type != "sse") continue
+            if (type != "streamable-http") continue
             val raw = remote.optString("url").trim()
             if (raw.contains('{') || raw.contains('}') || !isSafeDisplayEndpoint(raw)) continue
             endpoints += raw
@@ -188,11 +188,11 @@ class OfficialMcpRegistryClient(
                 connection.setRequestProperty("User-Agent", "DEADSHOT-AI/PluginMarketplace")
                 val status = connection.responseCode
                 if (status != 200) {
-                    throw IOException("Official MCP Registry returned HTTP $status.")
+                    throw IOException("Official app registry returned HTTP $status.")
                 }
                 val length = connection.getHeaderFieldLong("Content-Length", -1L)
                 require(length < 0L || length <= MAX_RESPONSE_BYTES) {
-                    "Official MCP Registry page exceeds the response size budget."
+                    "Official app registry page exceeds the response size budget."
                 }
                 val bytes = connection.inputStream.use { input ->
                     val output = java.io.ByteArrayOutputStream()
