@@ -23,4 +23,16 @@ class DeadshotDesignTokensTest {
         assertTrue(DeadshotDesignTokens.Spacing.screenHorizontal.value >= 16f)
         assertTrue(DeadshotDesignTokens.Spacing.cardPadding.value >= 16f)
     }
+
+    @Test
+    fun creatorPreviewUsesTheSharedSemanticPalette() {
+        val colors = DeadshotDesignTokens.CreatorPreviewColors
+        assertEquals(DeadshotDesignTokens.colorScheme.background, colors.background)
+        assertEquals(DeadshotDesignTokens.colorScheme.surface, colors.panel)
+        assertEquals(DeadshotDesignTokens.colorScheme.onSurface, colors.text)
+        assertEquals(DeadshotDesignTokens.colorScheme.onSurfaceVariant, colors.muted)
+        assertEquals(DeadshotDesignTokens.colorScheme.primary, colors.accent)
+        assertEquals(DeadshotDesignTokens.colorScheme.tertiary, colors.success)
+        assertEquals(Color(0xFFFFC66D), colors.warning)
+    }
 }

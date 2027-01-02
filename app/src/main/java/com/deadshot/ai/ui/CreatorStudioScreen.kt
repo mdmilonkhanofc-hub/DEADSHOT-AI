@@ -53,7 +53,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,13 +93,6 @@ import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-private val PreviewBackground = Color(0xFF07090D)
-private val PreviewPanel = Color(0xFF141A24)
-private val PreviewText = Color(0xFFE8EDF5)
-private val PreviewMuted = Color(0xFF98A5B7)
-private val PreviewAccent = Color(0xFF438EFF)
-private val PreviewWarning = Color(0xFFFFC66D)
 
 /**
  * Streams owner-selected Creator delivery inputs into a project-private directory.
@@ -260,17 +252,17 @@ fun CreatorStudioScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("CREATOR STUDIO", style = MaterialTheme.typography.titleLarge, color = PreviewText)
+                Text("CREATOR STUDIO", style = MaterialTheme.typography.titleLarge, color = DeadshotDesignTokens.CreatorPreviewColors.text)
                 OutlinedButton(onClick = ::refreshProjects, enabled = !loading) {
                     Text(if (loading) "LOADING…" else "REFRESH")
                 }
             }
             Text(
                 "Saved encrypted timelines · local preview · owner approval · independent final-media QA.",
-                color = PreviewMuted,
+                color = DeadshotDesignTokens.CreatorPreviewColors.muted,
                 fontSize = 11.sp
             )
-            Text(status, color = PreviewMuted, fontSize = 11.sp)
+            Text(status, color = DeadshotDesignTokens.CreatorPreviewColors.muted, fontSize = 11.sp)
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -278,16 +270,16 @@ fun CreatorStudioScreen(
                 items(projects, key = { it.id }) { project ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = PreviewPanel)
+                        colors = CardDefaults.cardColors(containerColor = DeadshotDesignTokens.CreatorPreviewColors.panel)
                     ) {
                         Column(
                             Modifier.fillMaxWidth().padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
-                            Text(project.title, color = PreviewText, style = MaterialTheme.typography.titleMedium)
+                            Text(project.title, color = DeadshotDesignTokens.CreatorPreviewColors.text, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 "${project.id} · ${project.clips.size} clip(s) · ${project.canvas.width}×${project.canvas.height}",
-                                color = PreviewMuted,
+                                color = DeadshotDesignTokens.CreatorPreviewColors.muted,
                                 fontSize = 10.sp
                             )
                             OutlinedButton(
@@ -1152,7 +1144,7 @@ fun CreatorTimelinePreviewScreen(
 
     Column(
         modifier.fillMaxSize()
-            .background(PreviewBackground)
+            .background(DeadshotDesignTokens.CreatorPreviewColors.background)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1163,8 +1155,8 @@ fun CreatorTimelinePreviewScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("MOTION STUDIO · PREVIEW", color = PreviewText, fontSize = 16.sp)
-                Text("Project $projectId", color = PreviewMuted, fontSize = 10.sp)
+                Text("MOTION STUDIO · PREVIEW", color = DeadshotDesignTokens.CreatorPreviewColors.text, fontSize = 16.sp)
+                Text("Project $projectId", color = DeadshotDesignTokens.CreatorPreviewColors.muted, fontSize = 10.sp)
             }
             TextButtonCompat(onClick = onBack, label = "BACK")
         }
@@ -1208,7 +1200,7 @@ fun CreatorTimelinePreviewScreen(
             )
             Text(
                 "Add music, ambience or sound effects. Accepted: 16-bit PCM mono/stereo WAV. Import streams in chunks and is limited by available device storage and runtime resources; no soundtrack is downloaded automatically.",
-                color = PreviewMuted,
+                color = DeadshotDesignTokens.CreatorPreviewColors.muted,
                 fontSize = 10.sp
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1217,7 +1209,7 @@ fun CreatorTimelinePreviewScreen(
                         onClick = { soundtrackRole = role },
                         enabled = !busy,
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (soundtrackRole == role) PreviewAccent else PreviewText
+                            contentColor = if (soundtrackRole == role) DeadshotDesignTokens.CreatorPreviewColors.accent else DeadshotDesignTokens.CreatorPreviewColors.text
                         )
                     ) { Text(if (role == "SOUND_EFFECT") "SFX" else role.replace("_", " ")) }
                 }
@@ -1248,7 +1240,7 @@ fun CreatorTimelinePreviewScreen(
                 )
                 Text(
                     "I own this audio or have permission to use it in this project.",
-                    color = PreviewText,
+                    color = DeadshotDesignTokens.CreatorPreviewColors.text,
                     fontSize = 10.sp
                 )
             }
@@ -1274,7 +1266,7 @@ fun CreatorTimelinePreviewScreen(
                 )
                 assetRecords.filter { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }.forEach { asset ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(asset.id, color = PreviewText, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                        Text(asset.id, color = DeadshotDesignTokens.CreatorPreviewColors.text, fontSize = 10.sp, modifier = Modifier.weight(1f))
                         OutlinedButton(onClick = { clearAssetRights(asset.id) }, enabled = !busy && licenseEvidenceText.isNotBlank()) { Text("CLEAR RIGHTS") }
                     }
                 }
@@ -1309,20 +1301,20 @@ fun CreatorTimelinePreviewScreen(
                 if (verifiedClaims.isNotEmpty()) {
                     Text(
                         "VERIFIED CLAIM IDS: ${verifiedClaims.joinToString { it.claimId }}",
-                        color = PreviewMuted,
+                        color = DeadshotDesignTokens.CreatorPreviewColors.muted,
                         fontSize = 9.sp
                     )
                     projectValue.narrationBeats.forEach { beat ->
                         val draft = claimMappingDrafts[beat.id] ?: beat.claimIds.joinToString(", ")
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = PreviewPanel)
+                            colors = CardDefaults.cardColors(containerColor = DeadshotDesignTokens.CreatorPreviewColors.panel)
                         ) {
                             Column(
                                 Modifier.fillMaxWidth().padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(beat.id, color = PreviewText, fontSize = 10.sp)
+                                Text(beat.id, color = DeadshotDesignTokens.CreatorPreviewColors.text, fontSize = 10.sp)
                                 OutlinedTextField(
                                     value = draft,
                                     onValueChange = { value ->
@@ -1355,14 +1347,14 @@ fun CreatorTimelinePreviewScreen(
                 val durationText = currentDraft?.second ?: String.format(Locale.ROOT, "%.2f", clip.durationFrames / fps)
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = PreviewPanel)
+                    colors = CardDefaults.cardColors(containerColor = DeadshotDesignTokens.CreatorPreviewColors.panel)
                 ) {
                     Column(
                         Modifier.fillMaxWidth().padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("${clip.id} · ${clip.track.name} · ${clip.visualTreatment}", color = PreviewText, fontSize = 10.sp)
-                        Text("Narration beat: ${clip.beatIds.joinToString().ifBlank { "none" }}", color = PreviewMuted, fontSize = 9.sp)
+                        Text("${clip.id} · ${clip.track.name} · ${clip.visualTreatment}", color = DeadshotDesignTokens.CreatorPreviewColors.text, fontSize = 10.sp)
+                        Text("Narration beat: ${clip.beatIds.joinToString().ifBlank { "none" }}", color = DeadshotDesignTokens.CreatorPreviewColors.muted, fontSize = 9.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = startText,
@@ -1452,13 +1444,13 @@ fun CreatorTimelinePreviewScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = reviewed, onCheckedChange = { reviewed = it }, enabled = !busy)
-                    Text("I have watched and reviewed this preview.", color = PreviewText, fontSize = 11.sp)
+                    Text("I have watched and reviewed this preview.", color = DeadshotDesignTokens.CreatorPreviewColors.text, fontSize = 11.sp)
                 }
                 Button(
                     onClick = ::approvePreview,
                     enabled = reviewed && !busy && approval == null,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = PreviewAccent)
+                    colors = ButtonDefaults.buttonColors(containerColor = DeadshotDesignTokens.CreatorPreviewColors.accent)
                 ) {
                     Text(if (approval?.ownerConfirmed == true) "PREVIEW APPROVED" else "APPROVE PREVIEW")
                 }
@@ -1468,7 +1460,7 @@ fun CreatorTimelinePreviewScreen(
                 onClick = ::runPreview,
                 enabled = canPreview,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = PreviewAccent)
+                colors = ButtonDefaults.buttonColors(containerColor = DeadshotDesignTokens.CreatorPreviewColors.accent)
             ) {
                 Text(if (busy) "WORKING…" else "GENERATE 960P REVIEW PREVIEW")
             }
@@ -1476,14 +1468,14 @@ fun CreatorTimelinePreviewScreen(
                 onClick = ::renderFinal,
                 enabled = canFinalRender,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF286B52))
+                colors = ButtonDefaults.buttonColors(containerColor = DeadshotDesignTokens.CreatorPreviewColors.success)
             ) {
                 Text("RENDER FINAL ${projectValue.canvas.width}×${projectValue.canvas.height} MP4")
             }
         }
 
         if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-        Text(stage, color = PreviewMuted, fontSize = 11.sp)
+        Text(stage, color = DeadshotDesignTokens.CreatorPreviewColors.muted, fontSize = 11.sp)
         if (errorMessage.isNotBlank()) {
             StatusPanel(title = "BLOCKER / ERROR", body = errorMessage, warning = true)
         }
@@ -1499,7 +1491,7 @@ fun CreatorTimelinePreviewScreen(
         ) { Text("SELECT EXACTLY THREE SHORTS (MP4)") }
         Text(
             "Staged Shorts: ${stagedShorts.size}/3",
-            color = PreviewMuted,
+            color = DeadshotDesignTokens.CreatorPreviewColors.muted,
             fontSize = 11.sp
         )
         OutlinedButton(
@@ -1509,7 +1501,7 @@ fun CreatorTimelinePreviewScreen(
         ) { Text("SELECT THREE OR FIVE THUMBNAILS") }
         Text(
             "Staged thumbnails: ${stagedThumbnails.size}",
-            color = PreviewMuted,
+            color = DeadshotDesignTokens.CreatorPreviewColors.muted,
             fontSize = 11.sp
         )
         OutlinedTextField(
@@ -1563,7 +1555,7 @@ fun CreatorTimelinePreviewScreen(
         )
         Text(
             "Rendering uses the saved timeline, validated Motion Code scenes and the sound-design master when available. Imported footage still needs trusted decoding and cleared rights; material claims need owner-verified evidence.",
-            color = PreviewMuted,
+            color = DeadshotDesignTokens.CreatorPreviewColors.muted,
             fontSize = 10.sp
         )
     }
@@ -1573,11 +1565,11 @@ fun CreatorTimelinePreviewScreen(
 private fun StatusPanel(title: String, body: String, warning: Boolean) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = PreviewPanel)
+        colors = CardDefaults.cardColors(containerColor = DeadshotDesignTokens.CreatorPreviewColors.panel)
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, color = if (warning) PreviewWarning else PreviewAccent, fontSize = 10.sp)
-            Text(body, color = PreviewText, fontSize = 11.sp, lineHeight = 16.sp)
+            Text(title, color = if (warning) DeadshotDesignTokens.CreatorPreviewColors.warning else DeadshotDesignTokens.CreatorPreviewColors.accent, fontSize = 10.sp)
+            Text(body, color = DeadshotDesignTokens.CreatorPreviewColors.text, fontSize = 11.sp, lineHeight = 16.sp)
         }
     }
 }

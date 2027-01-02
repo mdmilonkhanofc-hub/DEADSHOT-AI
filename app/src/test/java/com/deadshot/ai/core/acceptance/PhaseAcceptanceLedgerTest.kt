@@ -98,6 +98,33 @@ class PhaseAcceptanceLedgerTest {
     }
 
     @Test
+    fun aPhaseCannotCombineEvidenceFromDifferentSourceRevisions() {
+        val complete = completeEvidence(1)
+        val firstCheck = PhaseAcceptanceLedger.requiredChecks(1).first()
+        val mixed = complete.copy(
+            checks = complete.checks + (
+                firstCheck to validProof.copy(commitSha = "b".repeat(40))
+            )
+        )
+        assertFalse("Mixed commit evidence cannot accept a phase.", mixed.isComplete)
+    }
+
+    @Test
+    fun recordingEvidenceForAnotherCommitIsRejected() {
+        val phase = PhaseAcceptanceEvidence(
+            phaseNumber = 1,
+            checks = mapOf(PhaseAcceptanceCheck.PRODUCT_SHELL_IMPLEMENTED to validProof)
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            PhaseAcceptanceLedger.recordCheck(
+                phase,
+                PhaseAcceptanceCheck.CHAT_HISTORY_SETTINGS_NAVIGATION_VERIFIED,
+                validProof.copy(commitSha = "b".repeat(40))
+            )
+        }
+    }
+
+    @Test
     fun ledgerRejectsMissingDuplicateOrUnknownPhaseRecords() {
         val initial = PhaseAcceptanceLedger.initialEvidence()
         assertThrows(IllegalArgumentException::class.java) {

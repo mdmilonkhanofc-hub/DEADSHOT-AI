@@ -78,6 +78,17 @@ internal object DeadshotDesignTokens {
         val touchTarget = 48.dp
     }
 
+    /** Feature-specific semantic roles mapped to the shared product palette. */
+    object CreatorPreviewColors {
+        val background: Color get() = DeadshotDesignTokens.colorScheme.background
+        val panel: Color get() = DeadshotDesignTokens.colorScheme.surface
+        val text: Color get() = DeadshotDesignTokens.colorScheme.onSurface
+        val muted: Color get() = DeadshotDesignTokens.colorScheme.onSurfaceVariant
+        val accent: Color get() = DeadshotDesignTokens.colorScheme.primary
+        val success: Color get() = DeadshotDesignTokens.colorScheme.tertiary
+        val warning = Color(0xFFFFC66D)
+    }
+
     private fun type(
         sizeSp: Int,
         lineHeightSp: Int,

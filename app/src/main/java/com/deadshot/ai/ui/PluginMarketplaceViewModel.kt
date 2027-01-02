@@ -110,10 +110,13 @@ class PluginMarketplaceViewModel(
             mutableState.value = mutableState.value.copy(busy = true, message = null)
             try {
                 val query = mutableState.value.query
-                val items = manager.refreshCatalog()
+                val (items, filteredItems) = withContext(Dispatchers.IO) {
+                    val catalogItems = manager.refreshCatalog()
+                    catalogItems to manager.search(query)
+                }
                 val publicResults = runCatching { publicRegistry.discover(query) }
                 mutableState.value = mutableState.value.copy(
-                    items = manager.search(query),
+                    items = filteredItems,
                     publicListings = publicResults.getOrDefault(emptyList()),
                     busy = false,
                     message = if (items.isEmpty()) {
@@ -273,10 +276,14 @@ class PluginMarketplaceViewModel(
                         result.toString()
                     }
                 }
-                val manifest = catalog.importDocument(document, apiKey, allowPersonalData)
-                manager.refreshCatalog()
+                val query = mutableState.value.query
+                val (manifest, refreshedItems) = withContext(Dispatchers.IO) {
+                    val imported = catalog.importDocument(document, apiKey, allowPersonalData)
+                    manager.refreshCatalog()
+                    imported to manager.search(query)
+                }
                 mutableState.value = mutableState.value.copy(
-                    items = manager.search(mutableState.value.query),
+                    items = refreshedItems,
                     busy = false,
                     message = "Imported ${manifest.displayName} with ${manifest.toolIds.size} allowlisted API operations. Review exact permissions, then Install and Enable."
                 )
