@@ -12,6 +12,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.WorkInfo
+import com.google.common.util.concurrent.ListenableFuture
 import androidx.work.await
 import androidx.work.workDataOf
 import com.deadshot.ai.DeadshotApplication
@@ -22,6 +23,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.Executor
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.TimeUnit
 
 /**
@@ -231,7 +234,7 @@ class OwnerTaskScheduler(
         val candidates = store.list().filter { it.status == OwnerScheduleStatus.RUNNING }
         var reconciled = 0
         candidates.forEach { task ->
-            val workInfos = workManager.getWorkInfosForUniqueWork(uniqueName(task.id)).await()
+            val workInfos = workManager.getWorkInfosForUniqueWork(uniqueName(task.id)).awaitCancellable()
             val active = workInfos.any { it.state == WorkInfo.State.RUNNING }
             if (OwnerScheduleOutcomePolicy.shouldReconcileInterruptedRun(task.status, active)) {
                 workManager.cancelUniqueWork(uniqueName(task.id)).await()
@@ -338,6 +341,23 @@ class OwnerTaskScheduler(
         const val KEY_SCHEDULE_ID = "owner_schedule_id"
     }
 }
+
+
+/** Await WorkManager's ListenableFuture without blocking the Android main thread. */
+private suspend fun <T> ListenableFuture<T>.awaitCancellable(): T =
+    suspendCancellableCoroutine { continuation ->
+        addListener(
+            {
+                try {
+                    continuation.resumeWith(Result.success(get()))
+                } catch (failure: Throwable) {
+                    continuation.resumeWith(Result.failure(failure.cause ?: failure))
+                }
+            },
+            Executor { command -> command.run() }
+        )
+        continuation.invokeOnCancellation { cancel(true) }
+    }
 
 /** Executes the owner's original command through the same live workflow engine as Chat. */
 class OwnerScheduledTaskWorker(
