@@ -456,7 +456,7 @@ object KnowledgeGraphFactExtractor {
     // This extractor only stores positive triples. Until graph edges model polarity explicitly,
     // negative claims must be dropped rather than represented as affirmative relationships.
     private val negatedAssertion = Regex(
-        """(?iu)\b(?:not|never|no longer|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|cannot|can't|won't|without)\b|(?:নয়|নই|নেই|না|হয়নি|করেনি)"""
+        """(?iu)\b(?:not|never|no longer|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|cannot|can't|won't|without)\b|(?<![\p{L}\p{N}])(?:নয়|নই|নেই|না|হয়নি|করেনি)(?![\p{L}\p{N}])"""
     )
 
     fun extract(text: String, limit: Int = 100): List<Fact> {
