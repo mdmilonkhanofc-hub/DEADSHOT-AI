@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.workflow
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.BrainTaskResult
 import com.deadshot.ai.core.brain.SkillVerificationReceipt
 import com.deadshot.ai.core.brain.TaskStatus
@@ -31,6 +32,7 @@ object WorkflowCheckpointCodec {
     private val receiptKeys = setOf(
         "task_id",
         "skill_id",
+        "sensitivity",
         "execution_nonce",
         "verifier_id",
         "verifier_version",
