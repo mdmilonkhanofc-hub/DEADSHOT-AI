@@ -1927,18 +1927,33 @@ class ProviderSettingsViewModel(
         }
     }
 
-    /**
-     * Legacy compatibility callbacks. Owner-authorized sharing has no additional
-     * per-provider privacy or spend-acknowledgement gate in the app.
-     */
-    fun setUnifiedProviderPersonalData(id: String, @Suppress("UNUSED_PARAMETER") allowed: Boolean) {
-        unifiedProviderConfiguration.setAllowPersonalData(id, true)
-        refreshUnifiedProviderSnapshots("Owner-authorized conversation and project sharing is enabled for $id.")
+    /** Save explicit, independently revocable provider data-sharing choices. */
+    fun setUnifiedProviderPersonalData(id: String, allowed: Boolean) {
+        try {
+            unifiedProviderConfiguration.setAllowPersonalData(id, allowed)
+            refreshUnifiedProviderSnapshots(
+                if (allowed) "Personal conversation/project data may be sent to $id."
+                else "Personal-data sharing revoked for $id; local providers remain available."
+            )
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                message = failure.message ?: "Personal-data consent could not be saved."
+            )
+        }
     }
 
-    fun setUnifiedProviderImageData(id: String, @Suppress("UNUSED_PARAMETER") allowed: Boolean) {
-        unifiedProviderConfiguration.setAllowImageData(id, true)
-        refreshUnifiedProviderSnapshots("Supported image inputs may be sent to $id when the selected model accepts them.")
+    fun setUnifiedProviderImageData(id: String, allowed: Boolean) {
+        try {
+            unifiedProviderConfiguration.setAllowImageData(id, allowed)
+            refreshUnifiedProviderSnapshots(
+                if (allowed) "Image attachments may be sent to $id when its selected model supports them."
+                else "Image-data sharing revoked for $id."
+            )
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                message = failure.message ?: "Image-data consent could not be saved."
+            )
+        }
     }
 
     fun setUnifiedProviderSpendAcknowledgement(id: String, @Suppress("UNUSED_PARAMETER") acknowledged: Boolean) {
@@ -5490,6 +5505,8 @@ private fun SettingsScreen(
                         slot = slot,
                         keySaved = state.saved.contains(provider.id),
                         onEnabled = { vm.setUnifiedProviderEnabled(provider.id, it) },
+                        onPersonalData = { vm.setUnifiedProviderPersonalData(provider.id, it) },
+                        onImageData = { vm.setUnifiedProviderImageData(provider.id, it) },
                         health = state.providerHealth.firstOrNull { it.providerId == provider.id },
                         onResetProviderHealth = { vm.resetProviderHealth(provider.id) },
                         geminiModels = state.geminiModelsBySlot[provider.id].orEmpty(),
@@ -6001,6 +6018,8 @@ private fun UnifiedProviderControls(
     slot: ProviderSlotSnapshot,
     keySaved: Boolean,
     onEnabled: (Boolean) -> Unit,
+    onPersonalData: (Boolean) -> Unit,
+    onImageData: (Boolean) -> Unit,
     health: ProviderHealthSnapshot? = null,
     onResetProviderHealth: () -> Unit = {},
     geminiModels: List<GeminiAvailableModel> = emptyList(),
@@ -6131,6 +6150,47 @@ private fun UnifiedProviderControls(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+            Divider()
+            Text("DATA-SHARING PERMISSIONS", style = MaterialTheme.typography.labelMedium)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Allow personal conversation and project data", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Off by default. When enabled, this provider may receive PERSONAL data. CONFIDENTIAL data remains local-only.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = slot.allowPersonalData,
+                    enabled = keySaved,
+                    onCheckedChange = onPersonalData
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Allow image attachments", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (isGemini) "Separate consent; the selected model must also support image input."
+                        else "This Groq text-only adapter does not accept image input.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = slot.allowImageData,
+                    enabled = keySaved && isGemini,
+                    onCheckedChange = onImageData
+                )
             }
             Divider()
             Row(
