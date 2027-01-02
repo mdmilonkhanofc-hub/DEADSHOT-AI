@@ -269,7 +269,7 @@ class LocalLlamaRuntime private constructor(
                     currentUri.scheme.equals("https", ignoreCase = true) &&
                         currentUri.userInfo == null &&
                         currentUri.fragment == null &&
-                        isTrustedQwenDownloadHost(currentHost) &&
+                        QwenModelDownloadPolicy.isTrustedHost(currentHost) &&
                         PublicInternetHostPolicy.isAllowedHttpsUrl(currentDownloadUrl)
                 ) {
                     "Qwen model download redirected outside the allowlisted public HTTPS hosts."
@@ -297,7 +297,7 @@ class LocalLlamaRuntime private constructor(
                         resolved.scheme.equals("https", ignoreCase = true) &&
                             resolved.userInfo == null &&
                             resolved.fragment == null &&
-                            isTrustedQwenDownloadHost(nextHost) &&
+                            QwenModelDownloadPolicy.isTrustedHost(nextHost) &&
                             PublicInternetHostPolicy.isAllowedHttpsUrl(nextUrl)
                     ) {
                         "Qwen model redirect target is not an allowlisted public HTTPS host."
@@ -394,12 +394,6 @@ class LocalLlamaRuntime private constructor(
         }
         destination
         } }
-
-    private fun isTrustedQwenDownloadHost(host: String): Boolean =
-        host == "huggingface.co" ||
-            host.endsWith(".huggingface.co") ||
-            host == "hf.co" ||
-            host.endsWith(".hf.co")
 
     /** Installs only the local text Master Brain. */
     suspend fun downloadQwen25MasterBrainBundle(): File = downloadQwen25()
