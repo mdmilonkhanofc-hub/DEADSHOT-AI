@@ -165,6 +165,8 @@ import com.deadshot.ai.core.workflow.sha256
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.di.AppContainer
 import com.deadshot.ai.ui.McpServerSettingsViewModel
+import com.deadshot.ai.ui.PluginMarketplaceViewModel
+import com.deadshot.ai.ui.PluginMarketplaceCard
 import com.deadshot.ai.ui.LocalMotionIntensity
 import com.deadshot.ai.ui.rememberMotionIntensity
 import kotlinx.coroutines.CancellationException
@@ -2172,6 +2174,7 @@ fun DeadshotApp(container: AppContainer) {
     val audioSettings: AudioRuntimeViewModel = viewModel(factory = container.audioSettingsFactory)
     val memorySettings: MemoryRuntimeViewModel = viewModel(factory = container.memoryFactory)
     val mcpSettings: McpServerSettingsViewModel = viewModel(factory = container.mcpSettingsFactory)
+    val pluginMarketplace: PluginMarketplaceViewModel = viewModel(factory = container.pluginMarketplaceFactory)
     val ownerAutonomy: OwnerAutonomyViewModel = viewModel(factory = container.ownerAutonomyFactory)
 
     var dashboardRefresh by rememberSaveable { mutableIntStateOf(0) }
@@ -2340,7 +2343,7 @@ fun DeadshotApp(container: AppContainer) {
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
-                        settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
+                        settings, audioSettings, memorySettings, mcpSettings, pluginMarketplace, ownerAutonomy,
                         container.githubConnectorFactory, container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
                         container.youtubePublishCoordinator, container.ownerTaskScheduler,
                         Modifier.padding(padding)
@@ -4523,6 +4526,7 @@ private fun SettingsScreen(
     audioVm: AudioRuntimeViewModel,
     memoryVm: MemoryRuntimeViewModel,
     mcpVm: McpServerSettingsViewModel,
+    pluginVm: PluginMarketplaceViewModel,
     ownerAutonomyVm: OwnerAutonomyViewModel,
     githubConnectorFactory: androidx.lifecycle.ViewModelProvider.Factory,
     connectivityMonitor: ConnectivityMonitor,
@@ -4552,6 +4556,7 @@ private fun SettingsScreen(
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
     val mcpState by mcpVm.state.collectAsStateWithLifecycle()
+    val pluginState by pluginVm.state.collectAsStateWithLifecycle()
     val ownerAutonomyState by ownerAutonomyVm.state.collectAsStateWithLifecycle()
     val githubVm: GitHubConnectorViewModel = viewModel(factory = githubConnectorFactory)
     val githubState by githubVm.state.collectAsStateWithLifecycle()
@@ -4926,6 +4931,22 @@ private fun SettingsScreen(
                 onDisable = mcpVm::disable,
                 onRemove = mcpVm::remove
             )
+            }
+        }
+        }
+        if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Plugin Marketplace", "plugins marketplace mcp connectors install enable update uninstall")) {
+        item {
+            MotionEntrance(key = "settings-plugin-marketplace", durationMillis = 420L) {
+                PluginMarketplaceCard(
+                    state = pluginState,
+                    onQuery = pluginVm::setQuery,
+                    onRefresh = pluginVm::refresh,
+                    onInstall = pluginVm::install,
+                    onEnable = pluginVm::enable,
+                    onDisable = pluginVm::disable,
+                    onUpdate = pluginVm::update,
+                    onUninstall = pluginVm::uninstall
+                )
             }
         }
         }
