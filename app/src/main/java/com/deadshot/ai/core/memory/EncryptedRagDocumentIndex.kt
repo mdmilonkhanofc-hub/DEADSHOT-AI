@@ -408,7 +408,6 @@ class EncryptedRagDocumentIndex(
             scopeId = json.optString("scopeId").takeIf { it.isNotBlank() && it != "null" },
             tags = readTags(json.optJSONArray("tags") ?: JSONArray())
         ).also { validateScope(it.scope, it.scopeId) }
-        )
     }
 
     private fun RagDocumentRecord.toSummary() = RagDocumentSummary(
