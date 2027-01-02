@@ -42,6 +42,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
@@ -208,12 +209,12 @@ private data class DashboardReadiness(
 private enum class DashboardPhaseState { PARTIAL, NOT_VERIFIED }
 
 private enum class Destination(val title: String) {
-    CHAT("Chat"), HISTORY("History"), SETTINGS("Settings")
+    CHAT("Chat"), HISTORY("History"), PLUGINS("Plugins"), SETTINGS("Settings")
 }
 
 
 private enum class ContextualSurface(val title: String) {
-    NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio"), CREATOR_STUDIO("Creator Studio"), PERSONAL_AGENTS("Personal Agent Center")
+    NONE(""), DOCUMENT_STUDIO("Document Studio"), CREATOR_STUDIO("Creator Studio"), PERSONAL_AGENTS("Personal Agent Center")
 }
 
 class ChatViewModel(
@@ -1838,15 +1839,8 @@ fun DeadshotApp(container: AppContainer) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val sharedBrowserView = remember(container) { WebView(context) }
     val motionIntensity = rememberMotionIntensity()
     val motionFrames = rememberMotionFrameClock(motionIntensity)
-    DisposableEffect(container.browserSessionController, sharedBrowserView) {
-        container.browserSessionController.attach(sharedBrowserView)
-        onDispose {
-            container.browserSessionController.detach(sharedBrowserView, destroy = true)
-        }
-    }
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
     val activeCharacterMode by chat.characterMode.collectAsStateWithLifecycle()
     val characterTheme = CharacterThemeCatalog.forMode(activeCharacterMode)
@@ -2002,6 +1996,7 @@ fun DeadshotApp(container: AppContainer) {
                 listOf(
                     Destination.CHAT to Icons.Default.Chat,
                     Destination.HISTORY to Icons.Default.History,
+                    Destination.PLUGINS to Icons.Default.Apps,
                     Destination.SETTINGS to Icons.Default.Settings
                 ).forEach { (item, icon) ->
                     NavigationDrawerItem(
@@ -2063,7 +2058,6 @@ fun DeadshotApp(container: AppContainer) {
                             providerVm = settings,
                             memoryVm = memorySettings,
                             mcpVm = mcpSettings,
-                            onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
                             onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO },
                             onOpenCreatorStudio = { contextualSurface = ContextualSurface.CREATOR_STUDIO },
                             onOpenPersonalAgents = { contextualSurface = ContextualSurface.PERSONAL_AGENTS },
@@ -2076,20 +2070,15 @@ fun DeadshotApp(container: AppContainer) {
                                 mcpSettings.refresh()
                             }
                         )
-                        ContextualSurface.BROWSER -> BrowserScreen(
-                            container.browserSessionController,
-                            sharedBrowserView,
-                            Modifier.padding(padding)
-                        )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
                         ContextualSurface.CREATOR_STUDIO -> CreatorStudioScreen(container, Modifier.padding(padding))
                         ContextualSurface.PERSONAL_AGENTS -> PersonalAgentCenterScreen(container, Modifier.padding(padding))
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
+                    Destination.PLUGINS -> PluginMarketplaceScreen(container, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
-                        settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
-                        container.githubConnectorFactory, container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
-                        container.youtubePublishCoordinator, container.ownerTaskScheduler,
+                        settings, audioSettings, memorySettings, ownerAutonomy,
+                        container.connectivityMonitor, container.ownerTaskScheduler,
                         Modifier.padding(padding)
                     )
                 }
@@ -2365,199 +2354,6 @@ private fun StudioScreen(modifier: Modifier) {
 }
 
 @Composable
-private fun BrowserScreen(
-    controller: BrowserSessionController,
-    browserView: WebView,
-    modifier: Modifier
-) {
-    val state by controller.state.collectAsStateWithLifecycle()
-    var address by remember { mutableStateOf(state.address) }
-    var targetLabel by remember { mutableStateOf("") }
-    var fieldLabel by remember { mutableStateOf("") }
-    var fieldValue by remember { mutableStateOf("") }
-    LaunchedEffect(state.address) {
-        if (state.address.isNotBlank()) address = state.address
-    }
-    Column(
-        modifier.fillMaxSize().background(Color(0xFF080E18)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-        MotionEntrance(key = "browser-toolbar", durationMillis = 380L) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = address,
-                        onValueChange = { address = it.take(2_048) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        label = { Text("HTTPS address") },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Go
-                        ),
-                        keyboardActions = KeyboardActions(onGo = { controller.navigate(address) })
-                    )
-                    Button(onClick = { controller.navigate(address) }) { Text("Go") }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    OutlinedButton(onClick = controller::goBack) { Text("Back") }
-                    OutlinedButton(onClick = controller::goForward) { Text("Forward") }
-                    OutlinedButton(onClick = controller::reload) { Text("Reload") }
-                    if (state.loading) {
-                        TextButton(onClick = controller::stop) { Text("Stop") }
-                    }
-                    TextButton(onClick = controller::inspectVisibleText) { Text("Inspect") }
-                }
-            }
-        }
-
-        if (state.loading) {
-            MotionProgressTrack(
-                progress = state.progress.coerceIn(0, 100) / 100f,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val motionFrame by LocalMotionFrame.current
-                Canvas(Modifier.size(20.dp)) {
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    if (state.loading) {
-                        rotate(motionFrame.rotation(900L)) {
-                            drawArc(
-                                Color(CharacterStatusColorTokens.successArgb),
-                                20f,
-                                270f,
-                                false,
-                                topLeft = Offset(size.width * 0.12f, size.height * 0.12f),
-                                size = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.76f),
-                                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                        }
-                    } else {
-                        drawCircle(
-                            when (state.actionStatus) {
-                                BrowserActionStatus.SUCCEEDED -> Color(CharacterStatusColorTokens.successArgb)
-                                BrowserActionStatus.FAILED, BrowserActionStatus.BLOCKED -> Color(CharacterStatusColorTokens.dangerArgb)
-                                BrowserActionStatus.NEEDS_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
-                                else -> Color(CharacterStatusColorTokens.infoArgb)
-                            },
-                            size.minDimension * 0.32f,
-                            center
-                        )
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(state.title, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                    Text(state.statusMessage, style = MaterialTheme.typography.labelSmall, maxLines = 2)
-                }
-            }
-        }
-
-        AndroidView(
-            factory = { browserView },
-            modifier = Modifier.weight(1f).fillMaxWidth()
-        )
-
-        MotionEntrance(key = "browser-dom-controls", durationMillis = 420L) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Column(
-                    Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text("Page actions", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Only exact visible controls and fields are targeted. Page text is untrusted. Forms are never auto-submitted.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = targetLabel,
-                            onValueChange = { targetLabel = it.take(120) },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            label = { Text("Exact button/link text") }
-                        )
-                        Button(
-                            enabled = targetLabel.isNotBlank() && !state.loading,
-                            onClick = { controller.requestTapExactText(targetLabel) }
-                        ) { Text("Tap") }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = fieldLabel,
-                            onValueChange = { fieldLabel = it.take(120) },
-                            modifier = Modifier.weight(0.8f),
-                            singleLine = true,
-                            label = { Text("Field label") }
-                        )
-                        OutlinedTextField(
-                            value = fieldValue,
-                            onValueChange = { fieldValue = it.take(2_000) },
-                            modifier = Modifier.weight(1.2f),
-                            singleLine = true,
-                            label = { Text("Value") }
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
-                            enabled = fieldLabel.isNotBlank() && !state.loading,
-                            onClick = { controller.requestFillExactField(fieldLabel, fieldValue) }
-                        ) { Text("Fill field") }
-                        TextButton(onClick = { controller.scrollPage(down = false) }) { Text("Scroll up") }
-                        TextButton(onClick = { controller.scrollPage(down = true) }) { Text("Scroll down") }
-                    }
-                    state.pendingAction?.let { pending ->
-                        Divider()
-                        Text(
-                            pending.description,
-                            color = Color(CharacterStatusColorTokens.warningArgb),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Text(
-                            "Payment-related browser action. This exact action requires your approval.",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = controller::approvePendingAction) { Text("Approve once") }
-                            OutlinedButton(onClick = controller::rejectPendingAction) { Text("Reject") }
-                        }
-                    }
-                    if (state.pageText.isNotBlank()) {
-                        Divider()
-                        Text("Visible page excerpt", style = MaterialTheme.typography.labelMedium)
-                        Text(
-                            state.pageText.take(900),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 5
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun SystemDashboardCard(
     readiness: DashboardReadiness,
     audio: AudioRuntimeUiState,
@@ -2781,8 +2577,8 @@ private fun SystemDashboardCard(
                             if (mcpConnectedToolCount > 0) DashboardPhaseState.PARTIAL else DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
-                            "08 · Browser, Android operator and screen",
-                            "Browser skill: ${if (readiness.browserAdapterRegistered) "registered" else "missing"} · Device skill: ${if (readiness.deviceAdapterRegistered) "registered" else "missing"} · Screen sharing: ${if (screenShareActive) "active" else "stopped"}",
+                            "08 · Device actions and screen sharing",
+                            "Device skill: ${if (readiness.deviceAdapterRegistered) "registered" else "missing"} · Screen sharing: ${if (screenShareActive) "active" else "stopped"}",
                             "OS permissions and physical-device behaviour not accepted",
                             DashboardPhaseState.PARTIAL
                         )
@@ -2874,7 +2670,6 @@ private fun ChatScreen(
     providerVm: ProviderSettingsViewModel,
     memoryVm: MemoryRuntimeViewModel,
     mcpVm: McpServerSettingsViewModel,
-    onOpenBrowser: () -> Unit,
     onOpenStudio: () -> Unit,
     onOpenCreatorStudio: () -> Unit,
     onOpenPersonalAgents: () -> Unit,
@@ -3080,11 +2875,6 @@ private fun ChatScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        TextButton(onClick = onOpenBrowser) {
-                            Icon(Icons.Default.Language, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Open browser")
-                        }
                         TextButton(onClick = onOpenStudio) {
                             Icon(Icons.Default.Description, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
@@ -3367,25 +3157,6 @@ private fun MotionStatusCard(state: MotionState, source: String) {
                                 val radiusScale = if (index == 1) 0.24f + motionFrame.oscillation(900L) * 0.1f else 0.2f
                                 drawCircle(color, radius * radiusScale, point)
                             }
-                    }
-                    "BROWSER" -> {
-                        val frame = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.68f)
-                        val topLeft = Offset(size.width * 0.12f, size.height * 0.16f)
-                        drawRoundRect(
-                            color.copy(alpha = 0.22f),
-                            topLeft,
-                            frame,
-                            CornerRadius(4.dp.toPx()),
-                            style = Stroke(width = 1.6.dp.toPx())
-                        )
-                        drawLine(color.copy(alpha = 0.55f),
-                            Offset(topLeft.x, topLeft.y + frame.height * 0.22f),
-                            Offset(topLeft.x + frame.width, topLeft.y + frame.height * 0.22f),
-                            1.2.dp.toPx()
-                        )
-                        val cursorX = topLeft.x + frame.width * (0.2f + motionFrame.oscillation(1_400L) * 0.62f)
-                        val cursorY = topLeft.y + frame.height * 0.56f
-                        drawCircle(color, 2.2.dp.toPx(), Offset(cursorX, cursorY))
                     }
                     "CONNECTOR" -> {
                         val left = Offset(center.x - radius * 0.82f, center.y)
@@ -3706,389 +3477,12 @@ private fun DebateTurnCard(turn: com.deadshot.ai.core.character.DebateTurn) {
 private const val MAX_VISIBLE_DEBATE_TURNS = 6
 
 @Composable
-private fun McpServerSettingsCard(
-    state: McpServerSettingsState,
-    onServerId: (String) -> Unit,
-    onEndpoint: (String) -> Unit,
-    onToken: (String) -> Unit,
-    onApprovedTools: (String) -> Unit,
-    onReadOnlyTools: (String) -> Unit,
-    onLowRiskTools: (String) -> Unit,
-    onSaveAndConnect: () -> Unit,
-    onConnect: (String) -> Unit,
-    onDisable: (String) -> Unit,
-    onRemove: (String) -> Unit
-) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("MCP CONNECTORS", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Owner-approved remote tools are connected through MCP Streamable HTTP. Only listed server/tool IDs are callable. Bearer credentials are encrypted in Android Keystore-backed storage and are never shown again.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            OutlinedTextField(
-                value = state.serverId,
-                onValueChange = onServerId,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Server ID (stable name)") },
-                singleLine = true
-            )
-            OutlinedTextField(
-                value = state.endpoint,
-                onValueChange = onEndpoint,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("MCP HTTPS endpoint") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
-            )
-            OutlinedTextField(
-                value = state.bearerToken,
-                onValueChange = onToken,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Bearer token (optional)") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-            )
-            OutlinedTextField(
-                value = state.approvedToolIds,
-                onValueChange = onApprovedTools,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Approved tool IDs (comma separated)") },
-                minLines = 2,
-                supportingText = { Text("Exact allowlist. Do not paste wildcard or tool patterns.") }
-            )
-            OutlinedTextField(
-                value = state.readOnlyToolIds,
-                onValueChange = onReadOnlyTools,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Read-only tool IDs") },
-                minLines = 1
-            )
-            OutlinedTextField(
-                value = state.lowRiskToolIds,
-                onValueChange = onLowRiskTools,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Low-risk write tool IDs") },
-                minLines = 1,
-                supportingText = { Text("Unclassified tools remain high-risk and require exact owner approval.") }
-            )
-            Text(
-                "Owner-authorized conversation and project context may be shared with this enabled server through its exact tool allowlist. API keys remain in secure local storage; high-risk actions still require exact owner approval.",
-                style = MaterialTheme.typography.labelSmall
-            )
-            Button(
-                onClick = onSaveAndConnect,
-                enabled = !state.busy && state.serverId.isNotBlank() && state.endpoint.isNotBlank() &&
-                    state.approvedToolIds.isNotBlank()
-            ) {
-                if (state.busy) MotionSpinner(Modifier.size(17.dp))
-                Spacer(Modifier.width(7.dp))
-                Text("Save encrypted allowlist & connect")
-            }
-            state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            if (state.servers.isNotEmpty()) {
-                Divider()
-                Text("Saved owner-approved servers", style = MaterialTheme.typography.titleSmall)
-                state.servers.forEach { server ->
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(server.serverId, style = MaterialTheme.typography.labelMedium)
-                                Text(
-                                    server.endpoint,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                if (server.enabled) "ENABLED" else "DISABLED",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (server.enabled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            "Approved: ${server.approvedToolIds.size} · Read-only: ${server.readOnlyToolIds.size} · Low-risk: ${server.lowRiskToolIds.size}",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            OutlinedButton(enabled = !state.busy, onClick = { onConnect(server.serverId) }) { Text("Connect") }
-                            OutlinedButton(enabled = !state.busy && server.enabled, onClick = { onDisable(server.serverId) }) { Text("Disable") }
-                            TextButton(enabled = !state.busy, onClick = { onRemove(server.serverId) }) { Text("Remove") }
-                        }
-                    }
-                }
-            }
-            if (state.connectedTools.isNotEmpty()) {
-                Divider()
-                Text("Live discovered tools", style = MaterialTheme.typography.titleSmall)
-                state.connectedTools.forEach { tool ->
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(tool.serverId + " / " + tool.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                            Text(
-                                tool.risk.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = when (tool.risk) {
-                                    com.deadshot.ai.core.mcp.McpToolRisk.HIGH_RISK -> Color(CharacterStatusColorTokens.warningArgb)
-                                    else -> Color(CharacterStatusColorTokens.successArgb)
-                                }
-                            )
-                        }
-                        Text(tool.description.take(240), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WorkflowApprovalCard(
-    approval: PendingWorkflowApproval,
-    busy: Boolean,
-    onApprove: () -> Unit,
-    onReject: () -> Unit
-) {
-    val motionFrame by LocalMotionFrame.current
-    val glow = motionFrame.oscillation(1_800L)
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .drawBehind {
-                drawRoundRect(
-                    color = Color(CharacterStatusColorTokens.warningArgb).copy(alpha = 0.18f + glow * 0.62f),
-                    cornerRadius = CornerRadius(16.dp.toPx()),
-                    style = Stroke(width = (1.1f + glow * 1.5f).dp.toPx())
-                )
-            },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF332819))
-    ) {
-        Column(
-            Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("OWNER APPROVAL REQUIRED", style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.weight(1f))
-                Text("HIGH RISK", color = Color(CharacterStatusColorTokens.warningArgb), style = MaterialTheme.typography.labelSmall)
-            }
-            Text(approval.workflowTitle, style = MaterialTheme.typography.titleSmall)
-            Text(
-                "Step: " + approval.stepId + " · Skill: " + approval.skillId +
-                    " · Action: " + approval.actionKind,
-                style = MaterialTheme.typography.labelSmall
-            )
-            Text(
-                approval.instruction,
-                style = MaterialTheme.typography.bodySmall
-            )
-            Text(
-                "এই exact action অনুমোদন করলে workflow এখান থেকে resume হবে। অন্য কোনো step বা payload এই approval দিয়ে চালানো যাবে না।",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                "Expires: " + java.text.DateFormat.getDateTimeInstance().format(
-                    java.util.Date(approval.expiresAtEpochMillis)
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    enabled = !busy,
-                    onClick = onApprove
-                ) { Text("Approve this action") }
-                OutlinedButton(
-                    enabled = !busy,
-                    onClick = onReject
-                ) { Text("Reject") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WorkflowRecoveryReviewCard(
-    recovery: PendingWorkflowRecovery,
-    busy: Boolean,
-    onAcknowledge: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF3A241D))
-    ) {
-        Column(
-            Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "EXTERNAL RESULT NEEDS REVIEW",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(CharacterStatusColorTokens.warningArgb)
-                )
-                Spacer(Modifier.weight(1f))
-                Text("NO REPLAY", style = MaterialTheme.typography.labelSmall)
-            }
-            Text(recovery.workflowTitle, style = MaterialTheme.typography.titleSmall)
-            Text(
-                "Step: " + recovery.stepId + " · Skill: " + recovery.skillId +
-                    " · Action: " + recovery.actionKind,
-                style = MaterialTheme.typography.labelSmall
-            )
-            Text(recovery.instruction, style = MaterialTheme.typography.bodySmall)
-            Text(
-                recovery.recoveryMessage ?: if (recovery.actionMayHaveExecuted) {
-                    "এই action owner approval-এর পর শুরু হয়েছিল, কিন্তু process বন্ধ হওয়ায় remote result নিশ্চিত করা যায়নি। আগে সংশ্লিষ্ট service/app-এ ফলাফল ও side effect পরীক্ষা করুন। এই card acknowledge করলে কেবল recovery marker মুছবে; action আবার চলবে না।"
-                } else {
-                    "এই approval-এর মেয়াদ action শুরু হওয়ার আগেই শেষ হয়েছে। High-risk step execute করা হয়নি। Schedule-টি review state-এ যাবে; নতুন করে owner request না করা পর্যন্ত এটি আবার চলবে না।"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                "Approval created: " + java.text.DateFormat.getDateTimeInstance().format(
-                    java.util.Date(recovery.approvalCreatedAtEpochMillis)
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Button(
-                enabled = !busy,
-                onClick = onAcknowledge,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("I reviewed the external result")
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScreenIntelligenceCard(state: LiveScreenShareSnapshot) {
-    val motionFrame by LocalMotionFrame.current
-    val liveAlpha = 0.58f + motionFrame.oscillation(1_050L) * 0.42f
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF111F2E))
-    ) {
-        Column(
-            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("SCREEN INTELLIGENCE", style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.weight(1f))
-                Text(
-                    if (state.active) "LIVE" else "OFF",
-                    color = if (state.active) Color(CharacterStatusColorTokens.successArgb).copy(alpha = liveAlpha) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
-            Text(
-                "Frames " + state.sampledFrameCount + " · Changes " + state.changedFrameCount +
-                    " · OCR " + state.analyzedFrameCount,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (state.latestInsight.isNotBlank()) {
-                Text(state.latestInsight, style = MaterialTheme.typography.bodySmall, maxLines = 3)
-            } else if (state.latestChangeSummary.isNotBlank()) {
-                Text(state.latestChangeSummary, style = MaterialTheme.typography.bodySmall, maxLines = 3)
-            } else if (state.lastOcrText.isNotBlank()) {
-                Text(state.lastOcrText, style = MaterialTheme.typography.bodySmall, maxLines = 3)
-            } else {
-                Text(state.status, style = MaterialTheme.typography.bodySmall, maxLines = 2)
-            }
-        }
-    }
-}
-
-@Composable
-private fun MessageBubble(message: ChatMessage) {
-    val user = message.role == "user"
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = if (user) Arrangement.End else Arrangement.Start
-    ) {
-        Surface(
-            color = if (user) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth(0.88f)
-        ) {
-            Text(
-                message.content,
-                Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                color = if (user) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-            )
-        }
-    }
-}
-
-@Composable
-private fun HistoryScreen(vm: ChatViewModel, modifier: Modifier) {
-    val messages = vm.messages.collectAsStateWithLifecycle().value
-    var query by rememberSaveable { mutableStateOf("") }
-    val filteredMessages = messages.asReversed().filter { message ->
-        query.isBlank() || message.content.contains(query.trim(), ignoreCase = true)
-    }
-    Column(
-        modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it.take(160) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("Search chat history") },
-            placeholder = { Text("বাংলা বা English-এ খুঁজুন") }
-        )
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (filteredMessages.isEmpty()) {
-                item {
-                    Text(
-                        if (messages.isEmpty()) "এখনো কোনো conversation সংরক্ষিত নেই।"
-                        else "এই search-এর সঙ্গে মেলে এমন কোনো message নেই।"
-                    )
-                }
-            }
-            items(filteredMessages, key = { it.id }) { message ->
-                MotionEntrance(key = "history-message-" + message.id) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            if (message.role == "user") "You" else "DEADSHOT",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(message.content)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun SettingsScreen(
     vm: ProviderSettingsViewModel,
     audioVm: AudioRuntimeViewModel,
     memoryVm: MemoryRuntimeViewModel,
-    mcpVm: McpServerSettingsViewModel,
     ownerAutonomyVm: OwnerAutonomyViewModel,
-    githubConnectorFactory: androidx.lifecycle.ViewModelProvider.Factory,
     connectivityMonitor: ConnectivityMonitor,
-    youtubeOAuthSession: GoogleYouTubeOAuthSession,
-    youtubeApiClient: CreatorYouTubeApiClient,
-    youtubePublishCoordinator: CreatorYouTubePublishCoordinator,
     ownerTaskScheduler: OwnerTaskScheduler,
     modifier: Modifier
 ) {
@@ -4096,67 +3490,12 @@ private fun SettingsScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
-    val mcpState by mcpVm.state.collectAsStateWithLifecycle()
     val ownerAutonomyState by ownerAutonomyVm.state.collectAsStateWithLifecycle()
-    val githubVm: GitHubConnectorViewModel = viewModel(factory = githubConnectorFactory)
-    val githubState by githubVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
-    // Deliberately not saveable: a PAT must not enter Android saved-instance state.
-    var githubTokenDraft by remember { mutableStateOf("") }
-    var editingGithubToken by remember { mutableStateOf(false) }
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
-    val youtubeConnected by youtubeOAuthSession.connectedState
-    val youtubeStatus by youtubeOAuthSession.statusState
-    val youtubeScopes by youtubeOAuthSession.scopesState
     val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
-    val youtubeScope = rememberCoroutineScope()
     var scheduledTasks by remember { mutableStateOf<List<OwnerScheduledTask>>(emptyList()) }
     var scheduleMessage by remember { mutableStateOf<String?>(null) }
-    var youtubeProfile by remember { mutableStateOf<CreatorYouTubeChannelProfile?>(null) }
-    var youtubePublishJob by remember { mutableStateOf<CreatorYouTubePublishJob?>(null) }
-    var youtubeTitleDraft by remember(youtubePublishJob?.id) {
-        mutableStateOf(youtubePublishJob?.metadata?.title.orEmpty())
-    }
-    var youtubeDescriptionDraft by remember(youtubePublishJob?.id) {
-        mutableStateOf(youtubePublishJob?.metadata?.description.orEmpty())
-    }
-    var youtubeMessage by remember { mutableStateOf<String?>(null) }
-    val youtubeVideoPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) youtubeScope.launch {
-            runCatching { youtubePublishCoordinator.importPrivateDraft(context.contentResolver, uri) }
-                .onSuccess {
-                    youtubePublishJob = it
-                    youtubeTitleDraft = it.metadata.title
-                    youtubeDescriptionDraft = it.metadata.description
-                    youtubeMessage = "Final MP4 imported into private storage. Review metadata before upload approval."
-                }
-                .onFailure {
-                    youtubeMessage = it.message ?: "Could not import the selected final MP4."
-                }
-        }
-    }
-    LaunchedEffect(youtubePublishCoordinator) {
-        youtubePublishJob = youtubePublishCoordinator.listJobs().firstOrNull()
-    }
-    LaunchedEffect(ownerTaskScheduler) {
-        runCatching { ownerTaskScheduler.list() }
-            .onSuccess { scheduledTasks = it }
-            .onFailure { scheduleMessage = it.message ?: "Scheduled task list could not be loaded." }
-    }
-    val youtubeAuthorizationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        val activity = context.findActivity()
-        val completed = activity != null &&
-            youtubeOAuthSession.completeAuthorization(activity, result.data)
-        youtubeMessage = if (completed) {
-            "Google/YouTube authorization completed. Granted scopes are listed below."
-        } else {
-            youtubeOAuthSession.statusState.value
-        }
-    }
     var accessibilityInstalled by remember {
         mutableStateOf(DeadshotAccessibilityService.isInstalled(context))
     }
@@ -4183,8 +3522,8 @@ private fun SettingsScreen(
         else audioVm.setMessage("মাইক্রোফোন অনুমতি না থাকায় voice listening শুরু হয়নি।")
     }
     LazyColumn(
-        modifier.fillMaxSize().testTag("settings-scroll"),
-        contentPadding = PaddingValues(16.dp),
+        modifier.fillMaxSize().widthIn(min = 0.dp).testTag("settings-scroll"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
@@ -4377,295 +3716,6 @@ private fun SettingsScreen(
                     }
                     Text(
                         "Android-এর OS consent দিয়ে session শুরু হয়। Session active থাকা পর্যন্ত আলাদা frame permission লাগে না; notification বা Stop button দিয়ে যেকোনো সময় বন্ধ করা যায়.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            }
-        }
-        item {
-            MotionEntrance(key = "settings-panel-05", durationMillis = 460L) {
-            McpServerSettingsCard(
-                state = mcpState,
-                onServerId = mcpVm::setServerId,
-                onEndpoint = mcpVm::setEndpoint,
-                onToken = mcpVm::setBearerToken,
-                onApprovedTools = mcpVm::setApprovedToolIds,
-                onReadOnlyTools = mcpVm::setReadOnlyToolIds,
-                onLowRiskTools = mcpVm::setLowRiskToolIds,
-                onSaveAndConnect = mcpVm::saveAndConnect,
-                onConnect = mcpVm::connect,
-                onDisable = mcpVm::disable,
-                onRemove = mcpVm::remove
-            )
-            }
-        }
-        item {
-            MotionEntrance(key = "settings-panel-06", durationMillis = 460L) {
-            Text("Google / YouTube Connector", style = MaterialTheme.typography.titleLarge)
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Read-only channel inspection is the default. Upload, channel-management and analytics scopes are requested separately only when needed. Video upload begins as PRIVATE; publish, schedule, visibility changes, metadata edits and destructive channel actions require a fresh payload-bound owner approval.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        youtubeStatus,
-                        color = if (youtubeConnected) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    Text(
-                        if (youtubeScopes.isEmpty()) "No Google scopes granted in this app session."
-                        else "Granted scopes: " + youtubeScopes.joinToString(", ") { scope ->
-                            when (scope) {
-                                GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_READ -> "read-only"
-                                GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_UPLOAD -> "upload"
-                                GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_MANAGE -> "channel management"
-                                GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_ANALYTICS -> "analytics"
-                                else -> scope
-                            }
-                        },
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                    Button(onClick = {
-                        val activity = context.findActivity()
-                        if (activity == null) {
-                            youtubeMessage = "Google authorization requires the foreground Android activity."
-                        } else {
-                            runCatching {
-                                youtubeOAuthSession.beginAuthorization(activity, youtubeAuthorizationLauncher)
-                            }.onFailure { youtubeMessage = it.message ?: "Google authorization could not start." }
-                        }
-                    }) { Text("Connect YouTube · read-only") }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            enabled = youtubeConnected,
-                            onClick = {
-                                val activity = context.findActivity()
-                                if (activity != null) runCatching {
-                                    youtubeOAuthSession.beginAuthorization(
-                                        activity, youtubeAuthorizationLauncher,
-                                        setOf(GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_UPLOAD)
-                                    )
-                                }.onFailure { youtubeMessage = it.message ?: "Upload consent could not start." }
-                            }
-                        ) { Text("Grant upload") }
-                        OutlinedButton(
-                            enabled = youtubeConnected,
-                            onClick = {
-                                val activity = context.findActivity()
-                                if (activity != null) runCatching {
-                                    youtubeOAuthSession.beginAuthorization(
-                                        activity, youtubeAuthorizationLauncher,
-                                        setOf(GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_MANAGE)
-                                    )
-                                }.onFailure { youtubeMessage = it.message ?: "Management consent could not start." }
-                            }
-                        ) { Text("Grant management") }
-                    }
-                    OutlinedButton(
-                        enabled = youtubeConnected,
-                        onClick = {
-                            val activity = context.findActivity()
-                            if (activity != null) runCatching {
-                                youtubeOAuthSession.beginAuthorization(
-                                    activity, youtubeAuthorizationLauncher,
-                                    setOf(GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_ANALYTICS)
-                                )
-                            }.onFailure { youtubeMessage = it.message ?: "Analytics consent could not start." }
-                        }
-                    ) { Text("Grant analytics read") }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            enabled = youtubeConnected,
-                            onClick = {
-                                youtubeScope.launch {
-                                    runCatching { youtubeApiClient.channelProfile() }
-                                        .onSuccess {
-                                            youtubeProfile = it
-                                            youtubeMessage = "Live channel profile retrieved from YouTube."
-                                        }
-                                        .onFailure {
-                                            youtubeMessage = it.message ?: "YouTube channel profile could not be retrieved."
-                                        }
-                                }
-                            }
-                        ) { Text("Read channel profile") }
-                        TextButton(
-                            enabled = youtubeConnected,
-                            onClick = {
-                                youtubeOAuthSession.disconnectLocalSession()
-                                youtubeProfile = null
-                                youtubeMessage = "Local Google access token cleared. Google account consent was not revoked."
-                            }
-                        ) { Text("Disconnect locally") }
-                    }
-                    youtubeProfile?.let { profile ->
-                        Text(profile.title, style = MaterialTheme.typography.titleMedium)
-                        Text("Channel ID: " + profile.channelId, style = MaterialTheme.typography.bodySmall)
-                        Text(
-                            "Subscribers: " + (profile.subscriberCount?.toString() ?: "not provided") +
-                                " · Videos: " + (profile.videoCount?.toString() ?: "not provided") +
-                                " · Views: " + (profile.viewCount?.toString() ?: "not provided"),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Divider()
-                    Text("Approval-bound video delivery", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Choose a final MP4. It is copied to app-private staging storage and uploaded as PRIVATE only after a separate owner approval. A second, separate approval is required before making it PUBLIC.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedButton(
-                        onClick = { youtubeVideoPicker.launch(arrayOf("video/mp4")) }
-                    ) { Text("Select final MP4") }
-                    youtubePublishJob?.let { job ->
-                        Text("Job: " + job.id, style = MaterialTheme.typography.labelSmall)
-                        Text(
-                            "State: " + job.state.name + " · Visibility: " + job.visibility.name,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        OutlinedTextField(
-                            value = youtubeTitleDraft,
-                            onValueChange = { youtubeTitleDraft = it.take(100) },
-                            label = { Text("Video title") },
-                            singleLine = true,
-                            readOnly = job.state != CreatorYouTubeJobState.DRAFT,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = youtubeDescriptionDraft,
-                            onValueChange = { youtubeDescriptionDraft = it.take(5_000) },
-                            label = { Text("Video description") },
-                            minLines = 3,
-                            maxLines = 6,
-                            readOnly = job.state != CreatorYouTubeJobState.DRAFT,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (job.state == CreatorYouTubeJobState.DRAFT) {
-                            OutlinedButton(onClick = {
-                                youtubeScope.launch {
-                                    runCatching {
-                                        val metadata = job.metadata.copy(
-                                            title = youtubeTitleDraft.trim(),
-                                            description = youtubeDescriptionDraft.trim()
-                                        )
-                                        youtubePublishCoordinator.saveDraft(
-                                            job.copy(
-                                                metadata = metadata,
-                                                metadataSha256 = metadata.sha256()
-                                            )
-                                        )
-                                    }.onSuccess {
-                                        youtubePublishJob = it
-                                        youtubeMessage = "Metadata draft saved and SHA-256 snapshot updated."
-                                    }.onFailure {
-                                        youtubeMessage = it.message ?: "Metadata draft could not be saved."
-                                    }
-                                }
-                            }) { Text("Save reviewed metadata") }
-                            Button(onClick = {
-                                youtubeScope.launch {
-                                    runCatching { youtubePublishCoordinator.confirmPrivateUpload(job.id) }
-                                        .onSuccess {
-                                            youtubePublishJob = it
-                                            youtubeMessage = "PRIVATE upload approved for this exact video and metadata snapshot."
-                                        }
-                                        .onFailure {
-                                            youtubeMessage = it.message ?: "Private upload approval failed."
-                                        }
-                                }
-                            }) { Text("Approve PRIVATE upload") }
-                        }
-                        if (job.state == CreatorYouTubeJobState.APPROVED &&
-                            job.visibility == CreatorYouTubeVisibility.PRIVATE
-                        ) {
-                            Button(
-                                enabled = youtubeConnected &&
-                                    GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_UPLOAD in youtubeScopes,
-                                onClick = {
-                                    youtubeScope.launch {
-                                        runCatching { youtubePublishCoordinator.uploadPrivate(job.id) }
-                                            .onSuccess {
-                                                youtubePublishJob = it
-                                                youtubeMessage = "Video uploaded as PRIVATE. It has not been published."
-                                            }
-                                            .onFailure {
-                                                youtubePublishJob = youtubePublishCoordinator.getJob(job.id)
-                                                youtubeMessage = it.message ?: "Upload failed; check the job state before retrying."
-                                            }
-                                    }
-                                }
-                            ) { Text("Upload as PRIVATE") }
-                        }
-                        if (job.state == CreatorYouTubeJobState.UPLOAD_PENDING) {
-                            Text(
-                                "Upload outcome is uncertain. Do not retry or create another upload until the YouTube channel is reconciled.",
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        if (job.state == CreatorYouTubeJobState.UPLOADED_PRIVATE) {
-                            Text(
-                                "This video is still PRIVATE. Public visibility is a separate high-impact action.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Button(onClick = {
-                                runCatching {
-                                    youtubePublishCoordinator.confirmVisibilityChange(
-                                        job.id, CreatorYouTubeVisibility.PUBLIC
-                                    )
-                                }.onSuccess {
-                                    youtubePublishJob = it
-                                    youtubeMessage = "PUBLIC visibility approved separately for this uploaded video."
-                                }.onFailure {
-                                    youtubeMessage = it.message ?: "Public visibility approval failed."
-                                }
-                            }) { Text("Approve make PUBLIC") }
-                        }
-                        if (job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_APPROVED) {
-                            Button(
-                                enabled = youtubeConnected &&
-                                    GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_MANAGE in youtubeScopes,
-                                onClick = {
-                                    youtubeScope.launch {
-                                        runCatching { youtubePublishCoordinator.applyApprovedVisibilityChange(job.id) }
-                                            .onSuccess {
-                                                youtubePublishJob = it
-                                                youtubeMessage = "YouTube confirmed the PUBLIC visibility update."
-                                            }
-                                            .onFailure {
-                                                youtubePublishJob = youtubePublishCoordinator.getJob(job.id)
-                                                youtubeMessage = it.message ?: "Visibility update did not complete."
-                                            }
-                                    }
-                                }
-                            ) { Text("Publish publicly") }
-                        }
-                        if (job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_PENDING) {
-                            Text(
-                                "Visibility-change outcome is uncertain. Do not retry. Re-read the YouTube channel and reconcile the actual visibility before taking another action.",
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        if (job.state == CreatorYouTubeJobState.PUBLISHED) {
-                            Text(
-                                "YouTube visibility update completed: " + job.visibility.name,
-                                color = Color(CharacterStatusColorTokens.successArgb),
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-                        job.lastError?.let { error ->
-                            Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    youtubeMessage?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Text(
-                        "OAuth access tokens remain in memory only. Scope changes require Google's consent screen. Local disconnect clears the app token but does not revoke the account grant.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -5017,118 +4067,6 @@ private fun SettingsScreen(
                     audioState.message?.let {
                         Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                     }
-                }
-            }
-            }
-        }
-        item {
-            MotionEntrance(key = "settings-panel-13", durationMillis = 460L) {
-            Text("Connectors", style = MaterialTheme.typography.titleLarge)
-            Card(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("GitHub REST connector", style = MaterialTheme.typography.titleMedium)
-                        if (githubState.busy) MotionSpinner(Modifier.size(18.dp))
-                    }
-                    Text(
-                        if (githubState.connected) {
-                            "Authenticated as ${githubState.login.orEmpty()}."
-                        } else {
-                            "Connect a GitHub fine-grained personal access token. It is password-masked, cleared after submission, and never saved to Android instance state."
-                        },
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    if (!githubState.connected || editingGithubToken) {
-                        OutlinedTextField(
-                            value = githubTokenDraft,
-                            onValueChange = { githubTokenDraft = it.take(8_192) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            enabled = !githubState.busy,
-                            label = { Text("GitHub personal access token") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            supportingText = {
-                                Text("Use a fine-grained token scoped only to the repositories and permissions you need.")
-                            }
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (githubState.connected && !editingGithubToken) {
-                            OutlinedButton(
-                                enabled = !githubState.busy,
-                                onClick = { editingGithubToken = true }
-                            ) { Text("Change token") }
-                            OutlinedButton(
-                                enabled = !githubState.busy,
-                                onClick = { githubVm.disconnect() }
-                            ) { Text("Disconnect") }
-                        } else {
-                            Button(
-                                enabled = !githubState.busy && githubTokenDraft.isNotBlank(),
-                                onClick = {
-                                    val candidate = githubTokenDraft
-                                    githubTokenDraft = ""
-                                    editingGithubToken = false
-                                    githubVm.connect(candidate)
-                                }
-                            ) {
-                                if (githubState.busy) MotionSpinner(Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
-                                Text("Verify & connect")
-                            }
-                            if (githubState.hasStoredToken) {
-                                OutlinedButton(
-                                    enabled = !githubState.busy,
-                                    onClick = {
-                                        githubVm.disconnect()
-                                        githubTokenDraft = ""
-                                        editingGithubToken = false
-                                    }
-                                ) { Text("Remove saved token") }
-                            }
-                            if (githubState.connected && editingGithubToken) {
-                                TextButton(
-                                    enabled = !githubState.busy,
-                                    onClick = {
-                                        githubTokenDraft = ""
-                                        editingGithubToken = false
-                                    }
-                                ) { Text("Cancel") }
-                            }
-                        }
-                        TextButton(
-                            enabled = !githubState.busy,
-                            onClick = { githubVm.refresh() }
-                        ) { Text("Refresh identity") }
-                    }
-                    githubState.message?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (githubState.connected) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Divider()
-                    Text(
-                        "Available: identity/repository listing, branch and commit listing, branch creation, bounded repository-tree listing and branch comparison, file read/write, issue creation, and pull-request listing/creation. Updating a file requires its current SHA. Mutations follow owner-authority and approval rules. This REST adapter is not a local Git clone/object database or merge engine; GitHub Actions management is not exposed.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        "YouTube uses Google Identity OAuth scopes. MCP uses owner-approved Streamable HTTP servers with encrypted credentials and tool allowlists. AI-provider keys and connector credentials remain separate.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
             }
