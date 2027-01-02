@@ -215,7 +215,19 @@ object PluginMarketplaceCatalog {
             PluginAvailability.ADAPTER_PENDING, listOf("Models", "Inference")),
         MarketplacePlugin("anthropic-claude", "Claude", PluginCategory.AI_PROVIDERS,
             "Anthropic model provider capabilities.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Models", "Inference"))
+            PluginAvailability.ADAPTER_PENDING, listOf("Models", "Inference")),
+        MarketplacePlugin("jira", "Jira", PluginCategory.PROJECT_MANAGEMENT,
+            "Issues, backlogs, sprints and project tracking.",
+            PluginAvailability.ADAPTER_PENDING, listOf("Issues", "Sprints")),
+        MarketplacePlugin("salesforce", "Salesforce", PluginCategory.BUSINESS,
+            "CRM records and approved sales workflows.",
+            PluginAvailability.ADAPTER_PENDING, listOf("CRM", "Sales")),
+        MarketplacePlugin("groq", "Groq", PluginCategory.AI_PROVIDERS,
+            "Groq-hosted inference and model catalogue.",
+            PluginAvailability.ADAPTER_PENDING, listOf("Models", "Inference")),
+        MarketplacePlugin("google-chat", "Google Chat", PluginCategory.MESSAGING,
+            "Authorized spaces, messages and collaboration.",
+            PluginAvailability.ADAPTER_PENDING, listOf("Messages", "Spaces"))
     )
 
     fun search(query: String = "", category: PluginCategory? = null): List<MarketplacePlugin> {
