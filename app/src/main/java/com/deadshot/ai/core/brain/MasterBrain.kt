@@ -68,9 +68,9 @@ data class MasterBrainResult(
 
 /**
  * Single inference boundary shared by Chat, voice, Board and Specialist adapters.
- * Routing is online-first for AUTO requests. Owner-authorized conversation and memory context
- * may be shared with online providers; provider policy, capability, quota and billing remain
- * authoritative. Credential-vault material is not a model context source.
+ * Routing is online-first for AUTO requests. Owner-authorized conversation text may be
+ * shared with eligible online providers; encrypted local memory, document and graph evidence
+ * stays on local-provider requests only. Credential-vault material is never a model context source.
  */
 class MasterBrain(
     private val modelRouter: ModelRouter,
