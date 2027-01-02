@@ -138,6 +138,7 @@ import com.deadshot.ai.core.device.DeviceOwnerCommandExecutor
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.memory.LocalMemoryContextCompiler
 import com.deadshot.ai.core.memory.EncryptedRagDocumentIndex
+import com.deadshot.ai.ui.RagDocumentLibraryViewModel
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.skills.MotionIntensity
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
@@ -791,6 +792,9 @@ class AppContainer(context: Context) {
         PluginMarketplaceViewModel(pluginMarketplaceManager)
     }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
+    val ragDocumentLibraryFactory = factory {
+        RagDocumentLibraryViewModel(context.applicationContext, encryptedRagDocumentIndex)
+    }
     val ownerAutonomyFactory = factory { OwnerAutonomyViewModel(ownerAutonomyGrantStore) }
     val audioSettingsFactory = factory {
         AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, offlineAsrRuntime, speechOutput)
