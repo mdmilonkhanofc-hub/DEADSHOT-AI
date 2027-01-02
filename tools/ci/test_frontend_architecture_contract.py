@@ -257,10 +257,12 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertEqual(
             4,
             self.master_brain.count(
-                "includeDocumentEvidence = provider.isLocal"
+                "includeLocalContext = provider.isLocal"
             ),
             "Every provider generation lane must pass the actual provider locality.",
         )
+        self.assertIn("ProviderMemoryContextPolicy.shouldAttachLocalContext(includeLocalContext)", self.master_brain)
+        self.assertIn("if (!ProviderMemoryContextPolicy.shouldAttachLocalContext(includeLocalContext)) return request", self.master_brain)
         self.assertIn("EncryptedRegistryDocumentStore", self.rag_index)
         self.assertIn("LocalBm25Retriever.rank", self.rag_index)
         self.assertIn("contentSha256", self.rag_index)
@@ -324,7 +326,7 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("runtime.requiresOwnerApproval(current.manifest, toolId)", self.plugin_marketplace_source)
 
     def test_native_github_plugin_uses_vault_backed_rest_client_and_marketplace_approval_gates(self):
-        self.assertIn("enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB, NATIVE_YOUTUBE, NATIVE_GOOGLE_DRIVE }", self.plugin_marketplace_source)
+        self.assertIn("enum class PluginTransport { REMOTE_MCP, NATIVE_GITHUB, NATIVE_YOUTUBE, NATIVE_GOOGLE_DRIVE, NATIVE_OPENAPI }", self.plugin_marketplace_source)
         self.assertIn("CompositePluginCatalogSource(", self.plugin_marketplace_source)
         self.assertIn("CompositePluginRuntimeAdapter(", self.plugin_marketplace_source)
         self.assertIn("GitHubNativePluginCatalogSource()", self.app_container)
