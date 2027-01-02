@@ -444,7 +444,7 @@ class EncryptedRagDocumentIndex(
 
     private suspend fun indexExplicitGraphFacts(record: RagDocumentRecord) {
         val graph = knowledgeGraph ?: return
-        val facts = KnowledgeGraphFactExtractor.extract(record.chunks.joinToString("\\n") { it.text })
+        val facts = KnowledgeGraphFactExtractor.extract(record.chunks.joinToString("\n") { it.text })
         facts.forEach { fact ->
             try {
                 graph.addFact(
