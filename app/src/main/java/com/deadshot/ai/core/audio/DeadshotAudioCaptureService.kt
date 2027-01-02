@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.audio
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -149,7 +150,14 @@ class DeadshotAudioCaptureService : Service() {
         }
     }
 
+    // Permission is checked here as well as in onStartCommand because Lint does not
+    // propagate the service-entry check across this private method and its capture thread.
+    @SuppressLint("MissingPermission")
     @Synchronized private fun startCapture() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            failService("Microphone permission is not granted. Enable RECORD_AUDIO in Android Settings before starting DEADSHOT listening.")
+            return
+        }
         if (!running.compareAndSet(false, true)) return
         val minBytes = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -229,6 +237,9 @@ class DeadshotAudioCaptureService : Service() {
         }, "Deadshot-AudioCapture").apply { start() }
     }
 
+    // Best-effort cleanup must still stop/release an existing recorder if Android revoked
+    // RECORD_AUDIO during capture; stop() is protected by runCatching below.
+    @SuppressLint("MissingPermission")
     @Synchronized private fun stopCapture() {
         AudioCaptureController.markActive(false)
         running.set(false)
