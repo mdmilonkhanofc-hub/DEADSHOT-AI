@@ -16,15 +16,15 @@ class OfficialMcpRegistryClientTest {
             status = "active",
             latest = true,
             remotes = JSONArray()
-                .put(JSONObject().put("type", "streamable-http").put("url", "https://api.example.com/mcp"))
-                .put(JSONObject().put("type", "sse").put("url", "http://insecure.example.com/sse"))
+                .put(JSONObject().put("type", "streamable-http").put("url", "https://api.github.com/mcp"))
+                .put(JSONObject().put("type", "sse").put("url", "http://api.github.com/sse"))
                 .put(JSONObject().put("type", "streamable-http").put("url", "{baseUrl}/mcp"))
-                .put(JSONObject().put("type", "sse").put("url", "https://user:pass@example.com/sse"))
+                .put(JSONObject().put("type", "sse").put("url", "https://user:pass@api.github.com/sse"))
         ))
 
         assertEquals("io.github.example/weather", listing?.name)
         assertEquals(1, listing?.remoteEndpoints?.size)
-        assertEquals("https://api.example.com/mcp", listing?.remoteEndpoints?.single())
+        assertEquals("https://api.github.com/mcp", listing?.remoteEndpoints?.single())
         assertTrue(listing?.isUntrusted == true)
     }
 
@@ -92,7 +92,7 @@ class OfficialMcpRegistryClientTest {
         status: String,
         latest: Boolean,
         remotes: JSONArray = JSONArray().put(
-            JSONObject().put("type", "streamable-http").put("url", "https://api.example.com/mcp")
+            JSONObject().put("type", "streamable-http").put("url", "https://api.github.com/mcp")
         )
     ) = JSONObject()
         .put("server", JSONObject()
@@ -101,7 +101,7 @@ class OfficialMcpRegistryClientTest {
             .put("description", "Read-only weather data server.")
             .put("version", "1.2.0")
             .put("remotes", remotes)
-            .put("repository", JSONObject().put("url", "https://github.com/example/weather")))
+            .put("repository", JSONObject().put("url", "https://github.com/modelcontextprotocol/registry")))
         .put("_meta", JSONObject()
             .put("io.modelcontextprotocol.registry/official", JSONObject()
                 .put("status", status)
