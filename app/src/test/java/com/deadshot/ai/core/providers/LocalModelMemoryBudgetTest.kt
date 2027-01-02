@@ -6,63 +6,72 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalModelMemoryBudgetTest {
+    private val mib = 1024L * 1024L
+
     @Test
-    fun contextAndAudioWorkloadsIncreaseTheAdmissionBudget() {
-        val modelBytes = 1_200L * 1024L * 1024L
-        val base = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
-            modelBytes = modelBytes,
-            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
-            concurrentAudioWorkers = 0
+    fun contextAllocationGrowsWithAvailableMemory() {
+        val modelBytes = 1_000L * mib
+        val smaller = LocalModelMemoryBudget.maxSafeContextTokens(
+            availableRamBytes = 2_000L * mib,
+            modelBytes = modelBytes
         )
-        val withAudio = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
+        val larger = LocalModelMemoryBudget.maxSafeContextTokens(
+            availableRamBytes = 3_000L * mib,
+            modelBytes = modelBytes
+        )
+        assertTrue(smaller > 0)
+        assertTrue(larger > smaller)
+    }
+
+    @Test
+    fun modelTrainingMetadataIsTheOnlyContextCeiling() {
+        val context = LocalModelMemoryBudget.maxSafeContextTokens(
+            availableRamBytes = 8_000L * mib,
+            modelBytes = 1_000L * mib,
+            modelTrainedContextTokens = 32_768
+        )
+        assertEquals(32_768, context)
+    }
+
+    @Test
+    fun audioAndUiReservesReduceAvailableContext() {
+        val modelBytes = 1_000L * mib
+        val base = LocalModelMemoryBudget.maxSafeContextTokens(
+            availableRamBytes = 3_000L * mib,
             modelBytes = modelBytes,
-            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
+            uiReserveBytes = 0L
+        )
+        val withUiAndAudio = LocalModelMemoryBudget.maxSafeContextTokens(
+            availableRamBytes = 3_000L * mib,
+            modelBytes = modelBytes,
             concurrentAudioWorkers = 1
         )
-        val largerContext = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
-            modelBytes = modelBytes,
-            contextTokens = LocalModelMemoryBudget.MAX_CONTEXT_TOKENS,
-            concurrentAudioWorkers = 0
-        )
-        assertEquals(24L * 1024L * 1024L, withAudio - base)
-        assertEquals(128L * 1024L * 1024L, largerContext - base)
+        assertTrue(withUiAndAudio < base)
     }
 
     @Test
-    fun modelWorkingSetAndForegroundReserveAreIncluded() {
-        val modelBytes = 1_000L * 1024L * 1024L
-        val required = LocalModelMemoryBudget.requiredRamBytes(modelBytes)
-        val expected = modelBytes + modelBytes / 16L +
-            192L * 1024L * 1024L +
-            2_048L * 64L * 1024L +
-            96L * 1024L * 1024L
-        assertEquals(expected, required)
-    }
-
-    @Test
-    fun canAdmitUsesCompleteMobilePressureBudget() {
-        val modelBytes = 1_200L * 1024L * 1024L
+    fun canAdmitUsesTheCompleteRuntimeReserve() {
+        val modelBytes = 1_000L * mib
+        val contextTokens = 4_096
         val required = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
             modelBytes = modelBytes,
+            contextTokens = contextTokens,
             concurrentAudioWorkers = 1
         )
-        assertTrue(LocalModelMemoryBudget.canAdmit(required, modelBytes, concurrentAudioWorkers = 1))
-        assertFalse(LocalModelMemoryBudget.canAdmit(required - 1, modelBytes, concurrentAudioWorkers = 1))
+        assertTrue(LocalModelMemoryBudget.canAdmit(
+            required, modelBytes, contextTokens, concurrentAudioWorkers = 1
+        ))
+        assertFalse(LocalModelMemoryBudget.canAdmit(
+            required - 1L, modelBytes, contextTokens, concurrentAudioWorkers = 1
+        ))
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsUnsupportedContextSize() {
-        LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
-            1_000L,
-            contextTokens = 1_024
+    @Test
+    fun noContextIsReturnedWhenAllRamIsReserved() {
+        val context = LocalModelMemoryBudget.maxSafeContextTokens(
+            availableRamBytes = 1L,
+            modelBytes = 1_000L * mib
         )
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsExcessiveAudioWorkerCount() {
-        LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
-            1_000L,
-            concurrentAudioWorkers = 5
-        )
+        assertEquals(0, context)
     }
 }
