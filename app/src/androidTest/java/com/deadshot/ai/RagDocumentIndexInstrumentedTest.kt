@@ -33,7 +33,7 @@ class RagDocumentIndexInstrumentedTest {
                 json = records.toString()
             }
         }
-        val graph = EncryptedKnowledgeGraph(context, graphStore)
+        val graph = EncryptedKnowledgeGraph(graphStore)
         val index = EncryptedRagDocumentIndex(context, fileName, keyAlias, graph)
         try {
             val imported = index.ingest(
