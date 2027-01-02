@@ -43,7 +43,12 @@ class RagDocumentIndexInstrumentedTest {
             assertEquals(1, index.list().size)
             assertEquals(imported.id, index.find(imported.id)?.id)
 
-            val hits = index.search("Dragon ledger searchable provenance")
+            // A fresh repository instance must decrypt and retrieve the same index.
+            val reopened = EncryptedRagDocumentIndex(context, fileName, keyAlias)
+            assertEquals(imported.id, reopened.find(imported.id)?.id)
+            assertEquals(1, reopened.list().size)
+
+            val hits = reopened.search("Dragon ledger searchable provenance")
             assertTrue(hits.isNotEmpty())
             assertEquals(imported.id, hits.first().documentId)
             assertEquals("owner-selected-$token.txt", hits.first().sourceName)
