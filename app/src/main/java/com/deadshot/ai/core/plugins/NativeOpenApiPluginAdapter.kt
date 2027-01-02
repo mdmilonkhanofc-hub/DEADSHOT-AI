@@ -38,7 +38,9 @@ internal data class NativeOpenApiOperation(
     val description: String,
     val parameters: List<NativeOpenApiParameter>,
     val bodyAllowed: Boolean,
-    val bodyRequired: Boolean
+    val bodyRequired: Boolean,
+    val bodyProperties: Map<String, String> = emptyMap(),
+    val bodyRequiredProperties: Set<String> = emptySet()
 ) {
     val isReadOnly: Boolean get() = method == "GET" || method == "HEAD"
 }
@@ -137,8 +139,10 @@ internal object NativeOpenApiSpecParser {
                     summary = operation.optString("summary").ifBlank { operationId }.take(160),
                     description = operation.optString("description").take(700),
                     parameters = parameters,
-                    bodyAllowed = body.first,
-                    bodyRequired = body.second
+                    bodyAllowed = body.allowed,
+                    bodyRequired = body.required,
+                    bodyProperties = body.properties,
+                    bodyRequiredProperties = body.requiredProperties
                 )
                 require(operations.size <= MAX_OPERATIONS) { "OpenAPI contains more than 64 supported operations." }
             }
@@ -214,15 +218,44 @@ internal object NativeOpenApiSpecParser {
         }
     }
 
-    private fun parseBody(requestBody: JSONObject?): Pair<Boolean, Boolean> {
-        if (requestBody == null) return false to false
+    private data class ParsedBody(
+        val allowed: Boolean,
+        val required: Boolean,
+        val properties: Map<String, String>,
+        val requiredProperties: Set<String>
+    )
+
+    private fun parseBody(requestBody: JSONObject?): ParsedBody {
+        if (requestBody == null) return ParsedBody(false, false, emptyMap(), emptySet())
         val content = requestBody.optJSONObject("content") ?: error("Invalid requestBody content.")
         val media = content.optJSONObject("application/json") ?: error("Only application/json request bodies are supported.")
         val schema = media.optJSONObject("schema") ?: error("JSON requestBody needs an inline schema.")
         require(!hasReference(schema) && schema.optString("type") == "object") {
             "Only inline object-shaped JSON request bodies are supported."
         }
-        return true to requestBody.optBoolean("required", false)
+        val sourceProperties = schema.optJSONObject("properties") ?: JSONObject()
+        require(sourceProperties.length() <= MAX_BODY_PROPERTIES) { "JSON requestBody has too many properties." }
+        val properties = linkedMapOf<String, String>()
+        val keys = sourceProperties.keys()
+        while (keys.hasNext()) {
+            val name = keys.next()
+            require(parameterPattern.matches(name)) { "JSON requestBody property name is invalid." }
+            val propertySchema = sourceProperties.getJSONObject(name)
+            require(!hasReference(propertySchema)) { "Recursive JSON requestBody properties are not supported." }
+            val type = propertySchema.optString("type")
+            require(type in scalarTypes) { "JSON requestBody property '$name' must use a scalar type." }
+            properties[name] = type
+        }
+        val requiredArray = schema.optJSONArray("required") ?: JSONArray()
+        val requiredProperties = (0 until requiredArray.length()).map { requiredArray.getString(it) }.toSet()
+        require(properties.keys.containsAll(requiredProperties)) {
+            "JSON requestBody required properties must exist in its inline properties object."
+        }
+        // This native adapter intentionally exposes only declared body properties.
+        require(!schema.optBoolean("additionalProperties", false)) {
+            "OpenAPI requestBody additionalProperties=true is outside the supported safe subset."
+        }
+        return ParsedBody(true, requestBody.optBoolean("required", false), properties, requiredProperties)
     }
 
     private fun hasReference(value: Any?): Boolean = when (value) {
@@ -238,6 +271,7 @@ internal object NativeOpenApiSpecParser {
     private const val MAX_PATHS = 64
     private const val MAX_OPERATIONS = 64
     private const val MAX_PARAMETERS = 32
+    private const val MAX_BODY_PROPERTIES = 64
     private val FORBIDDEN_HEADERS = setOf(
         "host", "content-length", "connection", "transfer-encoding", "cookie",
         "set-cookie", "origin", "referer", "proxy-authorization", "proxy-connection"
@@ -395,6 +429,18 @@ class NativeOpenApiPluginRuntimeAdapter(
         try {
             val body = if (operation.bodyAllowed && arguments.has("body")) arguments.optJSONObject("body") else null
             if (body != null) {
+                val bodyKeys = body.keys().asSequence().toSet()
+                require(bodyKeys.all { it in operation.bodyProperties.keys }) {
+                    "JSON request body contains undeclared properties."
+                }
+                require(bodyKeys.containsAll(operation.bodyRequiredProperties)) {
+                    "JSON request body is missing one or more required properties."
+                }
+                operation.bodyProperties.forEach { (name, type) ->
+                    if (body.has(name) && !body.isNull(name)) {
+                        scalar(body.get(name), NativeOpenApiParameter(name, "body", type, name in operation.bodyRequiredProperties, ""))
+                    }
+                }
                 val payload = body.toString().toByteArray(StandardCharsets.UTF_8)
                 require(payload.size <= MAX_BODY_BYTES) { "OpenAPI JSON body exceeds 32 KiB." }
                 connection.doOutput = true
@@ -436,9 +482,17 @@ class NativeOpenApiPluginRuntimeAdapter(
             if (p.required) required.put(p.name)
         }
         if (operation.bodyAllowed) {
+            val bodyProperties = JSONObject()
+            val bodyRequired = JSONArray()
+            operation.bodyProperties.forEach { (name, type) ->
+                bodyProperties.put(name, JSONObject().put("type", type))
+            }
+            operation.bodyRequiredProperties.forEach { bodyRequired.put(it) }
             properties.put("body", JSONObject().put("type", "object")
-                .put("description", "Object-shaped application/json request body.")
-                .put("additionalProperties", true))
+                .put("description", "application/json body limited to the inline properties declared by OpenAPI.")
+                .put("properties", bodyProperties)
+                .put("required", bodyRequired)
+                .put("additionalProperties", false))
             if (operation.bodyRequired) required.put("body")
         }
         return JSONObject().put("type", "object").put("properties", properties)
