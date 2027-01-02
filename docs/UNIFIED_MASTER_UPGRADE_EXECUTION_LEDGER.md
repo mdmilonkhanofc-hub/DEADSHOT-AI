@@ -32,6 +32,7 @@
 | Scheduler startup | Application startup now reconciles missing WorkManager records for still-pending encrypted schedule rows, interrupted RUNNING executions and interrupted owner-approved executions. Connectivity changes are mirrored into pending schedule records. | Worker/device tests across process death, reboot, Doze, OEM battery limits and Force Stop. |
 | Scheduler replay safety | Missing scheduled work is restored only when there is no WorkManager record and the encrypted row remains enabled and pending. Ambiguous RUNNING/approval outcomes remain NEEDS_REVIEW and are not replayed. | Instrumented WorkManager recovery and duplicate-side-effect tests. |
 | CI architecture contracts | Added source-level assertions for the RAG import API and scheduler startup recovery wiring. | Confirm the Python contract and Android Kotlin build pass on the same exact head. |
+| Internal Browser research | Search now extracts up to three distinct public HTTPS publisher links, unwraps DuckDuckGo redirect targets, independently opens each source page and records per-source inspection/failure status. Page evidence stays untrusted. | Live multi-source accuracy, publisher credibility and structured publication-date/event-date extraction still require dedicated verification and tests. |
 
 The current implementation does not add semantic/vector retrieval, native API/SDK plugin transports, a public third-party plugin directory or target-phone acceptance. Those remain explicit open workstreams. Source integration is tracked separately from runtime/device verification.
 
