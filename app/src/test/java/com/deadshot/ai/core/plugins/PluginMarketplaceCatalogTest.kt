@@ -32,4 +32,27 @@ class PluginMarketplaceCatalogTest {
     fun blankSearchReturnsTheWholeCatalogue() {
         assertEquals(PluginMarketplaceCatalog.entries.size, PluginMarketplaceCatalog.search(" ").size)
     }
+
+    @Test
+    fun requestedServiceFamiliesAreRepresentedInTheSingleCatalogue() {
+        val ids = PluginMarketplaceCatalog.entries.map { it.id }.toSet()
+        listOf(
+            "google-docs", "google-sheets", "google-keep", "google-tasks",
+            "outlook", "onedrive", "microsoft-teams", "word", "excel",
+            "powerpoint", "microsoft-todo", "sharepoint", "clickup", "ticktick",
+            "monday", "linear", "bitbucket", "netlify", "box", "make", "ifttt",
+            "together-ai"
+        ).forEach { assertTrue("Missing catalogue entry: $it", it in ids) }
+    }
+
+    @Test
+    fun catalogueIdsAreUniqueAndPendingAdaptersAreNeverMarkedAvailable() {
+        val ids = PluginMarketplaceCatalog.entries.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+        assertTrue(
+            PluginMarketplaceCatalog.entries
+                .filter { it.id != "youtube" }
+                .all { it.availability != PluginAvailability.CONNECTABLE }
+        )
+    }
 }
