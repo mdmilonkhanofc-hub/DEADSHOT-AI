@@ -17,7 +17,6 @@ import androidx.work.await
 import androidx.work.workDataOf
 import com.deadshot.ai.DeadshotApplication
 import com.deadshot.ai.core.brain.DataSensitivity
-import com.deadshot.ai.DeadshotApplication
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.workflow.WorkflowStatus
@@ -492,13 +491,53 @@ class OwnerScheduledTaskWorker(
         } ?: return Result.failure()
         if (!record.enabled) return Result.success()
 
+        val networkAvailable =
+            container.connectivityMonitor.state.value != ConnectivityState.OFFLINE_LOCAL
+        val localBrainReady = container.masterBrain.health().localModelReady
+        if (record.requiresNetwork && !networkAvailable) {
+            store.update(scheduleId) { current ->
+                if (current.status == OwnerScheduleStatus.SCHEDULED ||
+                    current.status == OwnerScheduleStatus.WAITING_FOR_NETWORK
+                ) {
+                    current.copy(
+                        status = OwnerScheduleStatus.WAITING_FOR_NETWORK,
+                        lastResult = "Waiting for validated internet. WorkManager will retry only after the network constraint is met."
+                    )
+                } else current
+            }
+            return Result.retry()
+        }
+        if (!networkAvailable && !localBrainReady) {
+            store.update(scheduleId) { current ->
+                if (current.status in setOf(
+                        OwnerScheduleStatus.SCHEDULED,
+                        OwnerScheduleStatus.WAITING_FOR_NETWORK
+                    )
+                ) {
+                    current.copy(
+                        enabled = false,
+                        status = OwnerScheduleStatus.PAUSED_OFFLINE,
+                        lastRunAtEpochMillis = System.currentTimeMillis(),
+                        lastResult = "Paused safely: internet is unavailable and no local Brain model is loaded. No command was executed. Load a local model or reconnect, then tap Resume."
+                    )
+                } else current
+            }
+            return Result.success(
+                Data.Builder()
+                    .putString("owner_schedule_id", scheduleId)
+                    .putString("owner_schedule_status", OwnerScheduleStatus.PAUSED_OFFLINE.name)
+                    .build()
+            )
+        }
+
         var executionClaimed = false
         var priorRunInterrupted = false
         try {
             store.update(scheduleId) { current ->
                 when {
                     !current.enabled -> current
-                    current.status == OwnerScheduleStatus.SCHEDULED -> {
+                    current.status == OwnerScheduleStatus.SCHEDULED ||
+                        current.status == OwnerScheduleStatus.WAITING_FOR_NETWORK -> {
                         executionClaimed = true
                         current.copy(status = OwnerScheduleStatus.RUNNING, lastResult = null)
                     }
