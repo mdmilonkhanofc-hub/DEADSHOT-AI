@@ -2,8 +2,10 @@
 
 Single-owner, Bengali-first Android personal assistant.
 
-- **Consolidated integration branch:** `integration/phase-1-3-unified`
-- **Source review:** Draft PR #6 targets `execution/three-phase-plan`
+- **Current unified-upgrade implementation branch:** `work/unified-final-upgrade-2027-01`
+- **Current source review:** Draft PR #29 targets `execution/three-phase-plan`
+- **Unified upgrade implementation status:** `docs/UNIFIED_UPGRADE_IMPLEMENTATION_STATUS_BN.md`
+- **Previous consolidated integration branch:** `integration/phase-1-3-unified`
 - **Canonical integration target:** `execution/three-phase-plan`
 - **Three-phase plan:** `docs/THREE_PHASE_EXECUTION_PLAN_BN.md`
 - **Execution status:** `docs/THREE_PHASE_EXECUTION_STATUS.md`
