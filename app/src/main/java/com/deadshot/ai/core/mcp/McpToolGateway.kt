@@ -56,6 +56,7 @@ class McpToolGateway(
     private companion object {
         const val MAX_DISCOVERED_TOOLS = 128
         const val MAX_TOOL_DESCRIPTION_CHARS = 2_000
+        const val OWNER_APPROVAL_TTL_MS = 5L * 60L * 1000L
     }
 
     suspend fun connect(serverId: String): List<McpAvailableTool> {
@@ -317,7 +318,4 @@ class McpToolGateway(
     private fun payloadHash(serverId: String, toolName: String, arguments: JSONObject): String =
         McpActionPayloadHasher.sha256(serverId, toolName, arguments)
 
-    private companion object {
-        const val OWNER_APPROVAL_TTL_MS = 5L * 60L * 1000L
-    }
 }
