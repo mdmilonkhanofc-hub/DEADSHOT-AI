@@ -299,8 +299,10 @@ class PluginMarketplaceRegistry(
             updatedAtEpochMillis = now,
             stateMessage = "Installed. Runtime access remains disabled until the owner enables it."
         )
-        records[manifest.id] = record
-        persistLocked()
+        val candidate = LinkedHashMap(records).apply { put(manifest.id, record) }
+        persistence.save(candidate.values.toList())
+        records.clear()
+        records.putAll(candidate)
         return record
     }
 
@@ -317,16 +319,22 @@ class PluginMarketplaceRegistry(
                 "An enabled plugin must have explicit approval for every required permission."
             }
         }
-        records[record.manifest.id] = record.copy(updatedAtEpochMillis = System.currentTimeMillis())
-        persistLocked()
-        return records.getValue(record.manifest.id)
+        val updated = record.copy(updatedAtEpochMillis = System.currentTimeMillis())
+        val candidate = LinkedHashMap(records).apply { put(record.manifest.id, updated) }
+        persistence.save(candidate.values.toList())
+        records.clear()
+        records.putAll(candidate)
+        return updated
     }
 
     @Synchronized
     fun remove(pluginId: String): Boolean {
         ensureAvailable()
-        if (records.remove(pluginId) == null) return false
-        persistLocked()
+        if (pluginId !in records) return false
+        val candidate = LinkedHashMap(records).apply { remove(pluginId) }
+        persistence.save(candidate.values.toList())
+        records.clear()
+        records.putAll(candidate)
         return true
     }
 
