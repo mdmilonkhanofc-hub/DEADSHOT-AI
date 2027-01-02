@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
@@ -241,72 +242,6 @@ class McpStreamableHttpClient(
         sessionId = null
         negotiatedVersion = null
         serverIdentity = null
-    }
-
-    private suspend fun postRpc(
-        method: String,
-        params: JSONObject,
-        notification: Boolean,
-        allowBeforeInitialize: Boolean = false
-    ): JSONObject {
-        require(configuration.enabled)
-        if (!allowBeforeInitialize && method != "notifications/initialized") requireReady()
-        val token = secretProvider.bearerToken(configuration.serverId)
-        val rpcId = if (notification) null else requestIds.incrementAndGet()
-        val payload = JSONObject().put("jsonrpc", "2.0").put("method", method).put("params", params)
-        if (rpcId != null) payload.put("id", rpcId)
-
-        return withContext(Dispatchers.IO) {
-            runInterruptible {
-                val connection = connection(token)
-                try {
-                    connection.requestMethod = "POST"
-                    connection.doOutput = true
-                    connection.setRequestProperty("Content-Type", "application/json")
-                    connection.setRequestProperty("Accept", "application/json, text/event-stream")
-                    negotiatedVersion?.let { connection.setRequestProperty("MCP-Protocol-Version", it) }
-                    sessionId?.let { connection.setRequestProperty("MCP-Session-Id", it) }
-                    connection.outputStream.use {
-                        it.write(payload.toString().toByteArray(StandardCharsets.UTF_8))
-                        it.flush()
-                    }
-                    val code = connection.responseCode
-                    val newSession = connection.getHeaderField("MCP-Session-Id")
-                    if (!newSession.isNullOrBlank()) sessionId = newSession
-                    val returnedVersion = connection.getHeaderField("MCP-Protocol-Version")
-                    if (!returnedVersion.isNullOrBlank() && returnedVersion !in protocolVersions) {
-                        error("MCP server returned an unsupported protocol version.")
-                    }
-                    if (notification && (code == 202 || code == 204)) {
-                        JSONObject()
-                    } else {
-                        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                        val body = stream?.bufferedReader(StandardCharsets.UTF_8)
-                            ?.use { it.readBounded(McpRuntimeMemoryBudget.maximumBufferedCharacters()) }.orEmpty()
-                        require(code in 200..299) {
-                            "MCP HTTP request failed with status $code: " + body.take(300)
-                        }
-                        val response = parseJsonOrSse(body)
-                        if (rpcId != null) {
-                            require(response.optString("jsonrpc") == "2.0" &&
-                                response.optLong("id", -1L) == rpcId) {
-                                "MCP JSON-RPC response id or version did not match the request."
-                            }
-                            if (response.has("error")) {
-                                val error = response.getJSONObject("error")
-                                throw IllegalStateException(
-                                    "MCP server error " + error.optInt("code") + ": " +
-                                        error.optString("message").take(300)
-                                )
-                            }
-                        }
-                        response
-                    }
-                } finally {
-                    connection.disconnect()
-                }
-            }
-        }
     }
 
     private fun actionPayloadHash(name: String, arguments: JSONObject): String {
