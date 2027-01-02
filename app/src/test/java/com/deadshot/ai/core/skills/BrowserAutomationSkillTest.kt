@@ -13,10 +13,11 @@ class BrowserAutomationSkillTest {
     private class FakeBrowserSession : BrowserSessionReader {
         val openedUrls = mutableListOf<String>()
         var pageContent = "Example page content"
+        var responseFor: (String) -> String = { pageContent }
 
         override suspend fun openAndInspect(rawAddress: String): String {
             openedUrls += rawAddress
-            return pageContent
+            return responseFor(rawAddress)
         }
 
         override suspend fun inspectCurrentPage(): String = pageContent
@@ -75,6 +76,43 @@ class BrowserAutomationSkillTest {
             browser.openedUrls
         )
         assertTrue(result.getOrThrow().contains("UNTRUSTED DATA"))
+    }
+
+    @Test fun searchInspectsDistinctPublisherPagesInsteadOfTrustingOnlySearchSnippets() = runBlocking {
+        val browser = FakeBrowserSession()
+        browser.responseFor = { url ->
+            if (url.startsWith("https://html.duckduckgo.com/")) {
+                """
+                    URL: $url
+                    SOURCE LINKS (unverified search/page links):
+                    - Publisher one — https://publisher-one.example.org/report
+                    - Publisher two — https://publisher-two.example.net/advisory
+                    - Duplicate host page — https://publisher-one.example.org/follow-up
+                """.trimIndent()
+            } else {
+                "URL: $url\\nTITLE: inspected source\\nVISIBLE_TEXT: independent source content"
+            }
+        }
+
+        val result = skill(browser).execute(
+            task("BROWSER_ACTION: SEARCH_AND_INSPECT\\nBROWSER_QUERY: incident publication and event dates")
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(
+            listOf(
+                "https://html.duckduckgo.com/html/?q=incident+publication+and+event+dates",
+                "https://publisher-one.example.org/report",
+                "https://publisher-two.example.net/advisory"
+            ),
+            browser.openedUrls
+        )
+        val evidence = result.getOrThrow()
+        assertTrue(evidence.contains("independently inspected: 2"))
+        assertTrue(evidence.contains("[SOURCE 1"))
+        assertTrue(evidence.contains("[SOURCE 2"))
+        assertTrue(evidence.contains("Compare the original publication/update date separately"))
+        assertTrue(evidence.contains("UNTRUSTED DATA"))
     }
 
     @Test fun validHttpsInspectionReturnsPageContentAsUntrustedData() = runBlocking {
