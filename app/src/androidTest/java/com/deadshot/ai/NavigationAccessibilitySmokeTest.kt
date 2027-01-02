@@ -4,6 +4,8 @@ import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
@@ -27,6 +29,49 @@ import org.junit.runner.RunWith
 class NavigationAccessibilitySmokeTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    private fun sendCharacterModeCommand(command: String) {
+        compose.onNodeWithTag("chat-composer").performTextInput(command)
+        compose.onNodeWithContentDescription("Send message").performClick()
+    }
+
+    private fun waitForMode(label: String) {
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithText(label, substring = false)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(label, substring = false).assertIsDisplayed()
+    }
+
+    private fun waitForConfirmation(text: String) {
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithText(text, substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun switchingConversationModesKeepsChatAndNavigationAlive() {
+        compose.onNodeWithText("DEADSHOT AI").assertIsDisplayed()
+
+        sendCharacterModeCommand("normal mode")
+        waitForConfirmation("Normal mode সক্রিয়")
+        waitForMode("NORMAL CHARACTER")
+
+        sendCharacterModeCommand("dark mode")
+        waitForConfirmation("Dark mode সক্রিয়")
+        waitForMode("DARK CHARACTER")
+
+        sendCharacterModeCommand("normal mode")
+        waitForConfirmation("Normal mode সক্রিয়")
+        waitForMode("NORMAL CHARACTER")
+
+        compose.onNodeWithContentDescription("Open navigation")
+            .assertHasClickAction()
+            .performClick()
+        compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
+        compose.onNodeWithText("AI model providers").assertIsDisplayed()
+    }
 
     @Test
     fun drawerNavigatesBetweenChatHistoryAndSettings() {
