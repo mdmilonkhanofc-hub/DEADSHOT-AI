@@ -12,6 +12,13 @@ class QwenModelDownloadPolicyTest {
             "cdn-lfs.huggingface.co",
             "cas-bridge.xethub.hf.co",
             "transfer.xethub.hf.co",
+            "cas-server.xethub.hf.co",
+            "cas-server.xethub-eu.hf.co",
+            "transfer.xethub-eu.hf.co",
+            "us.aws.cdn.hf.co",
+            "us.gcp.cdn.hf.co",
+            "cdn-lfs-us-1.hf.co",
+            "cdn-lfs-eu-1.hf.co",
             "hf.co"
         ).forEach { assertTrue(it, QwenModelDownloadPolicy.isTrustedHost(it)) }
     }
