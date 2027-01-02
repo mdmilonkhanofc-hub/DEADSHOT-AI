@@ -204,8 +204,7 @@ class EncryptedKnowledgeGraph(
                 if (frontier.isEmpty() || visitedEdges.size >= limit) return@repeat
                 val next = linkedSetOf<String>()
                 scopedEdges.forEach { edge ->
-                    val touches = edge.fromNodeId in frontier || (!edge.directed && edge.toNodeId in frontier) ||
-                        (edge.directed && edge.toNodeId in frontier)
+                    val touches = edge.fromNodeId in frontier || (!edge.directed && edge.toNodeId in frontier)
                     if (touches && visitedEdges.size < limit) {
                         visitedEdges.putIfAbsent(edge.id, edge)
                         val candidate = if (edge.fromNodeId in frontier) edge.toNodeId else edge.fromNodeId

@@ -197,7 +197,9 @@ class EncryptedRagDocumentIndex(
                     documents[existingIndex] = existing.copy(tags = mergedTags)
                     persist(documents)
                 }
-                documents[existingIndex].toSummary()
+                val existing = documents[existingIndex]
+                indexExplicitGraphFacts(existing)
+                existing.toSummary()
             } else {
                 require(documents.size < MAX_DOCUMENTS) {
                     "The local RAG index has reached its document limit. Delete old documents to continue."
