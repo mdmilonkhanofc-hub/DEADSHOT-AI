@@ -338,7 +338,7 @@ class MasterBrain(
         if (requestText.isBlank()) return MasterBrainResult(
             "আপনার অনুরোধটি ফাঁকা।", failureReason = "EMPTY_PROMPT"
         )
-                val state = connectivity()
+        val state = connectivity()
         val request = ModelRequest(
             prompt = SYSTEM_INSTRUCTION + "\n\nUSER REQUEST:\n" + requestText,
             sensitivity = sensitivity,
