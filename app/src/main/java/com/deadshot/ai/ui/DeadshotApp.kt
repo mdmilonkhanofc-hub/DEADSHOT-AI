@@ -4648,8 +4648,11 @@ private fun SettingsScreen(
     LaunchedEffect(youtubePublishCoordinator) {
         youtubePublishJob = youtubePublishCoordinator.listJobs().firstOrNull()
     }
-    LaunchedEffect(ownerTaskScheduler) {
-        runCatching { ownerTaskScheduler.list() }
+    LaunchedEffect(ownerTaskScheduler, network) {
+        runCatching {
+            ownerTaskScheduler.syncNetworkStatus(network != ConnectivityState.OFFLINE_LOCAL)
+            ownerTaskScheduler.list()
+        }
             .onSuccess { scheduledTasks = it }
             .onFailure { scheduleMessage = it.message ?: "Scheduled task list could not be loaded." }
     }
@@ -4921,7 +4924,23 @@ private fun SettingsScreen(
                                             Text(it.take(240), style = MaterialTheme.typography.labelSmall, maxLines = 3)
                                         }
                                     }
-                                    if (task.enabled) {
+                                    if (task.status == OwnerScheduleStatus.PAUSED_OFFLINE ||
+                                        task.status == OwnerScheduleStatus.NEEDS_OWNER_RESUME
+                                    ) {
+                                        TextButton(onClick = {
+                                            youtubeScope.launch {
+                                                runCatching { ownerTaskScheduler.resumePaused(task.id) }
+                                                    .onSuccess {
+                                                        scheduledTasks = ownerTaskScheduler.list()
+                                                        scheduleMessage = "Owner resumed the paused task. Android WorkManager has a new durable execution request."
+                                                    }
+                                                    .onFailure {
+                                                        scheduleMessage = it.message ?: "Could not resume the paused task."
+                                                        scheduledTasks = ownerTaskScheduler.list()
+                                                    }
+                                            }
+                                        }) { Text("Resume") }
+                                    } else if (task.enabled) {
                                         TextButton(onClick = {
                                             youtubeScope.launch {
                                                 runCatching { ownerTaskScheduler.cancel(task.id) }
