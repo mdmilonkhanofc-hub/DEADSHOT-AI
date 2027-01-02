@@ -34,6 +34,17 @@ object OwnerScheduleOutcomePolicy {
         }
     }
 
+    /**
+     * A RUNNING journal row is not evidence that a worker is still alive. During
+     * startup recovery we preserve only a WorkManager job that is actually RUNNING;
+     * ENQUEUED/FAILED/absent jobs may have lost an uncommitted external result.
+     */
+    fun shouldReconcileInterruptedRun(
+        status: OwnerScheduleStatus,
+        hasActiveWorkManagerWorker: Boolean
+    ): Boolean =
+        status == OwnerScheduleStatus.RUNNING && !hasActiveWorkManagerWorker
+
     fun shouldContinuePeriodic(
         task: OwnerScheduledTask,
         outcome: OwnerScheduleStatus
