@@ -215,7 +215,7 @@ class DeadshotAudioSessionFactory(
                 environmentProcessor = environment,
                 onWakeWord = {
                     AudioPipelineDiagnostics.report(
-                        AudioPipelineStage.WAKE_WORD_DETECTION,
+                        AudioPipelineStage.ASR_TRANSCRIPTION,
                         AudioPipelineStatus.RUNNING,
                         "Wake phrase accepted; waiting for the owner command."
                     )
