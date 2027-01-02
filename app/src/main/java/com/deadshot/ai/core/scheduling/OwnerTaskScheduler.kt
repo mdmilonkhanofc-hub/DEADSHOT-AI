@@ -410,7 +410,9 @@ class OwnerTaskScheduler(
             val existing = workManager
                 .getWorkInfosForUniqueWork(uniqueName(candidate.id))
                 .awaitCancellable()
-            if (existing.isNotEmpty()) return@forEach
+            if (OwnerScheduleWorkPolicy.hasActiveWork(existing.map { it.state })) {
+                return@forEach
+            }
 
             val current = store.find(candidate.id) ?: return@forEach
             if (!current.enabled || current.status !in setOf(
@@ -419,9 +421,10 @@ class OwnerTaskScheduler(
                 )
             ) return@forEach
 
-            // Unique work name and journal-state recheck prevent duplicate startup
-            // enqueues. No command is replayed when a WorkManager record exists.
-            enqueue(current)
+            // KEEP does not replace a concurrently enqueued or running worker.
+            // Completed historical WorkInfo rows do not block recovery of a still-
+            // pending journal record after a crash between journal commit and enqueue.
+            enqueue(current, keepExisting = true)
             restored += 1
         }
         return restored
@@ -451,7 +454,7 @@ class OwnerTaskScheduler(
         return current.enabled
     }
 
-    private suspend fun enqueue(task: OwnerScheduledTask) {
+    private suspend fun enqueue(task: OwnerScheduledTask, keepExisting: Boolean = false) {
         val delay = (task.runAtEpochMillis - System.currentTimeMillis()).coerceAtLeast(0L)
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(
@@ -467,7 +470,11 @@ class OwnerTaskScheduler(
                 .setConstraints(constraints)
                 .addTag(TAG_OWNER_SCHEDULE)
                 .build()
-            workManager.enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, request).await()
+            workManager.enqueueUniqueWork(
+                name,
+                if (keepExisting) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE,
+                request
+            ).await()
         } else {
             val request = PeriodicWorkRequestBuilder<OwnerScheduledTaskWorker>(
                 task.intervalMillis,
@@ -478,7 +485,11 @@ class OwnerTaskScheduler(
                 .setConstraints(constraints)
                 .addTag(TAG_OWNER_SCHEDULE)
                 .build()
-            workManager.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.REPLACE, request).await()
+            workManager.enqueueUniquePeriodicWork(
+                name,
+                if (keepExisting) ExistingPeriodicWorkPolicy.KEEP else ExistingPeriodicWorkPolicy.REPLACE,
+                request
+            ).await()
         }
     }
 
