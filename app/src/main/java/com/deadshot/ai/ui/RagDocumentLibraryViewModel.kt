@@ -62,7 +62,7 @@ class RagDocumentLibraryViewModel(
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busy = true, message = "Importing and indexing the selected document locally…")
             try {
-                val summary = importer.import(uri)
+                val summary = importer.importDocument(uri)
                 val documents = index.list()
                 mutableState.value = mutableState.value.copy(
                     documents = documents,
