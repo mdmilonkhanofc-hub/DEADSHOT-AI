@@ -1,5 +1,9 @@
 package com.deadshot.ai.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.deadshot.ai.core.plugins.InstalledPlugin
@@ -56,10 +61,23 @@ fun PluginMarketplaceCard(
     onUpdate: (String, Set<String>) -> Unit,
     onUninstall: (String) -> Unit,
     onConnectPublicListing: (PublicMcpServerListing, String, String, String, String, Boolean) -> Unit,
+    onImportOpenApi: (Uri, String, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var pendingAction by remember { mutableStateOf<PendingPluginAction?>(null) }
     var pendingPublicConnection by remember { mutableStateOf<PendingPublicMcpConnection?>(null) }
+    var selectedOpenApiUri by remember { mutableStateOf<Uri?>(null) }
+    var openApiKey by remember { mutableStateOf("") }
+    var allowOpenApiPersonalData by remember { mutableStateOf(false) }
+    var showOpenApiImport by remember { mutableStateOf(false) }
+    val openApiPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            selectedOpenApiUri = uri
+            showOpenApiImport = true
+        }
+    }
 
     Card(modifier.fillMaxWidth()) {
         Column(
@@ -84,6 +102,10 @@ fun PluginMarketplaceCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(onClick = onRefresh, enabled = !state.busy) { Text("Refresh catalog") }
+                OutlinedButton(
+                    onClick = { openApiPicker.launch(arrayOf("application/json", "application/vnd.oai.openapi+json")) },
+                    enabled = !state.busy
+                ) { Text("Import OpenAPI") }
                 if (state.busy) {
                     CircularProgressIndicator(
                         modifier = Modifier.padding(start = 4.dp).width(22.dp),
@@ -128,6 +150,75 @@ fun PluginMarketplaceCard(
                 }
             }
         }
+    }
+
+    if (showOpenApiImport) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!state.busy) {
+                    showOpenApiImport = false
+                    openApiKey = ""
+                    selectedOpenApiUri = null
+                }
+            },
+            title = { Text("Import native OpenAPI connector") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        selectedOpenApiUri?.lastPathSegment?.take(120) ?: "Selected JSON document",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Text(
+                        "The file is parsed locally. Only OpenAPI 3.0/3.1 JSON with one public HTTPS server and header API-key/Bearer authentication is accepted. Remote references and publisher code are never executed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = openApiKey,
+                        onValueChange = { openApiKey = it.take(8_192) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        label = { Text("API key / Bearer token") }
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Checkbox(
+                            checked = allowOpenApiPersonalData,
+                            onCheckedChange = { allowOpenApiPersonalData = it },
+                            enabled = !state.busy
+                        )
+                        Text("Allow explicitly approved personal-data transfer", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(
+                        "Confidential data is blocked. Non-read-only API operations always require per-call owner approval.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val uri = selectedOpenApiUri
+                        if (uri != null) onImportOpenApi(uri, openApiKey, allowOpenApiPersonalData)
+                        openApiKey = ""
+                        showOpenApiImport = false
+                        selectedOpenApiUri = null
+                    },
+                    enabled = !state.busy && selectedOpenApiUri != null && openApiKey.length >= 8
+                ) { Text("Validate & import") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showOpenApiImport = false
+                        openApiKey = ""
+                        selectedOpenApiUri = null
+                    },
+                    enabled = !state.busy
+                ) { Text("Cancel") }
+            }
+        )
     }
 
     val publicPending = pendingPublicConnection
