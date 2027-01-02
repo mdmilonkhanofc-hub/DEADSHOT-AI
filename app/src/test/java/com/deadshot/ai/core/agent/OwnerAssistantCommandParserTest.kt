@@ -94,6 +94,29 @@ class OwnerAssistantCommandParserTest {
     }
 
     @Test
+    fun routesEnglishSixAgentMissionCommands() {
+        val command = OwnerAssistantCommandParser.parse(
+            "delegate to all six agents: audit marketplace adapters and remaining source gaps",
+            profiles
+        ) as OwnerAssistantCommand.DelegateSixAgents
+        assertEquals("audit marketplace adapters and remaining source gaps", command.objective)
+    }
+
+    @Test
+    fun routesBengaliSixAgentMissionCommands() {
+        val command = OwnerAssistantCommandParser.parse(
+            "ছয়টি এজেন্ট দিয়ে: লোকাল ব্রেন ও অফলাইন ভয়েসের বাকি কাজগুলো অডিট করো",
+            profiles
+        ) as OwnerAssistantCommand.DelegateSixAgents
+        assertEquals("লোকাল ব্রেন ও অফলাইন ভয়েসের বাকি কাজগুলো অডিট করো", command.objective)
+    }
+
+    @Test
+    fun incompleteSixAgentMissionCommandDoesNotStartAnEmptyMission() {
+        assertNull(OwnerAssistantCommandParser.parse("delegate to all six agents", profiles))
+    }
+
+    @Test
     fun doesNotTreatAnAgentMentionInsideAnOrdinarySentenceAsACall() {
         assertNull(
             OwnerAssistantCommandParser.parse(
