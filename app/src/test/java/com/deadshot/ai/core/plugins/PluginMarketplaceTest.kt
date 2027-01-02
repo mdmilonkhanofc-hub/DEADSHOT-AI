@@ -55,6 +55,33 @@ class PluginMarketplaceTest {
     }
 
     @Test
+    fun installedPluginToolLookupAndApprovalGateRespectLifecycleState() = runBlocking {
+        val manifest = manifest()
+        val registry = PluginMarketplaceRegistry(MemoryPersistence())
+        val runtime = FakeRuntime()
+        val manager = PluginMarketplaceManager(
+            registry,
+            MutableCatalog(listOf(manifest)),
+            runtime
+        )
+        manager.refreshCatalog()
+        manager.install(manifest.id, setOf("mcp.execute"))
+
+        val installed = manager.installedPluginForTool(manifest.serverId, "calendar.read")
+        assertNotNull(installed)
+        assertEquals(manifest.id, installed?.manifest?.id)
+        assertNull(manager.installedPluginForTool("another-server", "calendar.read"))
+        assertTrue(manager.requiresOwnerApproval(manifest.id, "calendar.read"))
+
+        manager.enable(manifest.id)
+        assertFalse(manager.requiresOwnerApproval(manifest.id, "calendar.read"))
+        assertTrue(manager.requiresOwnerApproval(manifest.id, "calendar.delete"))
+
+        manager.disable(manifest.id)
+        assertTrue(manager.requiresOwnerApproval(manifest.id, "calendar.read"))
+    }
+
+    @Test
     fun toolInvocationRequiresEnabledPluginDeclaredToolAndApprovedDataScope() = runBlocking {
         val registry = PluginMarketplaceRegistry(MemoryPersistence())
         val manifest = manifest()
@@ -279,6 +306,9 @@ class PluginMarketplaceTest {
     private class FakeRuntime : PluginRuntimeAdapter {
         val events = mutableListOf<String>()
         var lastOwnerApproved: Boolean? = null
+
+        override fun requiresOwnerApproval(manifest: PluginManifest, toolId: String): Boolean =
+            toolId !in manifest.toolIds
 
         override suspend fun enable(manifest: PluginManifest, approvedPermissionIds: Set<String>) {
             events += "enable"
