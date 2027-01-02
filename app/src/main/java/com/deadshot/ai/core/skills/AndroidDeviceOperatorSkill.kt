@@ -2,8 +2,7 @@ package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.device.DeviceOwnerCommandExecutor
-import com.deadshot.ai.core.device.DeviceUiCommandParser
-import com.deadshot.ai.core.device.DeviceUiActionType
+import com.deadshot.ai.core.device.DeviceUiActionRiskPolicy
 import kotlinx.coroutines.CancellationException
 
 /**
