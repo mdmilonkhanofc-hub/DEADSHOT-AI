@@ -376,6 +376,7 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn('PluginTransport.REMOTE_MCP -> "mcp.personal_data"', self.plugin_marketplace_source)
         self.assertIn('PluginTransport.NATIVE_GITHUB -> "github.private_repositories"', self.plugin_marketplace_source)
         self.assertIn('PluginTransport.NATIVE_YOUTUBE -> "youtube.account.read"', self.plugin_marketplace_source)
+        self.assertIn('PluginTransport.NATIVE_GOOGLE_DRIVE -> "google.drive.read"', self.plugin_marketplace_source)
         self.assertIn("DataSensitivity.CONFIDENTIAL", self.plugin_marketplace_source)
         self.assertIn("manager.callTool(", self.plugin_marketplace_source)
         self.assertIn("McpRuntimeMemoryBudget.requireCharacters", self.plugin_marketplace_source)
