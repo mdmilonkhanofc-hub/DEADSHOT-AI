@@ -2373,7 +2373,6 @@ private fun SystemDashboardScreen(
     providerVm: ProviderSettingsViewModel,
     audioVm: AudioRuntimeViewModel,
     memoryVm: MemoryRuntimeViewModel,
-    ragVm: RagDocumentLibraryViewModel,
     mcpVm: McpServerSettingsViewModel,
     readiness: DashboardReadiness,
     modifier: Modifier = Modifier,
@@ -2543,11 +2542,6 @@ private fun DeviceDiagnosticRow(label: String, value: String) {
 @Composable
 private fun StudioScreen(modifier: Modifier) {
     val context = LocalContext.current
-    val ragDocumentPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) ragVm.importDocument(uri)
-    }
     val scope = rememberCoroutineScope()
     var format by remember { mutableStateOf(OfficeArtifactFormat.PDF) }
     var title by remember { mutableStateOf("DEADSHOT Document") }
@@ -4542,6 +4536,7 @@ private fun SettingsScreen(
     vm: ProviderSettingsViewModel,
     audioVm: AudioRuntimeViewModel,
     memoryVm: MemoryRuntimeViewModel,
+    ragVm: RagDocumentLibraryViewModel,
     mcpVm: McpServerSettingsViewModel,
     pluginVm: PluginMarketplaceViewModel,
     ownerAutonomyVm: OwnerAutonomyViewModel,
@@ -4554,6 +4549,11 @@ private fun SettingsScreen(
     modifier: Modifier
 ) {
     val context = LocalContext.current
+    val ragDocumentPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) ragVm.importDocument(uri)
+    }
     var settingsQuery by rememberSaveable { mutableStateOf("") }
     var settingsCategoryName by rememberSaveable { mutableStateOf(SettingsHubCategory.ALL.name) }
     val selectedSettingsCategory = SettingsHubCategory.entries.firstOrNull {
