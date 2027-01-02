@@ -79,6 +79,49 @@ class McpServerManager(
 
     fun configurations(): List<McpServerConfiguration> = registry.all()
 
+    /**
+     * Re-enables an existing owner-approved connector without changing its endpoint,
+     * credential, tool allowlist or risk classifications. Failed handshakes roll back
+     * the enabled bit so a broken connection cannot remain silently executable.
+     */
+    suspend fun enable(serverId: String): List<McpAvailableTool> {
+        val existing = requireNotNull(registry.get(serverId)) {
+            "MCP server is not configured in the owner's registry."
+        }
+        val changedState = !existing.enabled
+        if (changedState) {
+            registry.approve(
+                existing.copy(
+                    enabled = true,
+                    ownerApprovedAtEpochMs = System.currentTimeMillis()
+                )
+            )
+        }
+        return try {
+            gateway.connect(serverId)
+        } catch (cancelled: CancellationException) {
+            if (changedState) {
+                withContext(NonCancellable) {
+                    runCatching { gateway.disconnect(serverId) }
+                        .onFailure(cancelled::addSuppressed)
+                    runCatching { registry.disable(serverId) }
+                        .onFailure(cancelled::addSuppressed)
+                }
+            }
+            throw cancelled
+        } catch (failure: Exception) {
+            if (changedState) {
+                withContext(NonCancellable) {
+                    runCatching { gateway.disconnect(serverId) }
+                        .onFailure(failure::addSuppressed)
+                    runCatching { registry.disable(serverId) }
+                        .onFailure(failure::addSuppressed)
+                }
+            }
+            throw failure
+        }
+    }
+
     suspend fun disable(serverId: String) {
         gateway.disconnect(serverId)
         registry.disable(serverId)
