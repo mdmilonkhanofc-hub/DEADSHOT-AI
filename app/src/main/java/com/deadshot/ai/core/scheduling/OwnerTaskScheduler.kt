@@ -155,7 +155,7 @@ class OwnerTaskScheduler(
      * is re-enqueued only after the owner taps Resume and runtime prerequisites exist.
      */
     suspend fun resumePaused(id: String): OwnerScheduledTask {
-        val current = store.find(id) ?: error("Scheduled task was not found.")
+        val current = store.list().firstOrNull { it.id == id } ?: error("Scheduled task was not found.")
         val networkAvailable = hasNetwork()
         val brainReady = localBrainReady()
         require(OwnerScheduleOutcomePolicy.canOwnerResume(
