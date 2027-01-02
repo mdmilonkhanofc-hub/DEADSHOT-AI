@@ -4935,7 +4935,9 @@ private fun SettingsScreen(
                     onEnable = pluginVm::enable,
                     onDisable = pluginVm::disable,
                     onUpdate = pluginVm::update,
-                    onUninstall = pluginVm::uninstall
+                    onUninstall = pluginVm::uninstall,
+                    onCheckPublicListingConnection = pluginVm::checkPublicListingConnection,
+                    onConnectPublicListing = pluginVm::connectPublicListing
                 )
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
