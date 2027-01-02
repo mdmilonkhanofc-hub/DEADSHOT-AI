@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -22,18 +23,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.deadshot.ai.core.plugins.InstalledPlugin
 import com.deadshot.ai.core.plugins.PluginLifecycleState
 import com.deadshot.ai.core.plugins.PluginMarketplaceItem
 import com.deadshot.ai.core.plugins.PluginTransport
+import com.deadshot.ai.core.plugins.PublicMcpServerListing
 
 private enum class PluginAction { INSTALL, UPDATE, UNINSTALL }
 private data class PendingPluginAction(
     val pluginId: String,
     val action: PluginAction,
-    val permissions: Set<String> = emptySet()
+    val permissions: Set<String> = emptySet(),
+    val selectedPermissions: Set<String> = emptySet()
 )
 
 /**
@@ -45,10 +50,10 @@ fun PluginMarketplaceCard(
     state: PluginMarketplaceUiState,
     onQuery: (String) -> Unit,
     onRefresh: () -> Unit,
-    onInstall: (String) -> Unit,
+    onInstall: (String, Set<String>) -> Unit,
     onEnable: (String) -> Unit,
     onDisable: (String) -> Unit,
-    onUpdate: (String) -> Unit,
+    onUpdate: (String, Set<String>) -> Unit,
     onUninstall: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -61,7 +66,7 @@ fun PluginMarketplaceCard(
         ) {
             Text("PLUGIN MARKETPLACE", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "Live catalog: MCP connectors already configured and approved by the owner. Add a remote connector in MCP Settings first. Public third-party listings are not enabled in this build.",
+                "Configured connectors and public MCP Registry listings are separate. Public metadata is untrusted; no listing is installed, downloaded, executed or connected automatically.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -87,11 +92,9 @@ fun PluginMarketplaceCard(
             state.message?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            Text("CONFIGURED / BUILT-IN PROVIDERS", style = MaterialTheme.typography.labelLarge)
             if (state.items.isEmpty()) {
-                Text(
-                    "No matching configured connectors. Connect an MCP server and approve its tool allowlist in Settings.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                Text("No matching configured connectors or built-in providers.", style = MaterialTheme.typography.bodyMedium)
             } else {
                 state.items.take(30).forEach { item ->
                     PluginMarketplaceItemCard(
@@ -104,12 +107,15 @@ fun PluginMarketplaceCard(
                         onUninstall = { pendingAction = PendingPluginAction(item.manifest.id, PluginAction.UNINSTALL) }
                     )
                 }
-                if (state.items.size > 30) {
-                    Text(
-                        "Showing 30 of ${state.items.size} matching entries. Refine the search to narrow the list.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            }
+            Text("PUBLIC MCP REGISTRY", style = MaterialTheme.typography.labelLarge)
+            Text(state.publicRegistryMessage ?: "Read-only search of active latest public MCP listings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.publicListings.isEmpty()) {
+                Text("No public listings match this search.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                state.publicListings.take(30).forEach { PublicMcpServerListingCard(it) }
+                if (state.publicListings.size > 30) {
+                    Text("Showing 30 of ${state.publicListings.size} public listings. Refine the search to narrow the list.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -125,11 +131,11 @@ fun PluginMarketplaceCard(
         }
         val details = when (pending.action) {
             PluginAction.INSTALL -> buildString {
-                append("Installing this entry records the manifest only. It will remain disabled until you explicitly enable it. The following permission scopes will be approved:")
+                append("Select every required permission below. Installation records the manifest only and leaves the plugin disabled until you enable it.")
                 pending.permissions.sorted().forEach { append("\n• ").append(permissionLabel(it)) }
             }
             PluginAction.UPDATE -> buildString {
-                append("This update can change tools or permissions. Review and approve the complete new scope. The runtime will be disabled after the update and must be enabled again:")
+                append("Select the complete required permission set again. The runtime will be disabled after this update and must be enabled again.")
                 pending.permissions.sorted().forEach { append("\n• ").append(permissionLabel(it)) }
             }
             PluginAction.UNINSTALL -> "This removes the installed connector entry, disconnects it, removes its stored connector credential and attempts remote token revocation where supported. This does not delete files at the provider."
@@ -141,19 +147,39 @@ fun PluginMarketplaceCard(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(item?.manifest?.displayName ?: pending.pluginId, fontWeight = FontWeight.SemiBold)
                     Text(details, style = MaterialTheme.typography.bodySmall)
+                    if (pending.action != PluginAction.UNINSTALL) {
+                        pending.permissions.sorted().forEach { permission ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Checkbox(
+                                    checked = permission in pending.selectedPermissions,
+                                    onCheckedChange = { checked ->
+                                        val selected = if (checked) pending.selectedPermissions + permission
+                                            else pending.selectedPermissions - permission
+                                        pendingAction = pending.copy(selectedPermissions = selected)
+                                    },
+                                    enabled = !state.busy
+                                )
+                                Text(permissionLabel(permission), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        Text("Every manifest-required permission must be checked. Otherwise the action is blocked.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         when (pending.action) {
-                            PluginAction.INSTALL -> onInstall(pending.pluginId)
-                            PluginAction.UPDATE -> onUpdate(pending.pluginId)
+                            PluginAction.INSTALL -> onInstall(pending.pluginId, pending.selectedPermissions)
+                            PluginAction.UPDATE -> onUpdate(pending.pluginId, pending.selectedPermissions)
                             PluginAction.UNINSTALL -> onUninstall(pending.pluginId)
                         }
                         pendingAction = null
                     },
-                    enabled = !state.busy
+                    enabled = !state.busy && (
+                        pending.action == PluginAction.UNINSTALL ||
+                            pending.selectedPermissions == pending.permissions
+                    )
                 ) {
                     Text(
                         when (pending.action) {
@@ -168,6 +194,27 @@ fun PluginMarketplaceCard(
                 TextButton(onClick = { pendingAction = null }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun PublicMcpServerListingCard(listing: PublicMcpServerListing) {
+    val clipboard = LocalClipboardManager.current
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(listing.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(listing.name + " · " + listing.version + " · " + listing.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(listing.description, style = MaterialTheme.typography.bodySmall)
+            Text("Publisher namespace: " + listing.publisherNamespace, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            listing.remoteEndpoints.forEach { endpoint ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(endpoint, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(endpoint)) }) { Text("Copy") }
+                }
+            }
+            Text("Untrusted public metadata. The publisher, tool schema, package hash and OAuth identity are not verified by this listing.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            Text("To connect, verify the publisher and endpoint, then add it in Settings → Integrations → Connectors. Inspect live tools, create an allowlist and complete OAuth/account consent before installation.", style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
