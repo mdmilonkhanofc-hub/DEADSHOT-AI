@@ -453,6 +453,11 @@ object KnowledgeGraphFactExtractor {
         "^(.{2,120}?)\\s+(হলো|হয়|ব্যবহার করে|নির্ভর করে|অন্তর্ভুক্ত করে|অবস্থিত|পরিচালনা করে|অংশ)\\s+(.{2,120})$"
     )
     private val excludedSubjects = setOf("i", "we", "you", "they", "he", "she", "it", "this", "that", "there")
+    // This extractor only stores positive triples. Until graph edges model polarity explicitly,
+    // negative claims must be dropped rather than represented as affirmative relationships.
+    private val negatedAssertion = Regex(
+        """(?iu)\\b(?:not|never|no longer|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|cannot|can't|won't|without)\\b|(?:নয়|নই|নেই|না|হয়নি|করেনি)"""
+    )
 
     fun extract(text: String, limit: Int = 100): List<Fact> {
         require(limit in 1..500)
@@ -461,7 +466,7 @@ object KnowledgeGraphFactExtractor {
             if (result.size >= limit) return@forEach
             val sentence = raw.trim().trimStart('-', '*', '•', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', ')')
                 .trim().trimEnd('.', '!', '?', '।', ' ')
-            if (sentence.length !in 5..260) return@forEach
+            if (sentence.length !in 5..260 || negatedAssertion.containsMatchIn(sentence)) return@forEach
             val match = english.matchEntire(sentence) ?: bengali.matchEntire(sentence) ?: return@forEach
             val subject = match.groupValues[1].trim().trim('"', '\'', '“', '”')
             val relation = match.groupValues[2].trim()
