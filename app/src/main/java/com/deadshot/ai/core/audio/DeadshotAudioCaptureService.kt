@@ -61,6 +61,8 @@ class DeadshotAudioCaptureService : Service() {
             if (running.get()) attachIntelligenceSession()
         } catch (error: Exception) {
             failService("Android could not start the microphone foreground service: ${error.message ?: error.javaClass.simpleName}")
+        } catch (error: LinkageError) {
+            failService("The native audio runtime could not be loaded: ${error.message ?: error.javaClass.simpleName}")
         }
         return START_NOT_STICKY
     }
@@ -68,6 +70,10 @@ class DeadshotAudioCaptureService : Service() {
     private fun failService(message: String) {
         running.set(false)
         AudioCaptureController.markActive(false)
+        runCatching { stopCapture() }
+        intelligenceSession?.close()
+        intelligenceSession = null
+        sessionAttachStarted.set(false)
         releaseCpuWakeLock()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         AudioUiStateStore.error(message)
@@ -163,6 +169,9 @@ class DeadshotAudioCaptureService : Service() {
         } catch (error: Exception) {
             failService("Could not initialize Android AudioRecord: ${error.message ?: error.javaClass.simpleName}")
             return
+        } catch (error: LinkageError) {
+            failService("The Android audio runtime is unavailable: ${error.message ?: error.javaClass.simpleName}")
+            return
         }
         if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
             audioRecord.release()
@@ -195,6 +204,13 @@ class DeadshotAudioCaptureService : Service() {
                     captureErrorReported = true
                     AudioUiStateStore.error(
                         "Microphone capture stopped: ${error.message ?: error.javaClass.simpleName}"
+                    )
+                }
+            } catch (error: LinkageError) {
+                if (running.get()) {
+                    captureErrorReported = true
+                    AudioUiStateStore.error(
+                        "Native audio processing stopped safely: ${error.message ?: error.javaClass.simpleName}"
                     )
                 }
             } finally {
