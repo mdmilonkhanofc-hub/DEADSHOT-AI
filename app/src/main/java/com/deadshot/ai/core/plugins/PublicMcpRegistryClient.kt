@@ -31,7 +31,10 @@ data class PublicMcpServerListing(
     val remoteEndpoints: List<String>,
     val repositoryUrl: String?,
     val websiteUrl: String?,
-    val isUntrusted: Boolean = true
+    val isUntrusted: Boolean = true,
+    val authorizationChecked: Boolean = false,
+    val supportsManagedAuthorization: Boolean = false,
+    val authorizationCheckMessage: String? = null
 )
 
 fun interface PublicMcpRegistryPageSource {
