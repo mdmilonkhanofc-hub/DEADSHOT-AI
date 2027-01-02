@@ -137,6 +137,76 @@ class NativeOpenApiSpecParserTest {
         assertTrue("api.write" in definition.manifest.requiredPermissionIds)
     }
 
+    @Test
+    fun rejectsAnonymousOrAlternativePerOperationSecurityOverrides() {
+        val anonymous = JSONObject(spec()).apply {
+            getJSONObject("paths")
+                .getJSONObject("/files/{fileId}")
+                .getJSONObject("get")
+                .put("security", JSONArray())
+        }
+        val alternativeScheme = JSONObject(spec()).apply {
+            getJSONObject("components").getJSONObject("securitySchemes")
+                .put("Alternate", JSONObject().put("type", "http").put("scheme", "bearer"))
+            getJSONObject("paths")
+                .getJSONObject("/files/{fileId}")
+                .getJSONObject("get")
+                .put("security", JSONArray().put(JSONObject().put("Alternate", JSONArray())))
+        }
+        assertRejected(anonymous.toString())
+        assertRejected(alternativeScheme.toString())
+    }
+
+    @Test
+    fun rejectsOAuthScopeRequirementsForHeaderCredentialOnlyAdapter() {
+        val scoped = JSONObject(spec()).apply {
+            getJSONArray("security").getJSONObject(0)
+                .put("ApiKeyAuth", JSONArray().put("files.read"))
+        }
+        assertRejected(scoped.toString())
+    }
+
+    @Test
+    fun exposesOnlyInlineBodyPropertiesAndRejectsAdditionalProperties() {
+        val definition = NativeOpenApiSpecParser.parse(spec(includeWrite = true))
+        val body = definition.operations.single { it.method == "POST" }
+        assertEquals(setOf("name"), body.bodyProperties.keys)
+        assertTrue(body.bodyRequiredProperties.isEmpty())
+
+        val unsafe = JSONObject(spec(includeWrite = true)).apply {
+            getJSONObject("paths").getJSONObject("/files").getJSONObject("post")
+                .getJSONObject("requestBody").getJSONObject("content")
+                .getJSONObject("application/json").getJSONObject("schema")
+                .put("additionalProperties", true)
+        }
+        assertRejected(unsafe.toString())
+    }
+
+    @Test
+    fun operationPermissionsAreDerivedFromMethodAndDataSensitivity() {
+        val definition = NativeOpenApiSpecParser.parse(spec(includeWrite = true, allowPersonalData = true))
+        val read = definition.operations.single { it.method == "GET" }
+        val write = definition.operations.single { it.method == "POST" }
+        assertEquals(
+            setOf("api.read"),
+            NativeOpenApiPermissionPolicy.requiredForOperation(
+                read, definition.manifest.requiredPermissionIds, com.deadshot.ai.core.brain.DataSensitivity.PUBLIC
+            )
+        )
+        assertEquals(
+            setOf("api.read", "api.personal_data"),
+            NativeOpenApiPermissionPolicy.requiredForOperation(
+                read, definition.manifest.requiredPermissionIds, com.deadshot.ai.core.brain.DataSensitivity.PERSONAL
+            )
+        )
+        assertEquals(
+            setOf("api.read", "api.write"),
+            NativeOpenApiPermissionPolicy.requiredForOperation(
+                write, definition.manifest.requiredPermissionIds, com.deadshot.ai.core.brain.DataSensitivity.PUBLIC
+            )
+        )
+    }
+
     private fun assertRejected(raw: String) {
         val result = runCatching { NativeOpenApiSpecParser.parse(raw) }
         assertFalse("Unsafe OpenAPI definition was unexpectedly accepted.", result.isSuccess)
