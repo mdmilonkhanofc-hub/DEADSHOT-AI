@@ -2183,6 +2183,7 @@ fun DeadshotApp(container: AppContainer) {
     val settings: ProviderSettingsViewModel = viewModel(factory = container.settingsFactory)
     val audioSettings: AudioRuntimeViewModel = viewModel(factory = container.audioSettingsFactory)
     val memorySettings: MemoryRuntimeViewModel = viewModel(factory = container.memoryFactory)
+    val ragDocuments: RagDocumentLibraryViewModel = viewModel(factory = container.ragDocumentLibraryFactory)
     val mcpSettings: McpServerSettingsViewModel = viewModel(factory = container.mcpSettingsFactory)
     val pluginMarketplace: PluginMarketplaceViewModel = viewModel(factory = container.pluginMarketplaceFactory)
     val ownerAutonomy: OwnerAutonomyViewModel = viewModel(factory = container.ownerAutonomyFactory)
@@ -2353,7 +2354,7 @@ fun DeadshotApp(container: AppContainer) {
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
-                        settings, audioSettings, memorySettings, mcpSettings, pluginMarketplace, ownerAutonomy,
+                        settings, audioSettings, memorySettings, ragDocuments, mcpSettings, pluginMarketplace, ownerAutonomy,
                         container.githubConnectorFactory, container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
                         container.youtubePublishCoordinator, container.ownerTaskScheduler,
                         Modifier.padding(padding)
@@ -2372,6 +2373,7 @@ private fun SystemDashboardScreen(
     providerVm: ProviderSettingsViewModel,
     audioVm: AudioRuntimeViewModel,
     memoryVm: MemoryRuntimeViewModel,
+    ragVm: RagDocumentLibraryViewModel,
     mcpVm: McpServerSettingsViewModel,
     readiness: DashboardReadiness,
     modifier: Modifier = Modifier,
@@ -2541,6 +2543,11 @@ private fun DeviceDiagnosticRow(label: String, value: String) {
 @Composable
 private fun StudioScreen(modifier: Modifier) {
     val context = LocalContext.current
+    val ragDocumentPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) ragVm.importDocument(uri)
+    }
     val scope = rememberCoroutineScope()
     var format by remember { mutableStateOf(OfficeArtifactFormat.PDF) }
     var title by remember { mutableStateOf("DEADSHOT Document") }
@@ -4565,6 +4572,7 @@ private fun SettingsScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
+    val ragDocumentState by ragVm.state.collectAsStateWithLifecycle()
     val mcpState by mcpVm.state.collectAsStateWithLifecycle()
     val pluginState by pluginVm.state.collectAsStateWithLifecycle()
     val ownerAutonomyState by ownerAutonomyVm.state.collectAsStateWithLifecycle()
@@ -5434,6 +5442,30 @@ private fun SettingsScreen(
                     }
                 }
             }
+            }
+        }
+        item {
+            MotionEntrance(key = "settings-rag-document-library", durationMillis = 460L) {
+                RagDocumentLibraryCard(
+                    state = ragDocumentState,
+                    onImport = {
+                        ragDocumentPicker.launch(
+                            arrayOf(
+                                "application/pdf",
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                                "text/csv",
+                                "text/plain",
+                                "text/markdown",
+                                "text/x-markdown"
+                            )
+                        )
+                    },
+                    onRefresh = ragVm::refresh,
+                    onDelete = ragVm::delete,
+                    onDeleteAll = ragVm::deleteAll
+                )
             }
         }
         }
