@@ -4605,6 +4605,10 @@ private fun SettingsScreen(
         SettingsSectionEntry(SettingsHubCategory.SECURITY, "Privacy and security", "secrets permissions audit encryption", "Credential protection, access control and security diagnostics.")
     )
     val showSettingsMenu = settingsQuery.isBlank() && selectedSettingsSectionKey.isNullOrBlank()
+    val settingsDetailOpen = settingsQuery.isBlank() && !selectedSettingsSectionKey.isNullOrBlank()
+    BackHandler(enabled = settingsDetailOpen) {
+        selectedSettingsSectionKey = null
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
@@ -4752,22 +4756,24 @@ private fun SettingsScreen(
                     singleLine = true,
                     label = { Text("Search settings") }
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .testTag("settings-category-filters"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SettingsHubCategory.entries.forEach { category ->
-                        FilterChip(
-                            selected = selectedSettingsCategory == category,
-                            onClick = {
-                                settingsCategoryName = category.name
-                                selectedSettingsSectionKey = null
-                            },
-                            label = { Text(category.label) }
-                        )
+                if (showSettingsMenu || settingsQuery.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("settings-category-filters"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SettingsHubCategory.entries.forEach { category ->
+                            FilterChip(
+                                selected = selectedSettingsCategory == category,
+                                onClick = {
+                                    settingsCategoryName = category.name
+                                    selectedSettingsSectionKey = null
+                                },
+                                label = { Text(category.label) }
+                            )
+                        }
                     }
                 }
             }
@@ -5055,26 +5061,53 @@ private fun SettingsScreen(
             }
         }
         }
-        if (showSettingsSection(SettingsHubCategory.DEVICE, "Screen permissions", "screen sharing permission privacy")) {
+        if (showSettingsSection(SettingsHubCategory.DEVICE, "Screen permissions", "screen sharing permission privacy microphone audio record notifications")) {
         item {
             MotionEntrance(key = "settings-panel-05", durationMillis = 460L) {
-            McpServerSettingsCard(
-                state = mcpState,
-                onServerId = mcpVm::setServerId,
-                onEndpoint = mcpVm::setEndpoint,
-                onToken = mcpVm::setBearerToken,
-                onOAuthClientId = mcpVm::setOAuthClientId,
-                onOAuthClientMetadataUrl = mcpVm::setOAuthClientMetadataUrl,
-                onAuthorizeOAuth = mcpVm::authorizeWithOAuth,
-                onApprovedTools = mcpVm::setApprovedToolIds,
-                onReadOnlyTools = mcpVm::setReadOnlyToolIds,
-                onLowRiskTools = mcpVm::setLowRiskToolIds,
-                onAllowPersonalData = mcpVm::setAllowPersonalData,
-                onSaveAndConnect = mcpVm::saveAndConnect,
-                onConnect = mcpVm::connect,
-                onDisable = mcpVm::disable,
-                onRemove = mcpVm::remove
-            )
+                val microphoneGranted =
+                    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text("Android permission status", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Microphone: " + if (microphoneGranted) "GRANTED" else "NOT GRANTED",
+                            color = if (microphoneGranted) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            "Notifications: " + if (notificationsGranted) "GRANTED" else "NOT GRANTED",
+                            color = if (notificationsGranted) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            "Screen capture: " + if (screenState.active) "ACTIVE — MediaProjection session running" else "INACTIVE",
+                            color = if (screenState.active) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            "Android owns microphone and MediaProjection consent. DEADSHOT cannot grant these permissions silently. Revoke microphone access in Android App permissions; stop an active screen session here or revoke its OS consent.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                }
+                                runCatching { context.startActivity(intent) }
+                            }) { Text("Open app permissions") }
+                            if (screenState.active) {
+                                OutlinedButton(onClick = {
+                                    context.startService(Intent(context, LiveScreenShareService::class.java).apply {
+                                        action = LiveScreenShareService.ACTION_STOP
+                                    })
+                                }) { Text("Stop screen session") }
+                            }
+                        }
+                    }
+                }
             }
         }
         }
@@ -5810,6 +5843,31 @@ private fun SettingsScreen(
                         "YouTube uses Google Identity OAuth scopes. MCP uses owner-approved Streamable HTTP servers with encrypted credentials and tool allowlists. AI-provider keys and connector credentials remain separate.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Card(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Text("MCP / OAuth connectors", style = MaterialTheme.typography.titleMedium)
+                    McpServerSettingsCard(
+                        state = mcpState,
+                        onServerId = mcpVm::setServerId,
+                        onEndpoint = mcpVm::setEndpoint,
+                        onToken = mcpVm::setBearerToken,
+                        onOAuthClientId = mcpVm::setOAuthClientId,
+                        onOAuthClientMetadataUrl = mcpVm::setOAuthClientMetadataUrl,
+                        onAuthorizeOAuth = mcpVm::authorizeWithOAuth,
+                        onApprovedTools = mcpVm::setApprovedToolIds,
+                        onReadOnlyTools = mcpVm::setReadOnlyToolIds,
+                        onLowRiskTools = mcpVm::setLowRiskToolIds,
+                        onAllowPersonalData = mcpVm::setAllowPersonalData,
+                        onSaveAndConnect = mcpVm::saveAndConnect,
+                        onConnect = mcpVm::connect,
+                        onDisable = mcpVm::disable,
+                        onRemove = mcpVm::remove
                     )
                 }
             }
