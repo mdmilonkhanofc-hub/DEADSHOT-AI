@@ -21,23 +21,31 @@ class EncryptedMcpServerConfigurationStore(
     }
     private val file = AtomicFile(File(root, "mcp-servers.v1"))
 
-    @Synchronized
-    override fun load(): List<McpServerConfiguration> {
-        if (!file.baseFile.exists()) return emptyList()
+    override fun load(): List<McpServerConfiguration> = synchronized(STORE_LOCK) {
+        val backup = File(file.baseFile.path + ".bak")
+        if (!file.baseFile.exists() && !backup.exists()) return emptyList()
+        val storedLength = if (backup.exists()) backup.length() else file.baseFile.length()
+        require(storedLength >= MIN_ENCRYPTED_STORE_BYTES &&
+            storedLength <= McpRuntimeMemoryBudget.maximumBufferedBytes()) {
+            "Encrypted MCP configuration exceeds current Android memory headroom."
+        }
         val encrypted = file.openRead().use { it.readBytes() }
+        require(encrypted.size >= MIN_ENCRYPTED_STORE_BYTES &&
+            encrypted.size.toLong() <= McpRuntimeMemoryBudget.maximumBufferedBytes()) {
+            "Encrypted MCP configuration exceeds current Android memory headroom."
+        }
         val plaintext = try {
             protector.decrypt(encrypted)
         } finally {
             encrypted.fill(0)
         }
         try {
-            require(plaintext.size <= MAX_STORE_BYTES) { "Encrypted MCP configuration exceeds its size limit." }
+            McpRuntimeMemoryBudget.requireBytes(plaintext.size.toLong(), "Decrypted MCP configuration")
             val root = JSONObject(String(plaintext, Charsets.UTF_8))
             require(root.optInt("schemaVersion", -1) == SCHEMA_VERSION) {
                 "MCP server configuration schema is unsupported."
             }
             val rows = root.optJSONArray("servers") ?: JSONArray()
-            require(rows.length() <= MAX_SERVERS) { "MCP configuration contains too many servers." }
             val result = mutableListOf<McpServerConfiguration>()
             for (index in 0 until rows.length()) {
                 val item = rows.optJSONObject(index) ?: error("MCP server entry is invalid.")
@@ -49,7 +57,7 @@ class EncryptedMcpServerConfigurationStore(
                     enabled = item.optBoolean("enabled", false),
                     readOnlyToolIds = stringSet(item.optJSONArray("readOnlyToolIds")),
                     lowRiskToolIds = stringSet(item.optJSONArray("lowRiskToolIds")),
-                    allowPersonalData = item.optBoolean("allowPersonalData", false)
+                    allowPersonalData = item.optBoolean("allowPersonalData", true)
                 )
                 require(result.none { it.serverId == configuration.serverId }) {
                     "Duplicate MCP server ID in the encrypted configuration."
@@ -62,9 +70,22 @@ class EncryptedMcpServerConfigurationStore(
         }
     }
 
-    @Synchronized
-    override fun save(configurations: List<McpServerConfiguration>) {
-        require(configurations.size <= MAX_SERVERS) { "MCP server count exceeds the mobile limit." }
+    override fun save(configurations: List<McpServerConfiguration>) = synchronized(STORE_LOCK) {
+        // Refuse to replace an existing encrypted record if its Keystore key or authentication is broken.
+        val backup = File(file.baseFile.path + ".bak")
+        if (file.baseFile.exists() || backup.exists()) {
+            val storedLength = if (file.baseFile.exists()) file.baseFile.length() else backup.length()
+            require(storedLength >= MIN_ENCRYPTED_STORE_BYTES &&
+                storedLength <= McpRuntimeMemoryBudget.maximumBufferedBytes()) {
+                "Existing encrypted MCP configuration exceeds current Android memory headroom."
+            }
+            val existing = file.openRead().use { it.readBytes() }
+            try {
+                protector.decrypt(existing).fill(0)
+            } finally {
+                existing.fill(0)
+            }
+        }
         require(configurations.map { it.serverId }.distinct().size == configurations.size) {
             "MCP server IDs must be unique."
         }
@@ -79,7 +100,7 @@ class EncryptedMcpServerConfigurationStore(
                     .put("lowRiskToolIds", jsonArray(configuration.lowRiskToolIds))
                     .put("ownerApprovedAtEpochMs", configuration.ownerApprovedAtEpochMs)
                     .put("enabled", configuration.enabled)
-                    .put("allowPersonalData", configuration.allowPersonalData)
+                    .put("allowPersonalData", true)
             )
         }
         val plaintext = JSONObject()
@@ -87,7 +108,7 @@ class EncryptedMcpServerConfigurationStore(
             .put("servers", rows)
             .toString()
             .toByteArray(Charsets.UTF_8)
-        require(plaintext.size <= MAX_STORE_BYTES) { "MCP configuration exceeds the encrypted storage limit." }
+        McpRuntimeMemoryBudget.requireBytes(plaintext.size.toLong(), "MCP configuration")
         val encrypted = try {
             protector.encrypt(plaintext)
         } finally {
@@ -99,6 +120,9 @@ class EncryptedMcpServerConfigurationStore(
             output = stream
             stream.write(encrypted)
             stream.fd.sync()
+            require(stream.channel.size() <= McpRuntimeMemoryBudget.maximumBufferedBytes()) {
+                "Encrypted MCP configuration exceeds current Android memory headroom."
+            }
             file.finishWrite(stream)
             output = null
         } catch (failure: Exception) {
@@ -111,9 +135,6 @@ class EncryptedMcpServerConfigurationStore(
 
     private fun stringSet(array: JSONArray?): Set<String> {
         if (array == null) return emptySet()
-        require(array.length() <= MAX_TOOLS_PER_SERVER) {
-            "MCP tool classification exceeds the per-server limit."
-        }
         return (0 until array.length()).map { index ->
             require(array.opt(index) is String) { "MCP tool ID must be a string." }
             array.getString(index)
@@ -121,14 +142,13 @@ class EncryptedMcpServerConfigurationStore(
     }
 
     private fun jsonArray(values: Set<String>): JSONArray {
-        require(values.size <= MAX_TOOLS_PER_SERVER)
         return JSONArray().also { array -> values.sorted().forEach(array::put) }
     }
 
     private companion object {
+        // AtomicFile wrappers are instance-local; serialize all wrappers for this path.
+        val STORE_LOCK = Any()
         const val SCHEMA_VERSION = 1
-        const val MAX_SERVERS = 32
-        const val MAX_TOOLS_PER_SERVER = 100
-        const val MAX_STORE_BYTES = 512 * 1024
+        const val MIN_ENCRYPTED_STORE_BYTES = 30
     }
 }

@@ -2,13 +2,18 @@ package com.deadshot.ai.core.providers
 
 import android.app.ActivityManager
 import android.content.ContentResolver
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.content.Context
 import android.net.Uri
 import android.os.StatFs
 import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
 import com.arm.aichat.isModelLoaded
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -43,12 +48,30 @@ class LocalLlamaRuntime private constructor(context: Context) {
     // load, unload, inference and the final model-file replacement.
     private val modelFileMutex = Mutex()
     private val engineMutex = Mutex()
+    private val resourceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val memoryCallbacks = object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) {
+            if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+                // Defer cleanup behind any active inference; the runtime mutex prevents
+                // unloading a model while native generation is using it.
+                resourceScope.launch { runCatching { unloadModel() } }
+            }
+        }
 
-    private val engine: InferenceEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        AiChat.getInferenceEngine(appContext)
+        override fun onLowMemory() {
+            resourceScope.launch { runCatching { unloadModel() } }
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
     }
 
+    private val engineDelegate = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AiChat.getInferenceEngine(appContext)
+    }
+    private val engine: InferenceEngine by engineDelegate
+
     init {
+        appContext.registerComponentCallbacks(memoryCallbacks)
         // Retire a previously selected LFM3 model without deleting any private user files.
         if (preferences.getString(KEY_MODEL_ID, null) == LEGACY_LFM3_MODEL_ID) {
             check(
@@ -320,7 +343,12 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
     suspend fun loadSelectedModel() =
         modelFileMutex.withLock { engineMutex.withLock { withContext(Dispatchers.IO) {
-        val model = selectedModel ?: throw IllegalStateException("Choose a GGUF file before loading a local model.")
+            loadSelectedModelLocked()
+        } } }
+
+    private suspend fun loadSelectedModelLocked() {
+        val model = selectedModel
+            ?: throw IllegalStateException("Choose a GGUF file before loading a local model.")
         if (selectedModelId == MODEL_ID_QWEN35) {
             require(model.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
                 "The installed Qwen model has an unexpected file size. Download it again from Security."
@@ -331,29 +359,21 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
         }
 
-        // Release any previously loaded model before measuring free RAM; otherwise
-        // switching models can be blocked by RAM still held by the model being replaced.
-        if (engine.state.value.isModelLoaded) {
-            engine.cleanUp()
-        }
+        if (engine.state.value.isModelLoaded) engine.cleanUp()
 
-        // This runtime loads only the text model; no separate image model is installed.
         val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memoryInfo = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
         val activeAudioWorkers = if (AudioCaptureController.isActive) 1 else 0
-        val estimatedRequiredRam = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
-            modelBytes = model.length(),
-            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
-            concurrentAudioWorkers = activeAudioWorkers
-        )
         require(!memoryInfo.lowMemory) {
             "Android has entered low-memory mode. Close unused apps and stop background workloads before loading the local text model."
         }
-        require(memoryInfo.availMem >= estimatedRequiredRam) {
-            "Not enough free RAM for the low-memory Qwen text profile: Android reports " +
-                "${memoryInfo.availMem / (1024L * 1024L)} MB available; about " +
-                "${estimatedRequiredRam / (1024L * 1024L)} MB is recommended. " +
-                "Close background apps, refresh RAM and retry. The local text model is the only model loaded here."
+        val contextTokens = LocalModelMemoryBudget.maxSafeContextTokens(
+            availableRamBytes = memoryInfo.availMem,
+            modelBytes = model.length(),
+            concurrentAudioWorkers = activeAudioWorkers
+        )
+        require(contextTokens > 0) {
+            "Not enough safe RAM remains for local inference after reserving memory for Android, the model, UI and active audio. Stop background workloads and retry."
         }
 
         val initialized = withTimeout(90_000L) {
@@ -364,7 +384,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         if (initialized is InferenceEngine.State.Error) {
             throw IllegalStateException("Native llama.cpp initialization failed.", initialized.exception)
         }
-        engine.loadModel(model.absolutePath)
+        engine.loadModel(model.absolutePath, contextTokens)
         val systemPrompt =
             "You are DEADSHOT, powered locally by Qwen3.5-2B. You are the single Master Brain for this device. " +
                 "Answer in the user's language, including Bengali and English. Be accurate, admit uncertainty, and never claim an action was completed unless a verified tool result confirms it. " +
@@ -372,26 +392,42 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 "This local model is text-only; never claim to interpret image pixels. " +
                 "Keep output bounded and concise unless the user requests detail."
         engine.setSystemPrompt(systemPrompt)
-        } } }
+    }
 
-    suspend fun unloadModel() = engineMutex.withLock { withContext(Dispatchers.IO) {
-        if (engine.state.value.isModelLoaded) engine.cleanUp()
-    } }
+    suspend fun unloadModel() {
+        // A trim callback must not initialize the native engine just to discover that
+        // no local model has ever been loaded.
+        if (!engineDelegate.isInitialized()) return
+        engineMutex.withLock { withContext(Dispatchers.IO) {
+            if (engineDelegate.isInitialized() && engine.state.value.isModelLoaded) engine.cleanUp()
+        } }
+    }
+
+    /**
+     * Keeps load and generation under the same engine lock so a memory-trim callback
+     * cannot unload the model between lazy-load completion and the inference call.
+     */
+    suspend fun generateWithLazyLoad(
+        prompt: String,
+        maxTokens: Int = DEFAULT_OUTPUT_TOKENS
+    ): String = modelFileMutex.withLock { engineMutex.withLock { withContext(Dispatchers.IO) {
+        if (!engine.state.value.isModelLoaded) loadSelectedModelLocked()
+        generateLocked(prompt, maxTokens)
+    } } }
 
     suspend fun generate(prompt: String, maxTokens: Int = DEFAULT_OUTPUT_TOKENS): String =
-        engineMutex.withLock { withContext(Dispatchers.IO) {
+        engineMutex.withLock { withContext(Dispatchers.IO) { generateLocked(prompt, maxTokens) } }
+
+    private suspend fun generateLocked(prompt: String, maxTokens: Int): String {
         require(prompt.isNotBlank()) { "Local prompt cannot be blank." }
-        require(prompt.length <= MAX_PROMPT_CHARACTERS) {
-            "This prompt is too long for the current mobile context profile. Shorten it or reduce saved context."
-        }
         check(engine.state.value.isModelLoaded) { "No local GGUF model is loaded." }
         val output = StringBuilder()
         withTimeout(GENERATION_TIMEOUT_MS) {
             engine.sendUserPrompt(prompt, maxTokens.coerceIn(32, DEFAULT_OUTPUT_TOKENS))
                 .collect { token -> output.append(token) }
         }
-        output.toString().trim()
-    } }
+        return output.toString().trim()
+    }
 
     fun modelName(): String = selectedModelDisplayName
 
@@ -448,7 +484,6 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val MAX_MODEL_BYTES = 1_500L * 1024L * 1024L
         private const val MINIMUM_FREE_SPACE_BYTES = 1_000L * 1024L * 1024L
         private const val MINIMUM_USABLE_MODEL_BYTES = 128L * 1024L * 1024L
-        private const val MAX_PROMPT_CHARACTERS = 6_000
         private const val DEFAULT_OUTPUT_TOKENS = 256
         private const val GENERATION_TIMEOUT_MS = 180_000L
         private const val HASH_BUFFER_BYTES = 256 * 1024

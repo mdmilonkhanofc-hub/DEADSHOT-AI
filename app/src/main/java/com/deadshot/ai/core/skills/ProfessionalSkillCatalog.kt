@@ -231,7 +231,7 @@ object ProfessionalSkillCatalog {
         ),
         ProfessionalSkillProfile(
             "creator_timeline_editor", "Frame-Accurate Creator Timeline Editor",
-            "Inspect and revise visual clip timing in the encrypted Motion Studio timeline. Apply optimistic concurrency checks, narration-beat bounds, full timeline validation and preview-approval revocation before producing a new immutable revision.",
+            "Inspect and revise visual clip timing in the encrypted Motion Studio timeline; persist owner approval of an exact reviewed preview only through a host-confirmed approval task. Apply optimistic concurrency checks, narration-beat bounds, full timeline validation and preview-approval revocation before producing a new immutable revision.",
             listOf("encrypted_timeline_store", "timeline_frame_math", "timeline_validator", "preview_approval_store", "timeline_revision_hash"),
             listOf("timeline inspection report", "versioned timeline revision", "new timeline SHA-256", "approval invalidation receipt"),
             listOf(

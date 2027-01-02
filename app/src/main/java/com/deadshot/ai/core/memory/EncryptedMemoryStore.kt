@@ -35,7 +35,6 @@ data class MemoryStoreStatus(val entries: Int, val encrypted: Boolean, val lastU
 /** Owner-controlled encrypted memory. No plaintext index, cloud sync or automatic writes. */
 class EncryptedMemoryStore(context: Context) {
     private val file = File(context.applicationContext.filesDir, "secure/personal-memory.v1")
-    private val mutex = Mutex()
 
     suspend fun save(
         text: String,
@@ -134,39 +133,68 @@ class EncryptedMemoryStore(context: Context) {
 
     private fun readAll(): List<MemoryEntry> {
         if (!file.exists()) return emptyList()
-        val bytes = file.readBytes()
-        require(bytes.size > HEADER.size + 1 + 12 + 16 && bytes.size <= MAX_STORE_BYTES) {
+        require(file.length() in (HEADER.size + 1 + 12 + 16 + 1).toLong()..MAX_STORE_BYTES.toLong()) {
             "Encrypted memory file size is invalid."
         }
-        require(bytes.copyOfRange(0, HEADER.size).contentEquals(HEADER)) {
-            "Encrypted memory file header is invalid."
-        }
-        val buffer = ByteBuffer.wrap(bytes)
-        buffer.position(HEADER.size)
-        val ivLength = buffer.get().toInt() and 0xff
-        require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
-            "Encrypted memory file is truncated."
-        }
-        val iv = ByteArray(ivLength).also(buffer::get)
-        val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
-        cipher.updateAAD(HEADER)
-        val plaintext = cipher.doFinal(ciphertext)
-        val array = JSONArray(String(plaintext, StandardCharsets.UTF_8))
-        return (0 until array.length()).map { index ->
-            val item = array.getJSONObject(index)
-            MemoryEntry(
-                id = item.getString("id"),
-                text = item.getString("text"),
-                createdAtEpochMs = item.getLong("createdAt"),
-                category = item.optString("category", "general"),
-                source = item.optString("source", "owner")
-            )
+        val bytes = file.readBytes()
+        return try {
+            require(bytes.size > HEADER.size + 1 + 12 + 16 && bytes.size <= MAX_STORE_BYTES) {
+                "Encrypted memory file size is invalid."
+            }
+            require(bytes.copyOfRange(0, HEADER.size).contentEquals(HEADER)) {
+                "Encrypted memory file header is invalid."
+            }
+            val buffer = ByteBuffer.wrap(bytes)
+            buffer.position(HEADER.size)
+            val ivLength = buffer.get().toInt() and 0xff
+            require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
+                "Encrypted memory file is truncated."
+            }
+            val iv = ByteArray(ivLength).also(buffer::get)
+            val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
+            try {
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, key(createIfMissing = false), GCMParameterSpec(128, iv))
+                cipher.updateAAD(HEADER)
+                val plaintext = cipher.doFinal(ciphertext)
+                try {
+                    val array = JSONArray(String(plaintext, StandardCharsets.UTF_8))
+                    require(array.length() <= MAX_ENTRIES) {
+                        "Encrypted memory contains too many entries."
+                    }
+                    val entries = (0 until array.length()).map { index ->
+                        val item = array.getJSONObject(index)
+                        MemoryEntry(
+                            id = item.getString("id"),
+                            text = item.getString("text"),
+                            createdAtEpochMs = item.getLong("createdAt"),
+                            category = item.optString("category", "general"),
+                            source = item.optString("source", "owner")
+                        ).also { entry ->
+                            require(entry.id.isNotBlank() && entry.text.isNotBlank() &&
+                                entry.text.length <= MAX_ENTRY_CHARS && entry.category.length <= 80 &&
+                                entry.source.length <= 40
+                            ) { "Encrypted memory contains an invalid entry." }
+                        }
+                    }
+                    require(entries.map { it.id }.distinct().size == entries.size) {
+                        "Encrypted memory contains duplicate entry IDs."
+                    }
+                    entries
+                } finally {
+                    plaintext.fill(0)
+                }
+            } finally {
+                iv.fill(0)
+                ciphertext.fill(0)
+            }
+        } finally {
+            bytes.fill(0)
         }
     }
 
     private fun persist(entries: List<MemoryEntry>) {
+        require(entries.size <= MAX_ENTRIES) { "Encrypted memory entry count exceeds the configured limit." }
         val array = JSONArray()
         entries.forEach { entry ->
             array.put(JSONObject().apply {
@@ -177,29 +205,41 @@ class EncryptedMemoryStore(context: Context) {
                 put("source", entry.source)
             })
         }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
-        cipher.updateAAD(HEADER)
-        val ciphertext = cipher.doFinal(array.toString().toByteArray(StandardCharsets.UTF_8))
-        val encoded = ByteBuffer.allocate(HEADER.size + 1 + cipher.iv.size + ciphertext.size)
-            .put(HEADER)
-            .put(cipher.iv.size.toByte())
-            .put(cipher.iv)
-            .put(ciphertext)
-            .array()
-        require(encoded.size <= MAX_STORE_BYTES) { "Encrypted memory store exceeded its size limit." }
-        val parent = file.parentFile ?: error("Encrypted memory directory is unavailable.")
-        if (!parent.exists() && !parent.mkdirs()) error("Could not create encrypted memory directory.")
-        val temporary = File(parent, file.name + ".tmp")
-        FileOutputStream(temporary).use { output ->
-            output.write(encoded)
-            output.fd.sync()
-        }
+        val plaintext = array.toString().toByteArray(StandardCharsets.UTF_8)
         try {
-            Os.rename(temporary.absolutePath, file.absolutePath)
-        } catch (failure: Exception) {
-            temporary.delete()
-            throw failure
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
+            cipher.updateAAD(HEADER)
+            val ciphertext = cipher.doFinal(plaintext)
+            try {
+                val encoded = ByteBuffer.allocate(HEADER.size + 1 + cipher.iv.size + ciphertext.size)
+                    .put(HEADER)
+                    .put(cipher.iv.size.toByte())
+                    .put(cipher.iv)
+                    .put(ciphertext)
+                    .array()
+                try {
+                    require(encoded.size <= MAX_STORE_BYTES) { "Encrypted memory store exceeded its size limit." }
+                    val parent = file.parentFile ?: error("Encrypted memory directory is unavailable.")
+                    if (!parent.exists() && !parent.mkdirs()) error("Could not create encrypted memory directory.")
+                    val temporary = File.createTempFile("." + file.name + ".", ".tmp", parent)
+                    try {
+                        FileOutputStream(temporary).use { output ->
+                            output.write(encoded)
+                            output.fd.sync()
+                        }
+                        Os.rename(temporary.absolutePath, file.absolutePath)
+                    } finally {
+                        if (temporary.exists()) temporary.delete()
+                    }
+                } finally {
+                    encoded.fill(0)
+                }
+            } finally {
+                ciphertext.fill(0)
+            }
+        } finally {
+            plaintext.fill(0)
         }
     }
 
@@ -229,6 +269,8 @@ class EncryptedMemoryStore(context: Context) {
             .map { it.value }.filter { it.length >= 2 }.toSet()
 
     companion object {
+        // All instances in this app process share one lock for the same encrypted file.
+        private val mutex = Mutex()
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "deadshot.personal-memory.v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"

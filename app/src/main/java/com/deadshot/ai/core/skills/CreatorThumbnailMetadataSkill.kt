@@ -1,5 +1,7 @@
 package com.deadshot.ai.core.skills
 
+import android.graphics.Bitmap
+
 import android.graphics.BitmapFactory
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.SkillVerificationReceipt

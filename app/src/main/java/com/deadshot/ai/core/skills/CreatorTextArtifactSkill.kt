@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.BrainGroup
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
@@ -10,7 +11,7 @@ import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import kotlinx.coroutines.CancellationException
 
 /**
- * Generates one real, bounded Creator text deliverable and commits it to the
+ * Generates a Creator text deliverable and commits it to the
  * encrypted project history store. Story/script/storyboard are text artifacts
  * by design; downstream media engines consume them to create visual/audio files.
  */
@@ -24,9 +25,7 @@ class CreatorTextArtifactSkill(
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match the Creator writing engine." }
-        require(task.instruction.isNotBlank() && task.instruction.length <= MAX_TASK_CHARS) {
-            "Creator writing task is empty or oversized."
-        }
+        require(task.instruction.isNotBlank()) { "Creator writing task is empty." }
         val projectId = PROJECT_ID.find(task.instruction)?.groupValues?.get(1)
             ?: WORKFLOW_ID.find(task.instruction)?.groupValues?.get(1)
             ?: throw IllegalArgumentException("PROJECT_ID or WORKFLOW is required for a persisted Creator deliverable.")
@@ -54,7 +53,6 @@ class CreatorTextArtifactSkill(
             appendLine("For documentary factual claims, preserve citations/claim IDs supplied by the host and do not invent sources or measurements.")
             appendLine("Distinguish verified facts, creative treatments and unresolved research questions.")
             appendLine("Make the result directly usable by downstream storyboard, narration, timeline and editing engines.")
-            appendLine("Keep the artifact below $MAX_ARTIFACT_CHARS characters.")
             appendLine()
             appendLine("PROJECT TITLE: $title")
             appendLine("PROJECT TOPIC: $topic")
@@ -62,20 +60,20 @@ class CreatorTextArtifactSkill(
             appendLine("PROJECT ID: $projectId")
             appendLine()
             appendLine("OWNER REQUEST AND DEPENDENCY INPUTS:")
-            appendLine(task.instruction.take(MAX_TASK_CHARS))
-        }.take(MAX_PROMPT_CHARS)
+            appendLine(task.instruction)
+        }
 
         val response = generate(
             ModelRequest(
                 prompt = prompt,
                 sensitivity = DataSensitivity.PERSONAL,
-                providerMode = ProviderMode.LOCAL_ONLY
+                providerMode = ProviderMode.AUTO,
+                group = BrainGroup.MULTIMODAL_CREATIVE
             )
         ).getOrThrow()
-        val artifact = response.text.trim()
-        require(artifact.isNotBlank() && artifact.length <= MAX_ARTIFACT_CHARS) {
-            "Local Master Brain returned an empty or oversized Creator artifact."
-        }
+        // Preserve the provider's exact artifact bytes, including intentional trailing newlines.
+        val artifact = response.text
+        require(artifact.isNotBlank()) { "The selected Brain provider returned an empty Creator artifact." }
 
         val saved = history.save(
             CreatorProjectRecord(
@@ -117,9 +115,6 @@ class CreatorTextArtifactSkill(
     }
 
     private companion object {
-        const val MAX_TASK_CHARS = 48_000
-        const val MAX_PROMPT_CHARS = 22_000
-        const val MAX_ARTIFACT_CHARS = 50_000
         const val MAX_TOPIC_CHARS = 300
         val PROJECT_ID = Regex("(?im)^PROJECT_ID:\\s*([A-Za-z0-9._-]{4,64})\\s*$")
         val WORKFLOW_ID = Regex("(?m)^WORKFLOW:\\s*([A-Za-z0-9._-]{4,64})\\s*$")

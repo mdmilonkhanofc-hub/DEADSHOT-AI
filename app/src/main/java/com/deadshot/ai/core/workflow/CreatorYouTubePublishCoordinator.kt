@@ -300,7 +300,7 @@ class CreatorYouTubePublishCoordinator(
         }
         // If local persistence fails after YouTube confirmed success, keep the job
         // pending; never rewrite the local journal to claim the remote state is still private.
-        jobs.markPublished(jobId)
+        return jobs.markPublished(jobId)
     }
 
     fun pendingReconciliation(): List<CreatorYouTubePublishJob> =
@@ -308,6 +308,34 @@ class CreatorYouTubePublishCoordinator(
             it.state == CreatorYouTubeJobState.UPLOAD_PENDING ||
                 it.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_PENDING
         }
+
+    /**
+     * Read the exact uploaded video back from YouTube before resolving an uncertain
+     * visibility mutation. No retry or state change is made when the read is unavailable.
+     */
+    suspend fun reconcileVisibility(jobId: String): CreatorYouTubePublishJob {
+        val job = jobs.get(jobId) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.VISIBILITY_CHANGE_PENDING && !job.lastError.isNullOrBlank()) {
+            "This job has no uncertain visibility outcome to reconcile."
+        }
+        val videoId = job.youtubeVideoId ?: throw IOException("Uncertain YouTube job has no video ID.")
+        require(CreatorYouTubeCapability.READ_VIDEOS in youtube.grantedCapabilities()) {
+            "Read-videos OAuth permission is required to reconcile the remote visibility."
+        }
+        var pageToken: String? = null
+        repeat(20) {
+            val page = youtube.listVideos(pageToken = pageToken, pageSize = 100)
+            val remote = page.items.firstOrNull { it.videoId == videoId }
+            if (remote != null) {
+                return jobs.reconcileVisibilityOutcome(jobId, remote.visibility)
+            }
+            pageToken = page.nextPageToken
+            if (pageToken.isNullOrBlank()) {
+                throw IOException("YouTube read-back did not return the uncertain video; the job remains pending.")
+            }
+        }
+        throw IOException("YouTube read-back exceeded the bounded reconciliation page limit; the job remains pending.")
+    }
 
     private fun resolveApprovedVideo(path: String): File {
         val root = privateProjectsRoot.canonicalFile

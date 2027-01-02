@@ -16,8 +16,9 @@ class MotionFrameClockTest {
     @Test
     fun reducedMotionKeepsAStableBaselineAndSmallNonZeroVariation() {
         val frame = MotionFrame(elapsedMillis = 250L, intensity = 0.12f)
-        val value = frame.oscillation(periodMillis = 1_000L, phaseRadians = Math.PI / 2)
+        val value = frame.oscillation(periodMillis = 1_000L, phaseRadians = 0.0)
 
+        assertEquals(0.56f, value, 0.0001f)
         assertTrue(value > 0.5f)
         assertTrue(value < 0.57f)
         assertEquals(10.8f, frame.rotation(periodMillis = 1_000L, degrees = 360f), 0.0001f)

@@ -4,12 +4,29 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val releaseKeystorePath = providers.environmentVariable("DEADSHOT_RELEASE_KEYSTORE_FILE").orNull
+val releaseStorePassword = providers.environmentVariable("DEADSHOT_RELEASE_STORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("DEADSHOT_RELEASE_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("DEADSHOT_RELEASE_KEY_PASSWORD").orNull
+
+val configuredAndroidAbis = providers.environmentVariable("DEADSHOT_ANDROID_ABIS")
+    .orNull
+    ?.split(',')
+    ?.map { it.trim() }
+    ?.filter { it.isNotEmpty() }
+    ?.distinct()
+    ?.takeIf { it.isNotEmpty() }
+    ?: listOf("arm64-v8a")
+require(configuredAndroidAbis.all { it == "arm64-v8a" || it == "x86_64" }) {
+    "DEADSHOT_ANDROID_ABIS supports arm64-v8a and x86_64 only."
+}
+
 android {
     namespace = "com.deadshot.ai"
     compileSdk = 37
     ndkVersion = "29.0.13113456"
     defaultConfig {
-        ndk { abiFilters += listOf("arm64-v8a") }
+        ndk { abiFilters += configuredAndroidAbis }
         externalNativeBuild {
             cmake {
                 arguments += listOf(
@@ -36,6 +53,21 @@ android {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
             version = "3.31.6"
+        }
+    }
+    signingConfigs {
+        create("release") {
+            if (!releaseKeystorePath.isNullOrBlank()) storeFile = file(releaseKeystorePath)
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            // Obfuscation stays disabled until a release-specific keep-rule review is complete.
+            isMinifyEnabled = false
         }
     }
     buildFeatures {
@@ -69,6 +101,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
+    // Google Identity Services OAuth authorization used by GoogleYouTubeOAuthSession.
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
     // Durable, OS-managed scheduled execution for owner-authored commands.
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("androidx.room:room-runtime:2.8.5")
@@ -86,10 +120,32 @@ dependencies {
     implementation("org.json:json:20250517")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    // Apply the Compose BOM to debug-only dependencies so SBOM metadata has concrete versions.
+    debugImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
     debugImplementation("androidx.compose.ui:ui-tooling")
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+ 
+tasks.configureEach {
+    if (name == "validateSigningRelease" || name == "assembleRelease" || name == "bundleRelease") {
+        doFirst {
+            val missing = listOf(
+                "DEADSHOT_RELEASE_KEYSTORE_FILE" to releaseKeystorePath,
+                "DEADSHOT_RELEASE_STORE_PASSWORD" to releaseStorePassword,
+                "DEADSHOT_RELEASE_KEY_ALIAS" to releaseKeyAlias,
+                "DEADSHOT_RELEASE_KEY_PASSWORD" to releaseKeyPassword
+            ).filter { it.second.isNullOrBlank() }.map { it.first }
+            check(missing.isEmpty()) {
+                "Release signing is locked: provide the following environment variables outside source control: ${missing.joinToString()}"
+            }
+            check(file(requireNotNull(releaseKeystorePath)).isFile) {
+                "Release keystore file does not exist at DEADSHOT_RELEASE_KEYSTORE_FILE."
+            }
+        }
+    }
 }

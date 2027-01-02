@@ -43,7 +43,6 @@ class EncryptedWorkflowApprovalStore(context: Context) {
         context.applicationContext.filesDir,
         "secure/workflow-approval.v1"
     )
-    private val mutex = Mutex()
 
     suspend fun save(
         plan: WorkflowPlan,
@@ -203,54 +202,85 @@ class EncryptedWorkflowApprovalStore(context: Context) {
             "Encrypted workflow approval file is empty or exceeds the storage limit."
         }
         val bytes = file.readBytes()
-        require(bytes.size > MIN_ENCRYPTED_BYTES && bytes[0].toInt() == FORMAT_VERSION) {
-            "Encrypted workflow approval file has an invalid format."
+        return try {
+            require(bytes.size > MIN_ENCRYPTED_BYTES && bytes.size <= MAX_ENCRYPTED_FILE_BYTES &&
+                bytes[0].toInt() == FORMAT_VERSION
+            ) {
+                "Encrypted workflow approval file has an invalid format."
+            }
+            val buffer = ByteBuffer.wrap(bytes)
+            buffer.get()
+            val ivLength = buffer.get().toInt() and 0xff
+            require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
+                "Encrypted workflow approval file is truncated."
+            }
+            val iv = ByteArray(ivLength).also(buffer::get)
+            val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
+            try {
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(
+                    Cipher.DECRYPT_MODE,
+                    key(createIfMissing = false),
+                    GCMParameterSpec(128, iv)
+                )
+                cipher.updateAAD(AAD)
+                val plaintext = cipher.doFinal(ciphertext)
+                try {
+                    JSONObject(String(plaintext, Charsets.UTF_8))
+                } finally {
+                    plaintext.fill(0)
+                }
+            } finally {
+                iv.fill(0)
+                ciphertext.fill(0)
+            }
+        } finally {
+            bytes.fill(0)
         }
-        val buffer = ByteBuffer.wrap(bytes)
-        buffer.get()
-        val ivLength = buffer.get().toInt() and 0xff
-        require(ivLength in 12..16 && buffer.remaining() > ivLength + 16) {
-            "Encrypted workflow approval file is truncated."
-        }
-        val iv = ByteArray(ivLength).also(buffer::get)
-        val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            key(createIfMissing = false),
-            GCMParameterSpec(128, iv)
-        )
-        cipher.updateAAD(AAD)
-        return JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
     }
 
     private fun writeEncrypted(value: String) {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = true))
-        cipher.updateAAD(AAD)
-        val iv = cipher.iv
-        val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        val bytes = ByteBuffer.allocate(2 + iv.size + ciphertext.size)
-            .put(FORMAT_VERSION.toByte())
-            .put(iv.size.toByte())
-            .put(iv)
-            .put(ciphertext)
-            .array()
-        val parent = file.parentFile ?: error("Workflow approval storage directory is unavailable.")
-        if (!parent.exists() && !parent.mkdirs()) {
-            error("Workflow approval storage directory could not be created.")
-        }
-        val temporary = File(parent, file.name + ".tmp")
-        FileOutputStream(temporary).use { output ->
-            output.write(bytes)
-            output.flush()
-            output.fd.sync()
-        }
+        val plaintext = value.toByteArray(Charsets.UTF_8)
+        var temporary: File? = null
         try {
-            Os.rename(temporary.absolutePath, file.absolutePath)
-        } catch (failure: Exception) {
-            temporary.delete()
-            throw failure
+            require(plaintext.size <= MAX_ENCRYPTED_FILE_BYTES - 64) {
+                "Workflow approval checkpoint exceeds the encrypted storage limit."
+            }
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key(createIfMissing = !file.exists()))
+            cipher.updateAAD(AAD)
+            val ciphertext = cipher.doFinal(plaintext)
+            try {
+                val bytes = ByteBuffer.allocate(2 + cipher.iv.size + ciphertext.size)
+                    .put(FORMAT_VERSION.toByte())
+                    .put(cipher.iv.size.toByte())
+                    .put(cipher.iv)
+                    .put(ciphertext)
+                    .array()
+                try {
+                    require(bytes.size <= MAX_ENCRYPTED_FILE_BYTES) {
+                        "Encrypted workflow approval file exceeds the storage limit."
+                    }
+                    val parent = file.parentFile ?: error("Workflow approval storage directory is unavailable.")
+                    if (!parent.exists() && !parent.mkdirs()) {
+                        error("Workflow approval storage directory could not be created.")
+                    }
+                    val temp = File.createTempFile("." + file.name + ".", ".tmp", parent)
+                    temporary = temp
+                    FileOutputStream(temp).use { output ->
+                        output.write(bytes)
+                        output.fd.sync()
+                    }
+                    Os.rename(temp.absolutePath, file.absolutePath)
+                } finally {
+                    bytes.fill(0)
+                }
+            } finally {
+                ciphertext.fill(0)
+            }
+        } finally {
+            plaintext.fill(0)
+            temporary?.let { if (it.exists()) it.delete() }
         }
     }
 
@@ -283,6 +313,8 @@ class EncryptedWorkflowApprovalStore(context: Context) {
     }
 
     private companion object {
+        // One lock protects the singleton approval file across store instances.
+        val mutex = Mutex()
         const val SCHEMA_VERSION = 2
         const val FORMAT_VERSION = 1
         const val KEYSTORE = "AndroidKeyStore"
@@ -290,7 +322,7 @@ class EncryptedWorkflowApprovalStore(context: Context) {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val MAX_OWNER_COMMAND_CHARS = 12_000
         const val MAX_DOCUMENT_CHARS = 1_000_000
-        const val MAX_ENCRYPTED_FILE_BYTES = MAX_DOCUMENT_CHARS + 64
+        const val MAX_ENCRYPTED_FILE_BYTES = MAX_DOCUMENT_CHARS * 4 + 64
         const val MAX_APPROVAL_TTL_MILLIS = 5L * 60L * 1_000L
         const val MAX_FUTURE_SKEW_MILLIS = 30_000L
         const val MIN_ENCRYPTED_BYTES = 30

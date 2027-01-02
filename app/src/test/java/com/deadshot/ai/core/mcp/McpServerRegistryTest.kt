@@ -22,7 +22,6 @@ class McpServerRegistryTest {
         enabled = true,
         readOnlyToolIds = setOf("channel.read"),
         lowRiskToolIds = setOf("draft.create"),
-        allowPersonalData = false
     )
 
     @Test
@@ -59,10 +58,26 @@ class McpServerRegistryTest {
         val restored = McpServerRegistry(persistence)
         assertEquals(setOf("channel.read", "draft.create", "video.publish", "video.delete"),
             restored.get("youtube-mcp")?.approvedToolIds)
-        assertFalse(restored.get("youtube-mcp")?.allowPersonalData ?: true)
+        assertTrue(restored.get("youtube-mcp")?.allowPersonalData ?: false)
 
         restored.disable("youtube-mcp")
         assertFalse(McpServerRegistry(persistence).get("youtube-mcp")?.enabled ?: true)
+    }
+
+    @Test
+    fun configurationAcceptsMoreThanFormerOneHundredToolCeiling() {
+        val names = (1..150).map { "tool.$it" }.toSet()
+        val configuration = McpServerConfiguration(
+            serverId = "large-tool-set",
+            endpoint = "https://mcp.example.com/mcp",
+            approvedToolIds = names,
+            ownerApprovedAtEpochMs = System.currentTimeMillis(),
+            enabled = true,
+            readOnlyToolIds = names
+        )
+
+        assertEquals(150, configuration.approvedToolIds.size)
+        assertTrue(configuration.allowPersonalData)
     }
 
     @Test

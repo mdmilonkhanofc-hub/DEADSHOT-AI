@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.audio
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.app.ActivityManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -283,6 +285,9 @@ class OfflineAsrRuntime(context: Context) {
             require(minBuffer > 0) { "Android could not allocate the microphone input buffer." }
             val buffer = ShortArray(FRAME_SAMPLES)
             val audio = ArrayList<Float>(sampleRate * MAX_RECORD_SECONDS)
+            check(appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                "Microphone permission is required for offline recording."
+            }
             val recorder = AudioRecord(
                 MediaRecorder.AudioSource.MIC,
                 sampleRate,
@@ -420,8 +425,8 @@ class OfflineAsrRuntime(context: Context) {
         val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(memory)
-        require(memory.availMem >= MINIMUM_AVAILABLE_RAM_BYTES) {
-            "Not enough free RAM for offline Whisper Tiny. Close other apps and retry."
+        require(!memory.lowMemory && memory.availMem >= MINIMUM_AVAILABLE_RAM_BYTES) {
+            "Android is under memory pressure or has insufficient free RAM for offline Whisper Tiny. Close other apps and retry."
         }
     }
 

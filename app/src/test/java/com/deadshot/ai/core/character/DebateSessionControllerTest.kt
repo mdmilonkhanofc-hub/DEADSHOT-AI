@@ -13,7 +13,7 @@ class DebateSessionControllerTest {
                 "Specialist $i", "Evidence role $i", null
             ))
         }
-        val controller = DebateSessionController(registry) { it == "evidence-1" }
+        val controller = DebateSessionController(registry, evidenceExists = { it == "evidence-1" })
         val participants = registry.all().map { it.characterId }.filter { it != "verifier" }.take(12)
         controller.start("debate-1", "প্রমাণভিত্তিক প্রশ্ন", participants, listOf("evidence-1"))
         repeat(40) { index ->
@@ -28,9 +28,9 @@ class DebateSessionControllerTest {
     }
 
     @Test fun onlyIndependentEvidenceBackedVerifierCanConverge() {
-        val controller = DebateSessionController(CharacterRegistry()) {
+        val controller = DebateSessionController(CharacterRegistry(), evidenceExists = {
             it == "src-1" || it == "src-2"
-        }
+        })
         controller.start("d", "topic", listOf("normal", "dark"), listOf("src-1", "src-2"))
         controller.appendTurn("d", "normal", "Claim [EVIDENCE:src-1]", listOf("src-1"))
         assertThrows(IllegalArgumentException::class.java) {
@@ -52,7 +52,7 @@ class DebateSessionControllerTest {
     }
 
     @Test fun rejectsUnresolvedEvidenceAndVerifierCannotBeParticipant() {
-        val controller = DebateSessionController(CharacterRegistry()) { it == "trusted-id" }
+        val controller = DebateSessionController(CharacterRegistry(), evidenceExists = { it == "trusted-id" })
         assertThrows(IllegalArgumentException::class.java) {
             controller.start("bad", "topic", listOf("normal", "dark"), listOf("model-invented-id"))
         }
@@ -66,7 +66,7 @@ class DebateSessionControllerTest {
     }
 
     @Test fun turnEvidenceMustMatchVisibleCitationMarkersExactly() {
-        val controller = DebateSessionController(CharacterRegistry()) { it == "trusted-id" }
+        val controller = DebateSessionController(CharacterRegistry(), evidenceExists = { it == "trusted-id" })
         controller.start("d", "topic", listOf("normal", "dark"), listOf("trusted-id"))
         assertThrows(IllegalArgumentException::class.java) {
             controller.appendTurn("d", "normal", "An uncited claim", listOf("trusted-id"))
@@ -88,7 +88,7 @@ class DebateSessionControllerTest {
     }
 
     @Test fun failedVerificationDoesNotUnpauseAnExplicitlyPausedDebate() {
-        val controller = DebateSessionController(CharacterRegistry()) { it == "trusted-id" }
+        val controller = DebateSessionController(CharacterRegistry(), evidenceExists = { it == "trusted-id" })
         controller.start("paused", "topic", listOf("normal", "dark"), listOf("trusted-id"))
         controller.appendTurn("paused", "normal", "Claim [EVIDENCE:trusted-id]", listOf("trusted-id"))
         controller.pause("paused")

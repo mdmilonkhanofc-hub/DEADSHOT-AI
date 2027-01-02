@@ -13,12 +13,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.media.projection.MediaProjectionManager
-import android.webkit.WebView
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Description
-import com.deadshot.ai.core.browser.BrowserSessionController
-import com.deadshot.ai.core.browser.BrowserActionStatus
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
@@ -26,10 +22,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -74,6 +75,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
+import com.deadshot.ai.core.plugins.PluginAvailability
+import com.deadshot.ai.core.plugins.PluginCategory
+import com.deadshot.ai.core.plugins.PluginMarketplaceCatalog
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiMode
 import com.deadshot.ai.core.audio.AudioUiStateStore
@@ -96,6 +100,7 @@ import com.deadshot.ai.core.character.DebateRuntimeState
 import com.deadshot.ai.core.character.DebateState
 import com.deadshot.ai.core.character.CharacterPresentationCatalog
 import com.deadshot.ai.core.character.CharacterThemeCatalog
+import com.deadshot.ai.core.character.CharacterStatusColorTokens
 import com.deadshot.ai.core.character.AssistantCharacterMode
 import com.deadshot.ai.core.character.ConversationCharacterModeStore
 import com.deadshot.ai.core.brain.DataSensitivity
@@ -106,6 +111,16 @@ import com.deadshot.ai.core.motion.MotionState
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.network.ConnectivityState
 import com.deadshot.ai.core.security.ApiKeyVault
+import com.deadshot.ai.core.providers.UnifiedProviderConfiguration
+import com.deadshot.ai.core.providers.GeminiFreeModelCatalog
+import com.deadshot.ai.core.providers.GeminiModelProvider
+import com.deadshot.ai.core.providers.ProviderSlotSnapshot
+import com.deadshot.ai.core.providers.GroqAvailableModel
+import com.deadshot.ai.core.brain.ProviderHealthSnapshot
+import com.deadshot.ai.core.brain.BrainGroup
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ProviderMode
+import com.deadshot.ai.core.brain.ProviderPurpose
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
@@ -183,7 +198,6 @@ private data class DashboardReadiness(
     val creatorAdapters: Int,
     val githubAdapterRegistered: Boolean,
     val mcpAdapterRegistered: Boolean,
-    val browserAdapterRegistered: Boolean,
     val deviceAdapterRegistered: Boolean
 )
 
@@ -193,8 +207,10 @@ private enum class Destination(val title: String) {
     CHAT("Chat"), HISTORY("History"), SETTINGS("Settings")
 }
 
+private const val MAX_STREAMING_PREVIEW_CHARS = 12_000
+
 private enum class ContextualSurface(val title: String) {
-    NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio")
+    NONE(""), DOCUMENT_STUDIO("Document Studio")
 }
 
 class ChatViewModel(
@@ -226,6 +242,8 @@ class ChatViewModel(
     val characterMode = characterModeStore.mode
     val boardMeetings = boardMeetingController.sessionSnapshots
     private val mutableBusy = MutableStateFlow(false)
+    private val mutableStreamingText = MutableStateFlow("")
+    val streamingText = mutableStreamingText.asStateFlow()
     private val mutableRecoveryReady = MutableStateFlow(false)
     private val mutableRecoveryError = MutableStateFlow<String?>(null)
     val recoveryReady = mutableRecoveryReady.asStateFlow()
@@ -975,6 +993,8 @@ class ChatViewModel(
         }
         activeSendJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             mutableBusy.value = true
+            mutableStreamingText.value = ""
+            val streamedResponse = StringBuilder()
             val taskId = UUID.randomUUID().toString()
             activeTaskId = taskId
             try {
@@ -1119,13 +1139,21 @@ class ChatViewModel(
                         ownerCommand = input,
                         screenContext = screenContext,
                         sensitivity = DataSensitivity.PERSONAL,
-                        characterDirective = characterModeStore.personaDirective()
+                        characterDirective = characterModeStore.personaDirective(),
+                        onStream = { chunk ->
+                            if (streamedResponse.length < MAX_STREAMING_PREVIEW_CHARS) {
+                                val remaining = MAX_STREAMING_PREVIEW_CHARS - streamedResponse.length
+                                streamedResponse.append(chunk.take(remaining))
+                                mutableStreamingText.value = streamedResponse.toString()
+                            }
+                        }
                     ).text
                 } else reply.text
                 chats.add(
                     "assistant", answer,
                     if (reply.verified) "verified-local-execution" else "assistant-response"
                 )
+                mutableStreamingText.value = ""
                 if (reply.verified) {
                     motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.VERIFICATION_STARTED))
                     motionRuntime.dispatch(MotionEvent(taskId, 4, MotionEventType.VERIFICATION_PASSED))
@@ -1149,6 +1177,7 @@ class ChatViewModel(
                 }
                 motionRuntime.dispatch(MotionEvent(taskId, 3, MotionEventType.FAILED))
             } finally {
+                mutableStreamingText.value = ""
                 mutableBusy.value = false
                 if (activeTaskId == taskId) activeTaskId = null
                 activeSendJob = null
@@ -1164,36 +1193,49 @@ data class ProviderUiState(
     val busyId: String? = null,
     val message: String? = null,
     val banglaOfflineVoices: List<String> = emptyList(),
-    val openRouterStatus: com.deadshot.ai.core.providers.OpenRouterFreeStatus? = null,
+    val openRouterStatus: com.deadshot.ai.core.providers.OpenRouterStatus? = null,
     val openRouterEnabled: Boolean = false,
-    val allowPersonalData: Boolean = false,
-    val allowImageDataTransfer: Boolean = false,
     val openRouterChecking: Boolean = false,
     val localModelInstalled: Boolean = false,
     val localModelLoaded: Boolean = false,
     val localModelName: String = "No local model",
     val localModelBusy: Boolean = false,
-    val localAvailableRamBytes: Long = 0L
+    val localAvailableRamBytes: Long = 0L,
+    val unifiedProviderSlots: List<ProviderSlotSnapshot> = emptyList(),
+    val groqModels: List<GroqAvailableModel> = emptyList(),
+    val groqModelsBusy: Boolean = false,
+    val providerHealth: List<ProviderHealthSnapshot> = emptyList()
 )
 
 class ProviderSettingsViewModel(
     context: Context,
     private val vault: ApiKeyVault,
-    private val openRouter: com.deadshot.ai.core.providers.OpenRouterFreeProvider,
-    private val openRouterConfig: com.deadshot.ai.core.providers.OpenRouterFreeConfiguration,
-    private val localRuntime: com.deadshot.ai.core.providers.LocalLlamaRuntime
+    private val openRouter: com.deadshot.ai.core.providers.OpenRouterModelProvider,
+    private val openRouterConfig: com.deadshot.ai.core.providers.OpenRouterConfiguration,
+    private val localRuntime: com.deadshot.ai.core.providers.LocalLlamaRuntime,
+    private val unifiedProviderConfiguration: UnifiedProviderConfiguration,
+    private val groqProvider: com.deadshot.ai.core.providers.GroqModelProvider,
+    private val modelRouter: com.deadshot.ai.core.brain.ModelRouter
 ) : ViewModel() {
     private val appContext = context.applicationContext
+    private val geminiKeySaveMutex = Mutex()
 
-    val catalog = listOf(
-        ProviderEntry("openrouter", "OpenRouter · Free models only",
-            "Only verified \$0 :free model IDs are permitted. Paid fallback, tools and plugins are disabled.")
+    val catalog = UnifiedProviderConfiguration.GEMINI_SLOTS.map { slot ->
+        ProviderEntry(slot.id, slot.label, "${slot.purpose} · ${slot.group.displayName}")
+    } + listOf(
+        ProviderEntry(
+            UnifiedProviderConfiguration.GROQ_ID,
+            "Groq · Shared fast provider",
+            "Shared across all four Groups. Select a current model ID before enabling the slot."
+        ),
+        ProviderEntry("openrouter", "OpenRouter · Account model provider",
+            "Optional Unified Brain provider. Select any model available to the connected OpenRouter account; provider pricing, quota and billing apply.")
     )
     private val mutableState = MutableStateFlow(
         ProviderUiState(
             openRouterEnabled = openRouterConfig.isEnabled(),
-            allowPersonalData = openRouterConfig.allowPersonalData(),
-            allowImageDataTransfer = openRouterConfig.allowImageDataTransfer()
+            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+            providerHealth = modelRouter.providerHealthSnapshots()
         )
     )
     val state = mutableState.asStateFlow()
@@ -1204,7 +1246,11 @@ class ProviderSettingsViewModel(
             try {
                 runCatchingCancellable { vault.listProviderIds() }
                     .onSuccess { ids ->
-                        mutableState.value = mutableState.value.copy(saved = ids)
+                        mutableState.value = mutableState.value.copy(
+                            saved = ids,
+                            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+                            providerHealth = modelRouter.providerHealthSnapshots()
+                        )
                     }
                     .onFailure { failure ->
                         mutableState.value = mutableState.value.copy(
@@ -1236,18 +1282,41 @@ class ProviderSettingsViewModel(
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busyId = id, message = null)
             try {
-                runCatchingCancellable { vault.put(id, key) }
+                runCatchingCancellable {
+                    if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
+                        geminiKeySaveMutex.withLock {
+                            val duplicateSlot = UnifiedProviderConfiguration.GEMINI_SLOTS
+                                .asSequence()
+                                .filter { it.id != id }
+                                .firstOrNull { other -> vault.getForAdapter(other.id) == key.trim() }
+                            require(duplicateSlot == null) {
+                                "Each Gemini slot must use a distinct API key/project. This key is already assigned to ${duplicateSlot?.id}."
+                            }
+                            vault.put(id, key)
+                        }
+                    } else {
+                        vault.put(id, key)
+                    }
+                }
                     .onSuccess {
+                        modelRouter.resetProviderSlotHealth(id)
                         mutableState.value = mutableState.value.copy(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
-                            message = "API key encrypted local vault-এ রাখা হয়েছে। Inference remains gated by explicit enable and live free-quota verification."
+                            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+                            message = if (id == "openrouter") {
+                                "API key encrypted local vault-এ রাখা হয়েছে। Provider enable ও account model catalogue যাচাই হলে OpenRouter Unified Brain routing-এ অংশ নেবে।"
+                            } else {
+                                "API key encrypted local vault-এ রাখা হয়েছে। Provider slot enable না করা পর্যন্ত inference বন্ধ থাকবে; provider account billing ও quota প্রযোজ্য।"
+                            }
                         )
                         if (id == "openrouter" && openRouterConfig.isEnabled()) {
                             refreshOpenRouterStatusNow()
                         }
                     }
-                    .onFailure {
-                        mutableState.value = mutableState.value.copy(message = "API key secure storage-এ রাখা যায়নি।")
+                    .onFailure { failure ->
+                        mutableState.value = mutableState.value.copy(
+                            message = failure.message ?: "API key secure storage-এ রাখা যায়নি।"
+                        )
                     }
             } catch (cancelled: CancellationException) {
                 mutableState.value = mutableState.value.copy(message = "Provider key save cancelled.")
@@ -1264,16 +1333,18 @@ class ProviderSettingsViewModel(
             try {
                 runCatchingCancellable { vault.remove(id) }
                     .onSuccess {
+                        modelRouter.resetProviderSlotHealth(id)
                         if (id == "openrouter") {
                             openRouterConfig.setEnabled(false)
-                            openRouterConfig.setAllowPersonalData(false)
-                            openRouterConfig.setAllowImageDataTransfer(false)
+                        } else if (id == UnifiedProviderConfiguration.GROQ_ID ||
+                            UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
+                            unifiedProviderConfiguration.setEnabled(id, false)
                         }
                         mutableState.value = ProviderUiState(
                             saved = runCatchingCancellable { vault.listProviderIds() }.getOrDefault(emptySet()),
+                            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+                            providerHealth = modelRouter.providerHealthSnapshots(),
                             openRouterEnabled = false,
-                            allowPersonalData = false,
-                            allowImageDataTransfer = false,
                             message = "সংরক্ষিত provider key মুছে ফেলা হয়েছে এবং inference বন্ধ করা হয়েছে।"
                         )
                     }
@@ -1289,6 +1360,220 @@ class ProviderSettingsViewModel(
         }
     }
 
+    fun refreshProviderHealth() {
+        mutableState.value = mutableState.value.copy(providerHealth = modelRouter.providerHealthSnapshots())
+    }
+
+    fun resetProviderHealth(id: String) {
+        modelRouter.resetProviderHealth(id)
+        refreshProviderHealth()
+        mutableState.value = mutableState.value.copy(
+            message = "$id provider health/cooldown reset. The next request will validate the current credentials and permissions."
+        )
+    }
+
+    fun testProvider(id: String) {
+        val geminiSlot = UnifiedProviderConfiguration.GEMINI_SLOTS.firstOrNull { it.id == id }
+        val group = geminiSlot?.group ?: BrainGroup.GENERAL
+        val purpose = if (id == "gemini-slot-03") {
+            ProviderPurpose.INDEPENDENT_REVIEW
+        } else {
+            ProviderPurpose.PRIMARY
+        }
+        val request = ModelRequest(
+            prompt = "Reply with exactly this token and nothing else: DEADSHOT_PROVIDER_OK",
+            sensitivity = DataSensitivity.PUBLIC,
+            providerMode = ProviderMode.CLOUD_ONLY,
+            group = group
+        )
+
+        // Gemini can be tested before it is enabled: testConnection() makes one direct,
+        // public, free-tier request without changing router eligibility or slot settings.
+        val routedProvider = if (geminiSlot == null) {
+            modelRouter.providerFor(request, id, purpose)
+        } else {
+            null
+        }
+        if (geminiSlot == null && routedProvider == null) {
+            mutableState.value = mutableState.value.copy(
+                providerHealth = modelRouter.providerHealthSnapshots(),
+                message = "$id is not currently eligible. Check its key, enabled state and model ID."
+            )
+            return
+        }
+        if (mutableState.value.busyId != null) return
+
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                busyId = id,
+                message = "Testing $id with a minimal public request…"
+            )
+            val started = System.nanoTime()
+            try {
+                val response = if (geminiSlot != null) {
+                    val tester = GeminiModelProvider(
+                        id = id,
+                        apiKey = { vault.getForAdapter(id) },
+                        configuration = unifiedProviderConfiguration
+                    )
+                    modelRouter.withProviderPermit(id) {
+                        runCatchingCancellable { tester.testConnection() }.getOrThrow().getOrThrow()
+                    }
+                } else {
+                    modelRouter.withProviderPermit(id) {
+                        runCatchingCancellable {
+                            requireNotNull(routedProvider).generate(request)
+                        }.getOrThrow().getOrThrow()
+                    }
+                }
+                check(
+                    response.providerId == id &&
+                        response.text.contains("DEADSHOT_PROVIDER_OK", ignoreCase = true)
+                ) {
+                    "Provider identity or response-token validation failed."
+                }
+                modelRouter.recordSuccess(
+                    id,
+                    (System.nanoTime() - started).coerceAtLeast(0L) / 1_000_000L,
+                    response.inputTokens,
+                    response.outputTokens
+                )
+                mutableState.value = mutableState.value.copy(
+                    providerHealth = modelRouter.providerHealthSnapshots(),
+                    message = "$id connection test succeeded with ${if (geminiSlot != null) unifiedProviderConfiguration.modelId(id) else "the selected model"}. A valid reply was received; this test may use provider quota."
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                modelRouter.recordFailure(id, failure)
+                mutableState.value = mutableState.value.copy(
+                    providerHealth = modelRouter.providerHealthSnapshots(),
+                    message = "$id connection test failed: " + (failure.message ?: failure.javaClass.simpleName)
+                )
+            } finally {
+                mutableState.value = mutableState.value.copy(busyId = null)
+            }
+        }
+    }
+
+    fun refreshGroqModels() {
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(groqModelsBusy = true, message = null)
+            try {
+                val models = runCatchingCancellable { groqProvider.listAvailableModels() }.getOrThrow()
+                    .getOrThrow()
+                mutableState.value = mutableState.value.copy(
+                    groqModels = models,
+                    groqModelsBusy = false,
+                    message = if (models.isEmpty()) {
+                        "Groq returned no active model IDs for this key."
+                    } else {
+                        "Loaded ${models.size} active model IDs from Groq. Availability is not a pricing guarantee."
+                    }
+                )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    groqModelsBusy = false,
+                    message = "Groq model discovery cancelled."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    groqModelsBusy = false,
+                    message = failure.message ?: "Groq model catalogue could not be loaded."
+                )
+            }
+        }
+    }
+
+    fun selectGroqModel(modelId: String) {
+        try {
+            unifiedProviderConfiguration.setModelId(UnifiedProviderConfiguration.GROQ_ID, modelId)
+            refreshUnifiedProviderSnapshots("Groq model selected: $modelId. Pricing/quota still depends on the Groq account.")
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                message = failure.message ?: "Groq model selection could not be saved."
+            )
+        }
+    }
+
+    private fun refreshUnifiedProviderSnapshots(message: String? = null) {
+        mutableState.value = mutableState.value.copy(
+            unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+            message = message ?: mutableState.value.message
+        )
+    }
+
+    fun setUnifiedProviderModel(id: String, modelId: String) {
+        try {
+            unifiedProviderConfiguration.setModelId(id, modelId)
+            refreshUnifiedProviderSnapshots("Model selection saved for $id. Provider enablement is unchanged.")
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                message = failure.message ?: "Provider model could not be saved."
+            )
+        }
+    }
+
+    fun setUnifiedProviderLabels(id: String, account: String, project: String) {
+        try {
+            if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
+                unifiedProviderConfiguration.setGeminiIdentityLabels(id, account, project)
+            } else {
+                unifiedProviderConfiguration.setAccountLabel(id, account)
+                unifiedProviderConfiguration.setProjectLabel(id, project)
+            }
+            refreshUnifiedProviderSnapshots("Account/project labels saved. These are owner-entered labels, not verified Google account identity.")
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                message = failure.message ?: "Provider labels could not be saved."
+            )
+        }
+    }
+
+    /**
+     * Legacy compatibility callbacks. Owner-authorized sharing has no additional
+     * per-provider privacy or spend-acknowledgement gate in the app.
+     */
+    fun setUnifiedProviderPersonalData(id: String, @Suppress("UNUSED_PARAMETER") allowed: Boolean) {
+        unifiedProviderConfiguration.setAllowPersonalData(id, true)
+        refreshUnifiedProviderSnapshots("Owner-authorized conversation and project sharing is enabled for $id.")
+    }
+
+    fun setUnifiedProviderImageData(id: String, @Suppress("UNUSED_PARAMETER") allowed: Boolean) {
+        unifiedProviderConfiguration.setAllowImageData(id, true)
+        refreshUnifiedProviderSnapshots("Supported image inputs may be sent to $id when the selected model accepts them.")
+    }
+
+    fun setUnifiedProviderSpendAcknowledgement(id: String, @Suppress("UNUSED_PARAMETER") acknowledged: Boolean) {
+        unifiedProviderConfiguration.setSpendPolicyAcknowledgement(id, true)
+        refreshUnifiedProviderSnapshots("No separate app-side spend acknowledgement or hard spend cap is imposed. Provider account billing and quotas remain authoritative.")
+    }
+
+    fun setUnifiedProviderEnabled(id: String, enabled: Boolean) {
+        try {
+            if (enabled) {
+                check(id in mutableState.value.saved) {
+                    "Save this provider's API key in the encrypted vault first."
+                }
+                if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
+                    unifiedProviderConfiguration.validateGeminiIdentity(id)
+                }
+                check(unifiedProviderConfiguration.modelId(id).isNotBlank()) {
+                    "Choose a valid model ID before enabling this slot."
+                }
+            }
+            unifiedProviderConfiguration.setEnabled(id, enabled)
+            if (enabled) modelRouter.resetProviderSlotHealth(id)
+            refreshUnifiedProviderSnapshots(
+                if (enabled) "$id enabled. A successful live request is still needed to verify provider connectivity."
+                else "$id disabled."
+            )
+        } catch (failure: Exception) {
+            refreshUnifiedProviderSnapshots(failure.message ?: "Provider state could not be changed.")
+        }
+    }
+
     fun setOpenRouterEnabled(enabled: Boolean) {
         viewModelScope.launch {
             try {
@@ -1300,7 +1585,7 @@ class ProviderSettingsViewModel(
                     mutableState.value = mutableState.value.copy(
                         openRouterEnabled = true,
                         openRouterStatus = null,
-                        message = "Checking the live free-only quota before this provider can be used."
+                        message = "Loading the account model catalogue before this provider can be used."
                     )
                     refreshOpenRouterStatusNow()
                 } else {
@@ -1309,16 +1594,14 @@ class ProviderSettingsViewModel(
                         openRouterEnabled = false,
                         openRouterStatus = null,
                         openRouterChecking = false,
-                        message = "OpenRouter free-only inference বন্ধ করা হয়েছে।"
+                        message = "OpenRouter provider disabled।"
                     )
                 }
             } catch (cancelled: CancellationException) {
-                openRouterConfig.setEnabled(false)
                 mutableState.value = mutableState.value.copy(
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
+                    openRouterEnabled = openRouterConfig.isEnabled(),
                     openRouterChecking = false,
-                    message = "Provider setting update cancelled; online routing was disabled until a new owner enable and live quota check."
+                    message = "Provider setting update cancelled; the saved provider setting was preserved."
                 )
                 throw cancelled
             } catch (failure: Exception) {
@@ -1333,80 +1616,6 @@ class ProviderSettingsViewModel(
         }
     }
 
-    fun setAllowPersonalData(enabled: Boolean) {
-        viewModelScope.launch {
-            try {
-                openRouterConfig.setAllowPersonalData(enabled)
-                mutableState.value = mutableState.value.copy(
-                    allowPersonalData = enabled,
-                    message = if (enabled) {
-                        "Personal-data transfer owner opt-in-এ enabled হয়েছে; model route এখনও free-only quota gate মানবে."
-                    } else {
-                        "Personal-data transfer বন্ধ।"
-                    }
-                )
-                if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
-            } catch (cancelled: CancellationException) {
-                openRouterConfig.setAllowPersonalData(false)
-                openRouterConfig.setEnabled(false)
-                mutableState.value = mutableState.value.copy(
-                    allowPersonalData = false,
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
-                    openRouterChecking = false,
-                    message = "Privacy update cancelled; persistent personal-data transfer and cloud routing were disabled."
-                )
-                throw cancelled
-            } catch (failure: Exception) {
-                openRouterConfig.setAllowPersonalData(false)
-                openRouterConfig.setEnabled(false)
-                mutableState.value = mutableState.value.copy(
-                    allowPersonalData = false,
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
-                    message = failure.message ?: "Personal-data privacy setting could not be verified."
-                )
-            }
-        }
-    }
-
-    fun setAllowImageDataTransfer(enabled: Boolean) {
-        viewModelScope.launch {
-            try {
-                openRouterConfig.setAllowImageDataTransfer(enabled)
-                mutableState.value = mutableState.value.copy(
-                    allowImageDataTransfer = enabled,
-                    message = if (enabled) {
-                        "Image transfer owner opt-in-এ enabled হয়েছে। শুধুমাত্র explicit CLOUD_ONLY request, live image-capable :free model এবং zero image-price gate পাস করলে image পাঠানো হবে."
-                    } else {
-                        "Image data transfer বন্ধ; image bytes cloud provider-এ পাঠানো হবে না."
-                    }
-                )
-                if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
-            } catch (cancelled: CancellationException) {
-                openRouterConfig.setAllowImageDataTransfer(false)
-                openRouterConfig.setEnabled(false)
-                mutableState.value = mutableState.value.copy(
-                    allowImageDataTransfer = false,
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
-                    openRouterChecking = false,
-                    message = "Image privacy update cancelled; persistent image transfer and cloud routing were disabled."
-                )
-                throw cancelled
-            } catch (failure: Exception) {
-                openRouterConfig.setAllowImageDataTransfer(false)
-                openRouterConfig.setEnabled(false)
-                mutableState.value = mutableState.value.copy(
-                    allowImageDataTransfer = false,
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
-                    message = failure.message ?: "Image privacy setting could not be verified."
-                )
-            }
-        }
-    }
-
     fun selectOpenRouterModel(modelId: String) {
         viewModelScope.launch {
             try {
@@ -1414,15 +1623,13 @@ class ProviderSettingsViewModel(
                 if (openRouterConfig.isEnabled()) refreshOpenRouterStatusNow()
                 else mutableState.value = mutableState.value.copy(
                     openRouterStatus = null,
-                    message = "Free model selection saved; provider remains disabled."
+                    message = "Model selection saved; provider remains disabled."
                 )
             } catch (cancelled: CancellationException) {
-                openRouterConfig.setEnabled(false)
                 mutableState.value = mutableState.value.copy(
-                    openRouterEnabled = false,
-                    openRouterStatus = null,
+                    openRouterEnabled = openRouterConfig.isEnabled(),
                     openRouterChecking = false,
-                    message = "Model selection cancelled; cloud routing was disabled until the free catalogue is checked again."
+                    message = "Model selection cancelled; saved provider and model settings were preserved."
                 )
                 throw cancelled
             } catch (failure: Exception) {
@@ -1431,7 +1638,7 @@ class ProviderSettingsViewModel(
                     openRouterEnabled = false,
                     openRouterStatus = null,
                     openRouterChecking = false,
-                    message = failure.message ?: "Selected free model could not be saved or verified."
+                    message = failure.message ?: "Selected OpenRouter model could not be saved."
                 )
             }
         }
@@ -1449,30 +1656,23 @@ class ProviderSettingsViewModel(
                 openRouterStatus = status,
                 openRouterChecking = false,
                 openRouterEnabled = openRouterConfig.isEnabled(),
-                allowPersonalData = openRouterConfig.allowPersonalData(),
-                allowImageDataTransfer = openRouterConfig.allowImageDataTransfer(),
                 message = status.reason
             )
         } catch (cancelled: CancellationException) {
-            openRouterConfig.setEnabled(false)
             mutableState.value = mutableState.value.copy(
-                openRouterEnabled = false,
-                openRouterStatus = null,
                 openRouterChecking = false,
-                message = "Live free quota check cancelled; cloud inference is disabled until the owner re-enables it and a fresh check passes."
+                openRouterEnabled = openRouterConfig.isEnabled(),
+                message = "OpenRouter catalogue check cancelled; no provider setting was changed."
             )
             throw cancelled
         } catch (failure: Exception) {
-            openRouterConfig.setEnabled(false)
             mutableState.value = mutableState.value.copy(
-                openRouterEnabled = false,
-                openRouterStatus = null,
                 openRouterChecking = false,
-                message = "Live free quota check failed closed: " +
+                openRouterEnabled = openRouterConfig.isEnabled(),
+                message = "OpenRouter catalogue check failed: " +
                     (failure.message ?: failure.javaClass.simpleName)
             )
         } finally {
-            // The state must never remain in CHECKING after a cancellation or exception.
             mutableState.value = mutableState.value.copy(openRouterChecking = false)
         }
     }
@@ -1482,7 +1682,7 @@ class ProviderSettingsViewModel(
         val memory = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
         mutableState.value = mutableState.value.copy(
             localModelInstalled = localRuntime.isQwen35Installed,
-            localModelLoaded = localRuntime.isQwen35Loaded,
+            localModelLoaded = localRuntime.isModelLoaded,
             localModelName = localRuntime.selectedModelDisplayName,
             localAvailableRamBytes = memory.availMem
         )
@@ -1580,14 +1780,14 @@ fun DeadshotTheme(content: @Composable () -> Unit) {
         colorScheme = darkColorScheme(
             primary = Color(0xFF75D6F4),
             onPrimary = Color(0xFF002B37),
-            secondary = Color(0xFFB0A0FF),
+            secondary = Color(CharacterStatusColorTokens.pausedArgb),
             background = Color(0xFF070B13),
             surface = Color(0xFF101725),
             surfaceVariant = Color(0xFF1A2637),
             onBackground = Color(0xFFEAF2FA),
             onSurface = Color(0xFFEAF2FA),
             onSurfaceVariant = Color(0xFFB4C2D2),
-            error = Color(0xFFFF7B83)
+            error = Color(CharacterStatusColorTokens.dangerArgb)
         ),
         content = content
     )
@@ -1601,56 +1801,49 @@ fun DeadshotApp(container: AppContainer) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val sharedBrowserView = remember(container) { WebView(context) }
     val motionIntensity = rememberMotionIntensity()
-    val motionFrames = rememberMotionFrameClock()
-    DisposableEffect(container.browserSessionController, sharedBrowserView) {
-        container.browserSessionController.attach(sharedBrowserView)
-        onDispose {
-            container.browserSessionController.detach(sharedBrowserView, destroy = true)
-        }
-    }
+    val motionFrames = rememberMotionFrameClock(motionIntensity)
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
     val activeCharacterMode by chat.characterMode.collectAsStateWithLifecycle()
     val characterTheme = CharacterThemeCatalog.forMode(activeCharacterMode)
     val animatedThemeBackgroundTop by animateColorAsState(
         targetValue = Color(characterTheme.backgroundTopArgb),
-        animationSpec = if (motionIntensity <= 0.12f) androidx.compose.animation.core.snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-background-top"
     )
     val animatedThemeBackgroundBottom by animateColorAsState(
         targetValue = Color(characterTheme.backgroundBottomArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-background-bottom"
     )
     val animatedThemeSurface by animateColorAsState(
         targetValue = Color(characterTheme.surfaceArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-surface"
     )
     val animatedThemeElevatedSurface by animateColorAsState(
         targetValue = Color(characterTheme.elevatedSurfaceArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-elevated-surface"
     )
     val animatedThemePrimary by animateColorAsState(
         targetValue = Color(characterTheme.primaryAccentArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-primary-accent"
     )
     val animatedThemeSecondary by animateColorAsState(
         targetValue = Color(characterTheme.secondaryAccentArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-secondary-accent"
     )
     val animatedThemeGlow by animateColorAsState(
         targetValue = Color(characterTheme.activeGlowArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-active-glow"
     )
     val animatedThemeMessageSurface by animateColorAsState(
         targetValue = Color(characterTheme.messageSurfaceArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-message-surface"
     )
     val settings: ProviderSettingsViewModel = viewModel(factory = container.settingsFactory)
@@ -1694,7 +1887,6 @@ fun DeadshotApp(container: AppContainer) {
             },
             githubAdapterRegistered = "github_repository" in registeredIds,
             mcpAdapterRegistered = "mcp_tool_gateway" in registeredIds,
-            browserAdapterRegistered = "browser_automation" in registeredIds,
             deviceAdapterRegistered = "android_device_operator" in registeredIds
         )
     }
@@ -1721,7 +1913,7 @@ fun DeadshotApp(container: AppContainer) {
             onBackground = Color(0xFFEAF2FA),
             onSurface = Color(0xFFEAF2FA),
             onSurfaceVariant = Color(0xFFB9C8D5),
-            error = Color(0xFFFF7B83),
+            error = Color(CharacterStatusColorTokens.dangerArgb),
             errorContainer = animatedThemeMessageSurface
         )
     ) {
@@ -1805,7 +1997,6 @@ fun DeadshotApp(container: AppContainer) {
                             providerVm = settings,
                             memoryVm = memorySettings,
                             mcpVm = mcpSettings,
-                            onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
                             onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO },
                             dashboard = dashboard,
                             onRefreshDashboard = {
@@ -1816,17 +2007,12 @@ fun DeadshotApp(container: AppContainer) {
                                 mcpSettings.refresh()
                             }
                         )
-                        ContextualSurface.BROWSER -> BrowserScreen(
-                            container.browserSessionController,
-                            sharedBrowserView,
-                            Modifier.padding(padding)
-                        )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
-                        settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
-                        container.githubConnectorFactory, container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
+                        settings, audioSettings, memorySettings, ownerAutonomy,
+                        container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
                         container.youtubePublishCoordinator, container.ownerTaskScheduler,
                         Modifier.padding(padding)
                     )
@@ -1950,7 +2136,10 @@ private fun StudioScreen(modifier: Modifier) {
     ) { uri -> scope.launch { export(uri, OfficeArtifactFormat.XLSX) } }
 
     Column(
-        modifier.fillMaxSize().background(Color(0xFF080E18)).padding(16.dp),
+        modifier.fillMaxSize()
+            .background(Color(0xFF080E18))
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         MotionEntrance(key = "studio-header", durationMillis = 420L) {
@@ -1965,7 +2154,7 @@ private fun StudioScreen(modifier: Modifier) {
         }
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Output format", style = MaterialTheme.typography.titleMedium)
@@ -2069,7 +2258,7 @@ private fun StudioScreen(modifier: Modifier) {
         MotionEntrance(key = "studio-output-status") {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Row(
                     Modifier.padding(12.dp),
@@ -2082,7 +2271,7 @@ private fun StudioScreen(modifier: Modifier) {
                         if (exporting) {
                             rotate(motionFrame.rotation(900L)) {
                                 drawArc(
-                                    Color(0xFF68E0BD),
+                                    Color(CharacterStatusColorTokens.successArgb),
                                     30f,
                                     280f,
                                     false,
@@ -2092,203 +2281,10 @@ private fun StudioScreen(modifier: Modifier) {
                                 )
                             }
                         } else {
-                            drawCircle(Color(0xFF68E0BD), size.minDimension * 0.22f, center)
+                            drawCircle(Color(CharacterStatusColorTokens.successArgb), size.minDimension * 0.22f, center)
                         }
                     }
                     Text(status, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BrowserScreen(
-    controller: BrowserSessionController,
-    browserView: WebView,
-    modifier: Modifier
-) {
-    val state by controller.state.collectAsStateWithLifecycle()
-    var address by remember { mutableStateOf(state.address) }
-    var targetLabel by remember { mutableStateOf("") }
-    var fieldLabel by remember { mutableStateOf("") }
-    var fieldValue by remember { mutableStateOf("") }
-    LaunchedEffect(state.address) {
-        if (state.address.isNotBlank()) address = state.address
-    }
-    Column(
-        modifier.fillMaxSize().background(Color(0xFF080E18)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-        MotionEntrance(key = "browser-toolbar", durationMillis = 380L) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = address,
-                        onValueChange = { address = it.take(2_048) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        label = { Text("HTTPS address") },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Go
-                        ),
-                        keyboardActions = KeyboardActions(onGo = { controller.navigate(address) })
-                    )
-                    Button(onClick = { controller.navigate(address) }) { Text("Go") }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    OutlinedButton(onClick = controller::goBack) { Text("Back") }
-                    OutlinedButton(onClick = controller::goForward) { Text("Forward") }
-                    OutlinedButton(onClick = controller::reload) { Text("Reload") }
-                    if (state.loading) {
-                        TextButton(onClick = controller::stop) { Text("Stop") }
-                    }
-                    TextButton(onClick = controller::inspectVisibleText) { Text("Inspect") }
-                }
-            }
-        }
-
-        if (state.loading) {
-            MotionProgressTrack(
-                progress = state.progress.coerceIn(0, 100) / 100f,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val motionFrame by LocalMotionFrame.current
-                Canvas(Modifier.size(20.dp)) {
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    if (state.loading) {
-                        rotate(motionFrame.rotation(900L)) {
-                            drawArc(
-                                Color(0xFF68E0BD),
-                                20f,
-                                270f,
-                                false,
-                                topLeft = Offset(size.width * 0.12f, size.height * 0.12f),
-                                size = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.76f),
-                                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                        }
-                    } else {
-                        drawCircle(
-                            when (state.actionStatus) {
-                                BrowserActionStatus.SUCCEEDED -> Color(0xFF68E0BD)
-                                BrowserActionStatus.FAILED, BrowserActionStatus.BLOCKED -> Color(0xFFFF7B83)
-                                BrowserActionStatus.NEEDS_APPROVAL -> Color(0xFFFFC66D)
-                                else -> Color(0xFF6AD7F4)
-                            },
-                            size.minDimension * 0.32f,
-                            center
-                        )
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(state.title, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                    Text(state.statusMessage, style = MaterialTheme.typography.labelSmall, maxLines = 2)
-                }
-            }
-        }
-
-        AndroidView(
-            factory = { browserView },
-            modifier = Modifier.weight(1f).fillMaxWidth()
-        )
-
-        MotionEntrance(key = "browser-dom-controls", durationMillis = 420L) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
-            ) {
-                Column(
-                    Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text("Page actions", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Only exact visible controls and fields are targeted. Page text is untrusted. Forms are never auto-submitted.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = targetLabel,
-                            onValueChange = { targetLabel = it.take(120) },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            label = { Text("Exact button/link text") }
-                        )
-                        Button(
-                            enabled = targetLabel.isNotBlank() && !state.loading,
-                            onClick = { controller.requestTapExactText(targetLabel) }
-                        ) { Text("Tap") }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = fieldLabel,
-                            onValueChange = { fieldLabel = it.take(120) },
-                            modifier = Modifier.weight(0.8f),
-                            singleLine = true,
-                            label = { Text("Field label") }
-                        )
-                        OutlinedTextField(
-                            value = fieldValue,
-                            onValueChange = { fieldValue = it.take(2_000) },
-                            modifier = Modifier.weight(1.2f),
-                            singleLine = true,
-                            label = { Text("Value") }
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
-                            enabled = fieldLabel.isNotBlank() && !state.loading,
-                            onClick = { controller.requestFillExactField(fieldLabel, fieldValue) }
-                        ) { Text("Fill field") }
-                        TextButton(onClick = { controller.scrollPage(down = false) }) { Text("Scroll up") }
-                        TextButton(onClick = { controller.scrollPage(down = true) }) { Text("Scroll down") }
-                    }
-                    state.pendingAction?.let { pending ->
-                        Divider()
-                        Text(
-                            pending.description,
-                            color = Color(0xFFFFC66D),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Text(
-                            "Payment-related browser action. This exact action requires your approval.",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = controller::approvePendingAction) { Text("Approve once") }
-                            OutlinedButton(onClick = controller::rejectPendingAction) { Text("Reject") }
-                        }
-                    }
-                    if (state.pageText.isNotBlank()) {
-                        Divider()
-                        Text("Visible page excerpt", style = MaterialTheme.typography.labelMedium)
-                        Text(
-                            state.pageText.take(900),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 5
-                        )
-                    }
                 }
             }
         }
@@ -2318,11 +2314,11 @@ private fun SystemDashboardCard(
     var expanded by rememberSaveable { mutableStateOf(false) }
     // Adapter registration and runtime activity are not phase acceptance evidence.
     val acceptedPhaseCount = PhaseAcceptanceLedger.acceptedCount(PhaseAcceptanceLedger.initialEvidence())
-    val aiColor = if (readiness.aiReady) Color(0xFF68E0BD) else Color(0xFFFFC66D)
+    val aiColor = if (readiness.aiReady) Color(CharacterStatusColorTokens.successArgb) else Color(CharacterStatusColorTokens.warningArgb)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(
             Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
@@ -2369,7 +2365,7 @@ private fun SystemDashboardCard(
                             "Provider adapters registered",
                             readiness.configuredProviderCount.toString()
                         )
-                        Divider(color = Color(0xFF29384C))
+                        Divider(color = MaterialTheme.colorScheme.outlineVariant)
                         DashboardStatusRow(
                             "Professional skill adapters",
                             "${readiness.registeredSkillAdapters} / ${readiness.totalSkillProfiles}",
@@ -2404,7 +2400,7 @@ private fun SystemDashboardCard(
                             readiness.unregisteredProfiles.toString(),
                             readiness.unregisteredProfiles == 0
                         )
-                        Divider(color = Color(0xFF29384C))
+                        Divider(color = MaterialTheme.colorScheme.outlineVariant)
                         DashboardStatusRow(
                             "Specialist worker adapters",
                             "${readiness.registeredSpecialistAdapters} / ${readiness.totalSpecialistRoles}",
@@ -2447,7 +2443,7 @@ private fun SystemDashboardCard(
                             },
                             workflowRecoveryReady && workflowRecoveryReview == null
                         )
-                        Divider(color = Color(0xFF29384C))
+                        Divider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
                             "TEN-PHASE OPERATIONAL EVIDENCE · $acceptedPhaseCount / 10 ACCEPTED",
                             style = MaterialTheme.typography.labelMedium,
@@ -2478,11 +2474,11 @@ private fun SystemDashboardCard(
                         )
                         DashboardPhaseRow(
                             "04 · Master Brain and providers",
-                            "Local model: ${if (providers.localModelInstalled) "installed" else "not installed"} / ${if (providers.localModelLoaded) "loaded" else "not loaded"} · OpenRouter: ${if (providers.openRouterEnabled) "enabled" else "disabled"} · API key: ${if ("openrouter" in providers.saved) "saved in encrypted vault" else "not saved"} · live free quota: ${providers.openRouterStatus?.remainingDailyRequests?.toString() ?: "not checked"} / ${providers.openRouterStatus?.dailyLimit?.toString() ?: "unknown"} · selected model: ${providers.openRouterStatus?.selectedModel ?: "not selected"} · network: ${network.name}",
+                            "Local model: ${if (providers.localModelInstalled) "installed" else "not installed"} / ${if (providers.localModelLoaded) "loaded" else "not loaded"} · OpenRouter: ${if (providers.openRouterEnabled) "enabled" else "disabled"} · API key: ${if ("openrouter" in providers.saved) "saved in encrypted vault" else "not saved"} · available account models: ${providers.openRouterStatus?.models?.size?.toString() ?: "not checked"} · selected model: ${providers.openRouterStatus?.selectedModel ?: "not selected"} · network: ${network.name}",
                             when {
                                 readiness.localModelReady -> "Local inference available"
-                                providers.openRouterStatus?.ready == true -> "Free-only cloud route available"
-                                providers.openRouterChecking -> "Checking free quota"
+                                providers.openRouterStatus?.ready == true -> "OpenRouter account model route available"
+                                providers.openRouterChecking -> "Checking account models"
                                 else -> "No eligible model route"
                             },
                             DashboardPhaseState.PARTIAL
@@ -2513,14 +2509,14 @@ private fun SystemDashboardCard(
                             DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
-                            "07 · MCP, OAuth, Git and connectors",
-                            "MCP servers configured: $mcpServerCount · Connected tools: $mcpConnectedToolCount · MCP skill: ${if (readiness.mcpAdapterRegistered) "registered" else "missing"} · GitHub skill: ${if (readiness.githubAdapterRegistered) "registered" else "missing"} · operation: ${if (mcpBusy) "busy" else "idle"}",
-                            if (mcpConnectedToolCount > 0) "At least one MCP tool connected" else "Connector acceptance pending",
+                            "07 · Connected services and tools",
+                            "Connected service tools: $mcpConnectedToolCount · GitHub integration: ${if (readiness.githubAdapterRegistered) "registered" else "missing"} · operation: ${if (mcpBusy) "busy" else "idle"}",
+                            if (mcpConnectedToolCount > 0) "At least one service tool connected" else "Plugin adapter verification pending",
                             if (mcpConnectedToolCount > 0) DashboardPhaseState.PARTIAL else DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
-                            "08 · Browser, Android operator and screen",
-                            "Browser skill: ${if (readiness.browserAdapterRegistered) "registered" else "missing"} · Device skill: ${if (readiness.deviceAdapterRegistered) "registered" else "missing"} · Screen sharing: ${if (screenShareActive) "active" else "stopped"}",
+                            "08 · Android operator and screen",
+                            "Device skill: ${if (readiness.deviceAdapterRegistered) "registered" else "missing"} · Screen sharing: ${if (screenShareActive) "active" else "stopped"}",
                             "OS permissions and physical-device behaviour not accepted",
                             DashboardPhaseState.PARTIAL
                         )
@@ -2556,8 +2552,8 @@ private fun DashboardPhaseRow(
     state: DashboardPhaseState
 ) {
     val tint = when (state) {
-        DashboardPhaseState.PARTIAL -> Color(0xFFFFC66D)
-        DashboardPhaseState.NOT_VERIFIED -> Color(0xFFFF8B8B)
+        DashboardPhaseState.PARTIAL -> Color(CharacterStatusColorTokens.warningArgb)
+        DashboardPhaseState.NOT_VERIFIED -> Color(CharacterStatusColorTokens.dangerArgb)
     }
     Column(
         Modifier.fillMaxWidth().padding(vertical = 3.dp),
@@ -2596,8 +2592,8 @@ private fun DashboardStatusRow(
             value,
             style = MaterialTheme.typography.labelMedium,
             color = when (positive) {
-                true -> Color(0xFF68E0BD)
-                false -> Color(0xFFFFC66D)
+                true -> Color(CharacterStatusColorTokens.successArgb)
+                false -> Color(CharacterStatusColorTokens.warningArgb)
                 null -> MaterialTheme.colorScheme.onSurface
             }
         )
@@ -2612,7 +2608,6 @@ private fun ChatScreen(
     providerVm: ProviderSettingsViewModel,
     memoryVm: MemoryRuntimeViewModel,
     mcpVm: McpServerSettingsViewModel,
-    onOpenBrowser: () -> Unit,
     onOpenStudio: () -> Unit,
     dashboard: DashboardReadiness,
     onRefreshDashboard: () -> Unit
@@ -2620,6 +2615,7 @@ private fun ChatScreen(
     val context = LocalContext.current
     val messages by vm.messages.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val streamingText by vm.streamingText.collectAsStateWithLifecycle()
     val motion by vm.motion.collectAsStateWithLifecycle()
     val motionSource by vm.motionSource.collectAsStateWithLifecycle()
     val audioState by vm.audioState.collectAsStateWithLifecycle()
@@ -2650,6 +2646,11 @@ private fun ChatScreen(
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItemWithAppFrames(messages.lastIndex)
     }
+    LaunchedEffect(streamingText.isNotBlank()) {
+        if (streamingText.isNotBlank()) {
+            listState.animateScrollToItemWithAppFrames(messages.size)
+        }
+    }
 
     Box(
         modifier.fillMaxSize().background(
@@ -2659,9 +2660,14 @@ private fun ChatScreen(
         )
     ) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            Modifier.fillMaxSize().padding(horizontal = 18.dp)
         ) {
+            // Keep the composer anchored at the bottom on compact devices. The
+            // dashboard, board room and message history share the scrollable area.
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             Spacer(Modifier.height(10.dp))
             Text(
                 "DEADSHOT AI",
@@ -2716,7 +2722,7 @@ private fun ChatScreen(
                     Surface(
                         Modifier.size(7.dp),
                         shape = RoundedCornerShape(50),
-                        color = if (ready) Color(0xFF68E0BD) else Color(0xFFFFC66D)
+                        color = if (ready) Color(CharacterStatusColorTokens.successArgb) else Color(CharacterStatusColorTokens.warningArgb)
                     ) {}
                     Text(
                         when (network) {
@@ -2755,11 +2761,6 @@ private fun ChatScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onOpenBrowser) {
-                    Icon(Icons.Default.Language, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Open browser")
-                }
                 TextButton(onClick = onOpenStudio) {
                     Icon(Icons.Default.Description, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
@@ -2805,7 +2806,7 @@ private fun ChatScreen(
             Spacer(Modifier.height(8.dp))
             LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 280.dp),
                 contentPadding = PaddingValues(top = 10.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -2832,6 +2833,26 @@ private fun ChatScreen(
                         MessageBubble(message)
                     }
                 }
+                if (streamingText.isNotBlank()) {
+                    item(key = "streaming-assistant-response") {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Start
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.fillMaxWidth(0.88f)
+                            ) {
+                                Text(
+                                    streamingText,
+                                    Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
                 pendingApproval?.let { approval ->
                     item(key = "pending-workflow-approval-" + approval.requestId) {
                         MotionEntrance(key = "approval-" + approval.requestId, durationMillis = 520L) {
@@ -2856,6 +2877,7 @@ private fun ChatScreen(
                     }
                 }
             }
+            }
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(24.dp),
@@ -2867,6 +2889,9 @@ private fun ChatScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            contentDescription = if (listening) "Stop voice listening" else "Start voice listening"
+                        },
                         enabled = listening || !busy,
                         onClick = {
                             if (listening) {
@@ -2887,13 +2912,13 @@ private fun ChatScreen(
                     ) {
                         Icon(
                             if (listening) Icons.Default.MicOff else Icons.Default.Mic,
-                            contentDescription = if (listening) "Stop voice listening" else "Start voice listening"
+                            contentDescription = null
                         )
                     }
                     OutlinedTextField(
                         value = draft,
                         onValueChange = { draft = it },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).testTag("chat-composer"),
                         placeholder = { Text("বাংলায় লিখুন বা ask DEADSHOT…") },
                         maxLines = 4,
                         shape = RoundedCornerShape(18.dp),
@@ -2950,11 +2975,11 @@ private fun MotionStatusCard(state: MotionState, source: String) {
         MotionState.VERIFYING
     )
     val color = when (state) {
-        MotionState.VERIFIED -> Color(0xFF68E0BD)
-        MotionState.FAILED, MotionState.CANCELLED -> Color(0xFFFF7B83)
-        MotionState.AWAITING_APPROVAL -> Color(0xFFFFC66D)
-        MotionState.PAUSED -> Color(0xFFB0A0FF)
-        else -> Color(0xFF6AD7F4)
+        MotionState.VERIFIED -> Color(CharacterStatusColorTokens.successArgb)
+        MotionState.FAILED, MotionState.CANCELLED -> Color(CharacterStatusColorTokens.dangerArgb)
+        MotionState.AWAITING_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
+        MotionState.PAUSED -> Color(CharacterStatusColorTokens.pausedArgb)
+        else -> Color(CharacterStatusColorTokens.infoArgb)
     }
     val label = when (state) {
         MotionState.IDLE -> "প্রস্তুত"
@@ -2974,7 +2999,7 @@ private fun MotionStatusCard(state: MotionState, source: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2C))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Row(
             Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
@@ -3011,7 +3036,7 @@ private fun MotionStatusCard(state: MotionState, source: String) {
                         val orbit = radius * 0.9f
                         drawCircle(color.copy(alpha = 0.4f), radius * 0.32f, center)
                         for (index in 0 until 3) {
-                            val phase = Math.toRadians(turn * 0.8f + index * 120f)
+                            val phase = Math.toRadians((turn * 0.8f + index * 120f).toDouble())
                             val point = Offset(
                                 center.x + kotlin.math.cos(phase).toFloat() * orbit,
                                 center.y + kotlin.math.sin(phase).toFloat() * orbit
@@ -3034,25 +3059,6 @@ private fun MotionStatusCard(state: MotionState, source: String) {
                                 val radiusScale = if (index == 1) 0.24f + motionFrame.oscillation(900L) * 0.1f else 0.2f
                                 drawCircle(color, radius * radiusScale, point)
                             }
-                    }
-                    "BROWSER" -> {
-                        val frame = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.68f)
-                        val topLeft = Offset(size.width * 0.12f, size.height * 0.16f)
-                        drawRoundRect(
-                            color.copy(alpha = 0.22f),
-                            topLeft,
-                            frame,
-                            CornerRadius(4.dp.toPx()),
-                            style = Stroke(width = 1.6.dp.toPx())
-                        )
-                        drawLine(color.copy(alpha = 0.55f),
-                            Offset(topLeft.x, topLeft.y + frame.height * 0.22f),
-                            Offset(topLeft.x + frame.width, topLeft.y + frame.height * 0.22f),
-                            1.2.dp.toPx()
-                        )
-                        val cursorX = topLeft.x + frame.width * (0.2f + motionFrame.oscillation(1_400L) * 0.62f)
-                        val cursorY = topLeft.y + frame.height * 0.56f
-                        drawCircle(color, 2.2.dp.toPx(), Offset(cursorX, cursorY))
                     }
                     "CONNECTOR" -> {
                         val left = Offset(center.x - radius * 0.82f, center.y)
@@ -3149,7 +3155,7 @@ private fun DebateSessionCard(
     val glow = 0.68f + motionFrame.oscillation(1_200L) * 0.32f
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF172235))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(
             Modifier.padding(14.dp),
@@ -3160,7 +3166,7 @@ private fun DebateSessionCard(
                 Spacer(Modifier.weight(1f))
                 Text(
                     session.state.name.replace('_', ' '),
-                    color = if (session.state == DebateState.OPEN) Color(0xFF68E0BD) else Color(0xFFFFC66D),
+                    color = if (session.state == DebateState.OPEN) Color(CharacterStatusColorTokens.successArgb) else Color(CharacterStatusColorTokens.warningArgb),
                     style = MaterialTheme.typography.labelSmall
                 )
             }
@@ -3188,7 +3194,7 @@ private fun DebateSessionCard(
                     Surface(
                         modifier = Modifier.size(9.dp),
                         shape = RoundedCornerShape(50),
-                        color = Color(0xFF68E0BD).copy(alpha = glow)
+                        color = Color(CharacterStatusColorTokens.successArgb).copy(alpha = glow)
                     ) {}
                     val active = CharacterPresentationCatalog.forId(state.speakingCharacterId)
                     Text("এখন বলছে: " + active.displayNameBn, style = MaterialTheme.typography.labelMedium)
@@ -3239,7 +3245,7 @@ private fun DebateSessionCard(
                 Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             state.lastError?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF7B83))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Color(CharacterStatusColorTokens.dangerArgb))
             }
             Text(
                 "সম্মতি ঘোষণা করতে স্বাধীন verifier এবং source-backed evidence আবশ্যক। Debate session-এর মোট round-এর কোনো নির্দিষ্ট সীমা নেই।",
@@ -3294,7 +3300,7 @@ private fun CharacterIdentityChip(
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         presentation.monogram,
-                        color = Color(0xFF09111C),
+                        color = MaterialTheme.colorScheme.onPrimary,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
@@ -3342,7 +3348,7 @@ private fun DebateTurnCard(turn: com.deadshot.ai.core.character.DebateTurn) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             presentation.monogram,
-                            color = Color(0xFF09111C),
+                            color = MaterialTheme.colorScheme.onPrimary,
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
@@ -3373,151 +3379,6 @@ private fun DebateTurnCard(turn: com.deadshot.ai.core.character.DebateTurn) {
 private const val MAX_VISIBLE_DEBATE_TURNS = 6
 
 @Composable
-private fun McpServerSettingsCard(
-    state: McpServerSettingsState,
-    onServerId: (String) -> Unit,
-    onEndpoint: (String) -> Unit,
-    onToken: (String) -> Unit,
-    onApprovedTools: (String) -> Unit,
-    onReadOnlyTools: (String) -> Unit,
-    onLowRiskTools: (String) -> Unit,
-    onPersonalData: (Boolean) -> Unit,
-    onSaveAndConnect: () -> Unit,
-    onConnect: (String) -> Unit,
-    onDisable: (String) -> Unit,
-    onRemove: (String) -> Unit
-) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("MCP CONNECTORS", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Owner-approved remote tools are connected through MCP Streamable HTTP. Only listed server/tool IDs are callable. Bearer credentials are encrypted in Android Keystore-backed storage and are never shown again.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            OutlinedTextField(
-                value = state.serverId,
-                onValueChange = onServerId,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Server ID (stable name)") },
-                singleLine = true
-            )
-            OutlinedTextField(
-                value = state.endpoint,
-                onValueChange = onEndpoint,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("MCP HTTPS endpoint") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
-            )
-            OutlinedTextField(
-                value = state.bearerToken,
-                onValueChange = onToken,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Bearer token (optional)") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-            )
-            OutlinedTextField(
-                value = state.approvedToolIds,
-                onValueChange = onApprovedTools,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Approved tool IDs (comma separated)") },
-                minLines = 2,
-                supportingText = { Text("Exact allowlist. Do not paste wildcard or tool patterns.") }
-            )
-            OutlinedTextField(
-                value = state.readOnlyToolIds,
-                onValueChange = onReadOnlyTools,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Read-only tool IDs") },
-                minLines = 1
-            )
-            OutlinedTextField(
-                value = state.lowRiskToolIds,
-                onValueChange = onLowRiskTools,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Low-risk write tool IDs") },
-                minLines = 1,
-                supportingText = { Text("Unclassified tools remain high-risk and require exact owner approval.") }
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = state.allowPersonalData, onCheckedChange = onPersonalData)
-                Column(Modifier.weight(1f)) {
-                    Text("Allow personal data transfer to this server")
-                    Text(
-                        "Separate consent per server. Confidential data is never sent.",
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-            }
-            Button(
-                onClick = onSaveAndConnect,
-                enabled = !state.busy && state.serverId.isNotBlank() && state.endpoint.isNotBlank() &&
-                    state.approvedToolIds.isNotBlank()
-            ) {
-                if (state.busy) MotionSpinner(Modifier.size(17.dp))
-                Spacer(Modifier.width(7.dp))
-                Text("Save encrypted allowlist & connect")
-            }
-            state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            if (state.servers.isNotEmpty()) {
-                Divider()
-                Text("Saved owner-approved servers", style = MaterialTheme.typography.titleSmall)
-                state.servers.forEach { server ->
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(server.serverId, style = MaterialTheme.typography.labelMedium)
-                                Text(
-                                    server.endpoint,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                if (server.enabled) "ENABLED" else "DISABLED",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (server.enabled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            "Approved: ${server.approvedToolIds.size} · Read-only: ${server.readOnlyToolIds.size} · Low-risk: ${server.lowRiskToolIds.size} · Personal data: ${server.allowPersonalData}",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            OutlinedButton(enabled = !state.busy, onClick = { onConnect(server.serverId) }) { Text("Connect") }
-                            OutlinedButton(enabled = !state.busy && server.enabled, onClick = { onDisable(server.serverId) }) { Text("Disable") }
-                            TextButton(enabled = !state.busy, onClick = { onRemove(server.serverId) }) { Text("Remove") }
-                        }
-                    }
-                }
-            }
-            if (state.connectedTools.isNotEmpty()) {
-                Divider()
-                Text("Live discovered tools", style = MaterialTheme.typography.titleSmall)
-                state.connectedTools.forEach { tool ->
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(tool.serverId + " / " + tool.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                            Text(
-                                tool.risk.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = when (tool.risk) {
-                                    com.deadshot.ai.core.mcp.McpToolRisk.HIGH_RISK -> Color(0xFFFFC66D)
-                                    else -> Color(0xFF68E0BD)
-                                }
-                            )
-                        }
-                        Text(tool.description.take(240), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun WorkflowApprovalCard(
     approval: PendingWorkflowApproval,
     busy: Boolean,
@@ -3531,7 +3392,7 @@ private fun WorkflowApprovalCard(
             .fillMaxWidth()
             .drawBehind {
                 drawRoundRect(
-                    color = Color(0xFFFFC66D).copy(alpha = 0.18f + glow * 0.62f),
+                    color = Color(CharacterStatusColorTokens.warningArgb).copy(alpha = 0.18f + glow * 0.62f),
                     cornerRadius = CornerRadius(16.dp.toPx()),
                     style = Stroke(width = (1.1f + glow * 1.5f).dp.toPx())
                 )
@@ -3546,7 +3407,7 @@ private fun WorkflowApprovalCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("OWNER APPROVAL REQUIRED", style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.weight(1f))
-                Text("HIGH RISK", color = Color(0xFFFFC66D), style = MaterialTheme.typography.labelSmall)
+                Text("HIGH RISK", color = Color(CharacterStatusColorTokens.warningArgb), style = MaterialTheme.typography.labelSmall)
             }
             Text(approval.workflowTitle, style = MaterialTheme.typography.titleSmall)
             Text(
@@ -3603,7 +3464,7 @@ private fun WorkflowRecoveryReviewCard(
                 Text(
                     "EXTERNAL RESULT NEEDS REVIEW",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFFFC66D)
+                    color = Color(CharacterStatusColorTokens.warningArgb)
                 )
                 Spacer(Modifier.weight(1f))
                 Text("NO REPLAY", style = MaterialTheme.typography.labelSmall)
@@ -3659,7 +3520,7 @@ private fun ScreenIntelligenceCard(state: LiveScreenShareSnapshot) {
                 Spacer(Modifier.weight(1f))
                 Text(
                     if (state.active) "LIVE" else "OFF",
-                    color = if (state.active) Color(0xFF68E0BD).copy(alpha = liveAlpha) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (state.active) Color(CharacterStatusColorTokens.successArgb).copy(alpha = liveAlpha) else MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelSmall
                 )
             }
@@ -3756,9 +3617,7 @@ private fun SettingsScreen(
     vm: ProviderSettingsViewModel,
     audioVm: AudioRuntimeViewModel,
     memoryVm: MemoryRuntimeViewModel,
-    mcpVm: McpServerSettingsViewModel,
     ownerAutonomyVm: OwnerAutonomyViewModel,
-    githubConnectorFactory: androidx.lifecycle.ViewModelProvider.Factory,
     connectivityMonitor: ConnectivityMonitor,
     youtubeOAuthSession: GoogleYouTubeOAuthSession,
     youtubeApiClient: CreatorYouTubeApiClient,
@@ -3767,17 +3626,18 @@ private fun SettingsScreen(
     modifier: Modifier
 ) {
     val context = LocalContext.current
+    var pluginSearchQuery by rememberSaveable { mutableStateOf("") }
+    var pluginCategory by rememberSaveable { mutableStateOf("ALL") }
+    var pluginCategoryExpanded by remember { mutableStateOf(false) }
+    val selectedPluginCategory = PluginCategory.values().firstOrNull { it.name == pluginCategory }
+    val pluginResults = remember(pluginSearchQuery, pluginCategory) {
+        PluginMarketplaceCatalog.search(pluginSearchQuery, selectedPluginCategory)
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
-    val mcpState by mcpVm.state.collectAsStateWithLifecycle()
     val ownerAutonomyState by ownerAutonomyVm.state.collectAsStateWithLifecycle()
-    val githubVm: GitHubConnectorViewModel = viewModel(factory = githubConnectorFactory)
-    val githubState by githubVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
-    // Deliberately not saveable: a PAT must not enter Android saved-instance state.
-    var githubTokenDraft by remember { mutableStateOf("") }
-    var editingGithubToken by remember { mutableStateOf(false) }
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
     val youtubeConnected by youtubeOAuthSession.connectedState
     val youtubeStatus by youtubeOAuthSession.statusState
@@ -3889,7 +3749,7 @@ private fun SettingsScreen(
                                 if (ownerAutonomyState.enabled) "STANDING AUTHORITY ENABLED"
                                 else "STANDING AUTHORITY DISABLED",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (ownerAutonomyState.enabled) Color(0xFF68E0BD)
+                                color = if (ownerAutonomyState.enabled) Color(CharacterStatusColorTokens.successArgb)
                                 else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -3943,7 +3803,7 @@ private fun SettingsScreen(
                                                 java.text.DateFormat.getDateTimeInstance().format(java.util.Date(task.runAtEpochMillis)),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = when (task.status) {
-                                                OwnerScheduleStatus.COMPLETED -> Color(0xFF68E0BD)
+                                                OwnerScheduleStatus.COMPLETED -> Color(CharacterStatusColorTokens.successArgb)
                                                 OwnerScheduleStatus.FAILED,
                                                 OwnerScheduleStatus.AWAITING_APPROVAL,
                                                 OwnerScheduleStatus.APPROVAL_EXECUTING,
@@ -4060,34 +3920,90 @@ private fun SettingsScreen(
         }
         item {
             MotionEntrance(key = "settings-panel-05", durationMillis = 460L) {
-            McpServerSettingsCard(
-                state = mcpState,
-                onServerId = mcpVm::setServerId,
-                onEndpoint = mcpVm::setEndpoint,
-                onToken = mcpVm::setBearerToken,
-                onApprovedTools = mcpVm::setApprovedToolIds,
-                onReadOnlyTools = mcpVm::setReadOnlyToolIds,
-                onLowRiskTools = mcpVm::setLowRiskToolIds,
-                onPersonalData = mcpVm::setAllowPersonalData,
-                onSaveAndConnect = mcpVm::saveAndConnect,
-                onConnect = mcpVm::connect,
-                onDisable = mcpVm::disable,
-                onRemove = mcpVm::remove
-            )
             }
         }
         item {
             MotionEntrance(key = "settings-panel-06", durationMillis = 460L) {
-            Text("Google / YouTube Connector", style = MaterialTheme.typography.titleLarge)
+            Text("Plugins", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Search the integrated app catalogue. Only entries marked Available expose a working connection flow; pending integrations are not presented as connectable.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = pluginSearchQuery,
+                        onValueChange = { pluginSearchQuery = it.take(120) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Search apps and services") }
+                    )
+                    Box {
+                        OutlinedButton(onClick = { pluginCategoryExpanded = true }) {
+                            Text(
+                                if (selectedPluginCategory == null) "All categories"
+                                else selectedPluginCategory.displayName
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = pluginCategoryExpanded,
+                            onDismissRequest = { pluginCategoryExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("All categories") },
+                                onClick = {
+                                    pluginCategory = "ALL"
+                                    pluginCategoryExpanded = false
+                                }
+                            )
+                            PluginCategory.values().forEach { category ->
+                                DropdownMenuItem(
+                                    text = { Text(category.displayName) },
+                                    onClick = {
+                                        pluginCategory = category.name
+                                        pluginCategoryExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "${pluginResults.size} matching apps · ${PluginMarketplaceCatalog.entries.size} catalogue entries",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    pluginResults.take(12).forEach { plugin ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(plugin.name, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    plugin.category.displayName + " · " + plugin.availability.displayLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (plugin.availability == PluginAvailability.CONNECTABLE) {
+                                        Color(CharacterStatusColorTokens.successArgb)
+                                    } else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    if (pluginResults.isEmpty()) {
+                        Text("No matching plugins. Try an app name or category.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (pluginResults.size > 12) {
+                        Text("Showing 12 of ${pluginResults.size} matches.", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Divider()
+                    Text("Available integration · YouTube", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Read-only channel inspection is the default. Upload, channel-management and analytics scopes are requested separately only when needed. Video upload begins as PRIVATE; publish, schedule, visibility changes, metadata edits and destructive channel actions require a fresh payload-bound owner approval.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
                         youtubeStatus,
-                        color = if (youtubeConnected) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (youtubeConnected) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium
                     )
                     Text(
@@ -4328,7 +4244,7 @@ private fun SettingsScreen(
                         if (job.state == CreatorYouTubeJobState.PUBLISHED) {
                             Text(
                                 "YouTube visibility update completed: " + job.visibility.name,
-                                color = Color(0xFF68E0BD),
+                                color = Color(CharacterStatusColorTokens.successArgb),
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
@@ -4364,7 +4280,7 @@ private fun SettingsScreen(
                             else -> "Accessibility service is not installed."
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (accessibilityEnabled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (accessibilityEnabled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
@@ -4394,11 +4310,32 @@ private fun SettingsScreen(
             }
         }
         items(vm.catalog, key = { it.id }) { provider ->
-            ProviderCard(
-                provider.id, provider.title, provider.note,
-                state.saved.contains(provider.id), state.busyId == provider.id,
-                { vm.save(provider.id, it) }, { vm.remove(provider.id) }
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProviderCard(
+                    provider.id, provider.title, provider.note,
+                    state.saved.contains(provider.id), state.busyId == provider.id,
+                    { vm.save(provider.id, it) }, { vm.remove(provider.id) }
+                )
+                state.unifiedProviderSlots.firstOrNull { it.id == provider.id }?.let { slot ->
+                    UnifiedProviderControls(
+                        slot = slot,
+                        keySaved = state.saved.contains(provider.id),
+                        busy = state.busyId != null,
+                        onModelSave = { model, account, project ->
+                            vm.setUnifiedProviderModel(provider.id, model)
+                            vm.setUnifiedProviderLabels(provider.id, account, project)
+                        },
+                        onEnabled = { vm.setUnifiedProviderEnabled(provider.id, it) },
+                        health = state.providerHealth.firstOrNull { it.providerId == provider.id },
+                        onTestProvider = { vm.testProvider(provider.id) },
+                        onResetProviderHealth = { vm.resetProviderHealth(provider.id) },
+                        groqModels = state.groqModels,
+                        groqModelsBusy = state.groqModelsBusy,
+                        onRefreshGroqModels = { vm.refreshGroqModels() },
+                        onSelectGroqModel = { vm.selectGroqModel(it) }
+                    )
+                }
+            }
         }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
         item {
@@ -4413,12 +4350,12 @@ private fun SettingsScreen(
                     Text(
                         if (state.localModelInstalled) "Installed · " + state.localModelName else "Qwen3.5-2B text model not installed",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (state.localModelInstalled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (state.localModelInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         if (state.localModelLoaded) "Local inference ready" else "Local inference not loaded",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (state.localModelLoaded) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (state.localModelLoaded) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (state.localAvailableRamBytes > 0L) {
                         Text(
@@ -4446,43 +4383,21 @@ private fun SettingsScreen(
         }
         item {
             MotionEntrance(key = "settings-panel-10", durationMillis = 460L) {
-            Text("OpenRouter free-only gateway", style = MaterialTheme.typography.titleLarge)
+            Text("OpenRouter provider", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Inference কেবল API quota handshake-এর পরে \$0 :free model-এ যাবে। Paid fallback, paid model ID, web-search add-on এবং tool/plugin request পাঠানো হয় না। API key রাখা মানেই inference চালু নয়।",
+                        "Selected account-available model ব্যবহার হবে। Model pricing, account quota, provider fallback ও billing OpenRouter account-এর নিয়ন্ত্রণে; DEADSHOT AI আলাদা spend acknowledgement, free-only filter বা local RPM cap যোগ করে না। API key রাখা মানেই inference চালু নয়.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Enable free-only inference", style = MaterialTheme.typography.bodyMedium)
-                            Text("Default OFF", style = MaterialTheme.typography.labelSmall)
+                            Text("Enable OpenRouter provider", style = MaterialTheme.typography.bodyMedium)
+                            Text("Optional provider; off until configured", style = MaterialTheme.typography.labelSmall)
                         }
                         Switch(
                             checked = state.openRouterEnabled,
                             onCheckedChange = { vm.setOpenRouterEnabled(it) }
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Allow personal data transfer", style = MaterialTheme.typography.bodyMedium)
-                            Text("Requires separate owner opt-in", style = MaterialTheme.typography.labelSmall)
-                        }
-                        Switch(
-                            checked = state.allowPersonalData,
-                            onCheckedChange = { vm.setAllowPersonalData(it) },
-                            enabled = state.openRouterEnabled
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Allow zero-cost image transfer", style = MaterialTheme.typography.bodyMedium)
-                            Text("Separate opt-in; only explicit CLOUD_ONLY requests and verified image :free models", style = MaterialTheme.typography.labelSmall)
-                        }
-                        Switch(
-                            checked = state.allowImageDataTransfer,
-                            onCheckedChange = { vm.setAllowImageDataTransfer(it) },
-                            enabled = state.openRouterEnabled
                         )
                     }
                     Button(
@@ -4493,32 +4408,29 @@ private fun SettingsScreen(
                             MotionSpinner(Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                         }
-                        Text(if (state.openRouterChecking) "Checking live free quota…" else "Check free quota and models")
+                        Text(if (state.openRouterChecking) "Loading account models…" else "Load available models")
                     }
                     state.openRouterStatus?.let { status ->
                         Text(
-                            if (status.remainingDailyRequests != null && status.dailyLimit != null) {
-                                "Free requests remaining today: " + status.remainingDailyRequests + " / " + status.dailyLimit
-                            } else "Live free quota is not verified.",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (status.ready) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                            "Account model catalogue: " + status.models.size + " available model(s).",
+                            color = if (status.ready) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         status.selectedModel?.let {
                             Text("Selected model: " + it, style = MaterialTheme.typography.bodySmall)
                         }
                         Text(
-                            if (status.ready) "Verified free endpoint ready. No paid fallback configured."
-                            else status.reason ?: "Free route not ready.",
+                            if (status.ready) "Selected account model is available."
+                            else status.reason ?: "OpenRouter model route not ready.",
                             style = MaterialTheme.typography.bodySmall
                         )
-                        status.freeModels.take(16).forEach { model ->
+                        status.models.forEach { model ->
                             TextButton(
                                 onClick = { vm.selectOpenRouterModel(model.id) },
                                 enabled = state.openRouterEnabled
                             ) {
                                 Text(
                                     (if (status.selectedModel == model.id) "✓ " else "") +
-                                        model.name + " · " + model.id + if (model.supportsImages) " · image $0" else ""
+                                        model.name + " · " + model.id + if (model.supportsImages) " · image input" else ""
                                 )
                             }
                         }
@@ -4533,7 +4445,7 @@ private fun SettingsScreen(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "আপনার অনুমোদিত তথ্য AES-256-GCM/Android Keystore দিয়ে ফোনে encrypted থাকবে। নিজে Save না করলে কোনো memory তৈরি হয় না। Retrieved memory local model-এর জন্য; cloud/OpenRouter request-এ ব্যক্তিগত memory স্বয়ংক্রিয়ভাবে পাঠানো হয় না।",
+                        "আপনার অনুমোদিত memory ফোনে AES-256-GCM/Android Keystore দিয়ে encrypted থাকবে। Save করা memory প্রাসঙ্গিক হলে নির্বাচিত enabled AI provider-এর request context-এ যুক্ত হবে। API key, Keystore key বা authentication secret কখনো prompt-এ যোগ হবে না।",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(
@@ -4599,17 +4511,17 @@ private fun SettingsScreen(
                     Text(
                         "Whisper ASR: " + if (audioState.asrInstalled) "verified and installed" else "not installed",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (audioState.asrInstalled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (audioState.asrInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         "Wake word: " + if (audioState.wakeWordInstalled) "verified and installed" else "not installed",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (audioState.wakeWordInstalled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (audioState.wakeWordInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         "Silero VAD: " + if (audioState.sileroInstalled) "verified and installed" else "optional / not installed",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (audioState.sileroInstalled) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (audioState.sileroInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         if (audioState.banglaOfflineVoices.isNotEmpty()) {
@@ -4618,7 +4530,7 @@ private fun SettingsScreen(
                             "Offline Bengali TTS voice পাওয়া যায়নি। Android Text-to-Speech settings-এ Bengali offline voice install করুন।"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (audioState.banglaOfflineVoices.isNotEmpty()) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (audioState.banglaOfflineVoices.isNotEmpty()) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
                         onClick = { audioVm.installRequiredModels() },
@@ -4677,118 +4589,6 @@ private fun SettingsScreen(
                     audioState.message?.let {
                         Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                     }
-                }
-            }
-            }
-        }
-        item {
-            MotionEntrance(key = "settings-panel-13", durationMillis = 460L) {
-            Text("Connectors", style = MaterialTheme.typography.titleLarge)
-            Card(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("GitHub REST connector", style = MaterialTheme.typography.titleMedium)
-                        if (githubState.busy) MotionSpinner(Modifier.size(18.dp))
-                    }
-                    Text(
-                        if (githubState.connected) {
-                            "Authenticated as ${githubState.login.orEmpty()}."
-                        } else {
-                            "Connect a GitHub fine-grained personal access token. It is password-masked, cleared after submission, and never saved to Android instance state."
-                        },
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    if (!githubState.connected || editingGithubToken) {
-                        OutlinedTextField(
-                            value = githubTokenDraft,
-                            onValueChange = { githubTokenDraft = it.take(8_192) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            enabled = !githubState.busy,
-                            label = { Text("GitHub personal access token") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            supportingText = {
-                                Text("Use a fine-grained token scoped only to the repositories and permissions you need.")
-                            }
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (githubState.connected && !editingGithubToken) {
-                            OutlinedButton(
-                                enabled = !githubState.busy,
-                                onClick = { editingGithubToken = true }
-                            ) { Text("Change token") }
-                            OutlinedButton(
-                                enabled = !githubState.busy,
-                                onClick = { githubVm.disconnect() }
-                            ) { Text("Disconnect") }
-                        } else {
-                            Button(
-                                enabled = !githubState.busy && githubTokenDraft.isNotBlank(),
-                                onClick = {
-                                    val candidate = githubTokenDraft
-                                    githubTokenDraft = ""
-                                    editingGithubToken = false
-                                    githubVm.connect(candidate)
-                                }
-                            ) {
-                                if (githubState.busy) MotionSpinner(Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
-                                Text("Verify & connect")
-                            }
-                            if (githubState.hasStoredToken) {
-                                OutlinedButton(
-                                    enabled = !githubState.busy,
-                                    onClick = {
-                                        githubVm.disconnect()
-                                        githubTokenDraft = ""
-                                        editingGithubToken = false
-                                    }
-                                ) { Text("Remove saved token") }
-                            }
-                            if (githubState.connected && editingGithubToken) {
-                                TextButton(
-                                    enabled = !githubState.busy,
-                                    onClick = {
-                                        githubTokenDraft = ""
-                                        editingGithubToken = false
-                                    }
-                                ) { Text("Cancel") }
-                            }
-                        }
-                        TextButton(
-                            enabled = !githubState.busy,
-                            onClick = { githubVm.refresh() }
-                        ) { Text("Refresh identity") }
-                    }
-                    githubState.message?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (githubState.connected) Color(0xFF68E0BD) else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Divider()
-                    Text(
-                        "Available: identity/repository listing, branch and commit listing, branch creation, bounded repository-tree listing and branch comparison, file read/write, issue creation, and pull-request listing/creation. Updating a file requires its current SHA. Mutations follow owner-authority and approval rules. This REST adapter is not a local Git clone/object database or merge engine; GitHub Actions management is not exposed.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        "YouTube uses Google Identity OAuth scopes. MCP uses owner-approved Streamable HTTP servers with encrypted credentials and tool allowlists. AI-provider keys and connector credentials remain separate.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
             }
@@ -4861,6 +4661,190 @@ private fun MotionProgressTrack(
                 topLeft = Offset(x, 0f),
                 size = androidx.compose.ui.geometry.Size(segmentWidth, size.height),
                 cornerRadius = radius
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnifiedProviderControls(
+    slot: ProviderSlotSnapshot,
+    keySaved: Boolean,
+    busy: Boolean = false,
+    onModelSave: (String, String, String) -> Unit,
+    onEnabled: (Boolean) -> Unit,
+    health: ProviderHealthSnapshot? = null,
+    onTestProvider: () -> Unit = {},
+    onResetProviderHealth: () -> Unit = {},
+    groqModels: List<GroqAvailableModel> = emptyList(),
+    groqModelsBusy: Boolean = false,
+    onRefreshGroqModels: () -> Unit = {},
+    onSelectGroqModel: (String) -> Unit = {}
+) {
+    var modelId by remember(slot.id) { mutableStateOf(slot.modelId) }
+    var accountLabel by remember(slot.id) { mutableStateOf(slot.accountLabel) }
+    var projectLabel by remember(slot.id) { mutableStateOf(slot.projectLabel) }
+    var modelMenuExpanded by remember(slot.id) { mutableStateOf(false) }
+    val isGeminiSlot = UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == slot.id }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Provider configuration", style = MaterialTheme.typography.titleSmall)
+            if (isGeminiSlot) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Gemini free-tier model", style = MaterialTheme.typography.labelMedium)
+                    Box {
+                        OutlinedButton(
+                            onClick = { modelMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                GeminiFreeModelCatalog.optionFor(modelId)?.let {
+                                    "${it.displayName} · ${it.id}"
+                                } ?: "Choose a free Gemini model"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = modelMenuExpanded,
+                            onDismissRequest = { modelMenuExpanded = false }
+                        ) {
+                            GeminiFreeModelCatalog.options.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text("${option.displayName} · Free tier") },
+                                    onClick = {
+                                        modelId = option.id
+                                        modelMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "Only models on the verified free-tier allowlist can be saved. Paid and custom Gemini model IDs are blocked.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                OutlinedTextField(
+                    value = modelId,
+                    onValueChange = { modelId = it.take(160) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Model ID") }
+                )
+            }
+            OutlinedTextField(
+                value = accountLabel,
+                onValueChange = { accountLabel = it.take(120) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Google/Groq account label") }
+            )
+            OutlinedTextField(
+                value = projectLabel,
+                onValueChange = { projectLabel = it.take(120) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Google Cloud project label") }
+            )
+            OutlinedButton(
+                onClick = { onModelSave(modelId, accountLabel, projectLabel) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Save model and labels") }
+            if (slot.id == UnifiedProviderConfiguration.GROQ_ID) {
+                OutlinedButton(
+                    onClick = onRefreshGroqModels,
+                    enabled = keySaved && !groqModelsBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (groqModelsBusy) "Loading Groq models…" else "Load available Groq models") }
+                groqModels.take(20).forEach { model ->
+                    TextButton(onClick = { modelId = model.id; onSelectGroqModel(model.id) }) {
+                        Text(model.id + if (model.owner.isNotBlank()) " · " + model.owner else "")
+                    }
+                }
+                if (groqModels.isNotEmpty()) {
+                    Text(
+                        "Live account catalogue only. The app does not infer free/paid pricing from model presence.",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+            Divider()
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Enable provider slot", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (slot.enabled) "Configured for routing; first successful request still verifies connectivity."
+                        else "Disabled until the API key, model ID and required account/project labels are ready.",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                Switch(
+                    checked = slot.enabled,
+                    enabled = keySaved || slot.enabled,
+                    onCheckedChange = onEnabled
+                )
+            }
+            Text(
+                "Conversation sharing is enabled for this provider pool. Owner conversations and project context may be sent to the selected online provider. API keys and encryption keys remain in the separate local credential vault.",
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                "Image inputs are forwarded when the selected provider/model supports image input. Provider terms, safety policies, account quotas and billing remain provider-controlled.",
+                style = MaterialTheme.typography.labelSmall
+            )
+            Divider()
+            Text(
+                when {
+                    health?.hardBlocked == true ->
+                        "Health: blocked · ${health.lastFailureType} · ${health.lastFailureReason.orEmpty()}"
+                    health?.inCooldown == true ->
+                        "Health: cooldown · ${health.lastFailureType} · retry after ${((health.cooldownUntilEpochMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1_000L)}s"
+                    health?.ewmaLatencyMillis != null ->
+                        "Health: observed · EWMA ${health.ewmaLatencyMillis} ms · ${health.successCount} success / ${health.failureCount} failures"
+                    else -> "Health: not yet measured by a successful provider request."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = when {
+                    health?.hardBlocked == true -> MaterialTheme.colorScheme.error
+                    health?.inCooldown == true ->
+                        Color(CharacterStatusColorTokens.warningArgb)
+                    health?.ewmaLatencyMillis != null -> Color(CharacterStatusColorTokens.successArgb)
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+            if (health?.totalInputTokens != null || health?.totalOutputTokens != null) {
+                Text(
+                    "Observed tokens · input ${health.totalInputTokens?.toString() ?: "unknown"} · output ${health.totalOutputTokens?.toString() ?: "unknown"}",
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onTestProvider,
+                    enabled = keySaved && (slot.enabled || isGeminiSlot) && !busy,
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (busy) "Testing…" else "Test connection") }
+                Text("This test sends a small public request and may consume provider quota.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(
+                    onClick = onResetProviderHealth,
+                    enabled = health?.hardBlocked == true || health?.inCooldown == true
+                ) { Text("Reset health") }
+            }
+            Text(
+                if (slot.enabled) "Enabled · ${slot.modelId}"
+                else "Disabled · ${slot.modelId}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (slot.enabled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -4951,7 +4935,7 @@ private fun OrbCanvas(
             MotionState.COMPLETED -> personaAccent
             MotionState.VERIFIED -> activeGlow
             MotionState.FAILED, MotionState.CANCELLED -> MaterialTheme.colorScheme.error
-            MotionState.AWAITING_APPROVAL -> Color(0xFFFFC66D)
+            MotionState.AWAITING_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
             MotionState.PAUSED -> accentSecondary
             else -> personaAccent
         }
@@ -4964,6 +4948,7 @@ private fun OrbCanvas(
     )
     val coreShell = Color(characterTheme.surfaceArgb)
     val coreHighlight = Color(characterTheme.elevatedSurfaceArgb)
+    val onSurface = MaterialTheme.colorScheme.onSurface
     Canvas(Modifier.size(148.dp).semantics {
         contentDescription = when (audioMode) {
             AudioUiMode.LISTENING -> "DEADSHOT শুনছে"
@@ -5034,7 +5019,7 @@ private fun OrbCanvas(
                 style = Stroke(width = radius * 0.022f, cap = StrokeCap.Round)
             )
             drawArc(
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f),
+                color = onSurface.copy(alpha = 0.32f),
                 startAngle = 28f,
                 sweepAngle = 38f,
                 useCenter = false,
@@ -5087,8 +5072,8 @@ private fun OrbCanvas(
 
         val coreBrush = Brush.radialGradient(
             colors = listOf(
-                MaterialTheme.colorScheme.onSurface,
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+                onSurface,
+                onSurface.copy(alpha = 0.92f),
                 color.copy(alpha = 0.92f),
                 coreHighlight
             ),
@@ -5103,7 +5088,7 @@ private fun OrbCanvas(
             style = Stroke(width = radius * 0.020f)
         )
         drawCircle(brush = coreBrush, radius = radius * 0.245f * scale, center = center)
-        drawCircle(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), radius * 0.046f * scale,
+        drawCircle(onSurface.copy(alpha = 0.78f), radius * 0.046f * scale,
             Offset(center.x - radius * 0.10f, center.y - radius * 0.12f))
     }
 }
@@ -5300,7 +5285,7 @@ class MemoryRuntimeViewModel(
                     mutableState.value = mutableState.value.copy(
                         draft = "",
                         busy = false,
-                        message = "Memory encrypted and stored locally. Retrieval is limited to local model requests."
+                        message = "Memory encrypted locally; relevant saved memory is included in requests sent to the selected enabled AI provider."
                     )
                     refresh()
                 }

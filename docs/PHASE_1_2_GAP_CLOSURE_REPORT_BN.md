@@ -1,7 +1,7 @@
 # DEADSHOT AI — Phase 1 ও Phase 2 Gap-Closure Report
 
-**তারিখ:** 29 December 2026  
-**Implementation branch:** `work/phase-1-2-gap-closure`  
+**তারিখ:** 30 December 2026  
+**Implementation branch:** `work/phase-1-2-closeout-fixes`  
 **Base branch:** `execution/three-phase-plan`  
 **বর্তমান acceptance:** Phase 1 — NOT ACCEPTED; Phase 2 — NOT ACCEPTED; Phase 3 — BLOCKED
 
@@ -111,3 +111,23 @@ Base `execution/three-phase-plan` থেকে working branch-এ:
 ### Final UI validation correction
 
 Board minutes field-এ আগে `take(4,000)` থাকায় text field নীরবে oversized draft কেটে দিত। সর্বশেষ source commit `422d8f7af0002b56312ee3d3de46e873797318a8`-এ এটি সরানো হয়েছে: সম্পূর্ণ draft অক্ষুণ্ণ থাকে, live character count/error দেখায় এবং ৪,০০০ অতিক্রম করলে finalize বন্ধ থাকে। এই UI interaction এখনো Compose/device test-এ যাচাই করা হয়নি।
+
+
+## ৩০ ডিসেম্বর ২০২৬ — অতিরিক্ত Phase 1/2 source gap closure
+
+**বর্তমান working branch:** `work/phase-1-2-closeout-fixes`  
+**সর্বশেষ source commit:** `2ebd1effb10b6e5eafb79b2706f6d4e9e7d953c5`
+
+### Phase 1
+- Android animator-duration setting পরিবর্তন, Power Saver broadcast, thermal-status listener এবং app resume-এ motion intensity পুনরায় গণনা হয়; Compose lifecycle শেষ হলে observer/listener সরিয়ে ফেলা হয়। Root UI ও frame clock একই monitor subscription ভাগ করে, duplicate receiver/observer তৈরি করে না।
+- Motion intensity-এর জন্য pure policy যোগ করা হয়েছে; thermal level অনুযায়ী scale কমে এবং ১২% identity-motion floor অক্ষুণ্ণ থাকে।
+- ২৫০ ms / ১,০০০ ms cycle-এর reduced-motion test-এ ভুল phase offset ঠিক করা হয়েছে। আগের offset-এ ফল ০.৫০ হতো, অথচ assertion ০.৫০-এর বেশি চাইছিল।
+- Normal, Power Saver, thermal pressure, zero animator scale, combined pressure ও non-finite setting-এর জন্য ৬টি policy test যোগ হয়েছে।
+
+### Phase 2
+- `timeline_materializer`-এর English/Bangla task-fit signal যোগ করা হয়েছে এবং `timeline_editor` থেকে generic timeline signal সরানো হয়েছে। Timeline তৈরি/materialize এবং বিদ্যমান timeline edit/review এখন আলাদা role-এ route হয়।
+- English materialization, Bangla scene-timeline creation এবং N2 timeline review-এর জন্য ৩টি routing regression test যোগ হয়েছে।
+- Chat/Board-এর System Dashboard, readiness/network indicator, Motion status, Debate surface/status, character monogram, Orb approval indicator ও Board avatar foreground active theme surface/accent token, registered character accent এবং centralized semantic status-color token ব্যবহার করছে; সংশ্লিষ্ট composable-এ component-local fixed palette literal সরানো হয়েছে।
+
+### যাচাইয়ের সীমা
+নতুন test source যোগ/সংশোধন করা হয়েছে, কিন্তু JVM test, Gradle compile, APK assembly, instrumentation এবং Android 11+ physical-device validation **চালানো হয়নি**। GitHub Actions manual-only lock অনুযায়ী dispatch করা হয়নি। তাই Phase 1 ও Phase 2 **NOT ACCEPTED**, accepted phase ০/৩ এবং Phase 3 **BLOCKED** অপরিবর্তিত।

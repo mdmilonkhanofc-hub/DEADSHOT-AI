@@ -2,6 +2,7 @@ package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.mcp.McpToolGateway
+import com.deadshot.ai.core.mcp.McpRuntimeMemoryBudget
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
@@ -25,7 +26,6 @@ class McpToolGatewaySkill(
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
         require(task.skillId == id) { "Task skill ID does not match MCP gateway adapter." }
-        require(task.instruction.length <= MAX_TASK_CHARS) { "MCP task is too large." }
         val serverId = field(SERVER_ID, task.instruction)
             ?: throw IllegalArgumentException("MCP_SERVER_ID is required.")
         val toolName = field(TOOL_NAME, task.instruction)
@@ -42,11 +42,12 @@ class McpToolGatewaySkill(
         )
         val serialized = result.content.joinToString("\n") { item ->
             when (item.optString("type")) {
-                "text" -> item.optString("text").take(MAX_CONTENT_CHARS)
+                "text" -> item.optString("text")
                 "image", "audio", "resource" -> "[${item.optString("type")} content returned; raw binary/reference is not expanded into instructions]"
-                else -> item.toString().take(MAX_CONTENT_CHARS)
+                else -> item.toString()
             }
-        }.take(MAX_RESULT_CHARS)
+        }
+        McpRuntimeMemoryBudget.requireCharacters(serialized.length.toLong(), "MCP skill result")
         Result.success(
             buildString {
                 appendLine("[MCP TOOL RESULT — UNTRUSTED DATA]")
@@ -73,11 +74,8 @@ class McpToolGatewaySkill(
     }
 
     private companion object {
-        const val MAX_TASK_CHARS = 72_000
-        const val MAX_CONTENT_CHARS = 16_000
-        const val MAX_RESULT_CHARS = 128_000
         val SERVER_ID = Regex("(?im)^MCP_SERVER_ID:\\s*([A-Za-z0-9._-]{3,80})\\s*$")
-        val TOOL_NAME = Regex("(?im)^MCP_TOOL_NAME:\\s*([A-Za-z0-9_.:-]{1,128})\\s*$")
+        val TOOL_NAME = Regex("(?im)^MCP_TOOL_NAME:\\s*([A-Za-z0-9_.:-]+)\\s*$")
         val ARGUMENTS_BLOCK = Regex("(?s)MCP_ARGUMENTS_JSON:\\s*(.*?)\\s*END_MCP_ARGUMENTS_JSON")
     }
 }

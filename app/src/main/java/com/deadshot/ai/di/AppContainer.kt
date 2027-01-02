@@ -33,6 +33,7 @@ import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
+import com.deadshot.ai.core.media.CreatorVerifiedDeliveryCoordinator
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.CommandDrivenWorkflowExecutor
 import com.deadshot.ai.core.workflow.EncryptedWorkflowApprovalStore
@@ -45,8 +46,13 @@ import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.data.AtomicArtifactWriter
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.TaskOrchestrator
+import com.deadshot.ai.core.brain.ParallelProviderCoordinator
+import com.deadshot.ai.core.providers.UnifiedProviderConfiguration
+import com.deadshot.ai.core.providers.GeminiModelProvider
+import com.deadshot.ai.core.providers.GroqModelProvider
 import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
 import com.deadshot.ai.core.audio.AudioCaptureController
@@ -80,6 +86,7 @@ import com.deadshot.ai.core.mission.EncryptedMissionJournal
 import com.deadshot.ai.core.mission.MissionRuntime
 import com.deadshot.ai.core.agent.SpecialistWorkerRegistry
 import com.deadshot.ai.core.agent.SpecialistWorkerOrchestrator
+import com.deadshot.ai.core.agent.DynamicAgentRegistry
 import com.deadshot.ai.core.agent.AgentRoleCatalog
 import com.deadshot.ai.core.agent.AgentRoleSkillBindings
 import com.deadshot.ai.core.agent.ModelAssistedSpecialistWorkerAdapter
@@ -98,8 +105,8 @@ import com.deadshot.ai.core.mcp.McpSecretProvider
 import com.deadshot.ai.core.mcp.McpCredentialId
 import com.deadshot.ai.core.skills.McpToolGatewaySkill
 import com.deadshot.ai.ui.McpServerSettingsViewModel
-import com.deadshot.ai.core.providers.OpenRouterFreeConfiguration
-import com.deadshot.ai.core.providers.OpenRouterFreeProvider
+import com.deadshot.ai.core.providers.OpenRouterConfiguration
+import com.deadshot.ai.core.providers.OpenRouterModelProvider
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.providers.LocalLlamaProvider
 import com.deadshot.ai.core.device.LiveScreenShareSession
@@ -111,6 +118,7 @@ import com.deadshot.ai.core.skills.MotionIntensity
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.ProfessionalSkillReadinessPolicy
 import com.deadshot.ai.core.skills.ExecutableSkillRegistry
+import com.deadshot.ai.core.skills.DynamicSkillRegistry
 import com.deadshot.ai.core.skills.LocalNoteSkill
 import com.deadshot.ai.core.skills.DebateExecutionSkill
 import com.deadshot.ai.core.skills.MotionProfileCatalog
@@ -166,7 +174,9 @@ class AppContainer(context: Context) {
     val motionRuntime = MotionRuntime()
     val missionRuntime = MissionRuntime(EncryptedMissionJournal(context.applicationContext))
     val specialistWorkerRegistry = SpecialistWorkerRegistry()
-    val specialistWorkerOrchestrator = SpecialistWorkerOrchestrator(specialistWorkerRegistry)
+    val specialistWorkerOrchestrator by lazy {
+        SpecialistWorkerOrchestrator(specialistWorkerRegistry, dynamicAgentGate = dynamicAgentRegistry)
+    }
     val apiKeyVault = ApiKeyVault(context.applicationContext)
     val githubRestClient = GitHubRestClient {
         apiKeyVault.getForAdapter("github")
@@ -186,24 +196,46 @@ class AppContainer(context: Context) {
         }
     )
     val mcpServerManager = McpServerManager(mcpServerRegistry, mcpToolGateway, apiKeyVault)
-    val openRouterConfig = OpenRouterFreeConfiguration(context.applicationContext)
-    val openRouterProvider = OpenRouterFreeProvider(
+    val openRouterConfig = OpenRouterConfiguration(context.applicationContext)
+    val openRouterProvider = OpenRouterModelProvider(
         apiKey = { apiKeyVault.getForAdapter("openrouter") },
         configuration = openRouterConfig
     )
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
     val youtubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
+    // Single atomic commit boundary for ordinary app-owned generated artifacts.
+    // Room, Keystore-backed stores, Creator projects and Board/Debate stores keep their own
+    // purpose-built transactional persistence.
+    val atomicArtifactWriter = AtomicArtifactWriter(
+        File(context.applicationContext.filesDir, "generated-artifacts")
+    )
     val localLlamaRuntime = LocalLlamaRuntime.getInstance(context.applicationContext)
     val localLlamaProvider = LocalLlamaProvider(localLlamaRuntime)
     val encryptedMemoryStore = EncryptedMemoryStore(context.applicationContext)
     val knowledgeContextProvider = LocalKnowledgeContextProvider(context.applicationContext)
     val localMemoryContextCompiler = LocalMemoryContextCompiler(encryptedMemoryStore, knowledgeContextProvider)
-    val modelRouter = ModelRouter(listOf(localLlamaProvider, openRouterProvider))
+    val unifiedProviderConfiguration = UnifiedProviderConfiguration(context.applicationContext)
+    val geminiProviders = UnifiedProviderConfiguration.GEMINI_SLOTS.map { slot ->
+        GeminiModelProvider(
+            id = slot.id,
+            apiKey = { apiKeyVault.getForAdapter(slot.id) },
+            configuration = unifiedProviderConfiguration
+        )
+    }
+    val groqProvider = GroqModelProvider(
+        apiKey = { apiKeyVault.getForAdapter(UnifiedProviderConfiguration.GROQ_ID) },
+        configuration = unifiedProviderConfiguration
+    )
+    val modelRouter = ModelRouter(
+        geminiProviders + listOf(groqProvider, openRouterProvider, localLlamaProvider)
+    )
+    val parallelProviderCoordinator = ParallelProviderCoordinator(modelRouter)
     val masterBrain = MasterBrain(
         modelRouter,
         connectivity = { connectivityMonitor.state.value },
         registeredSkillCount = { executableSkillRegistry.activeSkillIds().size + professionalSkillRegistry.all().size },
-        memoryContextCompiler = localMemoryContextCompiler
+        memoryContextCompiler = localMemoryContextCompiler,
+        parallelCoordinator = parallelProviderCoordinator
     )
     val motionProfiles = MotionProfileCatalog()
     val professionalSkillMotionBindings = SkillMotionBindingRegistry()
@@ -276,6 +308,13 @@ class AppContainer(context: Context) {
     private val creatorPreviewApprovalStore = CreatorPreviewApprovalStore(
         creatorProjectsRoot, creatorProjectProtector
     )
+    /** Owner-approved final MP4 QA, immutable export persistence and ZIP packaging service. */
+    val creatorVerifiedDeliveryCoordinator = CreatorVerifiedDeliveryCoordinator(
+        projectsRootDirectory = creatorProjectsRoot,
+        timelineStore = creatorTimelineProjectStore,
+        approvalStore = creatorPreviewApprovalStore,
+        exportArtifactStore = creatorPreviewArtifactStore
+    )
     val youtubePublishJobStore = CreatorYouTubePublishJobStore(
         creatorProjectsRoot, creatorProjectProtector
     )
@@ -283,7 +322,19 @@ class AppContainer(context: Context) {
         creatorProjectsRoot, youtubePublishJobStore, youtubeApiClient
     )
     val professionalSkillRegistry = SkillRegistry()
-    val taskOrchestrator = TaskOrchestrator(professionalSkillRegistry, ownerAutonomyGrantStore)
+    val dynamicSkillRegistry = DynamicSkillRegistry(context.applicationContext, professionalSkillRegistry)
+    val dynamicAgentRegistry = DynamicAgentRegistry(
+        context.applicationContext,
+        characterRegistry,
+        specialistWorkerRegistry,
+        professionalSkillRegistry,
+        dynamicSkillRegistry
+    )
+    val taskOrchestrator = TaskOrchestrator(
+        professionalSkillRegistry,
+        ownerAutonomyGrantStore,
+        dynamicSkillRegistry
+    )
     val workflowOrchestrator = WorkflowOrchestrator(
         taskOrchestrator, professionalSkillRegistry, professionalSkillProfiles
     )
@@ -381,7 +432,8 @@ class AppContainer(context: Context) {
                 profile("creator_timeline_editor"),
                 creatorProjectsRoot,
                 creatorTimelineProjectStore,
-                creatorPreviewApprovalStore
+                creatorPreviewApprovalStore,
+                creatorPreviewArtifactStore
             )
         )
         professionalSkillRegistry.register(
@@ -579,7 +631,18 @@ class AppContainer(context: Context) {
                 speechOutput = speechOutput
 )
     }
-    val settingsFactory = factory { ProviderSettingsViewModel(context.applicationContext, apiKeyVault, openRouterProvider, openRouterConfig, localLlamaRuntime) }
+    val settingsFactory = factory {
+        ProviderSettingsViewModel(
+            context.applicationContext,
+            apiKeyVault,
+            openRouterProvider,
+            openRouterConfig,
+            localLlamaRuntime,
+            unifiedProviderConfiguration,
+            groqProvider,
+            modelRouter
+        )
+    }
     val githubConnectorFactory = factory { GitHubConnectorViewModel(apiKeyVault, githubRestClient) }
     val mcpSettingsFactory = factory { McpServerSettingsViewModel(mcpServerManager) }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }

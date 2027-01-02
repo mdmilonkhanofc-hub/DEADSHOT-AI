@@ -24,7 +24,7 @@ data class AgentRoleDefinition(
 
 /** Backend role catalogue; roles are not independent user-facing agents or navigation destinations. */
 object AgentRoleCatalog {
-    val all: List<AgentRoleDefinition> = listOf(
+    private val coreRoles: List<AgentRoleDefinition> = listOf(
         role("research_evidence", "Research & Evidence Verification", AgentDomain.RESEARCH,
             "Retrieve source material and preserve claim-level provenance.", "source-retrieval", "source-record", "claim-evidence"),
         role("documentary_architect", "Documentary Story Architect", AgentDomain.CREATOR,
@@ -70,6 +70,35 @@ object AgentRoleCatalog {
         role("forensics_defense", "Dark Board · Forensics & Defense", AgentDomain.SECURITY,
             "Triage owner-supplied incident logs and evidence manifests while preserving provenance and uncertainty.", "offline-incident-evidence-triage", "incident-indicators", "timeline-notes")
     )
+    private val dynamicRoles = LinkedHashMap<String, AgentRoleDefinition>()
+
+    val all: List<AgentRoleDefinition>
+        @Synchronized get() = coreRoles + dynamicRoles.values
+
+    val core: List<AgentRoleDefinition>
+        get() = coreRoles.toList()
+
+    @Synchronized
+    fun registerDynamic(role: AgentRoleDefinition) {
+        require(role.id.matches(Regex("dynamic\\.[a-z][a-z0-9._-]{1,63}"))) {
+            "Dynamic specialist role IDs must use the dynamic.* namespace."
+        }
+        require(coreRoles.none { it.id == role.id } && !dynamicRoles.containsKey(role.id)) {
+            "Specialist role ID is already reserved."
+        }
+        require(role.displayName.isNotBlank() && role.purpose.isNotBlank())
+        require(role.requiredEngines.isNotEmpty() && role.requiredEngines.all(String::isNotBlank))
+        require(role.evidenceRequirements.all(String::isNotBlank))
+        dynamicRoles[role.id] = role
+    }
+
+    @Synchronized
+    fun unregisterDynamic(roleId: String) {
+        require(dynamicRoles.remove(roleId) != null) { "Dynamic role is not registered." }
+    }
+
+    @Synchronized
+    fun isDynamicRole(roleId: String): Boolean = dynamicRoles.containsKey(roleId)
 
     private fun role(
         id: String, name: String, domain: AgentDomain, purpose: String, vararg engines: String
@@ -82,7 +111,7 @@ object AgentRoleCatalog {
         evidenceRequirements = engines.drop(1)
     )
 
-    fun find(id: String): AgentRoleDefinition? = all.firstOrNull { it.id == id }
+    @Synchronized fun find(id: String): AgentRoleDefinition? = dynamicRoles[id] ?: coreRoles.firstOrNull { it.id == id }
 }
 
 data class AgentTaskScope(
@@ -92,7 +121,10 @@ data class AgentTaskScope(
     val allowNetwork: Boolean,
     val allowedOrigins: Set<String> = emptySet(),
     val ownerApprovedDataTransfer: Boolean = false,
-    val ownerApprovedAction: Boolean = false
+    val ownerApprovedAction: Boolean = false,
+    /** Required exact namespace for dynamic agents; host adapters must not fall back to shared memory. */
+    val memoryNamespace: String? = null,
+    val permissionIds: Set<String> = emptySet()
 )
 
 data class AgentTask(
@@ -101,7 +133,8 @@ data class AgentTask(
     val instruction: String,
     val scope: AgentTaskScope,
     val timeoutMillis: Long = 30_000L,
-    val executionNonce: String = UUID.randomUUID().toString()
+    val executionNonce: String = UUID.randomUUID().toString(),
+    val agentId: String? = null
 )
 
 data class AgentClaim(val key: String, val value: String, val evidenceReference: String)
@@ -178,6 +211,9 @@ data class AgentVerificationReceipt(
                 add(task.scope.allowNetwork.toString())
                 add(task.scope.ownerApprovedDataTransfer.toString())
                 add(task.scope.ownerApprovedAction.toString())
+                add(task.scope.memoryNamespace.orEmpty())
+                add(task.agentId.orEmpty())
+                task.scope.permissionIds.sorted().forEach { add("permission:$it") }
                 task.scope.allowedEngineIds.sorted().forEach { add("engine:$it") }
                 task.scope.allowedOrigins.map { it.lowercase() }.sorted().forEach { add("origin:$it") }
             }
@@ -203,7 +239,8 @@ data class AgentWorkerResult(
     val adapterVersion: String?,
     val claims: List<AgentClaim> = emptyList(),
     val provenance: List<String> = emptyList(),
-    val verificationReceipt: AgentVerificationReceipt? = null
+    val verificationReceipt: AgentVerificationReceipt? = null,
+    val agentId: String? = null
 )
 
 interface SpecialistWorkerAdapter {
@@ -225,12 +262,29 @@ class SpecialistWorkerRegistry {
     }
 
     @Synchronized fun find(roleId: String): SpecialistWorkerAdapter? = adapters[roleId]
+
+    @Synchronized
+    fun unregisterDynamic(roleId: String) {
+        require(AgentRoleCatalog.isDynamicRole(roleId)) {
+            "Only adapters bound to a dynamic role may be unregistered by the agent lifecycle."
+        }
+        adapters.remove(roleId)
+    }
+
     @Synchronized fun activeRoleIds(): Set<String> = adapters.keys.toSet()
+}
+
+/** Host gate for active dynamic agent identity and isolated memory scope. */
+interface DynamicAgentExecutionGate {
+    fun validateTask(task: AgentTask): String?
+    suspend fun acquireTaskPermit(task: AgentTask): Boolean
+    fun releaseTaskPermit(task: AgentTask)
 }
 
 class SpecialistWorkerOrchestrator(
     private val registry: SpecialistWorkerRegistry,
-    maxParallelWorkers: Int = 3
+    maxParallelWorkers: Int = 3,
+    private val dynamicAgentGate: DynamicAgentExecutionGate? = null
 ) {
     private val permits = Semaphore(maxParallelWorkers.also { require(it in 1..6) })
 
@@ -272,6 +326,27 @@ class SpecialistWorkerOrchestrator(
             task.scope.dataClass == AgentDataClass.HIGHLY_CONFIDENTIAL) {
             if (task.scope.allowNetwork) return blocked(task, "Confidential worker tasks cannot enable network egress.")
         }
+        val requiresDynamicAgentGate = AgentRoleCatalog.isDynamicRole(task.roleId) ||
+            task.agentId != null || task.scope.memoryNamespace != null
+        val agentGate = if (requiresDynamicAgentGate) {
+            dynamicAgentGate
+                ?: return blocked(task, "Dynamic agent execution is not configured.")
+        } else null
+        if (agentGate != null) {
+            val gateFailure = agentGate.validateTask(task)
+            if (gateFailure != null) return blocked(task, gateFailure)
+            val acquired = try {
+                agentGate.acquireTaskPermit(task)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                return blocked(task, "Dynamic agent admission failed: " +
+                    (failure.message ?: failure.javaClass.simpleName))
+            }
+            if (!acquired) {
+                return blocked(task, "Dynamic agent is suspended or its per-agent execution budget is exhausted.")
+            }
+        }
         return try {
             val completed = withTimeoutOrNull(task.timeoutMillis) {
                 val result = adapter.execute(task)
@@ -283,6 +358,11 @@ class SpecialistWorkerOrchestrator(
                 }
                 require(result.adapterId == adapter.adapterId && result.adapterVersion == adapter.version) {
                     "Worker adapter provenance did not match the registered adapter."
+                }
+                if (task.agentId != null) {
+                    require(result.agentId == task.agentId) {
+                        "Dynamic worker result did not preserve the exact agent identity."
+                    }
                 }
                 if (result.status == AgentExecutionStatus.SUCCEEDED) {
                     require(result.verificationReceipt?.matches(task, result.output, adapter) == true) {
@@ -302,21 +382,27 @@ class SpecialistWorkerOrchestrator(
                 AgentExecutionStatus.TIMED_OUT,
                 "Worker exceeded its time budget.",
                 adapter.adapterId,
-                adapter.version
+                adapter.version,
+                agentId = task.agentId
             )
         } catch (failure: kotlinx.coroutines.CancellationException) {
             // withTimeoutOrNull only converts this worker's own deadline to TIMED_OUT.
             // Parent/owner cancellation (including an outer timeout) must propagate.
             throw failure
         } catch (failure: Exception) {
-            AgentWorkerResult(task.id, task.roleId, AgentExecutionStatus.FAILED,
-                failure.message ?: "Worker failed.", adapter.adapterId, adapter.version)
+            AgentWorkerResult(
+                task.id, task.roleId, AgentExecutionStatus.FAILED,
+                failure.message ?: "Worker failed.", adapter.adapterId, adapter.version,
+                agentId = task.agentId
+            )
+        } finally {
+            if (agentGate != null) agentGate.releaseTaskPermit(task)
         }
     }
 
     private fun blocked(task: AgentTask, reason: String) = AgentWorkerResult(
         taskId = task.id, roleId = task.roleId, status = AgentExecutionStatus.BLOCKED,
-        output = reason, adapterId = null, adapterVersion = null
+        output = reason, adapterId = null, adapterVersion = null, agentId = task.agentId
     )
 }
 

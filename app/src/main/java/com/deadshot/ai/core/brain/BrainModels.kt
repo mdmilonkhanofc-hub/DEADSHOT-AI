@@ -28,6 +28,7 @@ data class BrainTask(
 data class SkillVerificationReceipt(
     val taskId: String,
     val skillId: String,
+    val sensitivity: DataSensitivity,
     val executionNonce: String,
     val verifierId: String,
     val verifierVersion: String,
@@ -39,15 +40,35 @@ data class SkillVerificationReceipt(
     val verifiedAtEpochMillis: Long
 ) {
     fun matches(task: BrainTask, output: String, nowEpochMillis: Long = System.currentTimeMillis()): Boolean =
-        taskId == task.id &&
-            skillId == task.skillId &&
-            executionNonce == task.executionNonce &&
+        matchesStoredExecution(
+            taskId = task.id,
+            skillId = task.skillId,
+            executionNonce = task.executionNonce,
+            sensitivity = task.sensitivity,
+            inputSha256 = taskInputSha256(task),
+            output = output,
+            nowEpochMillis = nowEpochMillis
+        )
+
+    fun matchesStoredExecution(
+        taskId: String,
+        skillId: String,
+        executionNonce: String,
+        sensitivity: DataSensitivity,
+        inputSha256: String,
+        output: String,
+        nowEpochMillis: Long = System.currentTimeMillis()
+    ): Boolean =
+        this.taskId == taskId &&
+            this.skillId == skillId &&
+            this.executionNonce == executionNonce &&
+            this.sensitivity == sensitivity &&
             verifierId.isNotBlank() &&
             verifierVersion.isNotBlank() &&
             artifactId.isNotBlank() &&
             evidenceReference.isNotBlank() &&
             SHA256.matches(artifactSha256) &&
-            inputSha256 == sha256(task.instruction) &&
+            this.inputSha256 == inputSha256 &&
             outputSha256 == sha256(output) &&
             verifiedAtEpochMillis >= nowEpochMillis - MAX_RECEIPT_AGE_MILLIS &&
             verifiedAtEpochMillis <= nowEpochMillis + MAX_FUTURE_SKEW_MILLIS
@@ -69,16 +90,32 @@ data class SkillVerificationReceipt(
         ) = SkillVerificationReceipt(
             taskId = task.id,
             skillId = task.skillId,
+            sensitivity = task.sensitivity,
             executionNonce = task.executionNonce,
             verifierId = verifierId,
             verifierVersion = verifierVersion,
             artifactId = artifactId,
             artifactSha256 = artifactSha256,
             evidenceReference = evidenceReference,
-            inputSha256 = sha256(task.instruction),
+            inputSha256 = taskInputSha256(task),
             outputSha256 = sha256(output),
             verifiedAtEpochMillis = verifiedAtEpochMillis
         )
+
+        fun inputSha256(task: BrainTask): String = taskInputSha256(task)
+
+        private fun taskInputSha256(task: BrainTask): String {
+            val canonicalInput = listOf(
+                task.id,
+                task.skillId,
+                task.actionKind.name,
+                task.sensitivity.name,
+                task.ownerApproved.toString(),
+                task.executionNonce,
+                task.instruction
+            ).joinToString("") { field -> "${field.length}:$field" }
+            return sha256(canonicalInput)
+        }
 
         private fun sha256(value: String): String =
             MessageDigest.getInstance("SHA-256")
@@ -94,28 +131,59 @@ data class BrainTaskResult(
     val message: String,
     /** Exact adapter output, passed downstream only as untrusted task data. */
     val output: String? = null,
-    val verificationReceipt: SkillVerificationReceipt? = null
+    val verificationReceipt: SkillVerificationReceipt? = null,
+    /** Effective scope used by the host after manifest and dependency policy inheritance. */
+    val sensitivity: DataSensitivity = DataSensitivity.CONFIDENTIAL,
+    val executionNonce: String? = null,
+    val inputSha256: String? = null
 )
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }
 
-/** One owner-approved, bounded image attached to a single in-memory request. */
+/** Owner-provided JPEG image data held in memory for one provider request. */
 data class ModelImage(val mimeType: String, val bytes: ByteArray) {
     init {
         require(mimeType == "image/jpeg") { "Only compressed JPEG images are supported." }
-        require(bytes.isNotEmpty() && bytes.size <= MAX_BYTES) { "Image payload exceeds the mobile safety limit." }
+        require(bytes.isNotEmpty()) { "Image payload is empty." }
+        val runtime = Runtime.getRuntime()
+        val usedBytes = runtime.totalMemory() - runtime.freeMemory()
+        val heapHeadroom = (runtime.maxMemory() - usedBytes).coerceAtLeast(0L)
+        // Base64/JSON serialization temporarily duplicates image bytes. This is a
+        // runtime-derived memory-safety budget, not a fixed image/file-size ceiling.
+        val safeBufferedBytes = heapHeadroom / IMAGE_SERIALIZATION_RESERVE_DIVISOR
+        require(bytes.size.toLong() <= safeBufferedBytes) {
+            "Image exceeds the current Android memory budget. The provider/model may also enforce its own image limits."
+        }
     }
-    companion object { const val MAX_BYTES: Int = 2 * 1024 * 1024 }
+
+    companion object {
+        private const val IMAGE_SERIALIZATION_RESERVE_DIVISOR = 4L
+    }
 }
 
 enum class ProviderMode { AUTO, LOCAL_ONLY, CLOUD_ONLY }
+
+data class BrainHealth(
+    val registeredSkills: Int,
+    val configuredModelProviders: List<String>,
+    val canGenerateModelResponses: Boolean,
+    val localModelReady: Boolean,
+    val optionalOnlineModelReady: Boolean
+)
+
+/** Family labels stop the current request from retrying through sibling API keys/projects after quota failure. */
+enum class ProviderFamily { GEMINI, GROQ, LOCAL, OTHER }
 
 data class ModelRequest(
     val prompt: String,
     val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
     val image: ModelImage? = null,
     /** Explicit provider boundary for owner-approved local-only or cloud-only operations. */
-    val providerMode: ProviderMode = ProviderMode.AUTO
+    val providerMode: ProviderMode = ProviderMode.AUTO,
+    /** Skill manifests may set this explicitly; free-form chat uses the bilingual classifier. */
+    val group: BrainGroup? = null,
+    /** Explicit lane for primary generation or a dedicated independent-review provider. */
+    val purpose: ProviderPurpose = ProviderPurpose.PRIMARY
 )
 
 data class PendingSkillApproval(
@@ -131,7 +199,17 @@ data class PendingSkillApproval(
 data class ModelResponse(
     val text: String,
     val providerId: String,
-    val pendingApprovals: List<PendingSkillApproval> = emptyList()
+    val pendingApprovals: List<PendingSkillApproval> = emptyList(),
+    /** Provider-reported usage only. Null means that the API did not expose this field. */
+    val inputTokens: Long? = null,
+    val outputTokens: Long? = null
+)
+
+/** Independent review is advisory; it is not a Skill verifier or a production acceptance receipt. */
+data class IndependentReviewResult(
+    val primary: ModelResponse,
+    val review: ModelResponse?,
+    val reviewFailureReason: String? = null
 )
 
 sealed class ModelRouteResult {
@@ -141,6 +219,7 @@ sealed class ModelRouteResult {
 
 interface ModelProvider {
     val id: String
+    val family: ProviderFamily get() = ProviderFamily.OTHER
     val supportsPersonalData: Boolean
 
     /** True only when the provider can genuinely interpret attached image bytes. */
@@ -149,7 +228,7 @@ interface ModelProvider {
     /** True only when inference stays on this Android device. */
     val isLocal: Boolean get() = false
 
-    /** Dynamic readiness: a local provider is available only while a model is loaded. */
+    /** Dynamic readiness: cloud credentials or an installed local model are available; local loading may be lazy. */
     val isReady: Boolean get() = true
 
     suspend fun generate(request: ModelRequest): Result<ModelResponse>

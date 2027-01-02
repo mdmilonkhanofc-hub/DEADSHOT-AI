@@ -1,8 +1,10 @@
 # DEADSHOT AI — তিন-ফেজ বাস্তবায়ন পরিকল্পনা
 
 **পরিকল্পনার অবস্থা:** কার্যকর নতুন পরিকল্পনা  
-**বাস্তবায়ন শাখা:** work/phase-1-2-gap-closure (canonical integration target: execution/three-phase-plan)  
-**কোডের ভিত্তি:** `422d8f7af0002b56312ee3d3de46e873797318a8` — work/phase-1-2-gap-closure source snapshot  
+**Phase 1/2 closeout শাখা:** work/phase-1-2-closeout-fixes  
+**Phase 3 hardening শাখা:** work/phase-3-hardening  
+**Canonical integration target:** execution/three-phase-plan  
+**ঐতিহাসিক Phase 1/2 source baseline:** `422d8f7af0002b56312ee3d3de46e873797318a8` — 29 Dec 2026 snapshot; current implementation branches are listed above  
 **মালিকানাধীন প্রকল্প:** mdmilonkhanofc-hub/DEADSHOT-AI
 
 এই নথিই পরবর্তী কাজের একমাত্র কার্যকর execution plan। আগের সংস্করণ-নির্ভর roadmap, phase count ও execution rule আর প্রযোজ্য নয়। পুরোনো implementation মুছে ফেলা হবে না; প্রয়োজনীয় বিদ্যমান কোড যাচাই করে পুনর্ব্যবহার করা হবে। কোনো feature কেবল নাম, catalog entry, screen বা placeholder থাকার কারণে Complete গণ্য হবে না।
@@ -15,13 +17,14 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 - Android 11 / API 30 minimum এবং ARM64-first compatibility বজায় থাকবে। প্রকৃত ফোনে সক্ষমতা যাচাই না করে device-ready দাবি করা যাবে না।
 - Normal এবং Dark আলাদা communication persona ও voice identity হবে। Dark কখনোই অতিরিক্ত permission, network access বা tool authority পাবে না।
 - Board Meeting-এ কেবল বাস্তব registry-তে থাকা agent role ও executable adapter অংশ নেবে। কৃত্রিম agent, বানানো ফলাফল বা যাচাইহীন consensus দেখানো যাবে না।
-- Personal/confidential তথ্যের network transfer, external write, irreversible action এবং account connection-এ বিদ্যমান owner-approval ও security gate অক্ষুণ্ণ থাকবে।
-- Free-only বা user-approved provider policy বজায় থাকবে; নীরবে paid fallback নয়।
+- Owner-authorized conversation, PERSONAL/CONFIDENTIAL task context, selected project/workflow data এবং supported creative assets enabled online providers-এ পাঠানো যেতে পারে; আলাদা app-level per-provider privacy opt-in বা paid-use acknowledgement gate থাকবে না।
+- Provider-এর নিজস্ব safety policy, terms, permissions, rate limits, quotas, billing এবং applicable law প্রযোজ্য থাকবে; একই request quota/billing failure এড়াতে sibling key/project rotation করা যাবে না। API credentials/Keystore secrets prompt-এ যাবে না।
+- External write, irreversible action, publication এবং account connection-এ action-specific permission/approval gate অক্ষুণ্ণ থাকবে; data-sharing authorization action authority নয়।
 - কোনো কাজ সফল হয়েছে বলার আগে বাস্তব postcondition বা যাচাইযোগ্য artifact receipt থাকতে হবে।
 
-## বর্তমান source inventory — active branch snapshot
+## বর্তমান source inventory — Phase 1/2 source snapshot
 
-এই snapshot branch work/phase-1-2-gap-closure-এর source inspection-ভিত্তিক; build/test/device pass নয়।
+এই inventory Phase 1/2 closeout branch-এর source inspection-ভিত্তিক; build/test/device pass নয়। Phase 3 hardening-এর বর্তমান অবস্থা `docs/THREE_PHASE_EXECUTION_STATUS.md` ও `docs/PHASE_EXECUTION_LEDGER.md`-এ নথিবদ্ধ।
 
 | ক্ষেত্র | current source | এখনো অসম্পূর্ণ |
 |---|---|---|
@@ -190,15 +193,17 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 
 ## Execution control — সব ফেজে প্রযোজ্য
 
-1. এক সময়ে একটিই active phase। পরবর্তী phase শুরুর আগে আগের phase-এর সব কাজ, review, acceptance evidence ও ledger update শেষ করতে হবে।
-2. কোনো phase অসম্পূর্ণ রেখে পরবর্তী phase-এর কাজ শুরু করা যাবে না; genuine external dependency থাকলে সেটি পরিষ্কারভাবে blocker হিসেবে লিখে রাখতে হবে।
+1. Phase acceptance সবসময় আলাদা ও নির্ভরশীল থাকবে; একটি phase-এর source work অন্য phase-এর acceptance পূরণ করে না.
+2. স্বাভাবিক execution sequencing বজায় থাকবে। তবে 30 Dec 2026-এর owner-approved sequencing amendment অনুযায়ী `work/phase-3-hardening`-এ Phase 3 implementation ও pre-CI review, Phase 1/2 acceptance-এর আগে চলতে পারে। এই ব্যতিক্রম কোনো test/build/review/device gate waive করে না.
 3. প্রতিটি feature-এর জন্য source path, handler, DI wiring, permission, success/failure path, tests, receipt এবং user-visible behaviour মিলিয়ে দেখতে হবে।
 4. UI/registry/catalog entry, mock response, model-generated text বা code skeleton একা completion evidence নয়।
 5. Phase 1 ও 2 চলাকালে GitHub Actions CI নিষ্ক্রিয় থাকবে—workflow manual-only থাকবে এবং dispatch করা হবে না। Phase 3-এর সব কাজ শেষ হলে final CI gate খোলা হবে।
 6. বাস্তব target থাকবে এই repository-র execution/three-phase-plan branch। Legacy/reference repository read-only; সেখানে কোনো নতুন কাজ বা commit নয়।
 7. প্রতিটি phase শেষে ledger-এ commit SHA, changed files, implemented behaviour, local checks, failures, unresolved dependencies এবং acceptance evidence লিখতে হবে।
 
-**পরবর্তী নির্ধারিত কাজ:** Phase 1 ও Phase 2-এর source gap-closure implementation work branch-এ landed; এখন exact-head tests/build, independent review ও Android-device acceptance বাকি। উভয় phase পৃথকভাবে accepted না হওয়া পর্যন্ত Phase 3 blocked থাকবে.
+8. Current integrated review lane: `integration/phase-1-3-unified` (draft PR #6, base `execution/three-phase-plan`). Historical Phase 1/2 and Phase 3 source branches remain reference-only unless a documented follow-up explicitly reopens them. Legacy/reference repository-তে নতুন কাজ বা commit নয়.
+
+**বর্তমান অবস্থা:** Phase 1 ও Phase 2 source closeout branch-এ আছে, কিন্তু দুটিই NOT ACCEPTED। Owner-approved amendment অনুযায়ী Phase 3 hardening চলছে; এটি Phase 1/2 acceptance-এর বিকল্প নয়। exact-head tests/build, independent review ও target-device evidence এখনও বাধ্যতামূলক.
 
 
 ---
@@ -227,7 +232,7 @@ DEADSHOT AI হবে একক মালিকের Bengali-first Android pers
 The branch includes targeted tests for role fit, owner-directed turns, Board evidence/verifier/finalization, encrypted-session integration, character presentation and reduced-motion math. These tests have **not been executed** on the working branch. No Gradle build, APK assembly, instrumentation or physical-device verification is claimed. GitHub Actions remains locked and was not dispatched. See `docs/THREE_PHASE_EXECUTION_STATUS.md` and `docs/PHASE_EXECUTION_LEDGER.md` for the exact open gates.
 
 ### Phase gate
-This work is a source-level implementation increment. The acceptance register remains 0/3. Complete exact-head tests/build/review/device evidence before accepting Phase 1 or 2; Phase 3 remains blocked until both are accepted.
+This work is a source-level implementation increment. The acceptance register remains 0/3. Complete exact-head tests/build/review/device evidence before accepting Phase 1 or 2. Phase 3 was historically blocked at the time of this 29 Dec update; the owner-approved sequencing amendment dated 30 Dec permits Phase 3 implementation on its separate branch without waiving Phase 1/2 acceptance.
 
 
 ---
@@ -250,3 +255,34 @@ This work is a source-level implementation increment. The acceptance register re
 ### Board minutes UI overflow correction
 
 At application source baseline `422d8f7af0002b56312ee3d3de46e873797318a8`, the minutes field no longer silently truncates owner text at 4,000 characters. It displays count/overflow feedback, preserves the full draft and disables finalization above the shared complete-review bound. Compose/physical-device validation remains open.
+
+
+---
+
+## Owner-approved sequencing amendment — 30 Dec 2026
+
+The owner explicitly instructed that Phase 3 implementation begin before Phase 1 and Phase 2 have received final acceptance. This instruction authorizes Phase 3 implementation and pre-CI review on the separate branch `work/phase-3-hardening`; it does **not** mark Phase 1 or Phase 2 accepted, waive their test/build/review/device evidence, or authorize GitHub Actions dispatch.
+
+- Phase 1 and Phase 2 remain independently **NOT ACCEPTED** until their exact-head validation, review, physical-device evidence and owner sign-off are complete.
+- Phase 3 implementation is **IN PROGRESS** under this explicit sequencing exception. Cross-phase integration defects found during Phase 3 must be recorded and routed to the appropriate phase; Phase 3 cannot certify unaccepted Phase 1/2 behaviour.
+- The final consolidated CI lock remains unchanged: no Actions run until implementation, wiring, review and targeted/local checks across all three phases are complete and frozen.
+- Android 11+ physical-device acceptance remains an owner-side final acceptance activity; source-level review or emulator evidence cannot substitute for it.
+- This amendment supersedes the earlier sequencing sentence that said Phase 3 could not start before Phase 1 and Phase 2 acceptance. All technical acceptance criteria and release gates remain in force.
+
+
+## Owner direction and latest source update — 30 Dec 2026
+
+The owner authorized normal conversation, personal/confidential task context, selected project/workflow data and supported creative assets to be shared with enabled online providers without application-imposed per-provider privacy or paid-use acknowledgement gates. Provider safety policy, terms, API permission, context/modality limits, quotas, rate limits, billing and applicable law remain in force. Credential and encryption secrets remain in the local secure vault and are never sent as prompt context.
+
+On the separate online Brain branch, fixed app-side limits on MasterBrain prompts (24,000 chars), specialist responses (20,000 chars), Skill instructions (16,000 chars), parallel DAG size (12 tasks) and dependency output/context (16,000/48,000 chars) have been removed. Provider response buffering and image admission now use runtime Android heap headroom rather than fixed response/image-size constants. Provider/Skill concurrency back-pressure remains to protect device resources.
+
+On this Phase 3 branch, Creator trusted-media import no longer has a 512 MiB default cap and delivery ZIP creation no longer has an 8 GiB cap or 200,000-character metadata cap. Both paths stream through fixed-size buffers, check available storage, verify data integrity and atomically finalize. Regression test source was added but not run.
+
+Office Open XML document import remains a separate parser with 12 MB compressed and 10 MB expanded limits; it requires a streaming parser redesign before those limits can be removed safely. Timeline/history/encrypted metadata limits are control-plane constraints, not media file-size caps.
+
+**Current gate:** accepted phases remain 0/3. The Phase 1–2 closeout, Phase 3 hardening and online Brain/provider work are still in separate draft PRs. No exact-head JVM test, Gradle build, APK assembly, instrumentation, independent review or Android 11+ physical-device acceptance has been completed. GitHub Actions remains manual-only and locked; no run was dispatched.
+
+
+## Consolidated source candidate — 30 Dec 2026
+
+Phase 1/2 closeout, Phase 3 hardening and Unified Brain/provider changes are consolidated in `integration/phase-1-3-unified` for draft review under PR #6. This does not constitute test/build/physical-device validation or waive any phase acceptance gate. Exact-head JVM tests, Gradle compile, APK assembly, instrumentation, independent review and Android 11+ device evidence remain required. Accepted phases remain 0/3.

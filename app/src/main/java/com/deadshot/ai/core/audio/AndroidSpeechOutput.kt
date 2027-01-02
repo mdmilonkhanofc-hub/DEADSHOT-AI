@@ -5,7 +5,10 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -95,6 +98,11 @@ class AndroidSpeechOutput(
         }
         val initStatus = try {
             withTimeout(INIT_TIMEOUT_MS) { initResult.await() }
+        } catch (cancelled: CancellationException) {
+            // Distinguish a local initialization timeout from owner/caller cancellation.
+            currentCoroutineContext().ensureActive()
+            onState(SpeechOutputState.UNAVAILABLE)
+            return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Android TTS did not initialize.")
         } catch (_: Exception) {
             onState(SpeechOutputState.UNAVAILABLE)
             return@withLock SpeechPlaybackResult(false, languageTag = languageTag, reason = "Android TTS did not initialize.")
@@ -230,6 +238,13 @@ class AndroidSpeechOutput(
         val (voice, deferred) = started
         val completed = try {
             withTimeout(SPEECH_TIMEOUT_MS) { deferred.await() }
+        } catch (cancelled: CancellationException) {
+            withContext(Dispatchers.Main.immediate) { runCatching { tts.stop() } }
+            if (!terminalEventEmitted) emitPlayback(SpeechPlaybackPhase.INTERRUPTED, voice.name)
+            // The timeout child may cancel itself while the owner coroutine remains active.
+            // Propagate only an actual caller cancellation to the caller.
+            currentCoroutineContext().ensureActive()
+            false
         } catch (_: Exception) {
             withContext(Dispatchers.Main.immediate) { runCatching { tts.stop() } }
             if (!terminalEventEmitted) emitPlayback(SpeechPlaybackPhase.INTERRUPTED, voice.name)

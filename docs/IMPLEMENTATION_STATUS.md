@@ -12,7 +12,7 @@
 | MasterBrain / ModelRouter | One shared brain with local and optional provider routes | Target-device inference, resource/thermal, failover and long-session tests |
 | Specialist roles | 22 registered roles, 22 canonical role→skill→engine bindings, DI registration | Exact-head tests and real per-role execution receipts |
 | Skill catalog | 26 profiles: 23 integrated-not-device-verified; 3 model-assisted text-only | Review every handler/readiness state; 0 target-device verified |
-| Worker runtime | Max 3 concurrent, max 12 tasks/dispatch; timeout/cancel/nonce/scope/receipt checks | Execute concurrency/failure/cancellation tests |
+| Worker runtime | Three-worker Skill resource back-pressure; timeout/cancel/nonce/scope/receipt checks. Provider DAG has no fixed task-count ceiling | Execute concurrency/failure/cancellation tests |
 | Normal/Dark leads | Persisted mode, bilingual voice/text command path, distinct persona/voice identity and theme/Orb transition | Audible Bangla distinction and target-phone accessibility/voice checks |
 | Six Board identities | Six distinct persona styles, character IDs, speaker IDs, voice-profile IDs; source uniqueness assertion | Run test and verify real installed offline Bangla timbres |
 | Multi-skill execution | Up to 8 assigned skills/member bundle; individual results/status/receipts | Mixed-status, timeout, cancellation and duplicate-dispatch test execution |
@@ -21,7 +21,7 @@
 | Cross-team routing | Wrong-team or mixed-team target blocks the whole round, no silent fallback | Run regression suite |
 | Failed worker handling | Failed/blocked/timed-out/result-count mismatch keeps agenda open; records unresolved items/conflicts | Execute failure-path tests |
 | Cancellation | Cancelled member batch returns to LISTENING; Pause/Stop join work and stop playback before persisting state | Execute race/concurrency and process-death tests |
-| Prompt limits | Owner request capped at 8,000 chars; complete rendered worker prompt capped at 12,000 and rejected if oversized (no silent truncation) | Run size-boundary tests |
+| Prompt and workflow sizing | Fixed Brain, TaskOrchestrator, workflow owner-context, task-instruction and dependency-output character caps removed; provider response/image buffers use Android heap headroom | Run large-input regression tests on exact integration HEAD |
 | Evidence trust | Creator Research host resolver; unique owner-VERIFIED claims; reviewer/time required and hashed; unknown/unattached/ambiguous claims rejected | Execute valid/invalid provenance and ledger recovery/freshness tests |
 | Evidence preview | Explicit 250-character untrusted preview plus full stored excerpt hash and reviewer provenance; insufficient preview remains unresolved | Verify evidence sufficiency policy; hash is not proof of external truth |
 | Independent verifier | Non-participant local-only semantic review of transcript, evidence, agenda, dissent, unresolved items and exact minutes | Adversarial tests; semantic model review is not cryptographic truth proof |
@@ -46,7 +46,7 @@ These are current code-level assignments, not recovered historical IDs from the 
 
 - **Phase 1:** SOURCE FOUNDATION PRESENT — **NOT ACCEPTED**.
 - **Phase 2:** GAP-CLOSURE SOURCE IMPLEMENTATION PRESENT — **NOT ACCEPTED**.
-- **Phase 3:** **BLOCKED**.
+- **Phase 3:** SOURCE HARDENING IN PROGRESS under owner-approved sequencing exception — **NOT ACCEPTED**.
 
 Phase 1 closure and Phase 2 implementation were authorized in parallel. Acceptance decisions remain independent.
 
@@ -72,3 +72,41 @@ The current execution environment has no Gradle executable, Android SDK or ADB, 
 
 
 **Latest UI validation correction:** at `422d8f7af0002b56312ee3d3de46e873797318a8`, Board minutes input no longer silently truncates at 4,000 characters. It shows a live count and error, preserves the owner's text and disables finalization above the shared verifier limit. Source review only; device interaction is not tested.
+
+
+## Owner direction and latest source update — 30 Dec 2026
+
+The owner authorized normal conversation, personal/confidential task context, selected project/workflow data and supported creative assets to be shared with enabled online providers without application-imposed per-provider privacy or paid-use acknowledgement gates. Provider safety policy, terms, API permission, context/modality limits, quotas, rate limits, billing and applicable law remain in force. Credential and encryption secrets remain in the local secure vault and are never sent as prompt context.
+
+On the separate online Brain branch, fixed app-side limits on MasterBrain prompts (24,000 chars), specialist responses (20,000 chars), Skill instructions (16,000 chars), parallel DAG size (12 tasks) and dependency output/context (16,000/48,000 chars) have been removed. Provider response buffering and image admission now use runtime Android heap headroom rather than fixed response/image-size constants. Provider/Skill concurrency back-pressure remains to protect device resources.
+
+On this Phase 3 branch, Creator trusted-media import no longer has a 512 MiB default cap and delivery ZIP creation no longer has an 8 GiB cap or 200,000-character metadata cap. Both paths stream through fixed-size buffers, check available storage, verify data integrity and atomically finalize. Regression test source was added but not run.
+
+Office Open XML document import remains a separate parser with 12 MB compressed and 10 MB expanded limits; it requires a streaming parser redesign before those limits can be removed safely. Timeline/history/encrypted metadata limits are control-plane constraints, not media file-size caps.
+
+**Current gate:** accepted phases remain 0/3. The Phase 1–2 closeout, Phase 3 hardening and online Brain/provider work are still in separate draft PRs. No exact-head JVM test, Gradle build, APK assembly, instrumentation, independent review or Android 11+ physical-device acceptance has been completed. GitHub Actions remains manual-only and locked; no run was dispatched.
+
+
+## Consolidated integration candidate — 30 Dec 2026
+
+**Branch:** `integration/phase-1-3-unified`  
+**Base source:** Phase 3 hardening atop Phase 1/2 closeout. Unified Brain/provider changes were overlaid and the overlapping UI, vault, workflow and status files reconciled.
+
+- Preserves Phase 1/2 motion/theme corrections with provider UI.
+- Uses the Phase 3 process-wide API-key vault lock and atomic file replacement.
+- Combines Unified Brain's parallel workflow waves, action-approval preflight, dependency sensitivity and resume checks with removal of fixed workflow prompt, owner-context, dependency output, step-count and instruction-size caps.
+- Preserves provider quota/terms, secure credential separation and sibling-key quota non-evasion.
+- Creator media import/packaging source has no fixed default byte-size ceiling; storage, format and device/runtime limits still apply.
+
+**Validation:** source consolidation only. Exact-head JVM tests, Gradle compile, APK assembly, instrumentation, independent review and Android 11+ physical-device acceptance are **NOT RUN**. GitHub Actions has not been dispatched. All phases remain **NOT ACCEPTED (0/3)**.
+
+
+## MCP, command-workflow and live Creator wiring audit — 30 December 2026
+
+Owner-authorized conversation, PERSONAL/CONFIDENTIAL task/project context may be sent to connected/enabled MCP servers only through their exact owner-approved tool allowlist. The former per-server personal-data consent UI and gateway block are removed. MCP response/request/tool-result buffering, tool descriptions, tool count, server count, tool-allowlist count and encrypted registry storage no longer have the former fixed byte/character/count ceilings; payload buffering and encrypted registry file size use current Android heap headroom. Tool schema validation, safe server setup, credential isolation, remote-result untrusted-data handling and exact owner approval for high-risk side effects remain.
+
+Command-driven workflow command, character/screen context, planner prompt and step-status output no longer use fixed character truncation. Local KnowledgeAugmentingProvider no longer shortens its context. The inactive legacy OpenRouter free-only adapter is not part of the current Unified Brain provider pool; current online model adapters are the configured Gemini slots and Groq.
+
+Creator source import and ZIP packaging helpers have no fixed default media-byte cap, but their wiring into the live Creator Studio production import/export path has not yet been verified. Treat end-to-end unlimited Creator file handling as NOT VERIFIED until those callsites are proven and large-file device tests pass. Office XML import (12 MB compressed / 10 MB expanded) remains a separate bounded parser needing a streaming redesign.
+
+MCP/command/workflow/Creator test source has been added or updated but **has not been executed**. No exact-head JVM test, Gradle build, APK assembly, instrumentation or Android 11+ physical-device acceptance has run. Accepted phases remain **0/3**.

@@ -14,11 +14,12 @@ interface InferenceEngine {
     val state: StateFlow<State>
 
     /**
-     * Load a model from the given path.
+     * Load a model using a caller-computed safe context size. The native layer
+     * clamps this request to the model's own trained context metadata.
      *
      * @throws UnsupportedArchitectureException if model architecture not supported
      */
-    suspend fun loadModel(pathToModel: String)
+    suspend fun loadModel(pathToModel: String, contextTokens: Int)
 
     /**
      * Sends a system prompt to the loaded model

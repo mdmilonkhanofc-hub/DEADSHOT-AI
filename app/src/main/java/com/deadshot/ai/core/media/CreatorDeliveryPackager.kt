@@ -2,7 +2,9 @@ package com.deadshot.ai.core.media
 
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.io.FileOutputStream
+import java.io.OutputStreamWriter
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -23,7 +25,7 @@ data class CreatorDeliveryPackageReceipt(
 )
 
 /** Builds the exact owner-requested delivery ZIP; no project/intermediate files are included. */
-class CreatorDeliveryPackager(private val maxPackageBytes: Long = 8L * 1024L * 1024L * 1024L) {
+class CreatorDeliveryPackager {
     fun packageFinal(request: CreatorDeliveryPackageRequest, destination: File): CreatorDeliveryPackageReceipt {
         require(request.finalDocumentary.isFile && request.finalDocumentary.canRead()) { "Final documentary video is missing." }
         require(request.shorts.size == 3 && request.shorts.all { it.isFile && it.canRead() }) { "Exactly three readable Shorts videos are required." }
@@ -38,7 +40,7 @@ class CreatorDeliveryPackager(private val maxPackageBytes: Long = 8L * 1024L * 1
             val receipt = receiptsByPath[input.canonicalPath]
             receipt != null && receipt.file.isFile && sha256(input).equals(receipt.sha256, ignoreCase = true)
         }) { "Every packaged video must have a matching independent QA receipt and unchanged SHA-256." }
-        require(request.metadataText.isNotBlank() && request.metadataText.length <= 200_000) { "A complete metadata/references TXT is required." }
+        require(request.metadataText.isNotBlank()) { "A complete metadata/references TXT is required." }
         val requiredSections = listOf("MAIN DOCUMENTARY", "SHORT 1", "SHORT 2", "SHORT 3", "REFERENCES")
         require(requiredSections.all { request.metadataText.contains(it, ignoreCase = true) }) {
             "Metadata TXT must contain the main documentary, all three Shorts and references sections."
@@ -48,35 +50,72 @@ class CreatorDeliveryPackager(private val maxPackageBytes: Long = 8L * 1024L * 1
         val parent = destination.canonicalFile.parentFile ?: error("Invalid destination path.")
         require(parent.exists() || parent.mkdirs()) { "Could not create delivery directory." }
         require(inputs.none { it.canonicalFile == destination.canonicalFile }) { "Archive cannot overwrite an input file." }
-        val temp = File(parent, ".${destination.name}.part")
+        if (parent.usableSpace <= 0L) throw IOException("Delivery storage is full.")
+        val temp = File.createTempFile(".${destination.name}.", ".part", parent)
         val names = mutableListOf<String>()
         try {
-            ZipOutputStream(FileOutputStream(temp)).use { zip ->
-                fun add(file: File, entryName: String) {
-                    require(entryName !in names) { "Duplicate package entry." }
-                    zip.putNextEntry(ZipEntry(entryName).apply { time = 0L })
-                    FileInputStream(file).use { input ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) { val count = input.read(buffer); if (count < 0) break; zip.write(buffer, 0, count) }
+            FileOutputStream(temp).use { fileOutput ->
+                ZipOutputStream(fileOutput).use { zip ->
+                    fun ensureStorageAvailable() {
+                        if (parent.usableSpace <= 0L) {
+                            throw IOException("Delivery packaging stopped because available storage was exhausted.")
+                        }
                     }
-                    zip.closeEntry(); names += entryName
-                }
-                add(request.finalDocumentary, "documentary/final-documentary.mp4")
-                request.shorts.forEachIndexed { index, file -> add(file, "shorts/short-${index + 1}.mp4") }
-                zip.putNextEntry(ZipEntry("metadata-and-references.txt").apply { time = 0L })
-                zip.write(request.metadataText.toByteArray(Charsets.UTF_8))
-                zip.closeEntry(); names += "metadata-and-references.txt"
-                request.thumbnailOptions.forEachIndexed { index, file ->
-                    val ext = file.extension.lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "img"
-                    add(file, "thumbnails/thumbnail-${index + 1}.$ext")
+
+                    fun add(file: File, entryName: String) {
+                        require(entryName !in names) { "Duplicate package entry." }
+                        zip.putNextEntry(ZipEntry(entryName).apply { time = 0L })
+                        FileInputStream(file).use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                zip.write(buffer, 0, count)
+                                ensureStorageAvailable()
+                            }
+                        }
+                        zip.closeEntry()
+                        names += entryName
+                    }
+
+                    add(request.finalDocumentary, "documentary/final-documentary.mp4")
+                    request.shorts.forEachIndexed { index, file ->
+                        add(file, "shorts/short-${index + 1}.mp4")
+                    }
+
+                    zip.putNextEntry(ZipEntry("metadata-and-references.txt").apply { time = 0L })
+                    val metadataWriter = OutputStreamWriter(zip, Charsets.UTF_8)
+                    metadataWriter.write(request.metadataText)
+                    metadataWriter.flush()
+                    ensureStorageAvailable()
+                    zip.closeEntry()
+                    names += "metadata-and-references.txt"
+
+                    request.thumbnailOptions.forEachIndexed { index, file ->
+                        val extension = file.extension.lowercase()
+                            .takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "img"
+                        add(file, "thumbnails/thumbnail-${index + 1}.$extension")
+                    }
+
+                    zip.finish()
+                    zip.flush()
+                    fileOutput.fd.sync()
                 }
             }
-            require(temp.length() in 1..maxPackageBytes) { "Delivery archive is empty or exceeds the package size limit." }
+            require(temp.isFile && temp.length() > 0L) { "Delivery archive is empty or incomplete." }
             val hash = sha256(temp)
-            if (!temp.renameTo(destination)) throw IllegalStateException("Could not finalize delivery archive.")
-            return CreatorDeliveryPackageReceipt(destination, names.toList(), hash, destination.length())
+            try {
+                java.nio.file.Files.move(
+                    temp.toPath(), destination.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (unsupported: java.nio.file.AtomicMoveNotSupportedException) {
+                throw IOException("This filesystem does not support atomic delivery-package finalization.", unsupported)
+            }
+            return CreatorDeliveryPackageReceipt(destination.canonicalFile, names.toList(), hash, destination.length())
         } catch (error: Exception) {
-            temp.delete()
+            if (temp.exists()) temp.delete()
             throw error
         }
     }

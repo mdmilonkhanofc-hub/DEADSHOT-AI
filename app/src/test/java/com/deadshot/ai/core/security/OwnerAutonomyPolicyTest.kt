@@ -115,13 +115,19 @@ class OwnerAutonomyPolicyTest {
     }
 
     @Test fun nonPaymentScheduledWorkCanRunUnderStandingAuthority() {
-        assertFalse(
-            OwnerAutonomyPolicy.requiresOwnerApproval(
-                ActionKind.CREATE_LOCAL_DRAFT,
-                "Schedule this local status check for tomorrow.",
-                standingAuthorityEnabled = true
+        listOf(
+            "Schedule this local status check for tomorrow.",
+            "এই local backup audit কাজটি শিডিউল কর আগামীকাল সকাল ৯টায়।"
+        ).forEach { command ->
+            assertFalse(
+                command,
+                OwnerAutonomyPolicy.requiresOwnerApproval(
+                    ActionKind.CREATE_LOCAL_DRAFT,
+                    command,
+                    standingAuthorityEnabled = true
+                )
             )
-        )
+        }
     }
 
 
@@ -222,15 +228,15 @@ class OwnerAutonomyPolicyTest {
                     command
                 )
             )
-            assertFalse(
-                command,
-                OwnerAutonomyPolicy.requiresOwnerApproval(
-                    ActionKind.SEND_MESSAGE,
-                    command,
-                    standingAuthorityEnabled = true
-                )
-            )
         }
+        assertTrue(
+            "Sending an email remains a sensitive external action requiring per-operation approval.",
+            OwnerAutonomyPolicy.requiresOwnerApproval(
+                ActionKind.SEND_MESSAGE,
+                "Send an email to my colleague.",
+                standingAuthorityEnabled = true
+            )
+        )
     }
 
     @Test fun bankTransferAndCurrencyAmountRemainFinancial() {

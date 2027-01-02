@@ -94,7 +94,7 @@ object ScheduledCommandParser {
         zone: ZoneId
     ): ScheduledCommandIntent? {
         val match = Regex(
-            """(?is)^(?:schedule\s+)?(today|tomorrow|পরশু|আগামীকাল|আজ)\s+(?:at\s+)?(.+?)\s*[:：—-]\s*(.+)$"""
+            """(?is)^(?:schedule\s+)?(today|tomorrow|পরশু|আগামীকাল|আজ)\s+(?:at\s+)?((?:(?:সকাল|দুপুর|বিকাল|বিকেলে|সন্ধ্যা|রাত|morning|afternoon|evening|night)\s*)?[0-9০-৯]{1,2}(?::[0-9০-৯]{2})?\s*(?:am|pm|টা|টায়|টায়)?)\s*[:：—-]\s*(.+)$"""
         ).find(value) ?: return null
         val day = match.groupValues[1].lowercase(Locale.ROOT)
         val clock = parseClock(match.groupValues[2]) ?: return null
@@ -115,7 +115,7 @@ object ScheduledCommandParser {
         zone: ZoneId
     ): ScheduledCommandIntent? {
         val match = Regex(
-            """(?is)^(?:every day|daily|প্রতিদিন)\s+(?:at\s+)?(.+?)\s*[:：—-]\s*(.+)$"""
+            """(?is)^(?:every day|daily|প্রতিদিন)\s+(?:at\s+)?((?:(?:সকাল|দুপুর|বিকাল|বিকেলে|সন্ধ্যা|রাত|morning|afternoon|evening|night)\s*)?[0-9০-৯]{1,2}(?::[0-9০-৯]{2})?\s*(?:am|pm|টা|টায়|টায়)?)\s*[:：—-]\s*(.+)$"""
         ).find(value) ?: return null
         val clock = parseClock(match.groupValues[1]) ?: return null
         val command = match.groupValues[2].trim()

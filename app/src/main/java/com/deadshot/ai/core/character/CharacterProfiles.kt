@@ -42,6 +42,14 @@ class CharacterRegistry(initial: List<CharacterProfile> = builtIns()) {
         profiles[profile.characterId] = profile
     }
 
+    @Synchronized
+    fun unregisterDynamic(characterId: String) {
+        require(characterId.startsWith("dynamic.")) {
+            "Only dynamic Character profiles can be removed by the agent lifecycle."
+        }
+        profiles.remove(characterId)
+    }
+
     @Synchronized fun find(characterId: String): CharacterProfile? = profiles[characterId]
     @Synchronized fun all(): List<CharacterProfile> = profiles.values.toList()
 
@@ -302,6 +310,13 @@ class DebateSessionController(
             verifierEvidenceIds = verifiedEvidenceIds,
             verifierSummary = normalizedSummary
         )
+    }
+
+    @Synchronized fun stop(sessionId: String): DebateSession = update(sessionId) {
+        require(it.state == DebateState.OPEN || it.state == DebateState.PAUSED) {
+            "Only an open or paused Debate can be stopped."
+        }
+        it.copy(state = DebateState.STOPPED)
     }
 
     @Synchronized fun get(sessionId: String): DebateSession? = sessions[sessionId]

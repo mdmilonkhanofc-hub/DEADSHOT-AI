@@ -8,7 +8,7 @@ import org.junit.Test
 
 class WorkflowPlanParserTest {
     private fun wrapped(json: String, visible: String = "আমি কাজটি শুরু করছি।") =
-        "$visible\n\${WorkflowPlanParser.START}\n$json\n\${WorkflowPlanParser.END}"
+        "$visible\n${WorkflowPlanParser.START}\n$json\n${WorkflowPlanParser.END}"
 
     @Test
     fun acceptsACommandGeneratedPlanUsingOnlyRegisteredSkillIds() {
@@ -52,6 +52,24 @@ class WorkflowPlanParserTest {
             """{"workflow_id":"task-1005","title":"Duplicate","steps":[{"id":"a","skill_id":"notes.create","instruction":"A","depends_on":[],"action_kind":"CREATE_LOCAL_DRAFT"},{"id":"a","skill_id":"notes.create","instruction":"B","depends_on":[],"action_kind":"CREATE_LOCAL_DRAFT"}]}"""
         )
         assertTrue(WorkflowPlanParser.parse(duplicate, setOf("notes.create")).warning.orEmpty().contains("duplicate step IDs"))
+    }
+
+    @Test
+    fun acceptsLargeWorkflowPlansWithoutFormerJsonStepOrInstructionCaps() {
+        val instruction = "Create a substantial owner-requested output. ".repeat(100)
+        val title = "Expanded project plan ".repeat(20).trim()
+        val steps = (1..21).joinToString(",") { index ->
+            """{"id":"step-$index","skill_id":"notes.create","instruction":"$instruction","depends_on":[],"action_kind":"CREATE_LOCAL_DRAFT"}"""
+        }
+        val raw = wrapped(
+            """{"workflow_id":"large-workflow","title":"$title","steps":[$steps]}"""
+        )
+
+        val result = WorkflowPlanParser.parse(raw, setOf("notes.create"))
+
+        assertEquals(21, result.plan?.steps?.size)
+        assertTrue((result.plan?.steps?.first()?.instruction?.length ?: 0) > 3_000)
+        assertNull(result.warning)
     }
 
     @Test

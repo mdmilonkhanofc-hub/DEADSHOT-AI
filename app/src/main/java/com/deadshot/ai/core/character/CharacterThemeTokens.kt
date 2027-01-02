@@ -20,6 +20,19 @@ data class CharacterThemeTokens(
     }
 }
 
+
+/**
+ * Shared semantic status colors. Status meaning stays legible across character
+ * palettes; surfaces, role accents and primary UI styling remain mode-aware.
+ */
+object CharacterStatusColorTokens {
+    val successArgb: Int = 0xFF68E0BD.toInt()
+    val warningArgb: Int = 0xFFFFC66D.toInt()
+    val dangerArgb: Int = 0xFFFF7B83.toInt()
+    val infoArgb: Int = 0xFF6AD7F4.toInt()
+    val pausedArgb: Int = 0xFFB0A0FF.toInt()
+}
+
 object CharacterThemeCatalog {
     private val normal = CharacterThemeTokens(
         backgroundTopArgb = 0xFF101923,

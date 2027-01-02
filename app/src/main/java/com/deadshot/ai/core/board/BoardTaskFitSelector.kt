@@ -58,9 +58,19 @@ object BoardTaskFitSelector {
             "video editing", "edit video", "video editor", "create video", "video production", "render video", "video export",
             "ভিডিও তৈরি", "ভিডিও বানাও", "ভিডিও বানাতে", "ভিডিও এডিট", "ভিডিও সম্পাদনা", "ভিডিও কাট", "ভিডিও রেন্ডার", "ভিডিও এক্সপোর্ট"
         ),
+        "timeline_materializer" to listOf(
+            "materialize timeline", "materialize the timeline", "materialize a timeline",
+            "scene timeline", "create editable timeline", "editable scene timeline",
+            "narration to timeline", "narration-to-visual timeline", "convert narration to timeline",
+            "টাইমলাইন তৈরি", "দৃশ্য টাইমলাইন তৈরি", "ন্যারেশন থেকে টাইমলাইন",
+            "অনুমোদিত ন্যারেশন থেকে টাইমলাইন", "এডিটেবল টাইমলাইন তৈরি"
+        ),
         "timeline_editor" to listOf(
-            "timeline", "clip timing", "frame accurate", "trim clip", "cut clip",
-            "টাইমলাইন", "ক্লিপের সময়", "ক্লিপের সময়", "ফ্রেম নির্ভুল", "ক্লিপ ট্রিম", "ক্লিপ কাট"
+            "edit timeline", "timeline edit", "video timeline", "create a video timeline",
+            "review the video timeline", "inspect timeline",
+            "clip timing", "frame accurate", "trim clip", "cut clip",
+            "টাইমলাইন সম্পাদনা", "টাইমলাইন এডিট", "টাইমলাইন পর্যালোচনা",
+            "ক্লিপের সময়", "ক্লিপের সময়", "ফ্রেম নির্ভুল", "ক্লিপ ট্রিম", "ক্লিপ কাট"
         ),
         "thumbnail_metadata" to listOf(
             "thumbnail", "video title", "video description", "youtube tags", "metadata",

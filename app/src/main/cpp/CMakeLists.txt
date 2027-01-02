@@ -11,8 +11,14 @@ if(NOT ANDROID)
     message(FATAL_ERROR "The DEADSHOT local inference library must be cross-compiled with the Android NDK.")
 endif()
 
-if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
-    message(FATAL_ERROR "Unsupported DEADSHOT local inference ABI: ${ANDROID_ABI}. This build targets arm64-v8a only.")
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    set(GGML_SYSTEM_ARCH "ARM")
+elseif(ANDROID_ABI STREQUAL "x86_64")
+    set(GGML_SYSTEM_ARCH "x86")
+else()
+    message(FATAL_ERROR
+        "Unsupported DEADSHOT local inference ABI: ${ANDROID_ABI}. Supported ABIs: arm64-v8a and x86_64."
+    )
 endif()
 
 # The active reconstructed app builds from the repository root, while the
@@ -50,7 +56,6 @@ set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
 set(GGML_BACKEND_DL ON CACHE BOOL "" FORCE)
 set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
-set(GGML_SYSTEM_ARCH "ARM")
 set(GGML_OPENMP OFF)
 
 add_subdirectory("${LLAMA_SRC}" "${CMAKE_CURRENT_BINARY_DIR}/build-llama")

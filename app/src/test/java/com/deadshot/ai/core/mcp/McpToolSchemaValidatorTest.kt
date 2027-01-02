@@ -35,7 +35,7 @@ class McpToolSchemaValidatorTest {
 
     @Test
     fun rejectsUnknownPropertyWhenAdditionalPropertiesIsFalse() {
-        assertThrows(IllegalArgumentException::class.java) {
+        assertThrows(IllegalStateException::class.java) {
             McpToolSchemaValidator.validate(
                 schema(),
                 JSONObject("""{"query":"hello","forcePublish":true}""")
@@ -44,48 +44,32 @@ class McpToolSchemaValidatorTest {
     }
 
     @Test
-    fun rejectsWrongPrimitiveType() {
+    fun rejectsWrongPrimitiveTypeAndOutOfRangeValues() {
         assertThrows(IllegalArgumentException::class.java) {
             McpToolSchemaValidator.validate(
                 schema(),
                 JSONObject("""{"query":"hello","limit":"ten"}""")
             )
         }
-    }
-
-    @Test
-    fun rejectsValuesOutsideDeclaredRanges() {
         assertThrows(IllegalArgumentException::class.java) {
             McpToolSchemaValidator.validate(
                 schema(),
-                JSONObject("""{"query":"","limit":500}""")
+                JSONObject("""{"query":"valid","limit":500}""")
             )
         }
     }
 
     @Test
-    fun rejectsRemoteSchemaReferencesAndCompositions() {
+    fun rejectsRemoteReferencesAndUnsupportedSchemaCompositions() {
+        val remoteReference = JSONObject()
+            .put("type", "object")
+            .put("$" + "ref", "https://example.com/schema.json")
         assertThrows(IllegalArgumentException::class.java) {
-            McpToolSchemaValidator.validate(
-                JSONObject("""{"type":"object","${'),
-                JSONObject()
-            )
+            McpToolSchemaValidator.validate(remoteReference, JSONObject())
         }
         assertThrows(IllegalArgumentException::class.java) {
             McpToolSchemaValidator.validate(
-                JSONObject("""{"type":"string","oneOf":[{"type":"string"}]}"""),
-                JSONObject("""{"value":"hello"}""")
-            )
-        }
-    }
-}
-}ref":"https://example.com/schema.json"}"""),
-                JSONObject()
-            )
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            McpToolSchemaValidator.validate(
-                JSONObject("""{"type":"string","oneOf":[{"type":"string"}]}"""),
+                JSONObject("""{"type":"object","oneOf":[]}"""),
                 JSONObject("""{"value":"hello"}""")
             )
         }

@@ -215,6 +215,16 @@ class BoardMeetingController(
         current.copy(memberStates = current.memberStates + (characterId to next))
     }
 
+    fun matchesPlaybackIdentity(
+        id: String,
+        characterId: String,
+        speakerId: String,
+        voiceProfileId: String
+    ): Boolean {
+        val session = get(id) ?: return false
+        return roster.matchesPlaybackIdentity(session.teamId, characterId, speakerId, voiceProfileId)
+    }
+
     /** Invoke only after TTS playback actually starts for this registered speaker. */
     @Synchronized
     fun beginMemberPlayback(id: String, characterId: String, roleId: String) = update(id) { current ->

@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.audio
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -61,6 +62,8 @@ class DeadshotAudioCaptureService : Service() {
             if (running.get()) attachIntelligenceSession()
         } catch (error: Exception) {
             failService("Android could not start the microphone foreground service: ${error.message ?: error.javaClass.simpleName}")
+        } catch (error: LinkageError) {
+            failService("The native audio runtime could not be loaded: ${error.message ?: error.javaClass.simpleName}")
         }
         return START_NOT_STICKY
     }
@@ -68,6 +71,10 @@ class DeadshotAudioCaptureService : Service() {
     private fun failService(message: String) {
         running.set(false)
         AudioCaptureController.markActive(false)
+        runCatching { stopCapture() }
+        intelligenceSession?.close()
+        intelligenceSession = null
+        sessionAttachStarted.set(false)
         releaseCpuWakeLock()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         AudioUiStateStore.error(message)
@@ -143,7 +150,14 @@ class DeadshotAudioCaptureService : Service() {
         }
     }
 
+    // Permission is checked here as well as in onStartCommand because Lint does not
+    // propagate the service-entry check across this private method and its capture thread.
+    @SuppressLint("MissingPermission")
     @Synchronized private fun startCapture() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            failService("Microphone permission is not granted. Enable RECORD_AUDIO in Android Settings before starting DEADSHOT listening.")
+            return
+        }
         if (!running.compareAndSet(false, true)) return
         val minBytes = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -162,6 +176,9 @@ class DeadshotAudioCaptureService : Service() {
             )
         } catch (error: Exception) {
             failService("Could not initialize Android AudioRecord: ${error.message ?: error.javaClass.simpleName}")
+            return
+        } catch (error: LinkageError) {
+            failService("The Android audio runtime is unavailable: ${error.message ?: error.javaClass.simpleName}")
             return
         }
         if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
@@ -197,6 +214,13 @@ class DeadshotAudioCaptureService : Service() {
                         "Microphone capture stopped: ${error.message ?: error.javaClass.simpleName}"
                     )
                 }
+            } catch (error: LinkageError) {
+                if (running.get()) {
+                    captureErrorReported = true
+                    AudioUiStateStore.error(
+                        "Native audio processing stopped safely: ${error.message ?: error.javaClass.simpleName}"
+                    )
+                }
             } finally {
                 AudioCaptureController.markActive(false)
                 val endedUnexpectedly = running.getAndSet(false)
@@ -213,6 +237,9 @@ class DeadshotAudioCaptureService : Service() {
         }, "Deadshot-AudioCapture").apply { start() }
     }
 
+    // Best-effort cleanup must still stop/release an existing recorder if Android revoked
+    // RECORD_AUDIO during capture; stop() is protected by runCatching below.
+    @SuppressLint("MissingPermission")
     @Synchronized private fun stopCapture() {
         AudioCaptureController.markActive(false)
         running.set(false)

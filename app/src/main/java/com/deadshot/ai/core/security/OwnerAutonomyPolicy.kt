@@ -2,6 +2,7 @@ package com.deadshot.ai.core.security
 
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.domain.ActionRiskPolicy
+import com.deadshot.ai.core.domain.ActionRisk
 
 /**
  * Standing authority is a narrow convenience for routine, reversible work.
