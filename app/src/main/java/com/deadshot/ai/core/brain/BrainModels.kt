@@ -19,8 +19,26 @@ data class BrainTask(
     /** One execution attempt; prevents receipts from an earlier identical task being replayed. */
     val executionNonce: String = UUID.randomUUID().toString(),
     /** Host-resolved Dynamic Skill affinity; never supplied by model output. */
-    val group: BrainGroup? = null
-)
+    val group: BrainGroup? = null,
+    /** Canonical Personal Agent identity resolved by the host, never by model output. */
+    val agentId: String? = null,
+    /** Exact host-approved permission IDs available to this agent task. */
+    val permissionIds: Set<String> = emptySet(),
+    /** Explicit approval to transfer non-public task data to the selected external tool. */
+    val ownerApprovedDataTransfer: Boolean = false
+) {
+    init {
+        require(agentId == null || agentId.matches(Regex("[a-z][a-z0-9._-]{1,63}"))) {
+            "Brain task agent identity is invalid."
+        }
+        require(permissionIds.size <= 32 &&
+            permissionIds.all { it.matches(Regex("[a-z][a-z0-9._-]{1,80}")) }
+        ) { "Brain task permission scope is invalid." }
+        require(agentId != null || permissionIds.isEmpty()) {
+            "Agent permission IDs cannot exist without a host-resolved agent identity."
+        }
+    }
+}
 
 /**
  * Host-side evidence that a concrete skill verifier re-opened its artifact and checked
@@ -115,6 +133,9 @@ data class SkillVerificationReceipt(
                 task.ownerApproved.toString(),
                 task.executionNonce,
                 task.group?.id.orEmpty(),
+                task.agentId.orEmpty(),
+                task.ownerApprovedDataTransfer.toString(),
+                task.permissionIds.sorted().joinToString(","),
                 task.instruction
             ).joinToString("") { field -> "${field.length}:$field" }
             return sha256(canonicalInput)
