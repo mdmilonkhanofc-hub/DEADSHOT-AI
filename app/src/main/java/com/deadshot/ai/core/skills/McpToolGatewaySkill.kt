@@ -39,9 +39,18 @@ class McpToolGatewaySkill(
     fun acceptsToolName(toolName: String): Boolean =
         McpToolNameRoutingPolicy.accepts(toolName, allowedToolNamePattern)
 
-    /** Only tools discovered in live, connected, owner-approved MCP sessions are returned. */
-    fun availableTools(): List<McpAvailableTool> =
-        gateway.availableTools().filter { acceptsToolName(it.name) }
+    /**
+     * Exposes only live MCP tools and tools from installed/enabled Marketplace
+     * runtimes. Native API adapters use the same bounded schema and task contract.
+     */
+    fun availableTools(): List<McpAvailableTool> {
+        val marketplaceTools = runCatching {
+            pluginMarketplaceManager?.availableTools().orEmpty()
+        }.getOrDefault(emptyList())
+        return (gateway.availableTools() + marketplaceTools)
+            .distinctBy { it.serverId to it.name }
+            .filter { acceptsToolName(it.name) }
+    }
 
     override fun requiresOwnerApproval(task: BrainTask): Boolean {
         val serverId = field(SERVER_ID, task.instruction) ?: return true
