@@ -24,8 +24,17 @@ data class AgentDelegationReport(
     val unresolvedEvidence: List<AgentClaim>
 ) {
     val isFullyVerified: Boolean
-        get() = blockedTaskIds.isEmpty() && results.isNotEmpty() &&
-            results.all { it.status == AgentExecutionStatus.SUCCEEDED && it.verificationReceipt != null }
+        get() = blockedTaskIds.isEmpty() &&
+            conflicts.isEmpty() &&
+            unresolvedEvidence.isEmpty() &&
+            results.isNotEmpty() &&
+            verifiedTaskIds.size == results.size &&
+            results.map { it.taskId }.distinct().size == results.size &&
+            results.all {
+                it.taskId in verifiedTaskIds &&
+                    it.status == AgentExecutionStatus.SUCCEEDED &&
+                    it.verificationReceipt != null
+            }
 }
 
 /** Six-Agent and specialist delegation with bounded waves and independent verification. */
