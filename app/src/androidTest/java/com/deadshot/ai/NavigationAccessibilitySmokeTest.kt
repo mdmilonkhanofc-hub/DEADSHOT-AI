@@ -142,6 +142,10 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithText("← All Settings").performClick()
         settleMotionTransitions()
 
+        // The Settings category chips are horizontally scrollable on phone-sized screens.
+        // Bring Integrations into the viewport before asserting visibility and selecting it.
+        compose.onNodeWithTag("settings-category-filters")
+            .performScrollToNode(hasText("Integrations"))
         compose.onAllNodesWithText("Integrations", substring = false)[0]
             .assertIsDisplayed()
             .performClick()
