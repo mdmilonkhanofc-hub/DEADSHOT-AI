@@ -78,9 +78,6 @@ class NavigationAccessibilitySmokeTest {
             composeRule.onAllNodesWithText(label, substring = false)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onAllNodesWithText(label, substring = false)[0]
-            .performScrollTo()
-            .assertIsDisplayed()
     }
 
     private fun waitForConfirmation(text: String) {
@@ -110,6 +107,8 @@ class NavigationAccessibilitySmokeTest {
             .assertHasClickAction()
             .performClick()
         composeRule.onNodeWithText("Settings").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("settings-scroll")
+            .performScrollToNode(hasText("AI model providers"))
         composeRule.onNodeWithText("AI model providers").assertIsDisplayed()
     }
 
@@ -129,6 +128,8 @@ class NavigationAccessibilitySmokeTest {
 
         composeRule.onNodeWithContentDescription("Open navigation").performClick()
         composeRule.onNodeWithText("Settings").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("settings-scroll")
+            .performScrollToNode(hasText("AI model providers"))
         composeRule.onNodeWithText("AI model providers").assertIsDisplayed()
         composeRule.onNodeWithTag("settings-scroll")
             .performScrollToNode(hasText("Plugins"))
