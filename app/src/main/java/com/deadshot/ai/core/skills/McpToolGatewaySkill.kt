@@ -28,6 +28,43 @@ internal object McpToolNameRoutingPolicy {
 }
 
 /**
+ * Admission policy for agent-scoped tool grants. A task-level grant must cover
+ * the plugin manifest and remains independent from plugin installation consent.
+ * Action approval cannot manufacture a missing permission or transfer grant.
+ */
+internal object AgentPluginPermissionPolicy {
+    fun denialReason(
+        agentId: String?,
+        permissionIds: Set<String>,
+        ownerApprovedDataTransfer: Boolean,
+        sensitivity: DataSensitivity,
+        requiredPermissionIds: Set<String>
+    ): String? {
+        if (agentId == null) return null
+        if (!agentId.matches(Regex("[a-z][a-z0-9._-]{1,63}"))) {
+            return "The host-resolved Personal Agent identity is invalid."
+        }
+        if (permissionIds.size > 32 ||
+            permissionIds.any { !it.matches(Regex("[a-z][a-z0-9._-]{1,80}")) }
+        ) {
+            return "The Personal Agent permission grant is malformed or exceeds its bounded scope."
+        }
+        if (sensitivity == DataSensitivity.CONFIDENTIAL) {
+            return "Confidential data cannot be transferred to an external plugin or MCP server."
+        }
+        val missing = requiredPermissionIds - permissionIds
+        if (missing.isNotEmpty()) {
+            return "Personal Agent '" + agentId + "' lacks the exact task-scoped plugin permission(s): " +
+                missing.sorted().joinToString() + "."
+        }
+        if (sensitivity == DataSensitivity.PERSONAL && !ownerApprovedDataTransfer) {
+            return "Personal data transfer requires a separate task-scoped owner consent grant."
+        }
+        return null
+    }
+}
+
+/**
  * Bridges planner-selected tools to the owner-configured MCP gateway.
  * Domain-scoped Personal Agent adapters can only see and invoke matching tools.
  * Remote output is untrusted and never an independent verification receipt.
@@ -83,9 +120,26 @@ class McpToolGatewaySkill(
         if (!(allowedToolNamePattern == null && nativeMarketplace) && !acceptsToolName(toolName)) return true
         if (availableTools().none { it.serverId == serverId && it.name == toolName }) return true
         if (plugin != null) {
+            val taskScopeFailure = AgentPluginPermissionPolicy.denialReason(
+                agentId = task.agentId,
+                permissionIds = task.permissionIds,
+                ownerApprovedDataTransfer = task.ownerApprovedDataTransfer,
+                sensitivity = task.sensitivity,
+                requiredPermissionIds = plugin.manifest.requiredPermissionIds
+            )
+            if (taskScopeFailure != null) return true
             val marketplace = pluginMarketplaceManager ?: return true
             return forceOwnerApproval || marketplace.requiresOwnerApproval(plugin.manifest.id, toolName)
         }
+        val requiredPermissions = buildSet {
+            add("mcp.execute")
+            if (task.sensitivity == DataSensitivity.PERSONAL) add("mcp.personal_data")
+        }
+        if (AgentPluginPermissionPolicy.denialReason(
+                task.agentId, task.permissionIds, task.ownerApprovedDataTransfer,
+                task.sensitivity, requiredPermissions
+            ) != null
+        ) return true
         return forceOwnerApproval || gateway.requiresOwnerApproval(serverId, toolName)
     }
 
@@ -96,6 +150,20 @@ class McpToolGatewaySkill(
         val toolName = field(TOOL_NAME, task.instruction)
             ?: throw IllegalArgumentException("MCP_TOOL_NAME is required.")
         val plugin = pluginMarketplaceManager?.installedPluginForTool(serverId, toolName)
+        require(task.sensitivity != DataSensitivity.CONFIDENTIAL) {
+            "Confidential data cannot be transferred to an external MCP server or plugin."
+        }
+        val requiredTaskPermissions = plugin?.manifest?.requiredPermissionIds ?: buildSet {
+            add("mcp.execute")
+            if (task.sensitivity == DataSensitivity.PERSONAL) add("mcp.personal_data")
+        }
+        AgentPluginPermissionPolicy.denialReason(
+            agentId = task.agentId,
+            permissionIds = task.permissionIds,
+            ownerApprovedDataTransfer = task.ownerApprovedDataTransfer,
+            sensitivity = task.sensitivity,
+            requiredPermissionIds = requiredTaskPermissions
+        )?.let { throw SecurityException(it) }
         val nativeMarketplace = McpToolNameRoutingPolicy.acceptsNativeMarketplaceTransport(plugin?.manifest?.transport)
         require((allowedToolNamePattern == null && nativeMarketplace) || acceptsToolName(toolName)) {
             "The selected tool is outside this capability's domain allowlist. No external action was performed."
