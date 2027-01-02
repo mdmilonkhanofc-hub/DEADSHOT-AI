@@ -29,17 +29,21 @@ class DeadshotApplication : Application() {
         applicationScope.launch {
             val scheduler = container.ownerTaskScheduler
             try {
+                val restoredPendingTasks = scheduler.reconcileMissingScheduledWork()
                 val interruptedRuns = scheduler.reconcileInterruptedRunningExecutions()
                 val interruptedApprovals = scheduler.reconcileInterruptedApprovalExecutions()
                 val waitingTasks = scheduler.syncNetworkStatus(
                     networkAvailable = container.connectivityMonitor.state.value !=
                         ConnectivityState.OFFLINE_LOCAL
                 )
-                if (interruptedRuns > 0 || interruptedApprovals > 0 || waitingTasks > 0) {
+                if (restoredPendingTasks > 0 || interruptedRuns > 0 ||
+                    interruptedApprovals > 0 || waitingTasks > 0
+                ) {
                     Log.w(
                         TAG,
-                        "Startup recovery reconciled $interruptedRuns interrupted runs, " +
-                            "$interruptedApprovals interrupted approvals and $waitingTasks network states."
+                        "Startup recovery restored $restoredPendingTasks missing scheduled jobs, " +
+                            "reconciled $interruptedRuns interrupted runs, $interruptedApprovals " +
+                            "interrupted approvals and $waitingTasks network states."
                     )
                 }
             } catch (cancelled: CancellationException) {
