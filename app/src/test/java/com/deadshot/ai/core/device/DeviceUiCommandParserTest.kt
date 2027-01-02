@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.device
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -64,6 +66,36 @@ class DeviceUiCommandParserTest {
         assertNull(
             DeviceUiCommandParser.parse(
                 "deadshot compose sms to +8801712345678 message: " + "x".repeat(501)
+            )
+        )
+    }
+
+    @Test fun sensitiveTapActionsRequireExplicitOwnerApproval() {
+        listOf("Publish", "Send", "Delete", "Pay now", "Transfer").forEach { label ->
+            assertTrue(
+                "Sensitive tap target must require approval: " + label,
+                DeviceUiActionRiskPolicy.requiresOwnerApproval("deadshot tap text: " + label)
+            )
+        }
+        assertFalse(DeviceUiActionRiskPolicy.requiresOwnerApproval("deadshot tap text: Settings"))
+        assertFalse(DeviceUiActionRiskPolicy.requiresOwnerApproval("deadshot open app YouTube"))
+        assertFalse(DeviceUiActionRiskPolicy.requiresOwnerApproval("deadshot scroll down"))
+    }
+
+    @Test fun sensitiveTextEntryRequiresExplicitOwnerApproval() {
+        assertTrue(
+            DeviceUiActionRiskPolicy.requiresOwnerApproval(
+                "deadshot type text: publish the video into field: Description"
+            )
+        )
+        assertTrue(
+            DeviceUiActionRiskPolicy.requiresOwnerApproval(
+                "deadshot type text: pay now into field: Search"
+            )
+        )
+        assertFalse(
+            DeviceUiActionRiskPolicy.requiresOwnerApproval(
+                "deadshot type text: Android updates into field: Search"
             )
         )
     }
