@@ -160,7 +160,8 @@ class DeadshotAccessibilityService : AccessibilityService() {
             try {
                 val screenText = visibleTextForAction(root)
                 val financialContext = target + "\n" + screenText
-                if (ActionRiskPolicy.isFinancialOperation(ActionKind.NAVIGATE_UI, financialContext) && !ownerApproved) {
+                if ((ActionRiskPolicy.decision(ActionKind.NAVIGATE_UI, financialContext).required ||
+                        ActionRiskPolicy.isFinancialOperation(ActionKind.NAVIGATE_UI, financialContext)) && !ownerApproved) {
                     return AccessibilityActionReceipt(false, "Payment-related UI action withheld. It requires the workflow's explicit owner-approval step.")
                 }
                 val found = findExactVisibleNodes(root, target, editableOnly = false)
@@ -213,7 +214,8 @@ class DeadshotAccessibilityService : AccessibilityService() {
             try {
                 val screenText = visibleTextForAction(root)
                 val financialContext = label + "\n" + text + "\n" + screenText
-                if (ActionRiskPolicy.isFinancialOperation(ActionKind.EDIT_LOCAL_DRAFT, financialContext) && !ownerApproved) {
+                if ((ActionRiskPolicy.decision(ActionKind.EDIT_LOCAL_DRAFT, financialContext).required ||
+                        ActionRiskPolicy.isFinancialOperation(ActionKind.EDIT_LOCAL_DRAFT, financialContext)) && !ownerApproved) {
                     return AccessibilityActionReceipt(false, "Payment-related field entry withheld. It requires the workflow's explicit owner-approval step.")
                 }
                 val found = findExactVisibleNodes(root, label, editableOnly = true)
