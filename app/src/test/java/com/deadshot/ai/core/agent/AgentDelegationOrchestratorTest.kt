@@ -70,6 +70,94 @@ class AgentDelegationOrchestratorTest {
     }
 
     @Test
+    fun conflictsAndUnresolvedEvidencePreventFullVerification() {
+        val delegatedTask = task(
+            "verified-claim",
+            "research_evidence",
+            "source-retrieval",
+            "Check the owner-provided fact."
+        )
+        val output = "The reported claim is supported."
+        val receipt = AgentVerificationReceipt.create(
+            task = delegatedTask,
+            adapterId = "test.source-retrieval",
+            adapterVersion = "1.0.0",
+            artifactId = "artifact-verified-claim",
+            artifactSha256 = "a".repeat(64),
+            evidenceReference = "test-evidence:verified-claim",
+            output = output
+        )
+        val claims = listOf(
+            AgentClaim("project.status", "active", "source-a"),
+            AgentClaim("project.status", "paused", "source-b")
+        )
+        val result = AgentWorkerResult(
+            taskId = delegatedTask.id,
+            roleId = delegatedTask.roleId,
+            status = AgentExecutionStatus.SUCCEEDED,
+            output = output,
+            adapterId = "test.source-retrieval",
+            adapterVersion = "1.0.0",
+            claims = claims,
+            verificationReceipt = receipt
+        )
+        val conflicting = AgentDelegationReport(
+            missionId = "mission-conflict-01",
+            results = listOf(result),
+            blockedTaskIds = emptySet(),
+            verifiedTaskIds = setOf(delegatedTask.id),
+            dependencyWaves = 1,
+            conflicts = mapOf("project.status" to claims),
+            unresolvedEvidence = emptyList()
+        )
+        assertFalse(conflicting.isFullyVerified)
+
+        val unresolved = AgentDelegationReport(
+            missionId = "mission-evidence-01",
+            results = listOf(result),
+            blockedTaskIds = emptySet(),
+            verifiedTaskIds = setOf(delegatedTask.id),
+            dependencyWaves = 1,
+            conflicts = emptyMap(),
+            unresolvedEvidence = listOf(AgentClaim("project.owner", "unknown", ""))
+        )
+        assertFalse(unresolved.isFullyVerified)
+    }
+
+    @Test
+    fun doesNotAcceptAReportThatOmitsAResultFromItsVerifiedTaskSet() {
+        val first = task("verified-one", "research_evidence", "source-retrieval", "One")
+        val second = task("verified-two", "independent_qa", "evidence-verifier", "Two")
+        val result = AgentWorkerResult(
+            taskId = first.id,
+            roleId = first.roleId,
+            status = AgentExecutionStatus.SUCCEEDED,
+            output = "verified",
+            adapterId = "test.adapter",
+            adapterVersion = "1.0.0",
+            verificationReceipt = AgentVerificationReceipt.create(
+                task = first,
+                adapterId = "test.adapter",
+                adapterVersion = "1.0.0",
+                artifactId = "artifact-one",
+                artifactSha256 = "b".repeat(64),
+                evidenceReference = "test-evidence:one",
+                output = "verified"
+            )
+        )
+        val incomplete = AgentDelegationReport(
+            missionId = "mission-incomplete-01",
+            results = listOf(result, result.copy(taskId = second.id, roleId = second.roleId)),
+            blockedTaskIds = emptySet(),
+            verifiedTaskIds = setOf(first.id),
+            dependencyWaves = 1,
+            conflicts = emptyMap(),
+            unresolvedEvidence = emptyList()
+        )
+        assertFalse(incomplete.isFullyVerified)
+    }
+
+    @Test
     fun rejectsCyclesUnknownDependenciesAndDuplicateTaskIds() {
         val a = task("task-a", "research_evidence", "source-retrieval", "A")
         val b = task("task-b", "independent_qa", "evidence-verifier", "B")
