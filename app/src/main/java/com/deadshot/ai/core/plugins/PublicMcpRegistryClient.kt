@@ -52,10 +52,9 @@ class OfficialMcpRegistryClient(
         var cursor: String? = null
         val seenCursors = mutableSetOf<String>()
 
-        repeat(MAX_PAGES) {
-            if (result.size >= maxResults) return@repeat
-            val url = buildListUrl(normalizedQuery, cursor)
-            val page = pageSource.get(url)
+        for (pageNumber in 0 until MAX_PAGES) {
+            if (result.size >= maxResults) break
+            val page = pageSource.get(buildListUrl(normalizedQuery, cursor))
             val rows = page.optJSONArray("servers") ?: JSONArray()
             require(rows.length() <= PAGE_SIZE) { "Public MCP Registry returned more than one bounded page." }
             for (index in 0 until rows.length()) {
@@ -68,7 +67,9 @@ class OfficialMcpRegistryClient(
             val next = page.optJSONObject("metadata")
                 ?.optString("nextCursor")
                 ?.takeIf { it.isNotBlank() && it != "null" }
-            if (next == null || next == cursor || !seenCursors.add(next)) return@repeat
+            if (next == null) break
+            require(next.length <= MAX_CURSOR_CHARS) { "Public MCP Registry cursor exceeds its size budget." }
+            if (next == cursor || !seenCursors.add(next)) break
             cursor = next
         }
         return result.values.toList()
@@ -161,6 +162,7 @@ class OfficialMcpRegistryClient(
         private const val DEFAULT_MAX_RESULTS = 150
         private const val MAX_RESULTS = 250
         private const val MAX_QUERY_CHARS = 80
+        private const val MAX_CURSOR_CHARS = 2_048
         private const val MIN_SERVER_SEARCH_CHARS = 3
         private const val MAX_VERSION_CHARS = 255
         private const val MAX_DESCRIPTION_CHARS = 1_000

@@ -125,6 +125,7 @@ import com.deadshot.ai.core.plugins.PluginTransport
 import com.deadshot.ai.core.plugins.GitHubNativePluginCatalogSource
 import com.deadshot.ai.core.plugins.GitHubNativePluginRuntimeAdapter
 import com.deadshot.ai.core.plugins.PluginMarketplaceManager
+import com.deadshot.ai.core.plugins.OfficialMcpRegistryClient
 import com.deadshot.ai.ui.PluginMarketplaceViewModel
 import com.deadshot.ai.core.mcp.McpToolGateway
 import com.deadshot.ai.core.mcp.McpOAuthTokenProvider
@@ -861,7 +862,7 @@ class AppContainer(context: Context) {
     val githubConnectorFactory = factory { GitHubConnectorViewModel(apiKeyVault, githubRestClient) }
     val mcpSettingsFactory = factory { McpServerSettingsViewModel(mcpServerManager) }
     val pluginMarketplaceFactory = factory {
-        PluginMarketplaceViewModel(pluginMarketplaceManager)
+        PluginMarketplaceViewModel(pluginMarketplaceManager, OfficialMcpRegistryClient())
     }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
     val ragDocumentLibraryFactory = factory {
