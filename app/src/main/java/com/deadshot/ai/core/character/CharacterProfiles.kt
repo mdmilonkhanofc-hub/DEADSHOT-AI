@@ -312,6 +312,13 @@ class DebateSessionController(
         )
     }
 
+    @Synchronized fun stop(sessionId: String): DebateSession = update(sessionId) {
+        require(it.state == DebateState.OPEN || it.state == DebateState.PAUSED) {
+            "Only an open or paused Debate can be stopped."
+        }
+        it.copy(state = DebateState.STOPPED)
+    }
+
     @Synchronized fun get(sessionId: String): DebateSession? = sessions[sessionId]
 
     @Synchronized fun latestResumableSession(): DebateSession? =
