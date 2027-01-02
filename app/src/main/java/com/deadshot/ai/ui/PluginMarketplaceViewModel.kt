@@ -49,7 +49,7 @@ class PluginMarketplaceViewModel(
                     items = manager.search(mutableState.value.query),
                     busy = false,
                     message = if (items.isEmpty()) {
-                        "No configured MCP connectors are available to install yet. Add a connector first, then refresh."
+                        "No plugin providers are currently available. Configure a connector or restore the native provider, then refresh."
                     } else {
                         "Marketplace catalog refreshed from configured MCP connectors."
                     }
