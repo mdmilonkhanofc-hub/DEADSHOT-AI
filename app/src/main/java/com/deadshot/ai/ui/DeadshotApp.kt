@@ -1566,6 +1566,10 @@ data class ProviderUiState(
     val localAvailableRamBytes: Long = 0L,
     val localAvailableStorageBytes: Long = 0L,
     val localModelSizeBytes: Long = 0L,
+    val localModelDownloadBytes: Long = 0L,
+    val localModelDownloadTotalBytes: Long = 1_285_494_304L,
+    val localModelDownloadFraction: Float = 0f,
+    val localModelDownloading: Boolean = false,
     val unifiedProviderSlots: List<ProviderSlotSnapshot> = emptyList(),
     val geminiModelsBySlot: Map<String, List<GeminiAvailableModel>> = emptyMap(),
     val geminiDiscoveryBusyId: String? = null,
@@ -1615,6 +1619,16 @@ class ProviderSettingsViewModel(
             }
         }.toMap()
     init {
+        viewModelScope.launch {
+            localRuntime.downloadProgress.collect { progress ->
+                mutableState.value = mutableState.value.copy(
+                    localModelDownloadBytes = progress.downloadedBytes,
+                    localModelDownloadTotalBytes = progress.totalBytes,
+                    localModelDownloadFraction = progress.fraction,
+                    localModelDownloading = progress.isDownloading
+                )
+            }
+        }
         // Exact online credential contract: five Gemini slots and one Groq slot.
         unifiedProviderConfiguration.allSnapshots()
             .filter { it.enabled && !it.modelDiscovered }
@@ -5573,6 +5587,20 @@ private fun SettingsScreen(
                             (state.localAvailableStorageBytes / (1024L * 1024L)) + " MiB currently free.",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (state.localModelDownloading) {
+                        LinearProgressIndicator(
+                            progress = { state.localModelDownloadFraction },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            "Downloading: " +
+                                (state.localModelDownloadBytes / (1024L * 1024L)) + " / " +
+                                (state.localModelDownloadTotalBytes / (1024L * 1024L)) + " MiB (" +
+                                (state.localModelDownloadFraction * 100f).toInt() + "%). " +
+                                "Interrupted transfers resume automatically.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     OutlinedButton(
                         enabled = !state.localModelBusy,
                         onClick = { vm.refreshLocalModel() }
