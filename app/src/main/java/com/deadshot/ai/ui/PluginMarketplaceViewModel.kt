@@ -154,6 +154,98 @@ class PluginMarketplaceViewModel(
     }
 
     /**
+     * Checks the selected listing's advertised endpoint using the same pinned HTTPS,
+     * RFC 9728/RFC 8414 and PKCE validation used by the actual authorization flow.
+     * A public registry entry never receives a Connect action until this check succeeds.
+     */
+    fun checkPublicListingConnection(listing: PublicMcpServerListing) {
+        if (mutableState.value.busy) return
+        val endpoint = listing.remoteEndpoints.firstOrNull()
+        if (endpoint == null) {
+            updatePublicListing(listing) {
+                it.copy(
+                    authorizationChecked = true,
+                    supportsManagedAuthorization = false,
+                    authorizationCheckMessage = "This app does not publish a supported HTTPS connection endpoint."
+                )
+            }
+            mutableState.value = mutableState.value.copy(
+                message = "This app cannot be connected automatically because it has no supported endpoint."
+            )
+            return
+        }
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                busy = true,
+                message = "Checking the publisher's official sign-in support…"
+            )
+            try {
+                val candidate = withContext(Dispatchers.IO) {
+                    PublicMcpServerOnboarding.prepareAutomatically(
+                        listing = listing,
+                        allowPersonalData = false
+                    )
+                }
+                val discovery = withContext(Dispatchers.IO) {
+                    McpOAuthDiscoveryClient().discover(candidate.endpoint)
+                }
+                val supported = discovery.clientIdMetadataDocumentSupported
+                val statusMessage = if (supported) {
+                    "Official sign-in verified. You can connect this app through its authorization page."
+                } else {
+                    "This service does not support the required managed public-app sign-in. It remains discovery-only."
+                }
+                updatePublicListing(listing) {
+                    it.copy(
+                        authorizationChecked = true,
+                        supportsManagedAuthorization = supported,
+                        authorizationCheckMessage = statusMessage
+                    )
+                }
+                mutableState.value = mutableState.value.copy(
+                    busy = false,
+                    message = statusMessage
+                )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    busy = false,
+                    message = "App sign-in capability check cancelled."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                val message = "Official sign-in could not be verified: " +
+                    (failure.message ?: failure.javaClass.simpleName).take(180)
+                updatePublicListing(listing) {
+                    it.copy(
+                        authorizationChecked = true,
+                        supportsManagedAuthorization = false,
+                        authorizationCheckMessage = message
+                    )
+                }
+                mutableState.value = mutableState.value.copy(
+                    busy = false,
+                    message = message
+                )
+            }
+        }
+    }
+
+    private fun updatePublicListing(
+        selected: PublicMcpServerListing,
+        transform: (PublicMcpServerListing) -> PublicMcpServerListing
+    ) {
+        mutableState.value = mutableState.value.copy(
+            publicListings = mutableState.value.publicListings.map { current ->
+                if (current.name == selected.name && current.version == selected.version) {
+                    transform(current)
+                } else {
+                    current
+                }
+            }
+        )
+    }
+
+    /**
      * One-click app connection. DEADSHOT selects the advertised endpoint, validates
      * its OAuth discovery metadata, opens the provider's official sign-in flow, then
      * discovers and installs tools automatically after consent.
@@ -163,6 +255,12 @@ class PluginMarketplaceViewModel(
         allowPersonalData: Boolean
     ) {
         if (mutableState.value.busy) return
+        if (!listing.authorizationChecked || !listing.supportsManagedAuthorization) {
+            mutableState.value = mutableState.value.copy(
+                message = "Check and verify this app's official sign-in support before connecting."
+            )
+            return
+        }
         val appContext = applicationContext
         val mcp = mcpServerManager
         if (appContext == null || mcp == null) {
