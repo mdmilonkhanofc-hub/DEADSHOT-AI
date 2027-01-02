@@ -825,7 +825,8 @@ class AppContainer(context: Context) {
         directory = personalAgentDirectory,
         conversations = personalAgentConversationRuntime,
         boardroom = personalAgentBoardroomRuntime,
-        activeMode = { characterModeStore.mode.value }
+        activeMode = { characterModeStore.mode.value },
+        missionRuntime = missionRuntime
     )
 
     private val execution = ExecutionController(
