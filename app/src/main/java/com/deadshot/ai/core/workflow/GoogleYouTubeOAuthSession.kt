@@ -38,7 +38,9 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         val previousScopes = scopes
         val previousTokenExpiry = tokenExpiresAtMillis
         val previousConnected = connected
-        requestedScopes = READ_ONLY_SCOPES + additionalScopes
+        // Preserve optional scopes the owner previously granted while requesting a new one.
+        // This avoids silently dropping YouTube upload/analytics consent when adding Drive read.
+        requestedScopes = READ_ONLY_SCOPES + previousScopes.intersect(OPTIONAL_SCOPES) + additionalScopes
         val canRetainReadOnlySession = YouTubeScopeConsentPolicy.canRetainReadOnlySession(
             connected = previousConnected,
             token = previousToken,
