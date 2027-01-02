@@ -842,6 +842,17 @@ class PluginMarketplaceManager(
         require(arguments.toString().length in 2..MAX_PLUGIN_ARGUMENT_CHARS) {
             "Plugin tool arguments exceed the supported request limit."
         }
+        val operationPermissions = runtime.requiredPermissionIds(
+            manifest = current.manifest,
+            toolId = toolId,
+            sensitivity = sensitivity
+        )
+        require(operationPermissions.isNotEmpty()) {
+            "The plugin runtime did not authorize a permission set for this operation."
+        }
+        check(current.approvedPermissionIds.containsAll(operationPermissions)) {
+            "The selected operation requires permissions that were not approved during plugin installation."
+        }
         if (sensitivity == DataSensitivity.PERSONAL) {
             val personalDataPermission = when (current.manifest.transport) {
                 PluginTransport.REMOTE_MCP -> "mcp.personal_data"
