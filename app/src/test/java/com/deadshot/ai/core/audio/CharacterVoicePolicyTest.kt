@@ -12,9 +12,12 @@ class CharacterVoicePolicyTest {
         "normal", "dark", "normal_n1", "normal_n2", "normal_n3",
         "dark_d1", "dark_d2", "dark_d3"
     )
+    private val agentIdentities = listOf(
+        "agent_01", "agent_02", "agent_03", "agent_04", "agent_05", "agent_06"
+    )
 
     @Test fun noOfflineVoiceProducesNoSelectionAndNegativeInventoryIsRejected() {
-        boardIdentities.forEach { assertNull(CharacterVoicePolicy.preferredVoiceIndex(it, 0)) }
+        (boardIdentities + agentIdentities).forEach { assertNull(CharacterVoicePolicy.preferredVoiceIndex(it, 0)) }
         assertThrows(IllegalArgumentException::class.java) {
             CharacterVoicePolicy.preferredVoiceIndex("normal", -1)
         }
@@ -33,14 +36,22 @@ class CharacterVoicePolicyTest {
 
     @Test fun eightOfflineVoicesGiveStableUniqueSlotsForAllBoardIdentities() {
         val expected = mapOf(
-            "normal" to 0, "dark" to 1, "normal_n1" to 2, "normal_n2" to 3,
-            "normal_n3" to 4, "dark_d1" to 5, "dark_d2" to 6, "dark_d3" to 7
+            "normal" to 0, "dark" to 1, "agent_01" to 2, "agent_02" to 3,
+            "agent_03" to 4, "agent_04" to 5, "agent_05" to 6, "agent_06" to 7
         )
+        assertEquals(8, CharacterVoicePolicy.requiredVoiceSlots().size)
         repeat(20) {
             expected.forEach { (id, slot) ->
                 assertEquals(slot, CharacterVoicePolicy.preferredVoiceIndex(id, 8))
             }
         }
+    }
+
+    @Test fun legacyBoardSpeakerIdsReuseExactlyTheSixAgentVoiceSlots() {
+        val canonical = agentIdentities.map { CharacterVoicePolicy.preferredVoiceIndex(it, 8) }
+        val legacy = listOf("normal_n1", "normal_n2", "normal_n3", "dark_d1", "dark_d2", "dark_d3")
+            .map { CharacterVoicePolicy.preferredVoiceIndex(it, 8) }
+        assertEquals(canonical, legacy)
     }
 
     @Test fun eachBoardMemberHasDistinctProsodyAsWellAsVoiceIdentity() {
