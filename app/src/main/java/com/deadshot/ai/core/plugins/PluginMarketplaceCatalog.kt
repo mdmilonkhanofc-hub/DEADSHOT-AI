@@ -143,8 +143,7 @@ object PluginMarketplaceCatalog {
             PluginAvailability.ADAPTER_PENDING, listOf("Models", "Routing")),
         MarketplacePlugin("android-files", "Android Files", PluginCategory.LOCAL_SERVICES,
             "Android document picker and local file actions.",
-            PluginAvailability.ADAPTER_PENDING, listOf("Files", "Share"))
-
+            PluginAvailability.ADAPTER_PENDING, listOf("Files", "Share")),
         MarketplacePlugin("google-docs", "Google Docs", PluginCategory.GOOGLE_WORKSPACE,
             "Create, search and manage Google documents.",
             PluginAvailability.ADAPTER_PENDING, listOf("Documents", "Editing")),
