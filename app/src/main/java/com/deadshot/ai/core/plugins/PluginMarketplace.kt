@@ -71,6 +71,10 @@ data class PluginMarketplaceItem(
     val catalogAvailable: Boolean
 )
 
+fun interface PluginCatalogSource {
+    fun discover(): List<PluginManifest>
+}
+
 interface PluginRegistryPersistence {
     fun load(): List<InstalledPlugin>
     fun save(records: List<InstalledPlugin>)
@@ -90,6 +94,7 @@ class EncryptedPluginRegistryPersistence(context: Context) : PluginRegistryPersi
     }
 
     override fun save(records: List<InstalledPlugin>) {
+        require(records.size <= 128) { "Plugin registry exceeds the supported record count." }
         require(records.map { it.manifest.id }.distinct().size == records.size) {
             "Plugin registry contains duplicate IDs."
         }
@@ -192,8 +197,8 @@ class McpPluginRuntimeAdapter(
 /** Discovers marketplace entries from the owner's configured MCP connector registry. */
 class McpPluginCatalogSource(
     private val manager: McpServerManager
-) {
-    fun discover(): List<PluginManifest> = manager.configurations().map { configuration ->
+) : PluginCatalogSource {
+    override fun discover(): List<PluginManifest> = manager.configurations().map { configuration ->
         val host = requireNotNull(URI(configuration.endpoint).host) { "MCP endpoint has no hostname." }
         val suffix = MessageDigest.getInstance("SHA-256")
             .digest(configuration.serverId.toByteArray(Charsets.UTF_8))
@@ -274,6 +279,14 @@ class PluginMarketplaceRegistry(
     fun update(record: InstalledPlugin): InstalledPlugin {
         record.manifest.validate()
         require(record.manifest.id in records) { "Plugin is not installed." }
+        require(record.approvedPermissionIds.all { it in record.manifest.requiredPermissionIds }) {
+            "Saved plugin approval contains a permission not declared by its manifest."
+        }
+        if (record.state == PluginLifecycleState.ENABLED) {
+            require(record.approvedPermissionIds.containsAll(record.manifest.requiredPermissionIds)) {
+                "An enabled plugin must have explicit approval for every required permission."
+            }
+        }
         records[record.manifest.id] = record.copy(updatedAtEpochMillis = System.currentTimeMillis())
         persistLocked()
         return records.getValue(record.manifest.id)
@@ -295,7 +308,7 @@ class PluginMarketplaceRegistry(
  */
 class PluginMarketplaceManager(
     private val registry: PluginMarketplaceRegistry,
-    private val catalogSource: McpPluginCatalogSource,
+    private val catalogSource: PluginCatalogSource,
     private val runtime: PluginRuntimeAdapter
 ) {
     private val lifecycleMutex = Mutex()
