@@ -2,7 +2,6 @@ package com.deadshot.ai.ui
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.deadshot.ai.core.plugins.PluginMarketplaceItem
@@ -10,9 +9,9 @@ import com.deadshot.ai.core.plugins.PluginMarketplaceManager
 import com.deadshot.ai.core.plugins.OfficialMcpRegistryClient
 import com.deadshot.ai.core.plugins.PublicMcpServerListing
 import com.deadshot.ai.core.plugins.PublicMcpServerOnboarding
-import com.deadshot.ai.core.plugins.NativeOpenApiPluginCatalogSource
 import com.deadshot.ai.core.mcp.McpServerManager
 import com.deadshot.ai.core.mcp.McpOAuthAuthorizationActivity
+import com.deadshot.ai.core.mcp.McpOAuthDiscoveryClient
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -36,7 +35,6 @@ class PluginMarketplaceViewModel(
     private val manager: PluginMarketplaceManager,
     private val publicRegistry: OfficialMcpRegistryClient = OfficialMcpRegistryClient(),
     private val mcpServerManager: McpServerManager? = null,
-    private val nativeOpenApiCatalog: NativeOpenApiPluginCatalogSource? = null,
     context: Context? = null
 ) : ViewModel() {
     private val applicationContext = context?.applicationContext
@@ -79,7 +77,7 @@ class PluginMarketplaceViewModel(
                     if (publicGeneration == publicSearchGeneration) {
                         mutableState.value = mutableState.value.copy(
                             publicListings = found,
-                            publicRegistryMessage = "Official MCP Registry: read-only discovery. Listings are untrusted and are not installed or connected automatically."
+                            publicRegistryMessage = "Additional app directory: publisher listings are untrusted metadata; connect only through verified app-managed sign-in."
                         )
                     }
                 } catch (cancelled: CancellationException) {
@@ -87,7 +85,7 @@ class PluginMarketplaceViewModel(
                 } catch (failure: Exception) {
                     if (publicGeneration == publicSearchGeneration) {
                         mutableState.value = mutableState.value.copy(
-                            publicRegistryMessage = "Public MCP Registry unavailable: " +
+                            publicRegistryMessage = "Additional app directory unavailable: " +
                                 (failure.message ?: failure.javaClass.simpleName).take(180)
                         )
                     }
@@ -96,7 +94,7 @@ class PluginMarketplaceViewModel(
         } else {
             mutableState.value = mutableState.value.copy(
                 publicListings = emptyList(),
-                publicRegistryMessage = "Type at least three characters to search the public MCP Registry."
+                publicRegistryMessage = "Type at least three characters to search additional apps and services."
             )
         }
     }
@@ -133,13 +131,13 @@ class PluginMarketplaceViewModel(
                     publicListings = if (latestQueryUnchanged) publicResults.getOrDefault(emptyList()) else mutableState.value.publicListings,
                     busy = false,
                     message = if (items.isEmpty()) {
-                        "No configured/native plugin providers were returned. Public discovery results are listed separately below."
+                        "No app integrations matched this search. Try another app or refresh the marketplace."
                     } else {
-                        "Configured MCP/native provider catalog refreshed."
+                        "Plugin catalog and connected app registry refreshed."
                     },
                     publicRegistryMessage = if (latestQueryUnchanged) publicResults.fold(
-                        onSuccess = { "Official MCP Registry returned " + it.size + " active latest listing(s). Listings are untrusted; no package is installed or connected automatically." },
-                        onFailure = { "Public MCP Registry unavailable: " + (it.message ?: it.javaClass.simpleName).take(180) }
+                        onSuccess = { "Additional app directory returned " + it.size + " active listing(s). Connectable services use app-managed authorization and automatic tool discovery." },
+                        onFailure = { "Additional app directory unavailable: " + (it.message ?: it.javaClass.simpleName).take(180) }
                     ) else mutableState.value.publicRegistryMessage
                 )
             } catch (cancelled: CancellationException) {
@@ -156,15 +154,12 @@ class PluginMarketplaceViewModel(
     }
 
     /**
-     * Converts an owner-reviewed public listing into an encrypted MCP connector.
-     * Registry metadata never becomes an executable manifest or grants permissions.
+     * One-click app connection. DEADSHOT selects the advertised endpoint, validates
+     * its OAuth discovery metadata, opens the provider's official sign-in flow, then
+     * discovers and installs tools automatically after consent.
      */
     fun connectPublicListing(
         listing: PublicMcpServerListing,
-        endpoint: String,
-        toolIdsText: String,
-        oauthClientId: String,
-        oauthClientMetadataUrl: String,
         allowPersonalData: Boolean
     ) {
         if (mutableState.value.busy) return
@@ -172,147 +167,86 @@ class PluginMarketplaceViewModel(
         val mcp = mcpServerManager
         if (appContext == null || mcp == null) {
             mutableState.value = mutableState.value.copy(
-                message = "Public connector onboarding is not configured in this application build."
+                message = "Managed app authorization is not configured in this build."
             )
             return
         }
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(
                 busy = true,
-                message = "Validating the selected publisher endpoint and owner-approved tool scope…"
+                message = "Validating the app's official sign-in and connection metadata…"
             )
             var prepared: com.deadshot.ai.core.plugins.PreparedPublicMcpConnection? = null
             var authorizationStarted = false
             try {
-                val preparedConnection = withContext(Dispatchers.IO) {
-                    val selected = PublicMcpServerOnboarding.prepare(
+                val selected = withContext(Dispatchers.IO) {
+                    val candidate = PublicMcpServerOnboarding.prepareAutomatically(
                         listing = listing,
-                        endpoint = endpoint,
-                        toolIdsText = toolIdsText,
-                        oauthClientId = oauthClientId,
-                        oauthClientMetadataUrl = oauthClientMetadataUrl,
                         allowPersonalData = allowPersonalData
                     )
-                    require(mcp.configurations().none { it.serverId == selected.serverId }) {
-                        "This public connector is already configured. Manage or reconnect it from Settings → Integrations → Connectors."
+                    val discovery = McpOAuthDiscoveryClient().discover(candidate.endpoint)
+                    require(discovery.clientIdMetadataDocumentSupported) {
+                        "This service does not support managed public-app authorization yet. Manual endpoint or client setup is not offered."
                     }
+                    require(mcp.configurations().none { it.serverId == candidate.serverId }) {
+                        "This app is already connected. Refresh the Plugin Marketplace."
+                    }
+                    candidate
+                }
+                prepared = selected
+                withContext(Dispatchers.IO) {
                     mcp.approveAndSave(
                         serverId = selected.serverId,
                         endpoint = selected.endpoint,
                         bearerToken = "",
-                        approvedToolIds = selected.approvedToolIds,
+                        approvedToolIds = emptySet(),
                         readOnlyToolIds = emptySet(),
                         lowRiskToolIds = emptySet(),
                         allowPersonalData = selected.allowPersonalData
                     )
-                    selected
                 }
-                prepared = preparedConnection
                 val intent = Intent(appContext, McpOAuthAuthorizationActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    putExtra(McpOAuthAuthorizationActivity.EXTRA_SERVER_ID, preparedConnection.serverId)
-                    putExtra(McpOAuthAuthorizationActivity.EXTRA_ENDPOINT, preparedConnection.endpoint)
-                    putExtra(McpOAuthAuthorizationActivity.EXTRA_CLIENT_ID, preparedConnection.oauthClientId)
+                    putExtra(McpOAuthAuthorizationActivity.EXTRA_SERVER_ID, selected.serverId)
+                    putExtra(McpOAuthAuthorizationActivity.EXTRA_ENDPOINT, selected.endpoint)
+                    putExtra(McpOAuthAuthorizationActivity.EXTRA_CLIENT_ID, selected.oauthClientId)
                     putExtra(
                         McpOAuthAuthorizationActivity.EXTRA_CLIENT_METADATA_URL,
-                        preparedConnection.oauthClientMetadataUrl
+                        selected.oauthClientMetadataUrl
                     )
                     putExtra(McpOAuthAuthorizationActivity.EXTRA_REMOVE_CONFIGURATION_ON_FAILURE, true)
                 }
                 appContext.startActivity(intent)
                 authorizationStarted = true
                 mutableState.value = mutableState.value.copy(
-                    items = safeSearch(mutableState.value.query),
                     busy = false,
-                    message = "Owner allowlist saved for ${listing.title}. Complete PKCE OAuth in the system browser. All selected tools remain high-risk until individually approved; personal-data sharing is ${if (allowPersonalData) "explicitly enabled" else "disabled"}."
+                    message = "Opening official sign-in for ${listing.title}. After consent, DEADSHOT will discover the app's tools and add it to your Plugins automatically."
                 )
             } catch (cancelled: CancellationException) {
                 prepared?.let { saved ->
                     if (!authorizationStarted) {
-                        withContext(NonCancellable + Dispatchers.IO) { runCatching { mcp.remove(saved.serverId) } }
-                    }
-                }
-                mutableState.value = mutableState.value.copy(
-                    busy = false,
-                    message = "Public connector onboarding cancelled. No OAuth token was stored unless system-browser authorization had already started."
-                )
-                throw cancelled
-            } catch (failure: Exception) {
-                prepared?.let { saved ->
-                    if (!authorizationStarted) {
-                        withContext(NonCancellable + Dispatchers.IO) { runCatching { mcp.remove(saved.serverId) } }
-                    }
-                }
-                mutableState.value = mutableState.value.copy(
-                    busy = false,
-                    items = safeSearch(mutableState.value.query),
-                    message = "Public connector was not connected: " +
-                        (failure.message ?: failure.javaClass.simpleName).take(240)
-                )
-            }
-        }
-    }
-
-    /**
-     * Imports an owner-selected OpenAPI JSON document. The file is read with a strict
-     * byte/character ceiling; the API key is immediately stored in the encrypted vault.
-     */
-    fun importOpenApiDocument(uri: Uri, apiKey: String, allowPersonalData: Boolean) {
-        if (mutableState.value.busy) return
-        val context = applicationContext
-        val catalog = nativeOpenApiCatalog
-        if (context == null || catalog == null) {
-            mutableState.value = mutableState.value.copy(
-                message = "Native OpenAPI import is not configured in this application build."
-            )
-            return
-        }
-        viewModelScope.launch {
-            mutableState.value = mutableState.value.copy(
-                busy = true,
-                message = "Reading and validating the owner-selected OpenAPI document…"
-            )
-            try {
-                val document = withContext(Dispatchers.IO) {
-                    val input = context.contentResolver.openInputStream(uri)
-                        ?: throw IllegalStateException("Android could not open the selected OpenAPI document.")
-                    input.use { stream ->
-                        val reader = stream.bufferedReader(Charsets.UTF_8)
-                        val result = StringBuilder()
-                        val buffer = CharArray(8 * 1024)
-                        while (true) {
-                            val count = reader.read(buffer)
-                            if (count < 0) break
-                            require(result.length + count <= 512 * 1024) {
-                                "OpenAPI document exceeds the 512 KiB import limit."
-                            }
-                            result.append(buffer, 0, count)
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            runCatching { mcp.remove(saved.serverId) }
                         }
-                        result.toString()
                     }
                 }
-                val query = mutableState.value.query
-                val (manifest, refreshedItems) = withContext(Dispatchers.IO) {
-                    val imported = catalog.importDocument(document, apiKey, allowPersonalData)
-                    manager.refreshCatalog()
-                    imported to manager.search(query)
-                }
-                mutableState.value = mutableState.value.copy(
-                    items = refreshedItems,
-                    busy = false,
-                    message = "Imported ${manifest.displayName} with ${manifest.toolIds.size} allowlisted API operations. Review exact permissions, then Install and Enable."
-                )
-            } catch (cancelled: CancellationException) {
                 mutableState.value = mutableState.value.copy(
                     busy = false,
-                    message = "OpenAPI import cancelled. The connector was not enabled."
+                    message = "App connection cancelled. No manual connector configuration was created."
                 )
                 throw cancelled
             } catch (failure: Exception) {
+                prepared?.let { saved ->
+                    if (!authorizationStarted) {
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            runCatching { mcp.remove(saved.serverId) }
+                        }
+                    }
+                }
                 mutableState.value = mutableState.value.copy(
                     busy = false,
                     items = safeSearch(mutableState.value.query),
-                    message = "OpenAPI import rejected: " +
+                    message = "App connection was not started: " +
                         (failure.message ?: failure.javaClass.simpleName).take(240)
                 )
             }
