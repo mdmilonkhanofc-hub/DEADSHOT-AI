@@ -194,6 +194,7 @@ class PluginMarketplaceViewModel(
                         McpOAuthAuthorizationActivity.EXTRA_CLIENT_METADATA_URL,
                         preparedConnection.oauthClientMetadataUrl
                     )
+                    putExtra(McpOAuthAuthorizationActivity.EXTRA_REMOVE_CONFIGURATION_ON_FAILURE, true)
                 }
                 appContext.startActivity(intent)
                 authorizationStarted = true

@@ -8,6 +8,8 @@ import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.deadshot.ai.DeadshotApplication
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import net.openid.appauth.AppAuthConfiguration
 import net.openid.appauth.AuthState
 import net.openid.appauth.AuthorizationException
@@ -29,6 +31,8 @@ class McpOAuthAuthorizationActivity : ComponentActivity() {
     private var pendingDiscovery: McpOAuthDiscovery? = null
     private var pendingServerId: String? = null
     private var pendingCredentialId: String? = null
+    private var removeConfigurationOnFailure = false
+    private var finishingWithError = false
 
     private fun authorizationService(): AuthorizationService =
         service ?: AuthorizationService(
@@ -40,6 +44,8 @@ class McpOAuthAuthorizationActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        removeConfigurationOnFailure = savedInstanceState?.getBoolean(STATE_REMOVE_ON_FAILURE)
+            ?: intent.getBooleanExtra(EXTRA_REMOVE_CONFIGURATION_ON_FAILURE, false)
         if (savedInstanceState != null) {
             pendingServerId = savedInstanceState.getString(STATE_SERVER_ID)
             pendingCredentialId = savedInstanceState.getString(STATE_CREDENTIAL_ID)
@@ -136,6 +142,7 @@ class McpOAuthAuthorizationActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_SERVER_ID, pendingServerId)
         outState.putString(STATE_CREDENTIAL_ID, pendingCredentialId)
+        outState.putBoolean(STATE_REMOVE_ON_FAILURE, removeConfigurationOnFailure)
         pendingRequest?.let { outState.putString(STATE_REQUEST, it.jsonSerializeString()) }
         pendingDiscovery?.let { value ->
             outState.putString(STATE_RESOURCE, value.resource)
@@ -247,10 +254,30 @@ class McpOAuthAuthorizationActivity : ComponentActivity() {
             else -> failure.message?.take(160) ?: "MCP OAuth authorization failed."
         }
 
+    /**
+     * Public Marketplace onboarding creates a staged, enabled-but-tokenless connector
+     * before opening OAuth. On every OAuth/discovery/token/handshake failure, remove only
+     * that staged record and revoke any token already received. Settings-initiated OAuth
+     * keeps its existing connector configuration on failure.
+     */
     private fun finishWithError(message: String) {
+        if (finishingWithError || isFinishing) return
+        finishingWithError = true
         setResult(RESULT_CANCELED)
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-        finish()
+        lifecycleScope.launch {
+            if (McpOAuthFailureCleanupPolicy.shouldRemoveConfiguration(removeConfigurationOnFailure)) {
+                val serverId = pendingServerId ?: intent.getStringExtra(EXTRA_SERVER_ID)
+                if (!serverId.isNullOrBlank()) {
+                    withContext(NonCancellable) {
+                        runCatching {
+                            (application as DeadshotApplication).container.mcpServerManager.remove(serverId)
+                        }
+                    }
+                }
+            }
+            Toast.makeText(this@McpOAuthAuthorizationActivity, message, Toast.LENGTH_LONG).show()
+            finish()
+        }
     }
 
     override fun onDestroy() {
@@ -265,7 +292,10 @@ class McpOAuthAuthorizationActivity : ComponentActivity() {
         const val EXTRA_ENDPOINT = "mcp.oauth.endpoint"
         const val EXTRA_CLIENT_ID = "mcp.oauth.client_id"
         const val EXTRA_CLIENT_METADATA_URL = "mcp.oauth.client_metadata_url"
+        /** Remove a connector created solely for Marketplace onboarding when OAuth fails. */
+        const val EXTRA_REMOVE_CONFIGURATION_ON_FAILURE = "mcp.oauth.remove_configuration_on_failure"
 
+        private const val STATE_REMOVE_ON_FAILURE = "oauth.state.remove_on_failure"
         private const val REQUEST_AUTHORIZATION = 7104
         private const val STATE_SERVER_ID = "oauth.state.server_id"
         private const val STATE_CREDENTIAL_ID = "oauth.state.credential_id"
