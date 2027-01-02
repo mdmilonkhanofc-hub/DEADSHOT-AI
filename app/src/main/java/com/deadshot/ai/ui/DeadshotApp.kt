@@ -5846,31 +5846,23 @@ private fun SettingsScreen(
                     )
                 }
             }
-            Card(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Text("MCP / OAuth connectors", style = MaterialTheme.typography.titleMedium)
-                    McpServerSettingsCard(
-                        state = mcpState,
-                        onServerId = mcpVm::setServerId,
-                        onEndpoint = mcpVm::setEndpoint,
-                        onToken = mcpVm::setBearerToken,
-                        onOAuthClientId = mcpVm::setOAuthClientId,
-                        onOAuthClientMetadataUrl = mcpVm::setOAuthClientMetadataUrl,
-                        onAuthorizeOAuth = mcpVm::authorizeWithOAuth,
-                        onApprovedTools = mcpVm::setApprovedToolIds,
-                        onReadOnlyTools = mcpVm::setReadOnlyToolIds,
-                        onLowRiskTools = mcpVm::setLowRiskToolIds,
-                        onAllowPersonalData = mcpVm::setAllowPersonalData,
-                        onSaveAndConnect = mcpVm::saveAndConnect,
-                        onConnect = mcpVm::connect,
-                        onDisable = mcpVm::disable,
-                        onRemove = mcpVm::remove
-                    )
-                }
-            }
+            McpServerSettingsCard(
+                state = mcpState,
+                onServerId = mcpVm::setServerId,
+                onEndpoint = mcpVm::setEndpoint,
+                onToken = mcpVm::setBearerToken,
+                onOAuthClientId = mcpVm::setOAuthClientId,
+                onOAuthClientMetadataUrl = mcpVm::setOAuthClientMetadataUrl,
+                onAuthorizeOAuth = mcpVm::authorizeWithOAuth,
+                onApprovedTools = mcpVm::setApprovedToolIds,
+                onReadOnlyTools = mcpVm::setReadOnlyToolIds,
+                onLowRiskTools = mcpVm::setLowRiskToolIds,
+                onAllowPersonalData = mcpVm::setAllowPersonalData,
+                onSaveAndConnect = mcpVm::saveAndConnect,
+                onConnect = mcpVm::connect,
+                onDisable = mcpVm::disable,
+                onRemove = mcpVm::remove
+            )
             }
         }
         }
