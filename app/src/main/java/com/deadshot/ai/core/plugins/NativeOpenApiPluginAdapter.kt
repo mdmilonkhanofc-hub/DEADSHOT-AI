@@ -358,7 +358,7 @@ class NativeOpenApiPluginCatalogSource(context: Context, private val vault: ApiK
         }
     }
 
-    fun find(pluginId: String): NativeOpenApiDefinition? = load().firstOrNull { it.manifest.id == pluginId }
+    internal fun find(pluginId: String): NativeOpenApiDefinition? = load().firstOrNull { it.manifest.id == pluginId }
 
     suspend fun remove(pluginId: String) = mutationMutex.withLock {
         val current = load()
