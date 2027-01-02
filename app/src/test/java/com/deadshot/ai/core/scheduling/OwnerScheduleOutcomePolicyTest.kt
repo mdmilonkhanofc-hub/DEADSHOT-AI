@@ -66,6 +66,34 @@ class OwnerScheduleOutcomePolicyTest {
     }
 
     @Test
+    fun interruptedWorkerIsReviewedOnlyWhenWorkManagerHasNoLiveWorker() {
+        assertTrue(
+            OwnerScheduleOutcomePolicy.shouldReconcileInterruptedRun(
+                OwnerScheduleStatus.RUNNING,
+                hasActiveWorkManagerWorker = false
+            )
+        )
+        assertFalse(
+            OwnerScheduleOutcomePolicy.shouldReconcileInterruptedRun(
+                OwnerScheduleStatus.RUNNING,
+                hasActiveWorkManagerWorker = true
+            )
+        )
+        assertFalse(
+            OwnerScheduleOutcomePolicy.shouldReconcileInterruptedRun(
+                OwnerScheduleStatus.SCHEDULED,
+                hasActiveWorkManagerWorker = false
+            )
+        )
+        assertFalse(
+            OwnerScheduleOutcomePolicy.shouldReconcileInterruptedRun(
+                OwnerScheduleStatus.NEEDS_REVIEW,
+                hasActiveWorkManagerWorker = false
+            )
+        )
+    }
+
+    @Test
     fun periodicWorkContinuesOnlyForEnabledVerifiedCompletion() {
         val now = System.currentTimeMillis()
         val periodic = OwnerScheduledTask(
