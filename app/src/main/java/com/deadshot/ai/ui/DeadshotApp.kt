@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -1805,42 +1806,42 @@ fun DeadshotApp(container: AppContainer) {
     val characterTheme = CharacterThemeCatalog.forMode(activeCharacterMode)
     val animatedThemeBackgroundTop by animateColorAsState(
         targetValue = Color(characterTheme.backgroundTopArgb),
-        animationSpec = if (motionIntensity <= 0.12f) androidx.compose.animation.core.snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-background-top"
     )
     val animatedThemeBackgroundBottom by animateColorAsState(
         targetValue = Color(characterTheme.backgroundBottomArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-background-bottom"
     )
     val animatedThemeSurface by animateColorAsState(
         targetValue = Color(characterTheme.surfaceArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-surface"
     )
     val animatedThemeElevatedSurface by animateColorAsState(
         targetValue = Color(characterTheme.elevatedSurfaceArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-elevated-surface"
     )
     val animatedThemePrimary by animateColorAsState(
         targetValue = Color(characterTheme.primaryAccentArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-primary-accent"
     )
     val animatedThemeSecondary by animateColorAsState(
         targetValue = Color(characterTheme.secondaryAccentArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-secondary-accent"
     )
     val animatedThemeGlow by animateColorAsState(
         targetValue = Color(characterTheme.activeGlowArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-active-glow"
     )
     val animatedThemeMessageSurface by animateColorAsState(
         targetValue = Color(characterTheme.messageSurfaceArgb),
-        animationSpec = tween(durationMillis = characterTheme.transitionDurationMillis),
+        animationSpec = if (motionIntensity <= 0.12f) snap() else tween(durationMillis = characterTheme.transitionDurationMillis),
         label = "character-message-surface"
     )
     val settings: ProviderSettingsViewModel = viewModel(factory = container.settingsFactory)
@@ -2903,7 +2904,7 @@ private fun ChatScreen(
                     OutlinedTextField(
                         value = draft,
                         onValueChange = { draft = it },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).testTag("chat-composer"),
                         placeholder = { Text("বাংলায় লিখুন বা ask DEADSHOT…") },
                         maxLines = 4,
                         shape = RoundedCornerShape(18.dp),
