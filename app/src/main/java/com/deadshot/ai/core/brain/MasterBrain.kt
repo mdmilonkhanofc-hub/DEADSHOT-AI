@@ -8,6 +8,11 @@ import com.deadshot.ai.core.providers.ProviderRequestException
 import com.deadshot.ai.core.providers.StreamingModelProvider
 import kotlinx.coroutines.CancellationException
 
+/** Private encrypted memory and local retrieval evidence never crosses into cloud prompts. */
+internal object ProviderMemoryContextPolicy {
+    fun shouldAttachLocalContext(providerIsLocal: Boolean): Boolean = providerIsLocal
+}
+
 enum class FastDecisionRoute { DETERMINISTIC_ACTION, LOCAL_MODEL, ONLINE_MODEL, UNAVAILABLE }
 
 data class FastDecision(
@@ -127,7 +132,7 @@ class MasterBrain(
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             val startedAt = System.nanoTime()
             try {
-                val providerRequest = requestForProvider(groupedRequest, prompt, "SPECIALIST REQUEST", includeDocumentEvidence = provider.isLocal)
+                val providerRequest = requestForProvider(groupedRequest, prompt, "SPECIALIST REQUEST", includeLocalContext = provider.isLocal)
                 val response = modelRouter.withProviderPermit(provider.id) { provider.generate(providerRequest) }.getOrThrow()
                 require(response.providerId == provider.id) { "Provider identity mismatch." }
                 require(response.text.isNotBlank()) { "Provider returned an empty response." }
@@ -189,7 +194,7 @@ class MasterBrain(
             try {
                 val providerRequest = requestForProvider(
                     groupedRequest, prompt, "SPECIALIST REQUEST",
-                    includeDocumentEvidence = provider.isLocal
+                    includeLocalContext = provider.isLocal
                 )
                 val response = if (provider is StreamingModelProvider) {
                     modelRouter.withProviderPermit(provider.id) {
@@ -350,7 +355,7 @@ class MasterBrain(
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             val startedAt = System.nanoTime()
             try {
-                val providerRequest = requestForProvider(request, requestText, "USER REQUEST", includeDocumentEvidence = provider.isLocal)
+                val providerRequest = requestForProvider(request, requestText, "USER REQUEST", includeLocalContext = provider.isLocal)
                 val response = modelRouter.withProviderPermit(provider.id) { provider.generate(providerRequest) }.getOrThrow()
                 require(response.providerId == provider.id) { "Provider identity mismatch." }
                 require(response.text.isNotBlank()) { "Provider returned an empty response." }
@@ -410,7 +415,7 @@ class MasterBrain(
             if (!provider.isLocal && state != ConnectivityState.ONLINE_READY) continue
             val startedAt = System.nanoTime()
             try {
-                val providerRequest = requestForProvider(request, requestText, "USER REQUEST", includeDocumentEvidence = provider.isLocal)
+                val providerRequest = requestForProvider(request, requestText, "USER REQUEST", includeLocalContext = provider.isLocal)
                 val response = if (provider is StreamingModelProvider) {
                     modelRouter.withProviderPermit(provider.id) {
                         provider.generateStream(providerRequest) { chunk ->
@@ -463,12 +468,14 @@ class MasterBrain(
         request: ModelRequest,
         originalPrompt: String,
         label: String,
-        includeDocumentEvidence: Boolean
+        includeLocalContext: Boolean
     ): ModelRequest {
+        // Encrypted owner memory, project metadata, document excerpts and knowledge-graph
+        // evidence are local-only context. Never attach them to a cloud request, even when
+        // the user's original prompt is marked PUBLIC or a cloud provider has other consent.
+        if (!ProviderMemoryContextPolicy.shouldAttachLocalContext(includeLocalContext)) return request
         val compiler = memoryContextCompiler ?: return request
-        // The owner explicitly authorized sharing conversation/project context with enabled
-        // online providers. This compiler reads application memory, not the API-key vault.
-        val context = compiler.compile(originalPrompt, includeDocumentEvidence = includeDocumentEvidence)
+        val context = compiler.compile(originalPrompt, includeDocumentEvidence = true)
         if (context.isBlank()) return request
         return request.copy(
             prompt = SYSTEM_INSTRUCTION + "\n\n" + context + "\n\n$label:\n" + originalPrompt
