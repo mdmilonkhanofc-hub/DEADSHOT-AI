@@ -2104,18 +2104,9 @@ class ProviderSettingsViewModel(
 @Composable
 fun DeadshotTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Color(0xFF75D6F4),
-            onPrimary = Color(0xFF002B37),
-            secondary = Color(CharacterStatusColorTokens.pausedArgb),
-            background = Color(0xFF070B13),
-            surface = Color(0xFF101725),
-            surfaceVariant = Color(0xFF1A2637),
-            onBackground = Color(0xFFEAF2FA),
-            onSurface = Color(0xFFEAF2FA),
-            onSurfaceVariant = Color(0xFFB4C2D2),
-            error = Color(CharacterStatusColorTokens.dangerArgb)
-        ),
+        colorScheme = DeadshotDesignTokens.colorScheme,
+        typography = DeadshotDesignTokens.typography,
+        shapes = DeadshotDesignTokens.shapes,
         content = content
     )
 }
