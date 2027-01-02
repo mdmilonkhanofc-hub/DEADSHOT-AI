@@ -404,6 +404,15 @@ class ChatViewModel(
                         "scheduled-approval-recovery"
                     )
                 }
+                val interruptedTaskRuns =
+                    ownerTaskScheduler.reconcileInterruptedRunningExecutions()
+                if (interruptedTaskRuns > 0) {
+                    chats.add(
+                        "assistant",
+                        "${interruptedTaskRuns}টি scheduled task-এর worker আর active ছিল না এবং durable result পাওয়া যায়নি। সেগুলো NEEDS_REVIEW করা হয়েছে; কোনো external action স্বয়ংক্রিয়ভাবে replay করা হয়নি।",
+                        "scheduled-worker-recovery"
+                    )
+                }
                 mutableRecoveryError.value = null
                 mutableRecoveryReady.value = true
             } catch (cancelled: CancellationException) {
