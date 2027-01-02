@@ -52,7 +52,11 @@ object SixAgentMissionPlanFactory {
     fun create(
         objective: String,
         missionId: String = "six-" + UUID.randomUUID().toString(),
-        profiles: List<PersonalAgentProfile> = PersonalAgentCatalog.all
+        profiles: List<PersonalAgentProfile> = PersonalAgentCatalog.all,
+        /** Explicit host-issued grants; omitted agents receive no external tool permissions. */
+        agentPermissionGrants: Map<String, Set<String>> = emptyMap(),
+        /** Separate task-scoped owner consent for PERSONAL data sent to external tools. */
+        ownerApprovedDataTransferAgentIds: Set<String> = emptySet()
     ): AgentDelegationPlan {
         val cleanObjective = objective.trim()
         require(cleanObjective.isNotBlank() && cleanObjective.length <= MAX_OBJECTIVE_CHARS) {
@@ -61,9 +65,16 @@ object SixAgentMissionPlanFactory {
         require(missionId.matches(Regex("[A-Za-z0-9._-]{4,96}"))) {
             "Six-Agent mission ID is invalid."
         }
-        require(profiles.map { it.id }.toSet().containsAll(PersonalAgentCatalog.all.map { it.id })) {
+        val canonicalAgentIds = canonicalAssignments.map { it.agentId }.toSet()
+        require(profiles.map { it.id }.toSet().containsAll(canonicalAgentIds)) {
             "The canonical six Personal Agents are not all registered."
         }
+        require(agentPermissionGrants.keys.all { it in canonicalAgentIds } &&
+            ownerApprovedDataTransferAgentIds.all { it in canonicalAgentIds }
+        ) { "Agent permission grants contain an unknown Personal Agent identity." }
+        require(agentPermissionGrants.values.all { grants ->
+            grants.size <= 32 && grants.all { it.matches(Regex("[a-z][a-z0-9._-]{1,80}")) }
+        }) { "Agent permission grants are malformed or exceed the bounded permission scope." }
 
         val assignments = canonicalAssignments.map { assignment ->
             val profile = profiles.firstOrNull { it.id == assignment.agentId }
@@ -117,8 +128,9 @@ object SixAgentMissionPlanFactory {
                         dataClass = AgentDataClass.PERSONAL,
                         maxOutputChars = MAX_OUTPUT_CHARS,
                         allowNetwork = false,
-                        ownerApprovedDataTransfer = false,
-                        ownerApprovedAction = false
+                        ownerApprovedDataTransfer = profile.id in ownerApprovedDataTransferAgentIds,
+                        ownerApprovedAction = false,
+                        permissionIds = agentPermissionGrants[profile.id].orEmpty()
                     ),
                     timeoutMillis = TASK_TIMEOUT_MILLIS,
                     agentId = profile.id
