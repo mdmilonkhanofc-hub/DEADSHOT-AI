@@ -5148,7 +5148,8 @@ private fun SettingsScreen(
                     onEnable = pluginVm::enable,
                     onDisable = pluginVm::disable,
                     onUpdate = pluginVm::update,
-                    onUninstall = pluginVm::uninstall
+                    onUninstall = pluginVm::uninstall,
+                    onConnectPublicListing = pluginVm::connectPublicListing
                 )
             }
         }

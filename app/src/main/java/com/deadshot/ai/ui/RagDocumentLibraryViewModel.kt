@@ -160,6 +160,17 @@ class RagDocumentLibraryViewModel(
         }
     }
 
+    private suspend fun reindexAllMissingDocuments(): Int {
+        val retriever = semanticRagRetriever ?: return 0
+        var indexed = 0
+        repeat(MAX_REINDEX_BATCHES) {
+            val batch = retriever.reindexMissing(limit = REINDEX_BATCH_SIZE)
+            indexed += batch
+            if (batch == 0) return indexed
+        }
+        return indexed
+    }
+
     fun buildSemanticIndex() {
         if (mutableState.value.busy) return
         val localAvailable = localEmbeddingModel?.isInstalled == true
@@ -176,7 +187,7 @@ class RagDocumentLibraryViewModel(
             mutableState.value = mutableState.value.copy(busy = true, message = "Generating encrypted semantic vectors… local E5 is preferred; Gemini is used only with explicit consent.")
             try {
                 if (localAvailable && !wasLocalReady) localEmbeddingModel?.load()
-                val indexed = retriever.reindexMissing(limit = 80)
+                val indexed = reindexAllMissingDocuments()
                 val count = retriever.indexedChunkCount()
                 mutableState.value = mutableState.value.copy(
                     documents = index.list(),
@@ -233,7 +244,7 @@ class RagDocumentLibraryViewModel(
             try {
                 model.install()
                 model.load()
-                val indexed = semanticRagRetriever?.reindexMissing(limit = 80) ?: 0
+                val indexed = reindexAllMissingDocuments()
                 val count = semanticRagRetriever?.indexedChunkCount() ?: 0
                 mutableState.value = mutableState.value.copy(
                     documents = index.list(),
@@ -325,4 +336,8 @@ class RagDocumentLibraryViewModel(
         }
     }
 
+    private companion object {
+        const val REINDEX_BATCH_SIZE = 80
+        const val MAX_REINDEX_BATCHES = 64
+    }
 }

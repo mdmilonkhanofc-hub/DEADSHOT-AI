@@ -870,7 +870,12 @@ class AppContainer(context: Context) {
     val githubConnectorFactory = factory { GitHubConnectorViewModel(apiKeyVault, githubRestClient) }
     val mcpSettingsFactory = factory { McpServerSettingsViewModel(mcpServerManager) }
     val pluginMarketplaceFactory = factory {
-        PluginMarketplaceViewModel(pluginMarketplaceManager, OfficialMcpRegistryClient())
+        PluginMarketplaceViewModel(
+            manager = pluginMarketplaceManager,
+            publicRegistry = OfficialMcpRegistryClient(),
+            mcpServerManager = mcpServerManager,
+            context = context.applicationContext
+        )
     }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
     val ragDocumentLibraryFactory = factory {

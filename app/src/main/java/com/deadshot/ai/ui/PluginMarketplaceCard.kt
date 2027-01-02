@@ -55,9 +55,11 @@ fun PluginMarketplaceCard(
     onDisable: (String) -> Unit,
     onUpdate: (String, Set<String>) -> Unit,
     onUninstall: (String) -> Unit,
+    onConnectPublicListing: (PublicMcpServerListing, String, String, String, String, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var pendingAction by remember { mutableStateOf<PendingPluginAction?>(null) }
+    var pendingPublicConnection by remember { mutableStateOf<PendingPublicMcpConnection?>(null) }
 
     Card(modifier.fillMaxWidth()) {
         Column(
@@ -113,12 +115,40 @@ fun PluginMarketplaceCard(
             if (state.publicListings.isEmpty()) {
                 Text("No public listings match this search.", style = MaterialTheme.typography.bodySmall)
             } else {
-                state.publicListings.take(30).forEach { PublicMcpServerListingCard(it) }
+                state.publicListings.take(30).forEach { listing ->
+                    PublicMcpServerListingCard(listing) {
+                        pendingPublicConnection = PendingPublicMcpConnection(
+                            listing = listing,
+                            endpoint = listing.remoteEndpoints.firstOrNull().orEmpty()
+                        )
+                    }
+                }
                 if (state.publicListings.size > 30) {
                     Text("Showing 30 of ${state.publicListings.size} public listings. Refine the search to narrow the list.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
+    }
+
+    val publicPending = pendingPublicConnection
+    if (publicPending != null) {
+        PublicMcpConnectDialog(
+            pending = publicPending,
+            busy = state.busy,
+            onChange = { pendingPublicConnection = it },
+            onDismiss = { pendingPublicConnection = null },
+            onConfirm = {
+                onConnectPublicListing(
+                    publicPending.listing,
+                    publicPending.endpoint,
+                    publicPending.toolIdsText,
+                    publicPending.oauthClientId,
+                    publicPending.oauthClientMetadataUrl,
+                    publicPending.allowPersonalData
+                )
+                pendingPublicConnection = null
+            }
+        )
     }
 
     val pending = pendingAction
@@ -197,8 +227,17 @@ fun PluginMarketplaceCard(
     }
 }
 
+private data class PendingPublicMcpConnection(
+    val listing: PublicMcpServerListing,
+    val endpoint: String,
+    val toolIdsText: String = "",
+    val oauthClientId: String = "",
+    val oauthClientMetadataUrl: String = "",
+    val allowPersonalData: Boolean = false
+)
+
 @Composable
-private fun PublicMcpServerListingCard(listing: PublicMcpServerListing) {
+private fun PublicMcpServerListingCard(listing: PublicMcpServerListing, onConnect: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -212,10 +251,88 @@ private fun PublicMcpServerListingCard(listing: PublicMcpServerListing) {
                     TextButton(onClick = { clipboard.setText(AnnotatedString(endpoint)) }) { Text("Copy") }
                 }
             }
-            Text("Untrusted public metadata. The publisher, tool schema, package hash and OAuth identity are not verified by this listing.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-            Text("To connect, verify the publisher and endpoint, then add it in Settings → Integrations → Connectors. Inspect live tools, create an allowlist and complete OAuth/account consent before installation.", style = MaterialTheme.typography.bodySmall)
+            Text("Untrusted public metadata. Publisher identity, tool schema, package hash and OAuth identity are not verified by this listing.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            Text("Verify publisher and endpoint independently. Select only a listed HTTPS endpoint and enter exact tool IDs you have reviewed. No publisher code is downloaded or executed.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = onConnect, enabled = listing.remoteEndpoints.isNotEmpty()) { Text("Review & connect") }
         }
     }
+}
+
+@Composable
+private fun PublicMcpConnectDialog(
+    pending: PendingPublicMcpConnection,
+    busy: Boolean,
+    onChange: (PendingPublicMcpConnection) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val endpointIsListed = pending.endpoint in pending.listing.remoteEndpoints
+    val hasOAuthClient = pending.oauthClientId.isNotBlank() || pending.oauthClientMetadataUrl.isNotBlank()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Review public MCP connection") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(pending.listing.title, style = MaterialTheme.typography.titleSmall)
+                Text("Public registry details are untrusted. Verify the publisher independently. This flow saves an encrypted connector configuration and then opens system-browser PKCE OAuth. Tools remain unavailable until OAuth succeeds.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = pending.endpoint,
+                    onValueChange = { onChange(pending.copy(endpoint = it.take(2_000))) },
+                    label = { Text("Published HTTPS endpoint") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    isError = !endpointIsListed
+                )
+                Text(
+                    if (endpointIsListed) "Endpoint matches one advertised by the registry."
+                    else "Choose an endpoint exactly as listed in this registry entry.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (endpointIsListed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                )
+                OutlinedTextField(
+                    value = pending.toolIdsText,
+                    onValueChange = { onChange(pending.copy(toolIdsText = it.take(12_000))) },
+                    label = { Text("Exact remote tool IDs to allow") },
+                    placeholder = { Text("example.read_profile, example.search") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    maxLines = 4
+                )
+                Text("The listing does not verify remote tool schemas. Enter only tool IDs you have independently reviewed. Every selected tool is high-risk by default and requires owner approval at execution.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = pending.oauthClientId,
+                    onValueChange = { onChange(pending.copy(oauthClientId = it.take(2_048))) },
+                    label = { Text("OAuth public client ID (optional)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = pending.oauthClientMetadataUrl,
+                    onValueChange = { onChange(pending.copy(oauthClientMetadataUrl = it.take(2_048))) },
+                    label = { Text("OAuth Client ID Metadata URL (optional)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Text("Provide a pre-registered public client ID, or a Client ID Metadata URL supported by the server. Client secrets are not accepted or stored.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Checkbox(
+                        checked = pending.allowPersonalData,
+                        onCheckedChange = { onChange(pending.copy(allowPersonalData = it)) },
+                        enabled = !busy
+                    )
+                    Text("Allow this connector to receive personal data", style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Off by default. Leave unchecked unless this connector genuinely requires owner-approved personal data.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !busy && endpointIsListed && pending.toolIdsText.isNotBlank() && hasOAuthClient
+            ) { Text("Save scope & start OAuth") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } }
+    )
 }
 
 @Composable

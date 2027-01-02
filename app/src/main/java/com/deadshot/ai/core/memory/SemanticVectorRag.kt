@@ -1,7 +1,9 @@
 package com.deadshot.ai.core.memory
 
 import android.content.Context
+import android.net.Uri
 import android.util.Base64
+import com.deadshot.ai.core.mcp.McpOAuthPinnedConnectionBuilder
 import com.deadshot.ai.core.network.PublicInternetHostPolicy
 import com.deadshot.ai.core.security.EncryptedRegistryDocumentStore
 import kotlinx.coroutines.CancellationException
@@ -83,7 +85,8 @@ class GeminiTextEmbeddingProvider(
         check(PublicInternetHostPolicy.isAllowedHttpsUrl(API_ENDPOINT)) {
             "Gemini embedding endpoint failed the HTTPS host policy."
         }
-        val connection = URL(API_ENDPOINT).openConnection() as HttpsURLConnection
+        val connection = McpOAuthPinnedConnectionBuilder()
+            .openConnection(Uri.parse(API_ENDPOINT)) as HttpsURLConnection
         try {
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS

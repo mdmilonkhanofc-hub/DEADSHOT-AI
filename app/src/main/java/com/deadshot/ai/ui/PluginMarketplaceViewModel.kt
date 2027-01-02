@@ -1,12 +1,19 @@
 package com.deadshot.ai.ui
 
+import android.content.Context
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.deadshot.ai.core.plugins.PluginMarketplaceItem
 import com.deadshot.ai.core.plugins.PluginMarketplaceManager
 import com.deadshot.ai.core.plugins.OfficialMcpRegistryClient
 import com.deadshot.ai.core.plugins.PublicMcpServerListing
+import com.deadshot.ai.core.plugins.PublicMcpServerOnboarding
+import com.deadshot.ai.core.mcp.McpServerManager
+import com.deadshot.ai.core.mcp.McpOAuthAuthorizationActivity
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,8 +31,11 @@ data class PluginMarketplaceUiState(
 /** Owner-facing lifecycle controller; all runtime work is delegated to the host plugin manager. */
 class PluginMarketplaceViewModel(
     private val manager: PluginMarketplaceManager,
-    private val publicRegistry: OfficialMcpRegistryClient = OfficialMcpRegistryClient()
+    private val publicRegistry: OfficialMcpRegistryClient = OfficialMcpRegistryClient(),
+    private val mcpServerManager: McpServerManager? = null,
+    context: Context? = null
 ) : ViewModel() {
+    private val applicationContext = context?.applicationContext
     private var publicSearchJob: Job? = null
     private var publicSearchGeneration = 0L
     private val mutableState = MutableStateFlow(PluginMarketplaceUiState())
@@ -119,6 +129,97 @@ class PluginMarketplaceViewModel(
                 mutableState.value = mutableState.value.copy(
                     busy = false,
                     message = "Marketplace refresh failed: " +
+                        (failure.message ?: failure.javaClass.simpleName).take(240)
+                )
+            }
+        }
+    }
+
+    /**
+     * Converts an owner-reviewed public listing into an encrypted MCP connector.
+     * Registry metadata never becomes an executable manifest or grants permissions.
+     */
+    fun connectPublicListing(
+        listing: PublicMcpServerListing,
+        endpoint: String,
+        toolIdsText: String,
+        oauthClientId: String,
+        oauthClientMetadataUrl: String,
+        allowPersonalData: Boolean
+    ) {
+        if (mutableState.value.busy) return
+        val appContext = applicationContext
+        val mcp = mcpServerManager
+        if (appContext == null || mcp == null) {
+            mutableState.value = mutableState.value.copy(
+                message = "Public connector onboarding is not configured in this application build."
+            )
+            return
+        }
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                busy = true,
+                message = "Validating the selected publisher endpoint and owner-approved tool scope…"
+            )
+            var prepared: com.deadshot.ai.core.plugins.PreparedPublicMcpConnection? = null
+            var authorizationStarted = false
+            try {
+                val preparedConnection = PublicMcpServerOnboarding.prepare(
+                    listing = listing,
+                    endpoint = endpoint,
+                    toolIdsText = toolIdsText,
+                    oauthClientId = oauthClientId,
+                    oauthClientMetadataUrl = oauthClientMetadataUrl,
+                    allowPersonalData = allowPersonalData
+                )
+                prepared = preparedConnection
+                require(mcp.configurations().none { it.serverId == preparedConnection.serverId }) {
+                    "This public connector is already configured. Manage or reconnect it from Settings → Integrations → Connectors."
+                }
+                mcp.approveAndSave(
+                    serverId = preparedConnection.serverId,
+                    endpoint = preparedConnection.endpoint,
+                    bearerToken = "",
+                    approvedToolIds = preparedConnection.approvedToolIds,
+                    readOnlyToolIds = emptySet(),
+                    lowRiskToolIds = emptySet(),
+                    allowPersonalData = preparedConnection.allowPersonalData
+                )
+                val intent = Intent(appContext, McpOAuthAuthorizationActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra(McpOAuthAuthorizationActivity.EXTRA_SERVER_ID, preparedConnection.serverId)
+                    putExtra(McpOAuthAuthorizationActivity.EXTRA_ENDPOINT, preparedConnection.endpoint)
+                    putExtra(McpOAuthAuthorizationActivity.EXTRA_CLIENT_ID, preparedConnection.oauthClientId)
+                    putExtra(
+                        McpOAuthAuthorizationActivity.EXTRA_CLIENT_METADATA_URL,
+                        preparedConnection.oauthClientMetadataUrl
+                    )
+                }
+                appContext.startActivity(intent)
+                authorizationStarted = true
+                mutableState.value = mutableState.value.copy(
+                    items = safeSearch(mutableState.value.query),
+                    busy = false,
+                    message = "Owner allowlist saved for ${listing.title}. Complete PKCE OAuth in the system browser. All selected tools remain high-risk until individually approved; personal-data sharing is ${if (allowPersonalData) "explicitly enabled" else "disabled"}."
+                )
+            } catch (cancelled: CancellationException) {
+                if (!authorizationStarted && prepared != null) {
+                    withContext(NonCancellable) { runCatching { mcp.remove(prepared.serverId) } }
+                }
+                mutableState.value = mutableState.value.copy(
+                    busy = false,
+                    items = safeSearch(mutableState.value.query),
+                    message = "Public connector onboarding cancelled. No OAuth token was stored unless system-browser authorization had already started."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                if (!authorizationStarted && prepared != null) {
+                    withContext(NonCancellable) { runCatching { mcp.remove(prepared.serverId) } }
+                }
+                mutableState.value = mutableState.value.copy(
+                    busy = false,
+                    items = safeSearch(mutableState.value.query),
+                    message = "Public connector was not connected: " +
                         (failure.message ?: failure.javaClass.simpleName).take(240)
                 )
             }
