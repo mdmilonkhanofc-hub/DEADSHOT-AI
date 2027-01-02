@@ -41,6 +41,23 @@
 
 The current implementation does not add semantic/vector retrieval, native API/SDK plugin transports, a public third-party plugin directory or target-phone acceptance. Those remain explicit open workstreams. Source integration is tracked separately from runtime/device verification.
 
+## CI failure analysis and corrective commits — 2027-01-02
+
+The latest failed verification on commit `884aacaa7dc6febf7e6c1388a776d84a34872dc6` was not an APK production-build failure. The debug APK build, JVM unit tests, Android Lint, Room schema validation, APK checksum, ARM64-only APK packaging, SBOM generation and OSV scan completed successfully. The API 30 instrumentation stage failed before executing UI tests because Android-test Kotlin sources did not compile:
+
+- `NavigationAccessibilitySmokeTest.kt` imported `assertDoesNotExist` as a top-level function even though it is a `SemanticsNodeInteraction` member.
+- The same test called unsupported `onFirst()` on the semantics-node collection.
+- `OrbAccessibilityInstrumentedTest.kt` repeated the invalid top-level import.
+
+Corrections committed on this implementation branch:
+- `cb149c575d0dd55327b2d3f4eb843267f6c258ba`: remove the invalid import and use indexed semantics-node collection access.
+- `5945b076ee8229d61c2b16bbfa09103b06628d1a`: remove the invalid import from the Orb instrumentation test.
+- `0daa3d4feea1f32c8fe9a3e17fba0169317a6771`: limit push-triggered CI to `main`, `upgrade/**` and `release/**`; feature branches with PRs are verified by the PR event, avoiding duplicate push/PR runs and independent cancellation groups.
+
+Historical CI failures were also reviewed. Earlier commits had a missing return in the native GitHub adapter, stale Python architecture-contract assertions after the scoped RAG/Marketplace API changes, and two failing Browser/design-token unit tests. Those failures were not present in the latest pre-fix verification run: Python helper tests, Kotlin compilation, JVM tests and Lint all passed there. The current exact-head rerun remains the authority for acceptance; earlier runs must not be treated as release evidence.
+
+Run references: [#1047](https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI/actions/runs/53244604346), [#1049](https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI/actions/runs/53247087125), [#1050](https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI/actions/runs/53247090537). The two post-test-fix runs #1049/#1050 were still running when this record was written; the workflow-trigger correction creates a further PR verification run.
+
 ## Phase gates
 
 | Phase | Status | Required evidence |
