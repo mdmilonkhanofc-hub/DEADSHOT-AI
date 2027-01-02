@@ -135,10 +135,13 @@ jobs:
         run: python3 -m unittest discover -s tools/ci -p 'test_*.py' -v
 
       - name: Run Android unit tests, lint and Gradle verification
+        id: gradle_quality
+        continue-on-error: true
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug :app:check
 
       - name: Assemble Development Debug APK
         id: assemble_debug_apk
+        if: always()
         run: ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
 
       - name: Upload JVM unit test reports
@@ -277,7 +280,7 @@ jobs:
 
       - name: Prepare APK, SBOM checksums and build information
         id: prepare_artifacts
-        if: always() && steps.assemble_debug_apk.outcome == 'success' && steps.verify_apk.outcome == 'success' && steps.generate_sbom.outcome == 'success' && steps.api30_instrumentation.outcome == 'success' && steps.summarize_android_tests.outcome == 'success'
+        if: always() && steps.gradle_quality.outcome == 'success' && steps.assemble_debug_apk.outcome == 'success' && steps.verify_apk.outcome == 'success' && steps.generate_sbom.outcome == 'success' && steps.api30_instrumentation.outcome == 'success' && steps.summarize_android_tests.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
@@ -327,6 +330,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload installable Development Debug APK and SBOM
+        id: upload_artifacts
         if: always() && steps.prepare_artifacts.outcome == 'success'
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -340,3 +344,28 @@ jobs:
             app/build/reports/cyclonedx-direct/bom.json
           if-no-files-found: error
           retention-days: 14
+
+      - name: Enforce all required CI gates
+        if: always()
+        shell: bash
+        env:
+          GRADLE_QUALITY: ${{ steps.gradle_quality.outcome }}
+          ASSEMBLE: ${{ steps.assemble_debug_apk.outcome }}
+          INSTRUMENTATION: ${{ steps.api30_instrumentation.outcome }}
+          INSTRUMENTATION_SUMMARY: ${{ steps.summarize_android_tests.outcome }}
+          APK_VERIFICATION: ${{ steps.verify_apk.outcome }}
+          SBOM: ${{ steps.generate_sbom.outcome }}
+          ARTIFACT_PREPARATION: ${{ steps.prepare_artifacts.outcome }}
+          ARTIFACT_UPLOAD: ${{ steps.upload_artifacts.outcome }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for gate in GRADLE_QUALITY ASSEMBLE INSTRUMENTATION INSTRUMENTATION_SUMMARY APK_VERIFICATION SBOM ARTIFACT_PREPARATION ARTIFACT_UPLOAD; do
+            value="${!gate}"
+            echo "${gate}=${value}"
+            if [ "${value}" != "success" ]; then
+              echo "::error::Required CI gate ${gate} ended with ${value}."
+              failed=1
+            fi
+          done
+          exit "${failed}"
