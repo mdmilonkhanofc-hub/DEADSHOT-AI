@@ -236,6 +236,21 @@ class McpServerManager(
         }
     }
 
+    /** Calls a discovered tool through the same host allowlist, schema, risk and audit gateway. */
+    suspend fun callTool(
+        serverId: String,
+        toolName: String,
+        arguments: org.json.JSONObject,
+        ownerApproved: Boolean,
+        sensitivity: com.deadshot.ai.core.brain.DataSensitivity
+    ): McpToolResult = gateway.callTool(
+        serverId = serverId,
+        toolName = toolName,
+        arguments = arguments,
+        ownerApproved = ownerApproved,
+        sensitivity = sensitivity
+    )
+
     fun availableTools(): List<McpAvailableTool> = gateway.availableTools()
 
     suspend fun recentAuditEvents(limit: Int = 50): List<McpAuditEvent> =
