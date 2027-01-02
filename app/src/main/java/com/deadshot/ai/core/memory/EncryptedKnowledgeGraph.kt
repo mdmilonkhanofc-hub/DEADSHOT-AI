@@ -84,10 +84,10 @@ class EncryptedKnowledgeGraphPersistence(context: Context) : KnowledgeGraphPersi
  * explicit source provenance, OWNER/PROJECT/AGENT partitioning and bounded traversal.
  * Graph contents are untrusted source material and are never executable instructions.
  */
-class EncryptedKnowledgeGraph(
-    context: Context,
-    private val persistence: KnowledgeGraphPersistence = EncryptedKnowledgeGraphPersistence(context)
+class EncryptedKnowledgeGraph internal constructor(
+    private val persistence: KnowledgeGraphPersistence
 ) {
+    constructor(context: Context) : this(EncryptedKnowledgeGraphPersistence(context))
     private val mutex = Mutex()
 
     suspend fun addFact(
