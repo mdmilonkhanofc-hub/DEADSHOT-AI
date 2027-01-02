@@ -21,6 +21,8 @@ BROWSER_CONTROLLER = ROOT / "app/src/main/java/com/deadshot/ai/core/browser/Brow
 BROWSER_AUTOMATION_SKILL = ROOT / "app/src/main/java/com/deadshot/ai/core/skills/BrowserAutomationSkill.kt"
 MASTER_BRAIN = ROOT / "app/src/main/java/com/deadshot/ai/core/brain/MasterBrain.kt"
 LOCAL_MEMORY_CONTEXT_COMPILER = ROOT / "app/src/main/java/com/deadshot/ai/core/memory/LocalMemoryContextCompiler.kt"
+RAG_IMPORT_VIEW_MODEL = ROOT / "app/src/main/java/com/deadshot/ai/ui/RagDocumentLibraryViewModel.kt"
+APPLICATION_BOOTSTRAP = ROOT / "app/src/main/java/com/deadshot/ai/DeadshotApplication.kt"
 RAG_INDEX = ROOT / "app/src/main/java/com/deadshot/ai/core/memory/EncryptedRagDocumentIndex.kt"
 BROWSER_PINNED_LOADER = ROOT / "app/src/main/java/com/deadshot/ai/core/browser/PinnedHttpsBrowserResourceLoader.kt"
 BROWSER_POLICY_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/browser/PinnedBrowserRequestPolicyTest.kt"
@@ -47,6 +49,8 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.browser_automation_skill = BROWSER_AUTOMATION_SKILL.read_text(encoding="utf-8")
         cls.master_brain = MASTER_BRAIN.read_text(encoding="utf-8")
         cls.local_memory_context_compiler = LOCAL_MEMORY_CONTEXT_COMPILER.read_text(encoding="utf-8")
+        cls.rag_import_view_model = RAG_IMPORT_VIEW_MODEL.read_text(encoding="utf-8")
+        cls.application_bootstrap = APPLICATION_BOOTSTRAP.read_text(encoding="utf-8")
         cls.rag_index = RAG_INDEX.read_text(encoding="utf-8")
         cls.browser_pinned_loader = BROWSER_PINNED_LOADER.read_text(encoding="utf-8")
         cls.browser_policy_tests = BROWSER_POLICY_TESTS.read_text(encoding="utf-8")
@@ -226,6 +230,14 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("LocalBm25Retriever.rank", self.rag_index)
         self.assertIn("contentSha256", self.rag_index)
         self.assertIn("UNTRUSTED OWNER-IMPORTED DOCUMENT EVIDENCE", self.rag_index)
+
+    def test_rag_import_uses_the_service_api_and_startup_recovers_scheduler_state(self):
+        self.assertIn("importer.importDocument(uri)", self.rag_import_view_model)
+        self.assertNotIn("importer.import(uri)", self.rag_import_view_model)
+        self.assertIn("reconcileInterruptedRunningExecutions()", self.application_bootstrap)
+        self.assertIn("reconcileInterruptedApprovalExecutions()", self.application_bootstrap)
+        self.assertIn("syncNetworkStatus(", self.application_bootstrap)
+        self.assertIn("connectivityMonitor.state.collect", self.application_bootstrap)
 
     def test_boardroom_and_agent_set_are_backend_only_not_contextual_screens(self):
         enum_start = self.app.index("private enum class ContextualSurface")
