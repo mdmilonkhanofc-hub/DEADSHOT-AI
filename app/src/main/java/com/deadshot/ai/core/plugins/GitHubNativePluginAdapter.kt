@@ -298,7 +298,7 @@ class GitHubNativePluginRuntimeAdapter(
             else -> throw IllegalArgumentException("Unsupported GitHub native tool.")
         }
         McpRuntimeMemoryBudget.requireCharacters(output.length.toLong(), "GitHub plugin result")
-        PluginInvocationReceipt(
+        return PluginInvocationReceipt(
             pluginId = manifest.id,
             serverId = manifest.serverId,
             toolId = toolId,
