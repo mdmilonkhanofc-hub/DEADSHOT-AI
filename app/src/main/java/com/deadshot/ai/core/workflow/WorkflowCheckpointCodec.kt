@@ -44,6 +44,9 @@ object WorkflowCheckpointCodec {
         "verified_at_epoch_millis"
     )
 
+    // Schema-v2 checkpoints created before sensitivity was added remain readable.
+    private val legacyReceiptKeys = receiptKeys - "sensitivity"
+
     fun encode(plan: WorkflowPlan, completedSteps: List<WorkflowStepResult>): String {
         require(plan.id.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Workflow ID is invalid." }
         require(plan.title.isNotBlank() && plan.title.length <= 160) { "Workflow title is invalid." }
@@ -245,7 +248,7 @@ object WorkflowCheckpointCodec {
             } else {
                 val receiptJson = receiptValue as? JSONObject
                     ?: throw IllegalArgumentException("Workflow verifier receipt is malformed.")
-                require(keys(receiptJson) == receiptKeys) {
+                require(keys(receiptJson) == receiptKeys || keys(receiptJson) == legacyReceiptKeys) {
                     "Workflow verifier receipt contains unsupported fields."
                 }
                 decodeReceipt(receiptJson)
@@ -338,7 +341,8 @@ object WorkflowCheckpointCodec {
     private fun decodeReceipt(json: JSONObject) = SkillVerificationReceipt(
         taskId = json.getString("task_id"),
         skillId = json.getString("skill_id"),
-        sensitivity = DataSensitivity.valueOf(json.getString("sensitivity")),
+        sensitivity = json.optString("sensitivity").takeIf { it.isNotBlank() }?.let(DataSensitivity::valueOf)
+            ?: DataSensitivity.PERSONAL,
         executionNonce = json.getString("execution_nonce"),
         verifierId = json.getString("verifier_id"),
         verifierVersion = json.getString("verifier_version"),
