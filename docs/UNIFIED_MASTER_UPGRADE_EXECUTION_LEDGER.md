@@ -58,6 +58,8 @@ Historical CI failures were also reviewed. Earlier commits had a missing return 
 
 Run references: [#1047](https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI/actions/runs/53244604346), [#1049](https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI/actions/runs/53247087125), [#1050](https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI/actions/runs/53247090537). The two post-test-fix runs #1049/#1050 were still running when this record was written; the workflow-trigger correction creates a further PR verification run.
 
+Dependency audit evidence: the completed OSV Scanner job on commit `884aacaa7dc6febf7e6c1388a776d84a34872dc6` scanned 326 SBOM packages and its uploaded SARIF contained 0 results. This is dependency-vulnerability evidence only, not a full application security audit or penetration test. The connected Daybreak security-scan workspace denied scan access, so no Daybreak source audit is claimed.
+
 ## Phase gates
 
 | Phase | Status | Required evidence |
