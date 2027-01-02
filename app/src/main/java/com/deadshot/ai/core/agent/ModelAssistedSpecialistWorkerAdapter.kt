@@ -62,7 +62,8 @@ class ModelAssistedSpecialistWorkerAdapter(
                 status = AgentExecutionStatus.FAILED,
                 output = "Text-only specialist model unavailable: " + (failure.message ?: failure.javaClass.simpleName),
                 adapterId = adapterId,
-                adapterVersion = version
+                adapterVersion = version,
+                agentId = task.agentId
             )
         }
         return AgentWorkerResult(
@@ -72,6 +73,7 @@ class ModelAssistedSpecialistWorkerAdapter(
             output = "TEXT-ONLY SPECIALIST OUTPUT — no production artifact, external action or independent QA was executed.\n\n" + response.text.take(task.scope.maxOutputChars),
             adapterId = adapterId,
             adapterVersion = version,
+            agentId = task.agentId,
             claims = emptyList(),
             provenance = listOf("model-provider:" + response.providerId, "adapter:" + adapterId)
         )
