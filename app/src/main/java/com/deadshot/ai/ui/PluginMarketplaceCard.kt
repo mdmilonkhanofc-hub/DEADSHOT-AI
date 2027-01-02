@@ -207,7 +207,7 @@ fun PluginMarketplaceCard(
                     Text(item?.manifest?.displayName ?: pending.pluginId, fontWeight = FontWeight.SemiBold)
                     Text(
                         when {
-                            uninstall -> "This removes the local plugin connection and stored connector credentials where supported. Provider-side data is not deleted."
+                            uninstall -> "This removes the local plugin connection and stored connected-app credentials where supported. Provider-side data is not deleted."
                             update -> "Review the exact permissions required by this update. Saved permissions are never widened silently."
                             else -> "Review the access this app requests. After approval, supported provider sign-in and configuration are handled by DEADSHOT."
                         },
