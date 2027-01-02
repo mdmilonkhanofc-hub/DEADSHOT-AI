@@ -40,7 +40,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: deadshot-debug-apk-${{ github.sha }}
+  # Keep one active verification run per PR/branch; newer commits supersede older runs.
+  group: deadshot-debug-apk-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -139,7 +140,7 @@ jobs:
       - name: Run Android unit tests, lint and Gradle verification
         id: gradle_quality
         continue-on-error: true
-        run: ./gradlew --no-daemon --stacktrace --console=plain :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug :app:check
+        run: ./gradlew --no-daemon --stacktrace --console=plain --continue :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug :app:check
 
       - name: Assemble Development Debug APK
         id: assemble_debug_apk
