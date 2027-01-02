@@ -309,7 +309,9 @@ internal object NativeOpenApiSpecParser {
     private const val MAX_BODY_PROPERTIES = 64
     private val FORBIDDEN_HEADERS = setOf(
         "host", "content-length", "connection", "transfer-encoding", "cookie",
-        "set-cookie", "origin", "referer", "proxy-authorization", "proxy-connection"
+        "set-cookie", "origin", "referer", "proxy-authorization", "proxy-connection",
+        "accept", "content-type", "user-agent", "mcp-session-id", "upgrade",
+        "te", "trailer", "keep-alive"
     )
 }
 
