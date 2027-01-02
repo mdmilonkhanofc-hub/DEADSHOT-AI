@@ -81,7 +81,6 @@ class DeadshotAudioSessionFactory(
             )
             throw failure
         }
-        val silero = installer.installedSileroVadModelOrNull()
         val ownedResources = mutableListOf<Closeable>()
         var coordinator: AudioIntelligenceCoordinator? = null
         var directSession: DirectAudioProcessorSession? = null
@@ -156,30 +155,20 @@ class DeadshotAudioSessionFactory(
                     "Voice capture or transcription failed: " + (failure.message ?: failure.javaClass.simpleName)
                 )
             }
-            val commandProcessor: AudioFrameProcessor = if (silero != null) {
-                SileroVadCommandTranscriber(
-                    modelPath = silero.modelFile.absolutePath,
-                    asr = asr,
-                    scope = scope,
-                    onTranscript = transcriptHandler,
-                    onError = onError,
-                    onCommandComplete = onCommandComplete
-                )
-            } else {
-                SharedStreamCommandTranscriber(
-                    asr = asr,
-                    scope = scope,
-                    onTranscript = transcriptHandler,
-                    onError = onError,
-                    onCommandComplete = onCommandComplete
-                )
-            }
+            // TinyASR includes its own Silero VAD. Keep one lightweight energy
+            // pre-gate here and do not load a second Sherpa Silero VAD model.
+            val commandProcessor: AudioFrameProcessor = SharedStreamCommandTranscriber(
+                asr = asr,
+                scope = scope,
+                onTranscript = transcriptHandler,
+                onError = onError,
+                onCommandComplete = onCommandComplete
+            )
             (commandProcessor as? Closeable)?.let(ownedResources::add)
             AudioPipelineDiagnostics.report(
                 AudioPipelineStage.COMMAND_SEGMENTER,
                 AudioPipelineStatus.READY,
-                if (silero != null) "Silero VAD command segmentation is ready."
-                else "Bounded energy-gate segmentation fallback is ready."
+                "Shared energy pre-gate and TinyASR integrated Silero VAD are ready."
             )
 
             val wakeProcessor = wake?.let { installed ->
