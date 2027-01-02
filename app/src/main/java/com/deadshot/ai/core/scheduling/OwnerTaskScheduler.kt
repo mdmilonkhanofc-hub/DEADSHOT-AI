@@ -66,9 +66,10 @@ class OwnerTaskScheduler(
             intervalMillis = intervalMillis,
             requiresNetwork = requiresNetwork,
             enabled = true,
-            status = if (requiresNetwork && !hasNetwork()) {
-                OwnerScheduleStatus.WAITING_FOR_NETWORK
-            } else OwnerScheduleStatus.SCHEDULED,
+            status = OwnerScheduleOutcomePolicy.initialStatus(
+                requiresNetwork = requiresNetwork,
+                networkAvailable = hasNetwork()
+            ),
             createdAtEpochMillis = now
         )
         store.put(task)
@@ -155,17 +156,24 @@ class OwnerTaskScheduler(
      */
     suspend fun resumePaused(id: String): OwnerScheduledTask {
         val current = store.find(id) ?: error("Scheduled task was not found.")
-        require(current.status in setOf(
-            OwnerScheduleStatus.PAUSED_OFFLINE,
-            OwnerScheduleStatus.NEEDS_OWNER_RESUME
+        val networkAvailable = hasNetwork()
+        val brainReady = localBrainReady()
+        require(OwnerScheduleOutcomePolicy.canOwnerResume(
+            status = current.status,
+            requiresNetwork = current.requiresNetwork,
+            networkAvailable = networkAvailable,
+            localBrainReady = brainReady
         )) {
-            "Only a task paused for offline resources can be resumed."
-        }
-        require(!current.requiresNetwork || hasNetwork()) {
-            "This task requires internet. It remains paused until a validated network is available."
-        }
-        require(hasNetwork() || localBrainReady()) {
-            "No local Brain is loaded while offline. Load a local model or reconnect to the internet before resuming."
+            when {
+                current.status !in setOf(
+                    OwnerScheduleStatus.PAUSED_OFFLINE,
+                    OwnerScheduleStatus.NEEDS_OWNER_RESUME
+                ) -> "Only an offline-paused task can be resumed."
+                current.requiresNetwork && !networkAvailable ->
+                    "This task requires internet. It remains paused until a validated network is available."
+                else ->
+                    "No local Brain is loaded while offline. Load a local model or reconnect to the internet before resuming."
+            }
         }
         val updated = store.update(id) { latest ->
             check(latest.status in setOf(
@@ -507,7 +515,12 @@ class OwnerScheduledTaskWorker(
             }
             return Result.retry()
         }
-        if (!networkAvailable && !localBrainReady) {
+        if (OwnerScheduleOutcomePolicy.shouldPauseForOffline(
+                requiresNetwork = record.requiresNetwork,
+                networkAvailable = networkAvailable,
+                localBrainReady = localBrainReady
+            )
+        ) {
             store.update(scheduleId) { current ->
                 if (current.status in setOf(
                         OwnerScheduleStatus.SCHEDULED,
