@@ -41,7 +41,7 @@ permissions:
 
 concurrency:
   # Keep one active verification run per PR/branch; newer commits supersede older runs.
-  group: deadshot-debug-apk-${{ github.event.pull_request.number || github.ref }}
+  group: deadshot-debug-apk-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
