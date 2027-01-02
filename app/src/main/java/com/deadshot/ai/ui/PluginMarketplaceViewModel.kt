@@ -2,7 +2,6 @@ package com.deadshot.ai.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.deadshot.ai.core.plugins.PluginLifecycleState
 import com.deadshot.ai.core.plugins.PluginMarketplaceItem
 import com.deadshot.ai.core.plugins.PluginMarketplaceManager
 import kotlinx.coroutines.CancellationException
@@ -43,7 +42,7 @@ class PluginMarketplaceViewModel(
             try {
                 val items = manager.refreshCatalog()
                 mutableState.value = mutableState.value.copy(
-                    items = items.filterBy(mutableState.value.query),
+                    items = manager.search(mutableState.value.query),
                     busy = false,
                     message = if (items.isEmpty()) {
                         "No configured MCP connectors are available to install yet. Add a connector first, then refresh."
@@ -119,6 +118,4 @@ class PluginMarketplaceViewModel(
         }
     }
 
-    private fun List<PluginMarketplaceItem>.filterBy(query: String): List<PluginMarketplaceItem> =
-        manager.search(query)
 }
