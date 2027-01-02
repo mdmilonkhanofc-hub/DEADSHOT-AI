@@ -26,7 +26,8 @@ internal object McpToolNameRoutingPolicy {
     fun acceptsNativeMarketplaceTransport(transport: PluginTransport?): Boolean =
         transport == PluginTransport.NATIVE_GITHUB ||
             transport == PluginTransport.NATIVE_YOUTUBE ||
-            transport == PluginTransport.NATIVE_GOOGLE_DRIVE
+            transport == PluginTransport.NATIVE_GOOGLE_DRIVE ||
+            transport == PluginTransport.NATIVE_OPENAPI
 }
 
 /**
