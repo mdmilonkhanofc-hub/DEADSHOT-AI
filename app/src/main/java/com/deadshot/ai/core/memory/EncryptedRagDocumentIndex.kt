@@ -127,35 +127,37 @@ class EncryptedRagDocumentIndex(context: Context) {
 
         mutex.withLock {
             val documents = readAll().toMutableList()
-            documents.firstOrNull { it.contentSha256 == digest }?.let { existing ->
-                return@withContext existing.toSummary()
-            }
-            require(documents.size < MAX_DOCUMENTS) {
-                "The local RAG index has reached its document limit. Delete old documents to continue."
-            }
-            val id = UUID.randomUUID().toString()
-            val records = chunks.mapIndexed { index, chunk ->
-                RagDocumentChunk(
-                    id = "$id:$index",
-                    documentId = id,
-                    index = index,
-                    startChar = chunk.first,
-                    endChar = chunk.second,
-                    text = chunk.third
+            val existing = documents.firstOrNull { it.contentSha256 == digest }
+            if (existing != null) {
+                existing.toSummary()
+            } else {
+                require(documents.size < MAX_DOCUMENTS) {
+                    "The local RAG index has reached its document limit. Delete old documents to continue."
+                }
+                val id = UUID.randomUUID().toString()
+                val records = chunks.mapIndexed { index, chunk ->
+                    RagDocumentChunk(
+                        id = "$id:$index",
+                        documentId = id,
+                        index = index,
+                        startChar = chunk.first,
+                        endChar = chunk.second,
+                        text = chunk.third
+                    )
+                }
+                val record = RagDocumentRecord(
+                    id = id,
+                    title = normalizedTitle,
+                    sourceName = normalizedSource,
+                    mimeType = normalizedMime,
+                    contentSha256 = digest,
+                    importedAtEpochMs = nowEpochMs,
+                    chunks = records
                 )
+                documents += record
+                persist(documents)
+                record.toSummary()
             }
-            val record = RagDocumentRecord(
-                id = id,
-                title = normalizedTitle,
-                sourceName = normalizedSource,
-                mimeType = normalizedMime,
-                contentSha256 = digest,
-                importedAtEpochMs = nowEpochMs,
-                chunks = records
-            )
-            documents += record
-            persist(documents)
-            record.toSummary()
         }
     }
 
@@ -174,8 +176,9 @@ class EncryptedRagDocumentIndex(context: Context) {
     ): List<RagEvidenceChunk> = withContext(Dispatchers.IO) {
         if (query.isBlank() || limit <= 0 || maxCharacters <= 0) return@withContext emptyList()
         mutex.withLock {
-            val chunks = readAll().flatMap { it.chunks }
-            val byId = readAll().associateBy { it.id }
+            val documents = readAll()
+            val chunks = documents.flatMap { it.chunks }
+            val byId = documents.associateBy { it.id }
             val ranked = LocalBm25Retriever.rank(chunks, query, limit) { it.text }
             var used = 0
             ranked.mapNotNull { chunk ->
