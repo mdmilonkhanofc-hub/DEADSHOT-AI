@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.scheduling
 
 import com.deadshot.ai.core.brain.BrainTaskResult
+import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.SkillVerificationReceipt
 import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.workflow.WorkflowExecutionResult
@@ -125,6 +126,7 @@ class OwnerScheduleOutcomePolicyTest {
                 verificationReceipt = SkillVerificationReceipt(
                     taskId = taskId,
                     skillId = skillId,
+                    sensitivity = DataSensitivity.PERSONAL,
                     executionNonce = "test-execution-nonce",
                     verifierId = "test.read-back",
                     verifierVersion = "1.0.0",

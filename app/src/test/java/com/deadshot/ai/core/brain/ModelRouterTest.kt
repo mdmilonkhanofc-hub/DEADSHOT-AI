@@ -1,6 +1,5 @@
 package com.deadshot.ai.core.brain
 
-import com.deadshot.ai.core.providers.ProviderPurpose
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -44,17 +44,13 @@ class McpToolSchemaValidatorTest {
     }
 
     @Test
-    fun rejectsWrongPrimitiveType() {
+    fun rejectsWrongPrimitiveTypeAndOutOfRangeValues() {
         assertThrows(IllegalArgumentException::class.java) {
             McpToolSchemaValidator.validate(
                 schema(),
                 JSONObject("""{"query":"hello","limit":"ten"}""")
             )
         }
-    }
-
-    @Test
-    fun rejectsValuesOutsideDeclaredRanges() {
         assertThrows(IllegalArgumentException::class.java) {
             McpToolSchemaValidator.validate(
                 schema(),
@@ -64,24 +60,12 @@ class McpToolSchemaValidatorTest {
     }
 
     @Test
-    fun rejectsRemoteSchemaReferencesAndCompositions() {
+    fun rejectsRemoteReferencesAndUnsupportedSchemaCompositions() {
+        val remoteReference = JSONObject()
+            .put("type", "object")
+            .put("$" + "ref", "https://example.com/schema.json")
         assertThrows(IllegalArgumentException::class.java) {
-            McpToolSchemaValidator.validate(
-                JSONObject("""{"type":"object","${'),
-                JSONObject()
-            )
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            McpToolSchemaValidator.validate(
-                JSONObject("""{"type":"string","oneOf":[{"type":"string"}]}"""),
-                JSONObject("""{"value":"hello"}""")
-            )
-        }
-    }
-}
-}ref":"https://example.com/schema.json"}"""),
-                JSONObject()
-            )
+            McpToolSchemaValidator.validate(remoteReference, JSONObject())
         }
         assertThrows(IllegalArgumentException::class.java) {
             McpToolSchemaValidator.validate(
