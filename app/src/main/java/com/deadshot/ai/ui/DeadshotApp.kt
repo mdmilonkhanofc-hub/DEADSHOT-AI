@@ -5654,7 +5654,8 @@ private fun SettingsScreen(
                     onDelete = ragVm::delete,
                     onDeleteAll = ragVm::deleteAll,
                     onRemoteSemanticConsentChange = ragVm::setRemoteSemanticEmbeddingConsent,
-                    onBuildSemanticIndex = ragVm::buildSemanticIndex
+                    onBuildSemanticIndex = ragVm::buildSemanticIndex,
+                    onInstallLocalSemanticModel = ragVm::installLocalSemanticModel
                 )
             }
         }

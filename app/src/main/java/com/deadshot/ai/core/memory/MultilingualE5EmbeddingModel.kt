@@ -33,8 +33,6 @@ import java.text.Normalizer
 import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
 
-enum class EmbeddingTextKind { QUERY, PASSAGE }
-
 /**
  * On-device multilingual-e5-small inference. Model artifacts are downloaded only
  * after owner action, pinned to immutable Hugging Face revisions, SHA-256 checked,
@@ -42,7 +40,7 @@ enum class EmbeddingTextKind { QUERY, PASSAGE }
  *
  * The 235 MB ONNX model is not bundled in the APK. It is an optional local feature.
  */
-class MultilingualE5EmbeddingModel(context: Context) : AutoCloseable {
+class MultilingualE5EmbeddingModel(context: Context) : TextEmbeddingProvider, AutoCloseable {
     private val appContext = context.applicationContext
     private val modelDirectory = File(appContext.noBackupFilesDir, "models/multilingual-e5-small")
     private val modelFile = File(modelDirectory, "model_O4.onnx")
@@ -54,8 +52,8 @@ class MultilingualE5EmbeddingModel(context: Context) : AutoCloseable {
     @Volatile private var sessionOptions: SessionOptions? = null
     @Volatile private var ready = false
 
-    val modelId: String get() = MODEL_ID
-    val dimensions: Int get() = EMBEDDING_DIMENSIONS
+    override val modelId: String get() = MODEL_ID
+    override val dimensions: Int get() = EMBEDDING_DIMENSIONS
     val isInstalled: Boolean
         get() = modelFile.isFile && tokenizerFile.isFile &&
             modelFile.length() in MIN_MODEL_BYTES..MAX_MODEL_BYTES &&
@@ -152,7 +150,7 @@ class MultilingualE5EmbeddingModel(context: Context) : AutoCloseable {
         }
     }
 
-    suspend fun embed(text: String, kind: EmbeddingTextKind): FloatArray = withContext(Dispatchers.Default) {
+    override suspend fun embed(text: String, task: EmbeddingTask): FloatArray = withContext(Dispatchers.Default) {
         require(text.isNotBlank() && text.length <= MAX_INPUT_CHARS) {
             "Embedding input is empty or exceeds the local model budget."
         }
@@ -160,7 +158,7 @@ class MultilingualE5EmbeddingModel(context: Context) : AutoCloseable {
             if (!ready) load()
             val model = requireNotNull(tokenizer) { "SentencePiece tokenizer is not loaded." }
             val activeSession = requireNotNull(session) { "ONNX embedding session is not loaded." }
-            val prefix = if (kind == EmbeddingTextKind.QUERY) "query: " else "passage: "
+            val prefix = if (task == EmbeddingTask.RETRIEVAL_QUERY) "query: " else "passage: "
             val tokenIds = encodePreservingCase(model, prefix + text)
             require(tokenIds.size in 2..MAX_SEQUENCE_TOKENS) {
                 "The SentencePiece tokenizer returned an invalid sequence length."
@@ -415,7 +413,7 @@ class MultilingualE5EmbeddingModel(context: Context) : AutoCloseable {
     }
 
     private companion object {
-        const val MODEL_ID = "intfloat/multilingual-e5-small-onnx-o4-v1"
+        const val MODEL_ID = "multilingual-e5-small-onnx-O4-ccc66d3"
         const val EMBEDDING_DIMENSIONS = 384
         const val MAX_SEQUENCE_TOKENS = 256
         const val MAX_INPUT_CHARS = 20_000

@@ -150,6 +150,8 @@ import com.deadshot.ai.core.memory.EncryptedSemanticVectorIndex
 import com.deadshot.ai.core.memory.GeminiTextEmbeddingProvider
 import com.deadshot.ai.core.memory.RemoteEmbeddingConsentStore
 import com.deadshot.ai.core.memory.SemanticRagRetriever
+import com.deadshot.ai.core.memory.MultilingualE5EmbeddingModel
+import com.deadshot.ai.core.memory.LocalFirstTextEmbeddingProvider
 import com.deadshot.ai.ui.RagDocumentLibraryViewModel
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.skills.MotionIntensity
@@ -301,11 +303,15 @@ class AppContainer(context: Context) {
     // the owner explicitly grants data-transfer consent in the RAG settings surface.
     val remoteEmbeddingConsentStore = RemoteEmbeddingConsentStore(context.applicationContext)
     val encryptedSemanticVectorIndex = EncryptedSemanticVectorIndex(context.applicationContext)
+    val multilingualE5EmbeddingModel = MultilingualE5EmbeddingModel(context.applicationContext)
     val semanticRagRetriever by lazy {
         SemanticRagRetriever(
             encryptedRagDocumentIndex,
             encryptedSemanticVectorIndex,
-            GeminiTextEmbeddingProvider(
+            LocalFirstTextEmbeddingProvider(
+                localProvider = multilingualE5EmbeddingModel,
+                localAvailable = { multilingualE5EmbeddingModel.isInstalled },
+                remoteProvider = GeminiTextEmbeddingProvider(
                 apiKeyProvider = {
                     var key: String? = null
                     for (slot in UnifiedProviderConfiguration.GEMINI_SLOTS) {
@@ -318,6 +324,8 @@ class AppContainer(context: Context) {
                     key
                 },
                 consentGranted = remoteEmbeddingConsentStore::isGranted
+                ),
+                remoteConsentGranted = remoteEmbeddingConsentStore::isGranted
             )
         )
     }
@@ -861,7 +869,8 @@ class AppContainer(context: Context) {
             context.applicationContext,
             encryptedRagDocumentIndex,
             semanticRagRetriever,
-            remoteEmbeddingConsentStore
+            remoteEmbeddingConsentStore,
+            multilingualE5EmbeddingModel
         )
     }
     val ownerAutonomyFactory = factory { OwnerAutonomyViewModel(ownerAutonomyGrantStore) }

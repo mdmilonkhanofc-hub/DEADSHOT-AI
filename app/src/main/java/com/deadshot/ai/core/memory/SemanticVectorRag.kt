@@ -132,6 +132,37 @@ class GeminiTextEmbeddingProvider(
     }
 }
 
+/**
+ * Selects the on-device E5 model whenever its verified artifacts are installed.
+ * Gemini is used only when local E5 is absent and persisted owner consent is true.
+ * A failed local load never silently transfers private document text to the cloud.
+ */
+class LocalFirstTextEmbeddingProvider(
+    private val localProvider: TextEmbeddingProvider,
+    private val localAvailable: () -> Boolean,
+    private val remoteProvider: TextEmbeddingProvider,
+    private val remoteConsentGranted: () -> Boolean
+) : TextEmbeddingProvider {
+    override val modelId: String
+        get() = if (localAvailable()) localProvider.modelId
+        else if (remoteConsentGranted()) remoteProvider.modelId else localProvider.modelId
+
+    override val dimensions: Int
+        get() = if (localAvailable()) localProvider.dimensions else remoteProvider.dimensions
+
+    override suspend fun embed(text: String, task: EmbeddingTask): FloatArray {
+        if (localAvailable()) {
+            // Local execution is preferred. A model/load error is returned to the caller;
+            // the app must not silently change the data-transfer boundary.
+            return localProvider.embed(text, task)
+        }
+        check(remoteConsentGranted()) {
+            "Install the local multilingual-E5 model or explicitly approve remote Gemini embedding transfer."
+        }
+        return remoteProvider.embed(text, task)
+    }
+}
+
 data class SemanticRagHit(
     val documentId: String,
     val chunkIndex: Int,

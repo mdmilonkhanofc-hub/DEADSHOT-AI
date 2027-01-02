@@ -36,6 +36,7 @@ fun RagDocumentLibraryCard(
     onDeleteAll: () -> Unit,
     onRemoteSemanticConsentChange: (Boolean) -> Unit,
     onBuildSemanticIndex: () -> Unit,
+    onInstallLocalSemanticModel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var pendingDelete by remember { mutableStateOf<RagDocumentSummary?>(null) }
@@ -53,7 +54,7 @@ fun RagDocumentLibraryCard(
         ) {
             Text("LOCAL DOCUMENT KNOWLEDGE", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "Imported text and vector indexes are encrypted on this device. BM25 always stays local. Dense semantic vectors use Gemini only after explicit consent; enabling it sends selected document chunks and search queries to Google. Revoking consent stops future transfers.",
+                "Imported text, Knowledge Graph facts and dense vectors are encrypted on this device. Local E5 keeps document chunks and queries on-device. Gemini is an optional alternative and sends selected text only after explicit owner consent.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -73,6 +74,27 @@ fun RagDocumentLibraryCard(
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Local multilingual-E5: " + if (state.localSemanticModelInstalled) "installed" else "not installed",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Text(
+                        if (state.localSemanticModelReady) "Model session loaded; inference stays on-device."
+                        else if (state.localSemanticModelInstalled) "Verified model is installed and loads on demand."
+                        else "Optional 235 MB ONNX model; owner-triggered download with SHA-256 verification.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                OutlinedButton(
+                    onClick = onInstallLocalSemanticModel,
+                    enabled = !state.busy
+                ) {
+                    Text(if (state.localSemanticModelInstalled) "Load / re-index local E5" else "Install local E5")
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     "Encrypted vector chunks: " + state.semanticIndexedChunkCount,
                     style = MaterialTheme.typography.labelMedium,
@@ -80,7 +102,7 @@ fun RagDocumentLibraryCard(
                 )
                 OutlinedButton(
                     onClick = onBuildSemanticIndex,
-                    enabled = !state.busy && state.remoteSemanticEmbeddingConsentGranted
+                    enabled = !state.busy && (state.localSemanticModelInstalled || state.remoteSemanticEmbeddingConsentGranted)
                 ) { Text("Build / repair vectors") }
             }
             Text("Import destination", style = MaterialTheme.typography.labelLarge)
