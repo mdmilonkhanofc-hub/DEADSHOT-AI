@@ -120,6 +120,33 @@ class PluginMarketplaceTest {
     }
 
     @Test
+    fun encryptedRegistryReadFailureDoesNotResetOrOverwriteStoredData() {
+        var saveCalls = 0
+        val brokenPersistence = object : PluginRegistryPersistence {
+            override fun load(): List<InstalledPlugin> {
+                throw IllegalStateException("Android Keystore key is unavailable.")
+            }
+
+            override fun save(records: List<InstalledPlugin>) {
+                saveCalls += 1
+            }
+        }
+
+        val registry = PluginMarketplaceRegistry(brokenPersistence)
+        assertTrue(registry.availabilityError().orEmpty().contains("No stored entries were reset"))
+        assertEquals(0, saveCalls)
+
+        var blocked = false
+        try {
+            registry.all()
+        } catch (_: IllegalStateException) {
+            blocked = true
+        }
+        assertTrue(blocked)
+        assertEquals(0, saveCalls)
+    }
+
+    @Test
     fun invalidManifestCannotRequestUnknownOrWeaklyNamedPermissions() {
         val invalid = manifest().copy(requiredPermissionIds = setOf("mcp.execute", "android.permission.*"))
         var rejected = false
