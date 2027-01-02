@@ -14,7 +14,6 @@ object AudioCaptureController {
         private set
 
     private val mutableActiveState = MutableStateFlow(false)
-    /** Observable source of truth shared by Chat and Security screens. */
     val activeState: StateFlow<Boolean> = mutableActiveState.asStateFlow()
 
     internal fun markActive(active: Boolean) {
@@ -22,16 +21,52 @@ object AudioCaptureController {
         mutableActiveState.value = active
     }
 
-    fun start(context: Context) {
-        val intent = Intent(context, DeadshotAudioCaptureService::class.java)
+    /** Never allow Android foreground-service start exceptions to crash the screen. */
+    fun start(context: Context): Boolean {
+        if (isActive) return true
+        val app = context.applicationContext
+        val intent = Intent(app, DeadshotAudioCaptureService::class.java)
             .setAction(DeadshotAudioCaptureService.ACTION_START)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
-        else context.startService(intent)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                app.startForegroundService(intent)
+            } else {
+                app.startService(intent)
+            }
+            true
+        } catch (failure: SecurityException) {
+            AudioUiStateStore.error(
+                "Microphone permission or service access was rejected: " +
+                    (failure.message ?: failure.javaClass.simpleName)
+            )
+            false
+        } catch (failure: IllegalStateException) {
+            AudioUiStateStore.error(
+                "Android did not allow the microphone foreground service to start: " +
+                    (failure.message ?: failure.javaClass.simpleName)
+            )
+            false
+        } catch (failure: RuntimeException) {
+            AudioUiStateStore.error(
+                "Microphone service start failed: " +
+                    (failure.message ?: failure.javaClass.simpleName)
+            )
+            false
+        }
     }
 
-    fun stop(context: Context) {
+    fun stop(context: Context): Boolean {
         markActive(false)
         AudioUiStateStore.idle("Microphone listening stopped by owner.")
-        context.stopService(Intent(context, DeadshotAudioCaptureService::class.java))
+        return try {
+            val app = context.applicationContext
+            app.stopService(Intent(app, DeadshotAudioCaptureService::class.java))
+        } catch (failure: RuntimeException) {
+            AudioUiStateStore.error(
+                "Microphone service stop failed: " +
+                    (failure.message ?: failure.javaClass.simpleName)
+            )
+            false
+        }
     }
 }

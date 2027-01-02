@@ -168,6 +168,8 @@ private suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<T
     throw cancelled
 } catch (failure: Exception) {
     Result.failure(failure)
+} catch (failure: LinkageError) {
+    Result.failure(IllegalStateException("A native dependency could not be loaded.", failure))
 }
 
 private fun Context.findActivity(): Activity? {
@@ -1943,23 +1945,44 @@ fun DeadshotApp(container: AppContainer) {
         }
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
+    val characterColorScheme = if (activeCharacterMode == AssistantCharacterMode.NORMAL) {
+        lightColorScheme(
             primary = animatedThemePrimary,
-            onPrimary = Color(0xFF071017),
+            onPrimary = Color.White,
             primaryContainer = animatedThemeElevatedSurface,
+            onPrimaryContainer = Color(0xFF18316F),
             secondary = animatedThemeSecondary,
+            onSecondary = Color.White,
             tertiary = animatedThemeGlow,
             background = animatedThemeBackgroundTop,
             surface = animatedThemeBackgroundBottom,
             surfaceVariant = animatedThemeSurface,
-            onBackground = Color(0xFFEAF2FA),
-            onSurface = Color(0xFFEAF2FA),
-            onSurfaceVariant = Color(0xFFB9C8D5),
+            onBackground = Color(0xFF17233F),
+            onSurface = Color(0xFF17233F),
+            onSurfaceVariant = Color(0xFF425474),
             error = Color(CharacterStatusColorTokens.dangerArgb),
             errorContainer = animatedThemeMessageSurface
         )
-    ) {
+    } else {
+        darkColorScheme(
+            primary = animatedThemePrimary,
+            onPrimary = Color(0xFF120B20),
+            primaryContainer = animatedThemeElevatedSurface,
+            onPrimaryContainer = Color(0xFFF0E5FF),
+            secondary = animatedThemeSecondary,
+            onSecondary = Color(0xFF160D22),
+            tertiary = animatedThemeGlow,
+            background = animatedThemeBackgroundTop,
+            surface = animatedThemeBackgroundBottom,
+            surfaceVariant = animatedThemeSurface,
+            onBackground = Color(0xFFF1ECFA),
+            onSurface = Color(0xFFF1ECFA),
+            onSurfaceVariant = Color(0xFFD0C5E3),
+            error = Color(CharacterStatusColorTokens.dangerArgb),
+            errorContainer = animatedThemeMessageSurface
+        )
+    }
+    MaterialTheme(colorScheme = characterColorScheme) {
     CompositionLocalProvider(
         LocalMotionFrame provides motionFrames,
         LocalMotionIntensity provides motionIntensity

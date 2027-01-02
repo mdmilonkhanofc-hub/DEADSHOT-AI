@@ -1,9 +1,5 @@
 package com.deadshot.ai.core.character
 
-/**
- * Character-aware design tokens. Compose/UI layers resolve these tokens from
- * the persisted conversation mode; this catalogue does not own mode state.
- */
 data class CharacterThemeTokens(
     val backgroundTopArgb: Long,
     val backgroundBottomArgb: Long,
@@ -15,46 +11,42 @@ data class CharacterThemeTokens(
     val messageSurfaceArgb: Long,
     val transitionDurationMillis: Int
 ) {
-    init {
-        require(transitionDurationMillis in 180..900)
-    }
+    init { require(transitionDurationMillis in 180..900) }
 }
 
-
-/**
- * Shared semantic status colors. Status meaning stays legible across character
- * palettes; surfaces, role accents and primary UI styling remain mode-aware.
- */
+/** Semantic status colors retain their meaning in both Normal and Dark palettes. */
 object CharacterStatusColorTokens {
-    val successArgb: Int = 0xFF68E0BD.toInt()
-    val warningArgb: Int = 0xFFFFC66D.toInt()
-    val dangerArgb: Int = 0xFFFF7B83.toInt()
-    val infoArgb: Int = 0xFF6AD7F4.toInt()
-    val pausedArgb: Int = 0xFFB0A0FF.toInt()
+    val successArgb: Int = 0xFF168C67.toInt()
+    val warningArgb: Int = 0xFF9A6100.toInt()
+    val dangerArgb: Int = 0xFFCE334B.toInt()
+    val infoArgb: Int = 0xFF176BC1.toInt()
+    val pausedArgb: Int = 0xFF7652C8.toInt()
 }
 
 object CharacterThemeCatalog {
+    /** Bright Normal identity: porcelain surfaces with electric-blue and cyan accents. */
     private val normal = CharacterThemeTokens(
-        backgroundTopArgb = 0xFF101923,
-        backgroundBottomArgb = 0xFF182630,
-        surfaceArgb = 0xFF1B2A33,
-        elevatedSurfaceArgb = 0xFF243640,
-        primaryAccentArgb = 0xFF74D6E7,
-        secondaryAccentArgb = 0xFFB7C9CF,
-        activeGlowArgb = 0xFF7DE3D1,
-        messageSurfaceArgb = 0xFF22343D,
-        transitionDurationMillis = 420
+        backgroundTopArgb = 0xFFF1F5FF,
+        backgroundBottomArgb = 0xFFE7EEFF,
+        surfaceArgb = 0xFFFFFFFF,
+        elevatedSurfaceArgb = 0xFFDDE7FF,
+        primaryAccentArgb = 0xFF315BDE,
+        secondaryAccentArgb = 0xFF147DA8,
+        activeGlowArgb = 0xFF38A9E8,
+        messageSurfaceArgb = 0xFFD9E6FF,
+        transitionDurationMillis = 380
     )
 
+    /** Advanced Dark identity: deep violet surfaces with purple/crimson highlights. */
     private val dark = CharacterThemeTokens(
-        backgroundTopArgb = 0xFF070509,
-        backgroundBottomArgb = 0xFF17090F,
-        surfaceArgb = 0xFF140D13,
-        elevatedSurfaceArgb = 0xFF241019,
-        primaryAccentArgb = 0xFFE54858,
-        secondaryAccentArgb = 0xFF9B263B,
-        activeGlowArgb = 0xFFFF465B,
-        messageSurfaceArgb = 0xFF211018,
+        backgroundTopArgb = 0xFF090713,
+        backgroundBottomArgb = 0xFF160D26,
+        surfaceArgb = 0xFF171128,
+        elevatedSurfaceArgb = 0xFF2B1D45,
+        primaryAccentArgb = 0xFFAE79FF,
+        secondaryAccentArgb = 0xFFE14A73,
+        activeGlowArgb = 0xFFC06CFF,
+        messageSurfaceArgb = 0xFF302044,
         transitionDurationMillis = 520
     )
 
