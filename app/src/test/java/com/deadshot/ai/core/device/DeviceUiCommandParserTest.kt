@@ -10,13 +10,13 @@ class DeviceUiCommandParserTest {
     @Test fun parsesExactOwnerRequestedAppLaunch() {
         val action = DeviceUiCommandParser.parse("Deadshot open app YouTube")
         assertEquals(DeviceUiActionType.OPEN_APP, action?.type)
-        assertEquals("youtube", action?.target)
+        assertEquals("YouTube", action?.target)
     }
 
     @Test fun parsesExactTextTapWithoutCoordinatesOrScripts() {
         val action = DeviceUiCommandParser.parse("ডেডশট tap text: Settings")
         assertEquals(DeviceUiActionType.TAP_EXACT_TEXT, action?.type)
-        assertEquals("settings", action?.target)
+        assertEquals("Settings", action?.target)
     }
 
     @Test fun parsesBoundedTextEntryIntoNamedField() {
@@ -24,8 +24,8 @@ class DeviceUiCommandParserTest {
             "deadshot type text: Search for Android updates into field: Search"
         )
         assertEquals(DeviceUiActionType.TYPE_IN_FIELD, action?.type)
-        assertEquals("search", action?.target)
-        assertEquals("search for android updates", action?.value)
+        assertEquals("Search", action?.target)
+        assertEquals("Search for Android updates", action?.value)
     }
 
     @Test fun parsesScrollDirections() {
