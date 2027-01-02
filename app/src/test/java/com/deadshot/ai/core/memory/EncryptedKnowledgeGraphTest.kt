@@ -112,6 +112,16 @@ class EncryptedKnowledgeGraphTest {
         assertTrue(facts.any { it.subject == "লোকাল ব্রেন" && it.relation == "নির্ভর করে" })
     }
 
+    @Test
+    fun extractorDoesNotTurnNegatedStatementsIntoPositiveEdges() {
+        val facts = KnowledgeGraphFactExtractor.extract(
+            "DEADSHOT AI is not a cloud service. " +
+                "লোকাল ব্রেন হলো ক্লাউড নয়। " +
+                "This sentence has no stored relationship."
+        )
+        assertTrue(facts.isEmpty())
+    }
+
     private class MemoryGraphPersistence : KnowledgeGraphPersistence {
         private var json = "[]"
         override fun load(): JSONArray = JSONArray(json)
