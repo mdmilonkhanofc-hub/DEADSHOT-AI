@@ -51,6 +51,17 @@ class NativeOpenApiPermissionPolicyTest {
     }
 
     @Test
+    fun confidentialDataIsRejectedEvenWhenEveryManifestScopeIsPresent() {
+        assertFalse(runCatching {
+            NativeOpenApiPermissionPolicy.requiredForOperation(
+                operation = writeOperation,
+                manifestPermissions = setOf("api.read", "api.write", "api.personal_data"),
+                sensitivity = DataSensitivity.CONFIDENTIAL
+            )
+        }.isSuccess)
+    }
+
+    @Test
     fun missingWriteOrPersonalDataScopeFailsClosed() {
         assertFalse(runCatching {
             NativeOpenApiPermissionPolicy.requiredForOperation(

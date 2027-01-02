@@ -391,6 +391,9 @@ internal object NativeOpenApiPermissionPolicy {
         manifestPermissions: Set<String>,
         sensitivity: DataSensitivity
     ): Set<String> {
+        require(sensitivity != DataSensitivity.CONFIDENTIAL) {
+            "Confidential data cannot be sent to an owner-imported external API connector."
+        }
         require("api.read" in manifestPermissions) { "The owner-approved manifest is missing api.read." }
         val required = buildSet {
             add("api.read")
