@@ -479,7 +479,6 @@ class AndroidSpeechOutput(
         val isDynamicAgent = CharacterVoicePolicy.isDynamicAgentCharacter(characterId)
         if (slotOwner == null && !isDynamicAgent) return null
         val reservedSlots = CharacterVoicePolicy.reservedVoiceSlotCount()
-        if (voices.size < reservedSlots) return null
         if (isDynamicAgent && voices.size <= reservedSlots) return null
 
         val lockProfileId = CharacterVoicePolicy.voiceLockProfileId(characterId, voiceProfileId)

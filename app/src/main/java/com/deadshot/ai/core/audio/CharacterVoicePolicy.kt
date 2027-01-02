@@ -47,10 +47,11 @@ object CharacterVoicePolicy {
         require(characterId.matches(Regex("[a-z][a-z0-9._-]{1,63}"))) {
             "Character ID is invalid."
         }
-        // Require the complete reserved inventory so no lead/agent silently
-        // falls back to another identity's voice on devices with fewer than 8 voices.
-        if (availableVoiceCount < requiredDistinctSlots.size) return null
-        return requiredDistinctSlots[characterId]
+        // Each identity may use only its own reserved index. Partial inventories
+        // can therefore serve Normal/Dark or the installed subset of Agents without
+        // borrowing another identity's voice.
+        val reservedIndex = requiredDistinctSlots[characterId] ?: return null
+        return reservedIndex.takeIf { it < availableVoiceCount }
     }
 
     fun prosody(characterId: String): CharacterVoiceProsody = when (characterId) {

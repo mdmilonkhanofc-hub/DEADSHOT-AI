@@ -5738,7 +5738,7 @@ private fun SettingsScreen(
                         ) { Text("Refresh diagnostics") }
                         Button(
                             enabled = !listening && !audioState.installing && !audioState.ttsTestBusy &&
-                                audioState.banglaOfflineVoices.size >= CharacterVoicePolicy.requiredVoiceSlots().size,
+                                audioState.banglaOfflineVoices.isNotEmpty(),
                             onClick = audioVm::testOfflineBanglaSpeech
                         ) {
                             if (audioState.ttsTestBusy) {
@@ -5749,7 +5749,7 @@ private fun SettingsScreen(
                         }
                     }
                     Text(
-                        "Bengali speech self-test plays through the installed offline Android TTS engine; it does not contact a Cloud AI provider. The dedicated eight-slot voice inventory is required so identities are never silently substituted.",
+                        "Bengali speech self-test plays through the installed offline Android TTS engine; it does not contact a Cloud AI provider. Each Agent can use only its own reserved slot: one installed voice enables the Normal self-test, while the complete eight-voice inventory is needed to enable every lead and Agent identity.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -6561,8 +6561,8 @@ class AudioRuntimeViewModel(
     fun testOfflineBanglaSpeech() {
         val current = mutableState.value
         if (current.installing || current.ttsTestBusy || AudioCaptureController.isActive) return
-        if (current.banglaOfflineVoices.size < CharacterVoicePolicy.requiredVoiceSlots().size) {
-            setMessage("Dedicated offline Bengali voice inventory is incomplete. Install the required Normal, Dark and six Agent voices; no voice will be silently substituted.")
+        if (current.banglaOfflineVoices.isEmpty()) {
+            setMessage("No installed offline Bengali voice is available for the Normal self-test. Install a Bengali offline voice in Android Text-to-Speech settings.")
             return
         }
         viewModelScope.launch {

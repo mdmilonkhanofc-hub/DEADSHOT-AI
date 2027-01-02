@@ -24,10 +24,11 @@ class CharacterVoicePolicyTest {
         }
     }
 
-    @Test fun boardMembersNeverBorrowAnotherMembersVoiceSlot() {
-        for (available in 1..7) {
-            boardIdentities.forEach { id ->
-                assertNull(CharacterVoicePolicy.preferredVoiceIndex(id, available))
+    @Test fun partialInventoryEnablesOnlyEachIdentityReservedSlotAndNeverBorrows() {
+        for (available in 0..7) {
+            boardIdentities.forEachIndexed { slot, id ->
+                val selected = CharacterVoicePolicy.preferredVoiceIndex(id, available)
+                if (slot < available) assertEquals(slot, selected) else assertNull(selected)
             }
         }
         val indexes = boardIdentities.map { CharacterVoicePolicy.preferredVoiceIndex(it, 8) }
