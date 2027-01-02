@@ -17,8 +17,6 @@ import android.webkit.WebView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Description
-import com.deadshot.ai.core.browser.BrowserSessionController
-import com.deadshot.ai.core.browser.BrowserActionStatus
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
@@ -197,7 +195,6 @@ private data class DashboardReadiness(
     val creatorAdapters: Int,
     val githubAdapterRegistered: Boolean,
     val mcpAdapterRegistered: Boolean,
-    val browserAdapterRegistered: Boolean,
     val deviceAdapterRegistered: Boolean
 )
 
@@ -1887,7 +1884,6 @@ fun DeadshotApp(container: AppContainer) {
             },
             githubAdapterRegistered = "github_repository" in registeredIds,
             mcpAdapterRegistered = "mcp_tool_gateway" in registeredIds,
-            browserAdapterRegistered = "browser_automation" in registeredIds,
             deviceAdapterRegistered = "android_device_operator" in registeredIds
         )
     }
@@ -3048,25 +3044,6 @@ private fun MotionStatusCard(state: MotionState, source: String) {
                                 val radiusScale = if (index == 1) 0.24f + motionFrame.oscillation(900L) * 0.1f else 0.2f
                                 drawCircle(color, radius * radiusScale, point)
                             }
-                    }
-                    "BROWSER" -> {
-                        val frame = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.68f)
-                        val topLeft = Offset(size.width * 0.12f, size.height * 0.16f)
-                        drawRoundRect(
-                            color.copy(alpha = 0.22f),
-                            topLeft,
-                            frame,
-                            CornerRadius(4.dp.toPx()),
-                            style = Stroke(width = 1.6.dp.toPx())
-                        )
-                        drawLine(color.copy(alpha = 0.55f),
-                            Offset(topLeft.x, topLeft.y + frame.height * 0.22f),
-                            Offset(topLeft.x + frame.width, topLeft.y + frame.height * 0.22f),
-                            1.2.dp.toPx()
-                        )
-                        val cursorX = topLeft.x + frame.width * (0.2f + motionFrame.oscillation(1_400L) * 0.62f)
-                        val cursorY = topLeft.y + frame.height * 0.56f
-                        drawCircle(color, 2.2.dp.toPx(), Offset(cursorX, cursorY))
                     }
                     "CONNECTOR" -> {
                         val left = Offset(center.x - radius * 0.82f, center.y)
