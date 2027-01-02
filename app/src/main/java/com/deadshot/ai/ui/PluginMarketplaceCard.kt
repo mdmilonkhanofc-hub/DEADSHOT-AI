@@ -235,7 +235,10 @@ private fun PluginMarketplaceItemCard(
 }
 
 private fun permissionLabel(permissionId: String): String = when (permissionId) {
-    "mcp.execute" -> "Execute approved remote tools"
-    "mcp.personal_data" -> "Share owner-approved personal data"
+    "mcp.execute" -> "Execute approved remote MCP tools"
+    "mcp.personal_data" -> "Share owner-approved personal data with an MCP connector"
+    "github.read" -> "Read GitHub account and repository metadata"
+    "github.write" -> "Create branches, files, issues and pull requests (each mutation requires approval)"
+    "github.private_repositories" -> "Access private repositories and private account data"
     else -> permissionId
 }
