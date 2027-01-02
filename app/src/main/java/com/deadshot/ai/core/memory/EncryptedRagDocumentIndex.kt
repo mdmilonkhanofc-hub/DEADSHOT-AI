@@ -186,11 +186,17 @@ class EncryptedRagDocumentIndex(
 
         mutex.withLock {
             val documents = readAll().toMutableList()
-            val existing = documents.firstOrNull {
+            val existingIndex = documents.indexOfFirst {
                 it.contentSha256 == digest && it.scope == scope && it.scopeId == scopeId
             }
-            if (existing != null) {
-                existing.toSummary()
+            if (existingIndex >= 0) {
+                val existing = documents[existingIndex]
+                val mergedTags = normalizeTags(existing.tags + normalizedTags)
+                if (mergedTags != existing.tags) {
+                    documents[existingIndex] = existing.copy(tags = mergedTags)
+                    persist(documents)
+                }
+                documents[existingIndex].toSummary()
             } else {
                 require(documents.size < MAX_DOCUMENTS) {
                     "The local RAG index has reached its document limit. Delete old documents to continue."
@@ -431,7 +437,7 @@ class EncryptedRagDocumentIndex(
             record.scopeId == filter.scopeId &&
             (filter.mimeTypes.isEmpty() || record.mimeType.lowercase(Locale.ROOT) in filter.mimeTypes.map { it.lowercase(Locale.ROOT) }) &&
             (filter.sourceNames.isEmpty() || record.sourceName.lowercase(Locale.ROOT) in filter.sourceNames.map { it.lowercase(Locale.ROOT) }) &&
-            (filter.tags.isEmpty() || record.tags.containsAll(filter.tags)) &&
+            (filter.tags.isEmpty() || record.tags.containsAll(filter.tags.map { it.lowercase(Locale.ROOT) }.toSet())) &&
             (filter.importedAfterEpochMs == null || record.importedAtEpochMs >= filter.importedAfterEpochMs) &&
             (filter.importedBeforeEpochMs == null || record.importedAtEpochMs <= filter.importedBeforeEpochMs)
 
