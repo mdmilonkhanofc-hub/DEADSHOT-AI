@@ -42,6 +42,8 @@ class PluginMarketplaceViewModel(
     private val applicationContext = context?.applicationContext
     private var publicSearchJob: Job? = null
     private var publicSearchGeneration = 0L
+    private var localSearchJob: Job? = null
+    private var localSearchGeneration = 0L
     private val mutableState = MutableStateFlow(PluginMarketplaceUiState())
     val state = mutableState.asStateFlow()
 
@@ -51,22 +53,30 @@ class PluginMarketplaceViewModel(
 
     fun setQuery(value: String) {
         val next = value.take(120)
-        val search = runCatching { manager.search(next) }
+        val localGeneration = ++localSearchGeneration
         mutableState.value = mutableState.value.copy(
             query = next,
-            items = search.getOrDefault(emptyList()),
-            publicListings = filterPublicListings(mutableState.value.publicListings, next),
-            message = search.exceptionOrNull()?.let {
-                "Plugin registry unavailable: " + (it.message ?: it.javaClass.simpleName).take(220)
-            } ?: mutableState.value.message
+            publicListings = filterPublicListings(mutableState.value.publicListings, next)
         )
+        localSearchJob?.cancel()
+        localSearchJob = viewModelScope.launch {
+            val search = withContext(Dispatchers.IO) { runCatching { manager.search(next) } }
+            if (localGeneration == localSearchGeneration) {
+                mutableState.value = mutableState.value.copy(
+                    items = search.getOrDefault(emptyList()),
+                    message = search.exceptionOrNull()?.let {
+                        "Plugin registry unavailable: " + (it.message ?: it.javaClass.simpleName).take(220)
+                    } ?: mutableState.value.message
+                )
+            }
+        }
         publicSearchJob?.cancel()
-        val generation = ++publicSearchGeneration
+        val publicGeneration = ++publicSearchGeneration
         if (next.isBlank() || next.trim().length >= 3) {
             publicSearchJob = viewModelScope.launch {
                 try {
-                    val found = publicRegistry.discover(next)
-                    if (generation == publicSearchGeneration) {
+                    val found = withContext(Dispatchers.IO) { publicRegistry.discover(next) }
+                    if (publicGeneration == publicSearchGeneration) {
                         mutableState.value = mutableState.value.copy(
                             publicListings = found,
                             publicRegistryMessage = "Official MCP Registry: read-only discovery. Listings are untrusted and are not installed or connected automatically."
@@ -75,7 +85,7 @@ class PluginMarketplaceViewModel(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    if (generation == publicSearchGeneration) {
+                    if (publicGeneration == publicSearchGeneration) {
                         mutableState.value = mutableState.value.copy(
                             publicRegistryMessage = "Public MCP Registry unavailable: " +
                                 (failure.message ?: failure.javaClass.simpleName).take(180)
@@ -110,24 +120,27 @@ class PluginMarketplaceViewModel(
             mutableState.value = mutableState.value.copy(busy = true, message = null)
             try {
                 val query = mutableState.value.query
-                val (items, filteredItems) = withContext(Dispatchers.IO) {
+                val searchGeneration = localSearchGeneration
+                val (items, filteredItems, publicResults) = withContext(Dispatchers.IO) {
                     val catalogItems = manager.refreshCatalog()
-                    catalogItems to manager.search(query)
+                    val searchItems = manager.search(query)
+                    val listings = runCatching { publicRegistry.discover(query) }
+                    Triple(catalogItems, searchItems, listings)
                 }
-                val publicResults = runCatching { publicRegistry.discover(query) }
+                val latestQueryUnchanged = searchGeneration == localSearchGeneration
                 mutableState.value = mutableState.value.copy(
-                    items = filteredItems,
-                    publicListings = publicResults.getOrDefault(emptyList()),
+                    items = if (latestQueryUnchanged) filteredItems else mutableState.value.items,
+                    publicListings = if (latestQueryUnchanged) publicResults.getOrDefault(emptyList()) else mutableState.value.publicListings,
                     busy = false,
                     message = if (items.isEmpty()) {
                         "No configured/native plugin providers were returned. Public discovery results are listed separately below."
                     } else {
                         "Configured MCP/native provider catalog refreshed."
                     },
-                    publicRegistryMessage = publicResults.fold(
+                    publicRegistryMessage = if (latestQueryUnchanged) publicResults.fold(
                         onSuccess = { "Official MCP Registry returned " + it.size + " active latest listing(s). Listings are untrusted; no package is installed or connected automatically." },
                         onFailure = { "Public MCP Registry unavailable: " + (it.message ?: it.javaClass.simpleName).take(180) }
-                    )
+                    ) else mutableState.value.publicRegistryMessage
                 )
             } catch (cancelled: CancellationException) {
                 mutableState.value = mutableState.value.copy(busy = false, message = "Marketplace refresh cancelled.")
@@ -171,27 +184,30 @@ class PluginMarketplaceViewModel(
             var prepared: com.deadshot.ai.core.plugins.PreparedPublicMcpConnection? = null
             var authorizationStarted = false
             try {
-                val preparedConnection = PublicMcpServerOnboarding.prepare(
-                    listing = listing,
-                    endpoint = endpoint,
-                    toolIdsText = toolIdsText,
-                    oauthClientId = oauthClientId,
-                    oauthClientMetadataUrl = oauthClientMetadataUrl,
-                    allowPersonalData = allowPersonalData
-                )
-                prepared = preparedConnection
-                require(mcp.configurations().none { it.serverId == preparedConnection.serverId }) {
-                    "This public connector is already configured. Manage or reconnect it from Settings → Integrations → Connectors."
+                val preparedConnection = withContext(Dispatchers.IO) {
+                    val selected = PublicMcpServerOnboarding.prepare(
+                        listing = listing,
+                        endpoint = endpoint,
+                        toolIdsText = toolIdsText,
+                        oauthClientId = oauthClientId,
+                        oauthClientMetadataUrl = oauthClientMetadataUrl,
+                        allowPersonalData = allowPersonalData
+                    )
+                    require(mcp.configurations().none { it.serverId == selected.serverId }) {
+                        "This public connector is already configured. Manage or reconnect it from Settings → Integrations → Connectors."
+                    }
+                    mcp.approveAndSave(
+                        serverId = selected.serverId,
+                        endpoint = selected.endpoint,
+                        bearerToken = "",
+                        approvedToolIds = selected.approvedToolIds,
+                        readOnlyToolIds = emptySet(),
+                        lowRiskToolIds = emptySet(),
+                        allowPersonalData = selected.allowPersonalData
+                    )
+                    selected
                 }
-                mcp.approveAndSave(
-                    serverId = preparedConnection.serverId,
-                    endpoint = preparedConnection.endpoint,
-                    bearerToken = "",
-                    approvedToolIds = preparedConnection.approvedToolIds,
-                    readOnlyToolIds = emptySet(),
-                    lowRiskToolIds = emptySet(),
-                    allowPersonalData = preparedConnection.allowPersonalData
-                )
+                prepared = preparedConnection
                 val intent = Intent(appContext, McpOAuthAuthorizationActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     putExtra(McpOAuthAuthorizationActivity.EXTRA_SERVER_ID, preparedConnection.serverId)
@@ -213,12 +229,11 @@ class PluginMarketplaceViewModel(
             } catch (cancelled: CancellationException) {
                 prepared?.let { saved ->
                     if (!authorizationStarted) {
-                        withContext(NonCancellable) { runCatching { mcp.remove(saved.serverId) } }
+                        withContext(NonCancellable + Dispatchers.IO) { runCatching { mcp.remove(saved.serverId) } }
                     }
                 }
                 mutableState.value = mutableState.value.copy(
                     busy = false,
-                    items = safeSearch(mutableState.value.query),
                     message = "Public connector onboarding cancelled. No OAuth token was stored unless system-browser authorization had already started."
                 )
                 throw cancelled
@@ -336,26 +351,29 @@ class PluginMarketplaceViewModel(
         manager.uninstall(pluginId)
     }
 
-    private fun safeSearch(query: String): List<PluginMarketplaceItem> =
-        runCatching { manager.search(query) }.getOrDefault(emptyList())
+    private suspend fun safeSearch(query: String): List<PluginMarketplaceItem> =
+        withContext(Dispatchers.IO) {
+            runCatching { manager.search(query) }.getOrDefault(emptyList())
+        }
 
     private fun runLifecycleAction(failurePrefix: String, action: suspend () -> Any) {
         if (mutableState.value.busy) return
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busy = true, message = null)
             try {
-                action()
+                val query = mutableState.value.query
+                val (items, availabilityError) = withContext(Dispatchers.IO) {
+                    action()
+                    manager.search(query) to manager.registryAvailabilityError()
+                }
                 mutableState.value = mutableState.value.copy(
-                    items = safeSearch(mutableState.value.query),
+                    items = items,
                     busy = false,
-                    message = if (manager.registryAvailabilityError() != null) {
-                        manager.registryAvailabilityError()
-                    } else "Plugin lifecycle action completed."
+                    message = availabilityError ?: "Plugin lifecycle action completed."
                 )
             } catch (cancelled: CancellationException) {
                 mutableState.value = mutableState.value.copy(
                     busy = false,
-                    items = safeSearch(mutableState.value.query),
                     message = "Plugin action cancelled; review its current state."
                 )
                 throw cancelled
