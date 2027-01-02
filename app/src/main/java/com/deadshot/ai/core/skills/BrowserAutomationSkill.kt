@@ -3,6 +3,7 @@ package com.deadshot.ai.core.skills
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.browser.BrowserResearchSource
 import com.deadshot.ai.core.browser.BrowserResearchSourceExtractor
+import com.deadshot.ai.core.browser.BrowserResearchDateExtractor
 import com.deadshot.ai.core.browser.BrowserSessionReader
 import kotlinx.coroutines.CancellationException
 import java.net.URLEncoder
@@ -102,6 +103,16 @@ class BrowserAutomationSkill(
                     appendLine()
                     appendLine("[SOURCE ${index + 1} · publisher_host=${item.source.host} · link_title=${item.source.title}]")
                     appendLine("Requested URL: ${item.source.url}")
+                    appendLine("EXPLICIT DATE EVIDENCE CANDIDATES (untrusted; not independently verified):")
+                    val dateCandidates = BrowserResearchDateExtractor.extract(item.page)
+                    if (dateCandidates.isEmpty()) {
+                        appendLine("- No explicitly labelled publication/update or event date was extracted. Do not infer one.")
+                    } else {
+                        dateCandidates.forEach { candidate ->
+                            appendLine("- ${candidate.kind.name}: ${candidate.dateText} · context: ${candidate.context}")
+                        }
+                    }
+                    appendLine("SOURCE PAGE CONTENT:")
                     appendLine(item.page)
                 }
             }
