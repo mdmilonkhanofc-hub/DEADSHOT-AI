@@ -340,7 +340,7 @@ class LocalLlamaRuntime private constructor(
                             "Qwen model download redirected outside the allowlisted public HTTPS hosts."
                         }
 
-                        connection = McpOAuthPinnedConnectionBuilder()
+                        connection = McpOAuthPinnedConnectionBuilder(QWEN_DOWNLOAD_CONNECT_TIMEOUT_MS)
                             .openConnection(Uri.parse(currentDownloadUrl)) as HttpsURLConnection
                         // The OAuth builder's default is tuned for short metadata requests.
                         // Override it for this large, owner-requested transfer.
@@ -833,7 +833,6 @@ class LocalLlamaRuntime private constructor(
         private const val QWEN_DOWNLOAD_CONNECT_TIMEOUT_MS = 45_000
         private const val QWEN_DOWNLOAD_READ_TIMEOUT_MS = 90_000
         private const val QWEN_PROGRESS_UPDATE_INTERVAL_BYTES = 4L * 1024L * 1024L
-        private const val QWEN_DOWNLOAD_READ_TIMEOUT_MS = 45_000
         private const val MINIMUM_QWEN25_SIZE_BYTES = 1_000L * 1024L * 1024L
         private const val MODEL_ID_QWEN25 = "qwen25"
         private const val LEGACY_LFM3_MODEL_ID = "lfm3_omni"
