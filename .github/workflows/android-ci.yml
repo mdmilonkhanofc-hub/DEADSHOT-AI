@@ -163,6 +163,7 @@ jobs:
           script: ./gradlew --no-daemon --stacktrace --console=plain :app:connectedDebugAndroidTest
 
       - name: Summarize Android emulator test failures
+        id: summarize_android_tests
         if: always() && steps.assemble_debug_apk.outcome == 'success'
         shell: bash
         run: |
@@ -265,7 +266,7 @@ jobs:
 
       - name: Prepare APK, SBOM checksums and build information
         id: prepare_artifacts
-        if: always() && steps.assemble_debug_apk.outcome == 'success' && steps.verify_apk.outcome == 'success' && steps.generate_sbom.outcome == 'success'
+        if: always() && steps.assemble_debug_apk.outcome == 'success' && steps.verify_apk.outcome == 'success' && steps.generate_sbom.outcome == 'success' && steps.api30_instrumentation.outcome == 'success' && steps.summarize_android_tests.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail

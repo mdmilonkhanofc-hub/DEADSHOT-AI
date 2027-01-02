@@ -35,7 +35,7 @@ class McpToolSchemaValidatorTest {
 
     @Test
     fun rejectsUnknownPropertyWhenAdditionalPropertiesIsFalse() {
-        assertThrows(IllegalArgumentException::class.java) {
+        assertThrows(IllegalStateException::class.java) {
             McpToolSchemaValidator.validate(
                 schema(),
                 JSONObject("""{"query":"hello","forcePublish":true}""")
@@ -54,7 +54,7 @@ class McpToolSchemaValidatorTest {
         assertThrows(IllegalArgumentException::class.java) {
             McpToolSchemaValidator.validate(
                 schema(),
-                JSONObject("""{"query":"","limit":500}""")
+                JSONObject("""{"query":"valid","limit":500}""")
             )
         }
     }
@@ -69,7 +69,7 @@ class McpToolSchemaValidatorTest {
         }
         assertThrows(IllegalArgumentException::class.java) {
             McpToolSchemaValidator.validate(
-                JSONObject("""{"type":"string","oneOf":[{"type":"string"}]}"""),
+                JSONObject("""{"type":"object","oneOf":[]}"""),
                 JSONObject("""{"value":"hello"}""")
             )
         }

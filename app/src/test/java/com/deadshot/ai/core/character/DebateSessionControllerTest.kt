@@ -66,7 +66,7 @@ class DebateSessionControllerTest {
     }
 
     @Test fun turnEvidenceMustMatchVisibleCitationMarkersExactly() {
-        val controller = DebateSessionController(CharacterRegistry()) { it == "trusted-id" }
+        val controller = DebateSessionController(CharacterRegistry(), evidenceExists = { it == "trusted-id" })
         controller.start("d", "topic", listOf("normal", "dark"), listOf("trusted-id"))
         assertThrows(IllegalArgumentException::class.java) {
             controller.appendTurn("d", "normal", "An uncited claim", listOf("trusted-id"))
@@ -88,7 +88,7 @@ class DebateSessionControllerTest {
     }
 
     @Test fun failedVerificationDoesNotUnpauseAnExplicitlyPausedDebate() {
-        val controller = DebateSessionController(CharacterRegistry()) { it == "trusted-id" }
+        val controller = DebateSessionController(CharacterRegistry(), evidenceExists = { it == "trusted-id" })
         controller.start("paused", "topic", listOf("normal", "dark"), listOf("trusted-id"))
         controller.appendTurn("paused", "normal", "Claim [EVIDENCE:trusted-id]", listOf("trusted-id"))
         controller.pause("paused")
