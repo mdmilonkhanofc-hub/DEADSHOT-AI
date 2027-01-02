@@ -50,6 +50,10 @@ class NavigationAccessibilitySmokeTest {
         compose.onNodeWithText("Plugins").assertIsDisplayed()
         compose.onNodeWithText("Search apps and services").assertIsDisplayed()
         compose.onNodeWithText("Connect YouTube · read-only").assertIsDisplayed()
+        compose.onNodeWithText("All categories").performClick()
+        compose.onNodeWithText("Development").performClick()
+        compose.onNodeWithText("GitHub").assertIsDisplayed()
+        compose.onNodeWithText("Gmail").assertDoesNotExist()
         compose.onNodeWithText("MCP HTTPS endpoint").assertDoesNotExist()
         compose.onNodeWithText("GitHub personal access token").assertDoesNotExist()
     }
