@@ -363,6 +363,8 @@ class PluginMarketplaceManager(
         return search("")
     }
 
+    fun registryAvailabilityError(): String? = registry.availabilityError()
+
     fun search(query: String): List<PluginMarketplaceItem> {
         val installed = registry.all().associateBy { it.manifest.id }
         val manifests = LinkedHashMap<String, PluginManifest>()
