@@ -144,7 +144,8 @@ object RagTextChunker {
 /**
  * Keystore-encrypted document RAG index. Every excerpt retains document identity,
  * source filename, character range and full-content SHA-256 for citation/provenance.
- * This index uses local lexical BM25 until a genuine embedding model is registered.
+ * This base index always supports local lexical BM25. A separate encrypted dense-vector layer
+ * adds semantic ranking only after explicit owner-approved embedding data transfer.
  */
 class EncryptedRagDocumentIndex(
     context: Context,

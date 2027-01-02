@@ -11,6 +11,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -33,6 +34,8 @@ fun RagDocumentLibraryCard(
     onRefresh: () -> Unit,
     onDelete: (String) -> Unit,
     onDeleteAll: () -> Unit,
+    onRemoteSemanticConsentChange: (Boolean) -> Unit,
+    onBuildSemanticIndex: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var pendingDelete by remember { mutableStateOf<RagDocumentSummary?>(null) }
@@ -50,10 +53,36 @@ fun RagDocumentLibraryCard(
         ) {
             Text("LOCAL DOCUMENT KNOWLEDGE", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "Documents are imported only after you select them. Extracted text and chunks are encrypted with Android Keystore-backed AES-GCM and stay on this device. Excerpts are attached only to Local Brain requests; cloud providers do not receive imported documents automatically. Retrieval currently uses BM25 lexical search; no embedding model is configured.",
+                "Imported text and vector indexes are encrypted on this device. BM25 always stays local. Dense semantic vectors use Gemini only after explicit consent; enabling it sends selected document chunks and search queries to Google. Revoking consent stops future transfers.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Checkbox(
+                    checked = state.remoteSemanticEmbeddingConsentGranted,
+                    onCheckedChange = onRemoteSemanticConsentChange,
+                    enabled = !state.busy
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Allow remote Gemini embeddings", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "Explicitly authorizes transfer of imported chunks and search queries for semantic retrieval.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    "Encrypted vector chunks: " + state.semanticIndexedChunkCount,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = onBuildSemanticIndex,
+                    enabled = !state.busy && state.remoteSemanticEmbeddingConsentGranted
+                ) { Text("Build / repair vectors") }
+            }
             Text("Import destination", style = MaterialTheme.typography.labelLarge)
             androidx.compose.foundation.layout.Box {
                 OutlinedButton(onClick = { scopeMenuExpanded = true }, enabled = !state.busy) {

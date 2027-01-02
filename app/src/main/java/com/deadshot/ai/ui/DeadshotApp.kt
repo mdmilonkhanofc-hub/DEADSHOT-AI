@@ -5652,7 +5652,9 @@ private fun SettingsScreen(
                     },
                     onRefresh = ragVm::refresh,
                     onDelete = ragVm::delete,
-                    onDeleteAll = ragVm::deleteAll
+                    onDeleteAll = ragVm::deleteAll,
+                    onRemoteSemanticConsentChange = ragVm::setRemoteSemanticEmbeddingConsent,
+                    onBuildSemanticIndex = ragVm::buildSemanticIndex
                 )
             }
         }

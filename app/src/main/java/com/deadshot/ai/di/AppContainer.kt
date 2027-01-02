@@ -103,6 +103,7 @@ import com.deadshot.ai.core.agent.DynamicAgentRegistry
 import com.deadshot.ai.core.agent.AgentRoleCatalog
 import com.deadshot.ai.core.agent.AgentRoleSkillBindings
 import com.deadshot.ai.core.agent.ModelAssistedSpecialistWorkerAdapter
+import com.deadshot.ai.core.agent.AgentDelegationOrchestrator
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
@@ -145,6 +146,10 @@ import com.deadshot.ai.core.memory.LocalMemoryContextCompiler
 import com.deadshot.ai.core.memory.EncryptedRagDocumentIndex
 import com.deadshot.ai.core.memory.EncryptedKnowledgeGraph
 import com.deadshot.ai.core.memory.EncryptedKnowledgeGraphPersistence
+import com.deadshot.ai.core.memory.EncryptedSemanticVectorIndex
+import com.deadshot.ai.core.memory.GeminiTextEmbeddingProvider
+import com.deadshot.ai.core.memory.RemoteEmbeddingConsentStore
+import com.deadshot.ai.core.memory.SemanticRagRetriever
 import com.deadshot.ai.ui.RagDocumentLibraryViewModel
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.skills.MotionIntensity
@@ -211,10 +216,18 @@ class AppContainer(context: Context) {
         }
     )
     val motionRuntime = MotionRuntime()
-    val missionRuntime = MissionRuntime(EncryptedMissionJournal(context.applicationContext))
     val specialistWorkerRegistry = SpecialistWorkerRegistry()
     val specialistWorkerOrchestrator by lazy {
         SpecialistWorkerOrchestrator(specialistWorkerRegistry, dynamicAgentGate = dynamicAgentRegistry)
+    }
+    val agentDelegationOrchestrator by lazy {
+        AgentDelegationOrchestrator(specialistWorkerOrchestrator)
+    }
+    val missionRuntime by lazy {
+        MissionRuntime(
+            journal = EncryptedMissionJournal(context.applicationContext),
+            agentDelegationOrchestrator = agentDelegationOrchestrator
+        )
     }
     val apiKeyVault = ApiKeyVault(context.applicationContext)
     val githubRestClient = GitHubRestClient {
@@ -284,12 +297,37 @@ class AppContainer(context: Context) {
         context.applicationContext,
         knowledgeGraph = encryptedKnowledgeGraph
     )
+    // Dense vectors are encrypted locally. Remote embedding calls remain disabled until
+    // the owner explicitly grants data-transfer consent in the RAG settings surface.
+    val remoteEmbeddingConsentStore = RemoteEmbeddingConsentStore(context.applicationContext)
+    val encryptedSemanticVectorIndex = EncryptedSemanticVectorIndex(context.applicationContext)
+    val semanticRagRetriever by lazy {
+        SemanticRagRetriever(
+            encryptedRagDocumentIndex,
+            encryptedSemanticVectorIndex,
+            GeminiTextEmbeddingProvider(
+                apiKeyProvider = {
+                    var key: String? = null
+                    for (slot in UnifiedProviderConfiguration.GEMINI_SLOTS) {
+                        val candidate = apiKeyVault.getForAdapter(slot.id)
+                        if (!candidate.isNullOrBlank()) {
+                            key = candidate
+                            break
+                        }
+                    }
+                    key
+                },
+                consentGranted = remoteEmbeddingConsentStore::isGranted
+            )
+        )
+    }
     val knowledgeContextProvider = LocalKnowledgeContextProvider(context.applicationContext)
     val localMemoryContextCompiler = LocalMemoryContextCompiler(
         encryptedMemoryStore,
         knowledgeContextProvider,
         encryptedRagDocumentIndex,
-        encryptedKnowledgeGraph
+        encryptedKnowledgeGraph,
+        semanticRagRetriever
     )
     val unifiedProviderConfiguration = UnifiedProviderConfiguration(context.applicationContext)
     val geminiProviders = UnifiedProviderConfiguration.GEMINI_SLOTS.map { slot ->
@@ -819,7 +857,12 @@ class AppContainer(context: Context) {
     }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
     val ragDocumentLibraryFactory = factory {
-        RagDocumentLibraryViewModel(context.applicationContext, encryptedRagDocumentIndex)
+        RagDocumentLibraryViewModel(
+            context.applicationContext,
+            encryptedRagDocumentIndex,
+            semanticRagRetriever,
+            remoteEmbeddingConsentStore
+        )
     }
     val ownerAutonomyFactory = factory { OwnerAutonomyViewModel(ownerAutonomyGrantStore) }
     val audioSettingsFactory = factory {

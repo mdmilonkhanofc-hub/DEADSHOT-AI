@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.memory
 
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
+import com.deadshot.ai.core.memory.SemanticRagRetriever
 import kotlinx.coroutines.CancellationException
 
 /** Local encrypted retrieval; matching owner-approved context is attached to the selected provider request. Memory is never auto-written. */
@@ -8,7 +9,8 @@ class LocalMemoryContextCompiler(
     private val memoryStore: EncryptedMemoryStore,
     private val knowledgeProvider: LocalKnowledgeContextProvider,
     private val documentIndex: EncryptedRagDocumentIndex? = null,
-    private val knowledgeGraph: EncryptedKnowledgeGraph? = null
+    private val knowledgeGraph: EncryptedKnowledgeGraph? = null,
+    private val semanticRagRetriever: SemanticRagRetriever? = null
 ) {
     suspend fun compile(query: String, includeDocumentEvidence: Boolean = false): String {
         if (query.isBlank()) return ""
@@ -25,8 +27,8 @@ class LocalMemoryContextCompiler(
                 emptyList()
             }
         }
-        // The encrypted store supplies the candidate set; BM25 re-ranks those
-        // owner-approved local memories without claiming neural/vector semantics.
+        // The encrypted store supplies owner-approved memories; BM25 re-ranks those memories.
+        // Document evidence can additionally use encrypted dense vectors after owner consent.
         val memories = LocalBm25Retriever.rank(
             candidates = retrievedMemories,
             query = query,
@@ -41,7 +43,8 @@ class LocalMemoryContextCompiler(
         }
         val documentEvidence = if (includeDocumentEvidence) {
             try {
-                documentIndex?.contextFor(query).orEmpty()
+                val hybridEvidence = semanticRagRetriever?.contextFor(query).orEmpty()
+                if (hybridEvidence.isNotBlank()) hybridEvidence else documentIndex?.contextFor(query).orEmpty()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
