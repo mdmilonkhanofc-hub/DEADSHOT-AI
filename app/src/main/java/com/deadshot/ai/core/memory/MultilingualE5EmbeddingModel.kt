@@ -111,6 +111,10 @@ class MultilingualE5EmbeddingModel(context: Context) : AutoCloseable {
             require(isInstalled) {
                 "The semantic embedding model is not installed. Download it from Local Knowledge settings first."
             }
+            require(
+                verifiedFile(modelFile, MODEL_SHA256, MIN_MODEL_BYTES, MAX_MODEL_BYTES) &&
+                    verifiedFile(tokenizerFile, TOKENIZER_SHA256, TOKENIZER_BYTES, TOKENIZER_BYTES)
+            ) { "The installed semantic model or tokenizer failed SHA-256 verification." }
             val memory = appContext.getSystemService(ActivityManager::class.java)
                 ?: error("Android memory service is unavailable.")
             val snapshot = ActivityManager.MemoryInfo().also(memory::getMemoryInfo)
