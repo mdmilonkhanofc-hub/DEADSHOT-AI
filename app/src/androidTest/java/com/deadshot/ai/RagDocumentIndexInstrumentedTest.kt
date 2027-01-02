@@ -3,6 +3,8 @@ package com.deadshot.ai
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.deadshot.ai.core.memory.EncryptedRagDocumentIndex
+import com.deadshot.ai.core.memory.RagDocumentScope
+import com.deadshot.ai.core.memory.RagDocumentSearchFilter
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,7 +65,68 @@ class RagDocumentIndexInstrumentedTest {
             assertFalse(encryptedEnvelope.contains("Dragon ledger evidence"))
             assertFalse(encryptedEnvelope.contains("RAG-SOURCE-$token"))
 
+            val projectDocument = index.ingest(
+                title = "Project-only retrieval evidence",
+                sourceName = "project-evidence-$token.txt",
+                mimeType = "text/plain",
+                extractedText = "PROJECT-ONLY-SECRET-$token quarterly forecast project budget evidence.",
+                nowEpochMs = 200L,
+                scope = RagDocumentScope.PROJECT,
+                scopeId = "project-$token",
+                tags = setOf("finance", "quarterly")
+            )
+            val agentDocument = index.ingest(
+                title = "Agent-only retrieval evidence",
+                sourceName = "agent-evidence-$token.txt",
+                mimeType = "text/plain",
+                extractedText = "AGENT-ONLY-SECRET-$token research source analysis evidence.",
+                nowEpochMs = 300L,
+                scope = RagDocumentScope.AGENT,
+                scopeId = "atlas",
+                tags = setOf("research")
+            )
+            assertEquals(3, index.list().size)
+
+            // Default retrieval is owner-private and cannot surface project/agent chunks.
+            assertTrue(index.search("PROJECT-ONLY-SECRET-$token").none { it.documentId == projectDocument.id })
+            assertTrue(index.search("AGENT-ONLY-SECRET-$token").none { it.documentId == agentDocument.id })
+
+            val projectHits = EncryptedRagDocumentIndex(context, fileName, keyAlias).search(
+                "PROJECT-ONLY-SECRET-$token forecast",
+                filter = RagDocumentSearchFilter(
+                    scope = RagDocumentScope.PROJECT,
+                    scopeId = "project-$token",
+                    mimeTypes = setOf("text/plain"),
+                    tags = setOf("FINANCE")
+                )
+            )
+            assertTrue(projectHits.isNotEmpty())
+            assertTrue(projectHits.all { it.documentId == projectDocument.id })
+            assertEquals(RagDocumentScope.PROJECT, projectHits.first().scope)
+            assertEquals("project-$token", projectHits.first().scopeId)
+
+            val wrongProject = index.search(
+                "PROJECT-ONLY-SECRET-$token",
+                filter = RagDocumentSearchFilter(
+                    scope = RagDocumentScope.PROJECT,
+                    scopeId = "another-project"
+                )
+            )
+            assertTrue(wrongProject.isEmpty())
+
+            val agentHits = index.search(
+                "AGENT-ONLY-SECRET-$token",
+                filter = RagDocumentSearchFilter(
+                    scope = RagDocumentScope.AGENT,
+                    scopeId = "atlas",
+                    tags = setOf("research")
+                )
+            )
+            assertEquals(listOf(agentDocument.id), agentHits.map { it.documentId }.distinct())
+
             assertTrue(index.delete(imported.id))
+            assertTrue(index.delete(projectDocument.id))
+            assertTrue(index.delete(agentDocument.id))
             assertTrue(index.list().isEmpty())
         } finally {
             keyStore.deleteEntry(keyAlias)
