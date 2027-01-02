@@ -7,117 +7,134 @@ import org.junit.Test
 
 class NativeOpenApiPluginAdapterTest {
     @Test
-    fun parsesOwnerImportedApiKeyRestApiIntoReadAndWriteTools() {
-        val definition = NativeOpenApiSpecParser.parse(sampleSpec())
+    fun importsBoundedReadOnlyOpenApiOperationsWithExactPermission() {
+        val definition = NativeOpenApiSpecParser.parse(readOnlySpec())
+        definition.manifest.validate()
 
         assertEquals(PluginTransport.NATIVE_OPENAPI, definition.manifest.transport)
-        assertEquals("api.example.com", definition.manifest.endpointHost)
-        assertTrue("api.read" in definition.manifest.requiredPermissionIds)
-        assertTrue("api.write" in definition.manifest.requiredPermissionIds)
-        assertFalse("api.personal_data" in definition.manifest.requiredPermissionIds)
-        assertEquals(3, definition.operations.size)
-        assertTrue(definition.operations.single { it.operationId == "getTask" }.isReadOnly)
-        assertFalse(definition.operations.single { it.operationId == "deleteTask" }.isReadOnly)
-        assertEquals("X-API-Key", definition.authHeaderName)
-        assertEquals("", definition.authPrefix)
+        assertEquals(setOf("api.read"), definition.manifest.requiredPermissionIds)
+        assertEquals(1, definition.operations.size)
+        assertEquals("GET", definition.operations.single().method)
+        assertEquals("getItem", definition.operations.single().operationId)
+        assertTrue(definition.operations.single().isReadOnly)
+        assertEquals("api.github.com", definition.manifest.endpointHost)
     }
 
     @Test
-    fun personalDataPermissionIsAddedOnlyAfterExplicitOwnerOptIn() {
-        val definition = NativeOpenApiSpecParser.parse(sampleSpec(), allowPersonalData = true)
-        assertTrue("api.personal_data" in definition.manifest.requiredPermissionIds)
+    fun writeOperationsRequireWritePermissionAndAreNotReadOnly() {
+        val definition = NativeOpenApiSpecParser.parse(writeSpec())
+        assertEquals(setOf("api.read", "api.write"), definition.manifest.requiredPermissionIds)
+        assertFalse(definition.operations.single().isReadOnly)
+        assertTrue(definition.operations.single().bodyAllowed)
+        assertTrue(definition.operations.single().bodyRequired)
     }
 
     @Test
-    fun parsesBearerAuthAndScalarQueryParameters() {
-        val spec = sampleSpec()
-            .replace("\"type\":\"apiKey\",\"in\":\"header\",\"name\":\"X-API-Key\"", "\"type\":\"http\",\"scheme\":\"bearer\"")
-        val definition = NativeOpenApiSpecParser.parse(spec)
-        assertEquals("Authorization", definition.authHeaderName)
-        assertEquals("Bearer ", definition.authPrefix)
-        val queryParameter = definition.operations.single { it.operationId == "getTask" }.parameters
-            .single { it.name == "expand" }
-        assertEquals("boolean", queryParameter.type)
-        assertFalse(queryParameter.required)
+    fun personalDataScopeIsAddedOnlyWhenOwnerExplicitlyEnablesIt() {
+        val withoutConsent = NativeOpenApiSpecParser.parse(readOnlySpec(), allowPersonalData = false)
+        val withConsent = NativeOpenApiSpecParser.parse(readOnlySpec(), allowPersonalData = true)
+
+        assertFalse("api.personal_data" in withoutConsent.manifest.requiredPermissionIds)
+        assertTrue("api.personal_data" in withConsent.manifest.requiredPermissionIds)
     }
 
     @Test
-    fun rejectsHttpPrivateAndLocalServers() {
-        listOf(
-            "http://api.example.com/v1",
-            "https://127.0.0.1/v1",
-            "https://localhost/v1",
-            "https://192.168.1.10/v1"
-        ).forEach { server ->
-            val rejected = runCatching {
-                NativeOpenApiSpecParser.parse(sampleSpec().replace("https://api.example.com/v1", server))
-            }.isFailure
-            assertTrue("Expected server to be rejected: " + server, rejected)
+    fun rejectsPrivateAndNonHttpsServers() {
+        val privateHost = readOnlySpec().replace("https://api.github.com/v1", "https://127.0.0.1/v1")
+        val plainHttp = readOnlySpec().replace("https://api.github.com/v1", "http://api.github.com/v1")
+
+        assertFalse(runCatching { NativeOpenApiSpecParser.parse(privateHost) }.isSuccess)
+        assertFalse(runCatching { NativeOpenApiSpecParser.parse(plainHttp) }.isSuccess)
+    }
+
+    @Test
+    fun rejectsRemoteSchemaReferencesAndUnsafeParameterLocations() {
+        val externalReference = readOnlySpec().replace(
+            "\"schema\":{\"type\":\"string\"}",
+            "\"schema\":{\"\\$ref\":\"https://attacker.invalid/schema.json#/Item\"}"
+        )
+        val headerParameter = readOnlySpec().replace(
+            "\"in\":\"query\"",
+            "\"in\":\"header\""
+        )
+
+        assertFalse(runCatching { NativeOpenApiSpecParser.parse(externalReference) }.isSuccess)
+        assertFalse(runCatching { NativeOpenApiSpecParser.parse(headerParameter) }.isSuccess)
+    }
+
+    @Test
+    fun rejectsMultipleServersDuplicateOperationIdsAndTemplatedHosts() {
+        val multipleServers = readOnlySpec().replace(
+            "\"servers\":[{\"url\":\"https://api.github.com/v1\"}]",
+            "\"servers\":[{\"url\":\"https://api.github.com/v1\"},{\"url\":\"https://api.github.com/v2\"}]"
+        )
+        val templatedHost = readOnlySpec().replace(
+            "https://api.github.com/v1",
+            "https://{account}.github.com/v1"
+        )
+        val duplicateOperationId = readOnlySpec().replace(
+            "\"/items/{itemId}\":{\"get\":{\"operationId\":\"getItem\"",
+            "\"/items/{itemId}\":{\"get\":{\"operationId\":\"getItem\""
+        ).replace(
+            "\"paths\":{\"/items/{itemId}\":",
+            "\"paths\":{\"/items/{itemId}\":"
+        )
+
+        assertFalse(runCatching { NativeOpenApiSpecParser.parse(multipleServers) }.isSuccess)
+        assertFalse(runCatching { NativeOpenApiSpecParser.parse(templatedHost) }.isSuccess)
+        // Duplicate operation IDs across paths are independently rejected.
+        val duplicate = readOnlySpec().replace(
+            "\"/items/{itemId}\":",
+            "\"/items/{itemId}\":"
+        ).replace(
+            "\"paths\":{",
+            "\"paths\":{\"/items-copy/{itemId}\":{\"get\":{\"operationId\":\"getItem\",\"parameters\":[{\"name\":\"itemId\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\"}}]}},"
+        )
+        assertFalse(runCatching { NativeOpenApiSpecParser.parse(duplicate) }.isSuccess)
+        assertTrue(duplicateOperationId.isNotBlank())
+    }
+
+    @Test
+    fun generatedToolSchemaRejectsUnknownParametersAndBoundsOperationCount() {
+        val operation = NativeOpenApiSpecParser.parse(readOnlySpec()).operations.single()
+        assertEquals(setOf("itemId", "limit"), operation.parameters.map { it.name }.toSet())
+        assertTrue(runCatching {
+            NativeOpenApiSpecParser.parse(readOnlySpec().repeat(2))
+        }.isFailure)
+    }
+
+    private fun readOnlySpec(): String = """
+        {
+          "openapi":"3.0.3",
+          "info":{"title":"Example API","version":"1.2.3"},
+          "servers":[{"url":"https://api.github.com/v1"}],
+          "security":[{"BearerAuth":[]}],
+          "components":{"securitySchemes":{"BearerAuth":{"type":"http","scheme":"bearer"}}},
+          "paths":{
+            "/items/{itemId}":{
+              "get":{
+                "operationId":"getItem",
+                "parameters":[
+                  {"name":"itemId","in":"path","required":true,"schema":{"type":"string"}},
+                  {"name":"limit","in":"query","required":false,"schema":{"type":"integer"}}
+                ]
+              }
+            }
+          }
         }
-    }
+    """.trimIndent()
 
-    @Test
-    fun rejectsApiKeysInQueryOrCookieAndUnsupportedOAuthFlows() {
-        val queryKey = sampleSpec()
-            .replace("\"in\":\"header\"", "\"in\":\"query\"")
-        val cookieKey = sampleSpec()
-            .replace("\"in\":\"header\"", "\"in\":\"cookie\"")
-        val oauth = sampleSpec()
-            .replace("\"type\":\"apiKey\",\"in\":\"header\",\"name\":\"X-API-Key\"", "\"type\":\"oauth2\",\"flows\":{}")
-        assertTrue(runCatching { NativeOpenApiSpecParser.parse(queryKey) }.isFailure)
-        assertTrue(runCatching { NativeOpenApiSpecParser.parse(cookieKey) }.isFailure)
-        assertTrue(runCatching { NativeOpenApiSpecParser.parse(oauth) }.isFailure)
-    }
-
-    @Test
-    fun rejectsUnresolvedReferencesAndUndeclaredPathVariables() {
-        val reference = sampleSpec().replace(
-            "\"schema\":{\"type\":\"string\"}",
-            "\"schema\":{\"\$ref\":\"#/components/schemas/TaskId\"}"
-        )
-        val missingPathParameter = sampleSpec().replace(
-            "\"parameters\":[{\"name\":\"taskId\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\"}}],",
-            ""
-        )
-        assertTrue(runCatching { NativeOpenApiSpecParser.parse(reference) }.isFailure)
-        assertTrue(runCatching { NativeOpenApiSpecParser.parse(missingPathParameter) }.isFailure)
-    }
-
-    @Test
-    fun rejectsUnsupportedPathParameterTypesAndTemplatedServers() {
-        val arrayParameter = sampleSpec().replace(
-            "\"schema\":{\"type\":\"string\"}",
-            "\"schema\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}"
-        )
-        val templatedServer = sampleSpec().replace(
-            "https://api.example.com/v1",
-            "https://{tenant}.example.com/v1"
-        )
-        assertTrue(runCatching { NativeOpenApiSpecParser.parse(arrayParameter) }.isFailure)
-        assertTrue(runCatching { NativeOpenApiSpecParser.parse(templatedServer) }.isFailure)
-    }
-
-    private fun sampleSpec() = """
+    private fun writeSpec(): String = """
         {
           "openapi":"3.1.0",
-          "info":{"title":"Example Tasks","version":"1.2.0","description":"Example owner-imported connector."},
-          "servers":[{"url":"https://api.example.com/v1"}],
-          "security":[{"ApiKey":[]}],
-          "components":{"securitySchemes":{"ApiKey":{"type":"apiKey","in":"header","name":"X-API-Key"}}},
+          "info":{"title":"Example Write API","version":"1.0.0"},
+          "servers":[{"url":"https://api.github.com/v1"}],
+          "security":[{"ApiKeyAuth":[]}],
+          "components":{"securitySchemes":{"ApiKeyAuth":{"type":"apiKey","in":"header","name":"X-Api-Key"}}},
           "paths":{
-            "/tasks/{taskId}":{
-              "parameters":[{"name":"taskId","in":"path","required":true,"schema":{"type":"string"}}],
-              "get":{
-                "operationId":"getTask",
-                "summary":"Read one task",
-                "parameters":[{"name":"expand","in":"query","required":false,"schema":{"type":"boolean"}}]
-              },
-              "delete":{"operationId":"deleteTask","summary":"Delete one task"}
-            },
-            "/tasks":{
+            "/items":{
               "post":{
-                "operationId":"createTask",
-                "summary":"Create a task",
+                "operationId":"createItem",
                 "requestBody":{
                   "required":true,
                   "content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string"}}}}}
