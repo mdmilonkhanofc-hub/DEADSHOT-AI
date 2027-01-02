@@ -5165,7 +5165,8 @@ private fun SettingsScreen(
                     onDisable = pluginVm::disable,
                     onUpdate = pluginVm::update,
                     onUninstall = pluginVm::uninstall,
-                    onConnectPublicListing = pluginVm::connectPublicListing
+                    onConnectPublicListing = pluginVm::connectPublicListing,
+                    onImportOpenApi = pluginVm::importOpenApiDocument
                 )
             }
         }
