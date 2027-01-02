@@ -193,6 +193,13 @@ class DeadshotAudioSessionFactory(
                     )
                     coordinator?.onWakeWordDetected(detected)
                     Unit
+                },
+                onError = { failure ->
+                    AudioPipelineDiagnostics.report(
+                        AudioPipelineStage.WAKE_WORD_ENGINE,
+                        AudioPipelineStatus.FAILED,
+                        failure.message ?: failure.javaClass.simpleName
+                    )
                 }
             )
             AudioPipelineDiagnostics.report(
@@ -307,8 +314,18 @@ class SharedStreamCommandTranscriber(
         val audio = completed ?: return
         scope.launch {
             try {
+                AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.ASR_TRANSCRIPTION,
+                    AudioPipelineStatus.RUNNING,
+                    "Whisper is decoding the captured command audio."
+                )
                 val result = asr.transcribeSamples(audio)
                 if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
+                else if (!closed.get()) AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.ASR_TRANSCRIPTION,
+                    AudioPipelineStatus.FAILED,
+                    "Whisper returned an empty transcript."
+                )
             } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
@@ -393,8 +410,18 @@ class SileroVadCommandTranscriber(
             val owned = segment.copyOf()
             scope.launch {
                 try {
+                    AudioPipelineDiagnostics.report(
+                        AudioPipelineStage.ASR_TRANSCRIPTION,
+                        AudioPipelineStatus.RUNNING,
+                        "Whisper is decoding the VAD-delimited command audio."
+                    )
                     val result = asr.transcribeSamples(owned)
                     if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
+                    else if (!closed.get()) AudioPipelineDiagnostics.report(
+                        AudioPipelineStage.ASR_TRANSCRIPTION,
+                        AudioPipelineStatus.FAILED,
+                        "Whisper returned an empty transcript."
+                    )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
