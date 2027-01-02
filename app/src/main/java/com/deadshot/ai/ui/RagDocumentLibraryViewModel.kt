@@ -21,7 +21,7 @@ data class RagDocumentLibraryUiState(
 /** Owner-directed, local-only document import/index lifecycle. */
 class RagDocumentLibraryViewModel(
     context: Context,
-    index: EncryptedRagDocumentIndex
+    private val index: EncryptedRagDocumentIndex
 ) : ViewModel() {
     private val importer = RagDocumentImportService(context.applicationContext, index)
     private val mutableState = MutableStateFlow(RagDocumentLibraryUiState())
@@ -34,7 +34,7 @@ class RagDocumentLibraryViewModel(
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busy = true, message = null)
             try {
-                val documents = indexDocuments()
+                val documents = index.list()
                 mutableState.value = mutableState.value.copy(
                     documents = documents,
                     busy = false,
@@ -92,7 +92,7 @@ class RagDocumentLibraryViewModel(
             try {
                 val removed = index.delete(documentId)
                 mutableState.value = mutableState.value.copy(
-                    documents = indexDocuments(),
+                    documents = index.list(),
                     busy = false,
                     message = if (removed) "Document and its encrypted retrieval chunks were deleted."
                     else "Document was already absent from the index."
@@ -134,7 +134,4 @@ class RagDocumentLibraryViewModel(
         }
     }
 
-    private suspend fun indexDocuments(): List<RagDocumentSummary> = indexList()
-
-    private suspend fun indexList(): List<RagDocumentSummary> = index.list()
 }
