@@ -65,6 +65,8 @@ class GeminiModelProvider(
 
     override val isReady: Boolean
         get() = configuration.isEnabled(id) &&
+            configuration.hasDiscoveredModel(id) &&
+            GeminiFreeTierModelPolicy.isAllowed(configuration.modelId(id)) &&
             MODEL_ID.matches(configuration.modelId(id))
 
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
