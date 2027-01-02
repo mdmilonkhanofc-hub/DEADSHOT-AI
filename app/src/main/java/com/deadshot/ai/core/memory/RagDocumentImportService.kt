@@ -58,7 +58,7 @@ class RagDocumentImportService(
         return index.ingest(
             title = imported.title,
             sourceName = name,
-            mimeType = imported.suggestedFormat.mimeType,
+            mimeType = mimeType,
             extractedText = imported.body
         )
     }
