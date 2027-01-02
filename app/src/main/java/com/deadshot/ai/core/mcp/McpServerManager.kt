@@ -251,6 +251,9 @@ class McpServerManager(
         sensitivity = sensitivity
     )
 
+    fun requiresOwnerApproval(serverId: String, toolName: String): Boolean =
+        gateway.requiresOwnerApproval(serverId, toolName)
+
     fun availableTools(): List<McpAvailableTool> = gateway.availableTools()
 
     suspend fun recentAuditEvents(limit: Int = 50): List<McpAuditEvent> =
