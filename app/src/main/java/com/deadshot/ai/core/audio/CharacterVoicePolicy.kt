@@ -11,9 +11,9 @@ data class CharacterVoiceProsody(
 }
 
 /**
- * Eight dedicated offline Bangla voices are reserved for the two lead characters
- * and the six speaking Board agents. Other specialist/debate profiles do not claim
- * additional voices. Dynamic agents may use only surplus, unclaimed offline voices.
+ * Eight logical offline Bangla voice identities are reserved for two lead characters
+ * and six agents. Devices with fewer than eight native voices map profiles
+ * deterministically onto available timbres; each profile retains its own prosody.
  */
 object CharacterVoicePolicy {
     private val requiredDistinctSlots = linkedMapOf(
@@ -47,10 +47,9 @@ object CharacterVoicePolicy {
         require(characterId.matches(Regex("[a-z][a-z0-9._-]{1,63}"))) {
             "Character ID is invalid."
         }
-        // Require the complete reserved inventory so no lead/agent silently
-        // falls back to another identity's voice on devices with fewer than 8 voices.
-        if (availableVoiceCount < requiredDistinctSlots.size) return null
-        return requiredDistinctSlots[characterId]
+        if (availableVoiceCount == 0) return null
+        val slot = requiredDistinctSlots[characterId] ?: return null
+        return slot % availableVoiceCount
     }
 
     fun prosody(characterId: String): CharacterVoiceProsody = when (characterId) {

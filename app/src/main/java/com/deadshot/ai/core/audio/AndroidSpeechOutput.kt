@@ -313,25 +313,22 @@ class AndroidSpeechOutput(
         locale: Locale,
         voiceProfileId: String
     ): Voice? {
-        // The two lead characters and six Board agents own the eight reserved
-        // voices. Debate-only experts reuse the appropriate lead voice; dynamic
-        // agents may claim only additional surplus voices.
+        if (voices.isEmpty()) return null
         val slotOwner = CharacterVoicePolicy.voiceSlotOwnerCharacterId(characterId)
         val isDynamicAgent = CharacterVoicePolicy.isDynamicAgentCharacter(characterId)
         if (slotOwner == null && !isDynamicAgent) return null
         val reservedSlots = CharacterVoicePolicy.reservedVoiceSlotCount()
-        if (voices.size < reservedSlots) return null
         if (isDynamicAgent && voices.size <= reservedSlots) return null
 
+        // Native TTS engines may expose fewer than eight offline Bengali timbres.
+        // Reuse those base timbres deterministically and retain each profile's prosody.
+        val sharedFallback = voices.size < reservedSlots
         val lockProfileId = CharacterVoicePolicy.voiceLockProfileId(characterId, voiceProfileId)
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         releaseLegacyDebateVoiceLocks(prefs)
         val key = lockProfileId + ".voice"
         val engineKey = lockProfileId + ".engine"
         val localeKey = lockProfileId + ".locale"
-        // Remove obsolete per-expert locks left by the former 18-voice policy.
-        // They are app-owned preferences and otherwise could reserve a surplus
-        // timbre or make the shared lead voice appear to be already claimed.
         if (lockProfileId != voiceProfileId) {
             prefs.edit()
                 .remove(voiceProfileId + ".voice")
@@ -342,30 +339,33 @@ class AndroidSpeechOutput(
         val engine = tts.defaultEngine.orEmpty()
         val locked = prefs.getString(key, null)
         if (locked != null) {
-            if (prefs.getString(engineKey, "") != engine ||
-                !prefs.getString(localeKey, "").equals(locale.toLanguageTag(), true) ||
-                isVoiceClaimedByAnotherProfile(prefs, key, locked, engine, locale.toLanguageTag())
-            ) return null
-            return voices.firstOrNull { it.name == locked }
+            val claimed = isVoiceClaimedByAnotherProfile(prefs, key, locked, engine, locale.toLanguageTag())
+            if (
+                prefs.getString(engineKey, "") == engine &&
+                prefs.getString(localeKey, "").equals(locale.toLanguageTag(), true) &&
+                (sharedFallback || !claimed)
+            ) {
+                voices.firstOrNull { it.name == locked }?.let { return it }
+            }
+            if (!sharedFallback) return null
+            prefs.edit().remove(key).remove(engineKey).remove(localeKey).apply()
         }
+
         val preferredIndex = slotOwner?.let {
             CharacterVoicePolicy.preferredVoiceIndex(it, voices.size)
         }
         val selected = if (preferredIndex != null) {
             voices[preferredIndex]
         } else {
-            // Only explicitly registered dynamic agents may claim surplus voices.
-            // Unassigned built-in specialist/debate profiles remain silent instead
-            // of consuming an agent's dedicated voice.
             voices.drop(reservedSlots).firstOrNull { candidate ->
-                !isVoiceClaimedByAnotherProfile(
-                    prefs, key, candidate.name, engine, locale.toLanguageTag()
-                )
+                !isVoiceClaimedByAnotherProfile(prefs, key, candidate.name, engine, locale.toLanguageTag())
             } ?: return null
         }
-        if (isVoiceClaimedByAnotherProfile(prefs, key, selected.name, engine, locale.toLanguageTag())) {
-            return null
-        }
+        if (
+            !sharedFallback &&
+            isVoiceClaimedByAnotherProfile(prefs, key, selected.name, engine, locale.toLanguageTag())
+        ) return null
+
         val saved = prefs.edit()
             .putString(key, selected.name)
             .putString(engineKey, engine)
