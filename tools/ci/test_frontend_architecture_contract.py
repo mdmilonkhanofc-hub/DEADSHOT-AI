@@ -19,6 +19,7 @@ DEVICE_UI_PARSER = ROOT / "app/src/main/java/com/deadshot/ai/core/device/DeviceU
 DEVICE_UI_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/device/DeviceUiCommandParserTest.kt"
 BROWSER_CONTROLLER = ROOT / "app/src/main/java/com/deadshot/ai/core/browser/BrowserSessionController.kt"
 BROWSER_AUTOMATION_SKILL = ROOT / "app/src/main/java/com/deadshot/ai/core/skills/BrowserAutomationSkill.kt"
+BROWSER_RESEARCH_EXTRACTOR = ROOT / "app/src/main/java/com/deadshot/ai/core/browser/BrowserResearchSourceExtractor.kt"
 MASTER_BRAIN = ROOT / "app/src/main/java/com/deadshot/ai/core/brain/MasterBrain.kt"
 LOCAL_MEMORY_CONTEXT_COMPILER = ROOT / "app/src/main/java/com/deadshot/ai/core/memory/LocalMemoryContextCompiler.kt"
 RAG_IMPORT_VIEW_MODEL = ROOT / "app/src/main/java/com/deadshot/ai/ui/RagDocumentLibraryViewModel.kt"
@@ -47,6 +48,7 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.device_ui_tests = DEVICE_UI_TESTS.read_text(encoding="utf-8")
         cls.browser_controller = BROWSER_CONTROLLER.read_text(encoding="utf-8")
         cls.browser_automation_skill = BROWSER_AUTOMATION_SKILL.read_text(encoding="utf-8")
+        cls.browser_research_extractor = BROWSER_RESEARCH_EXTRACTOR.read_text(encoding="utf-8")
         cls.master_brain = MASTER_BRAIN.read_text(encoding="utf-8")
         cls.local_memory_context_compiler = LOCAL_MEMORY_CONTEXT_COMPILER.read_text(encoding="utf-8")
         cls.rag_import_view_model = RAG_IMPORT_VIEW_MODEL.read_text(encoding="utf-8")
@@ -241,6 +243,15 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("syncNetworkStatus(", self.application_bootstrap)
         self.assertIn("connectivityMonitor.state.collect", self.application_bootstrap)
         self.assertIn("suspend fun reconcileMissingScheduledWork()", self.scheduler_source)
+
+    def test_internal_browser_research_inspects_multiple_distinct_https_sources(self):
+        self.assertIn("BrowserResearchSourceExtractor.extract(", self.browser_automation_skill)
+        self.assertIn("MAX_RESEARCH_SOURCES = 3", self.browser_automation_skill)
+        self.assertIn("browser.openAndInspect(source.url)", self.browser_automation_skill)
+        self.assertIn("distinct public HTTPS hosts", self.browser_automation_skill)
+        self.assertIn("publication/update date separately", self.browser_automation_skill)
+        self.assertIn("BrowserUrlPolicy.isAllowedHttpsUrl(normalized)", self.browser_research_extractor)
+        self.assertIn("seenHosts.add(source.host)", self.browser_research_extractor)
 
     def test_boardroom_and_agent_set_are_backend_only_not_contextual_screens(self):
         enum_start = self.app.index("private enum class ContextualSurface")
