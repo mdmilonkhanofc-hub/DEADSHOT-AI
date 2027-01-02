@@ -194,6 +194,13 @@ android {
             )
         }
         jniLibs {
+            // ONNX Runtime is intentionally declared directly before sherpa-onnx below.
+            // Both AARs ship libonnxruntime.so; keep the app-pinned 1.32.0 runtime
+            // (used by E5 embeddings and compatible with Sherpa's older C API) once per ABI.
+            pickFirsts += setOf(
+                "lib/arm64-v8a/libonnxruntime.so",
+                "lib/x86_64/libonnxruntime.so"
+            )
             excludes += setOf(
                 "**/darwin/**", "**/macos/**", "**/windows/**", "**/win32/**", "**/win64/**",
                 "**/linux/**", "**/linux-x86/**", "**/linux-x86_64/**", "**/linux-x64/**",
