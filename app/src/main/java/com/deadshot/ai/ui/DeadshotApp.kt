@@ -116,7 +116,7 @@ import com.deadshot.ai.core.brain.ProviderHealthSnapshot
 import com.deadshot.ai.core.brain.BrainGroup
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
-import com.deadshot.ai.core.providers.ProviderPurpose
+import com.deadshot.ai.core.brain.ProviderPurpose
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
@@ -3020,7 +3020,7 @@ private fun MotionStatusCard(state: MotionState, source: String) {
                         val orbit = radius * 0.9f
                         drawCircle(color.copy(alpha = 0.4f), radius * 0.32f, center)
                         for (index in 0 until 3) {
-                            val phase = Math.toRadians(turn * 0.8f + index * 120f)
+                            val phase = Math.toRadians((turn * 0.8f + index * 120f).toDouble())
                             val point = Offset(
                                 center.x + kotlin.math.cos(phase).toFloat() * orbit,
                                 center.y + kotlin.math.sin(phase).toFloat() * orbit
@@ -4900,6 +4900,7 @@ private fun OrbCanvas(
     )
     val coreShell = Color(characterTheme.surfaceArgb)
     val coreHighlight = Color(characterTheme.elevatedSurfaceArgb)
+    val onSurface = MaterialTheme.colorScheme.onSurface
     Canvas(Modifier.size(148.dp).semantics {
         contentDescription = when (audioMode) {
             AudioUiMode.LISTENING -> "DEADSHOT শুনছে"
@@ -4970,7 +4971,7 @@ private fun OrbCanvas(
                 style = Stroke(width = radius * 0.022f, cap = StrokeCap.Round)
             )
             drawArc(
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f),
+                color = onSurface.copy(alpha = 0.32f),
                 startAngle = 28f,
                 sweepAngle = 38f,
                 useCenter = false,
@@ -5023,8 +5024,8 @@ private fun OrbCanvas(
 
         val coreBrush = Brush.radialGradient(
             colors = listOf(
-                MaterialTheme.colorScheme.onSurface,
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+                onSurface,
+                onSurface.copy(alpha = 0.92f),
                 color.copy(alpha = 0.92f),
                 coreHighlight
             ),
@@ -5039,7 +5040,7 @@ private fun OrbCanvas(
             style = Stroke(width = radius * 0.020f)
         )
         drawCircle(brush = coreBrush, radius = radius * 0.245f * scale, center = center)
-        drawCircle(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), radius * 0.046f * scale,
+        drawCircle(onSurface.copy(alpha = 0.78f), radius * 0.046f * scale,
             Offset(center.x - radius * 0.10f, center.y - radius * 0.12f))
     }
 }
