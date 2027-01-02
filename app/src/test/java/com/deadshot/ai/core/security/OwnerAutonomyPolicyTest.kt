@@ -115,13 +115,19 @@ class OwnerAutonomyPolicyTest {
     }
 
     @Test fun nonPaymentScheduledWorkCanRunUnderStandingAuthority() {
-        assertFalse(
-            OwnerAutonomyPolicy.requiresOwnerApproval(
-                ActionKind.CREATE_LOCAL_DRAFT,
-                "Schedule this local status check for tomorrow.",
-                standingAuthorityEnabled = true
+        listOf(
+            "Schedule this local status check for tomorrow.",
+            "এই local backup audit কাজটি শিডিউল কর আগামীকাল সকাল ৯টায়।"
+        ).forEach { command ->
+            assertFalse(
+                command,
+                OwnerAutonomyPolicy.requiresOwnerApproval(
+                    ActionKind.CREATE_LOCAL_DRAFT,
+                    command,
+                    standingAuthorityEnabled = true
+                )
             )
-        )
+        }
     }
 
 
