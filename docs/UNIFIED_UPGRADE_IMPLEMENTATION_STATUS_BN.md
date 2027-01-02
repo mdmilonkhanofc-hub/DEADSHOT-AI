@@ -11,7 +11,7 @@
 - Microphone start requests are coalesced and audio-service cleanup/error handling was hardened.
 - User-facing Browser navigation/entry points were removed; browser/research capability remains internal.
 - Manual MCP endpoint/token configuration and manual GitHub PAT configuration were removed from the normal Settings path. MCP/native adapters remain internal integration mechanisms.
-- A single searchable Plugins catalogue is present. It now contains 58 service listings across the requested categories. Search, category matching and unique IDs have unit-test source.
+- A single searchable Plugins catalogue is present. It now contains 62 service listings across the requested categories. Search, category matching and unique IDs have unit-test source.
 - Only YouTube is currently marked CONNECTABLE. Other catalogue entries remain visibly pending or require a verified official authorization adapter; they are not represented as working integrations.
 - Voice policy now has exactly eight canonical core IDs: Normal, Dark and Agent 01–06. Previous Board speaker IDs resolve to those six Agent slots. Core profiles fail closed rather than silently sharing a slot if the installed offline voice inventory does not expose eight distinct compatible voices.
 - Existing dual-mode/provider routing, parallel-provider orchestration, six specialist roles, scheduler, encrypted memory, diagnostics and theme foundations remain in the source.
