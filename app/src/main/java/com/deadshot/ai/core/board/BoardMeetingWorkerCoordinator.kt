@@ -60,14 +60,13 @@ class BoardMeetingWorkerCoordinator(
             val role = member.roles.single { it.roleId == request.roleId }
             BoardSkillPermissionPolicy.requireAllowed(meeting.teamId, role.skillId)
             validateTaskNetworkScope(meeting.teamId, request)
-            member to request to role
+            Triple(member, request, role)
         }
-        require(assignments.map { it.first.first.profile.characterId }.distinct().size == assignments.size) {
+        require(assignments.map { it.first.profile.characterId }.distinct().size == assignments.size) {
             "Each member may receive at most one task per Board round."
         }
 
-        val tasks = assignments.map { (assignment, role) ->
-            val (member, request) = assignment
+        val tasks = assignments.map { (member, request, role) ->
             controller.setMemberState(meetingId, member.profile.characterId, BoardMemberState.THINKING)
             AgentTask(
                 id = "board-task-" + UUID.randomUUID().toString(),
@@ -89,7 +88,8 @@ class BoardMeetingWorkerCoordinator(
         val results = workers.execute(tasks)
         require(results.size == assignments.size) { "Specialist orchestrator returned an incomplete Board round." }
         val recorded = assignments.zip(results).map { (assignment, result) ->
-            val (member, request) = assignment
+            val member = assignment.first
+            val request = assignment.second
             require(result.roleId == request.roleId) { "Worker returned a role that does not match the Board assignment." }
             controller.recordWorkerResult(meetingId, member.profile.characterId, result)
             BoardMemberWorkerResult(member.profile.characterId, result)
