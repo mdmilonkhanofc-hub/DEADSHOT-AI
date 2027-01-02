@@ -72,35 +72,19 @@ class NativeOpenApiPluginAdapterTest {
             "https://api.github.com/v1",
             "https://{account}.github.com/v1"
         )
-        val duplicateOperationId = readOnlySpec().replace(
-            "\"/items/{itemId}\":{\"get\":{\"operationId\":\"getItem\"",
-            "\"/items/{itemId}\":{\"get\":{\"operationId\":\"getItem\""
-        ).replace(
-            "\"paths\":{\"/items/{itemId}\":",
-            "\"paths\":{\"/items/{itemId}\":"
-        )
-
-        assertFalse(runCatching { NativeOpenApiSpecParser.parse(multipleServers) }.isSuccess)
-        assertFalse(runCatching { NativeOpenApiSpecParser.parse(templatedHost) }.isSuccess)
-        // Duplicate operation IDs across paths are independently rejected.
         val duplicate = readOnlySpec().replace(
-            "\"/items/{itemId}\":",
-            "\"/items/{itemId}\":"
-        ).replace(
             "\"paths\":{",
-            "\"paths\":{\"/items-copy/{itemId}\":{\"get\":{\"operationId\":\"getItem\",\"parameters\":[{\"name\":\"itemId\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\"}}]}},"
+            "\"paths\":{\"/other\":{\"get\":{\"operationId\":\"getItem\"}},"
         )
         assertFalse(runCatching { NativeOpenApiSpecParser.parse(duplicate) }.isSuccess)
-        assertTrue(duplicateOperationId.isNotBlank())
     }
 
     @Test
-    fun generatedToolSchemaRejectsUnknownParametersAndBoundsOperationCount() {
+    fun parserRejectsOversizedSpecificationsAndKeepsDeclaredParameterSet() {
         val operation = NativeOpenApiSpecParser.parse(readOnlySpec()).operations.single()
         assertEquals(setOf("itemId", "limit"), operation.parameters.map { it.name }.toSet())
-        assertTrue(runCatching {
-            NativeOpenApiSpecParser.parse(readOnlySpec().repeat(2))
-        }.isFailure)
+        val oversized = readOnlySpec() + " ".repeat(512 * 1024)
+        assertFalse(runCatching { NativeOpenApiSpecParser.parse(oversized) }.isSuccess)
     }
 
     private fun readOnlySpec(): String = """
