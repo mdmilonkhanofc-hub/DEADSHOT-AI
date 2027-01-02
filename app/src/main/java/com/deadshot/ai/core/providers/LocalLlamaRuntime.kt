@@ -364,19 +364,16 @@ class LocalLlamaRuntime private constructor(context: Context) {
         val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memoryInfo = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
         val activeAudioWorkers = if (AudioCaptureController.isActive) 1 else 0
-        val estimatedRequiredRam = LocalModelMemoryBudget.requiredRamBytesWithRuntimePressure(
-            modelBytes = model.length(),
-            contextTokens = LocalModelMemoryBudget.MIN_CONTEXT_TOKENS,
-            concurrentAudioWorkers = activeAudioWorkers
-        )
         require(!memoryInfo.lowMemory) {
             "Android has entered low-memory mode. Close unused apps and stop background workloads before loading the local text model."
         }
-        require(memoryInfo.availMem >= estimatedRequiredRam) {
-            "Not enough free RAM for the low-memory Qwen text profile: Android reports " +
-                "${memoryInfo.availMem / (1024L * 1024L)} MB available; about " +
-                "${estimatedRequiredRam / (1024L * 1024L)} MB is recommended. " +
-                "Close background apps, refresh RAM and retry. The local text model is the only model loaded here."
+        val contextTokens = LocalModelMemoryBudget.maxSafeContextTokens(
+            availableRamBytes = memoryInfo.availMem,
+            modelBytes = model.length(),
+            concurrentAudioWorkers = activeAudioWorkers
+        )
+        require(contextTokens > 0) {
+            "Not enough safe RAM remains for local inference after reserving memory for Android, the model, UI and active audio. Stop background workloads and retry."
         }
 
         val initialized = withTimeout(90_000L) {
@@ -387,7 +384,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         if (initialized is InferenceEngine.State.Error) {
             throw IllegalStateException("Native llama.cpp initialization failed.", initialized.exception)
         }
-        engine.loadModel(model.absolutePath)
+        engine.loadModel(model.absolutePath, contextTokens)
         val systemPrompt =
             "You are DEADSHOT, powered locally by Qwen3.5-2B. You are the single Master Brain for this device. " +
                 "Answer in the user's language, including Bengali and English. Be accurate, admit uncertainty, and never claim an action was completed unless a verified tool result confirms it. " +
@@ -423,9 +420,6 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
     private suspend fun generateLocked(prompt: String, maxTokens: Int): String {
         require(prompt.isNotBlank()) { "Local prompt cannot be blank." }
-        require(prompt.length <= MAX_PROMPT_CHARACTERS) {
-            "This prompt is too long for the current mobile context profile. Shorten it or reduce saved context."
-        }
         check(engine.state.value.isModelLoaded) { "No local GGUF model is loaded." }
         val output = StringBuilder()
         withTimeout(GENERATION_TIMEOUT_MS) {
@@ -490,7 +484,6 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val MAX_MODEL_BYTES = 1_500L * 1024L * 1024L
         private const val MINIMUM_FREE_SPACE_BYTES = 1_000L * 1024L * 1024L
         private const val MINIMUM_USABLE_MODEL_BYTES = 128L * 1024L * 1024L
-        private const val MAX_PROMPT_CHARACTERS = 6_000
         private const val DEFAULT_OUTPUT_TOKENS = 256
         private const val GENERATION_TIMEOUT_MS = 180_000L
         private const val HASH_BUFFER_BYTES = 256 * 1024
