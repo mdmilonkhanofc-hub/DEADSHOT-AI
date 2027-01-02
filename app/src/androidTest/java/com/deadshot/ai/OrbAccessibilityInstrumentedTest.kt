@@ -44,6 +44,24 @@ class OrbAccessibilityInstrumentedTest {
     }
 
     @Test
+    fun offlineOrbAnnouncesLocalModeInsteadOfCloudReadiness() {
+        compose.setContent {
+            DeadshotTheme {
+                Orb(
+                    state = MotionState.IDLE,
+                    audioMode = AudioUiMode.IDLE,
+                    characterMode = AssistantCharacterMode.NORMAL,
+                    connectivityState = com.deadshot.ai.core.network.ConnectivityState.OFFLINE_LOCAL
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription(
+            "DEADSHOT অফলাইন লোকাল মোডে প্রস্তুত; ক্লাউড সংযোগ নেই"
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun idleOrbExposesAccessibleName() {
         compose.setContent {
             DeadshotTheme {

@@ -3274,6 +3274,7 @@ private fun ChatScreen(
                             state = motion,
                             audioMode = audioState.mode,
                             characterMode = characterMode,
+                            connectivityState = network,
                             modifier = Modifier.pointerInput(Unit) {
                                 detectTapGestures(onLongPress = { orbControlSurfaceVisible = true })
                             }.testTag("chat-ai-orb")
@@ -6182,6 +6183,7 @@ internal fun Orb(
     state: MotionState,
     audioMode: AudioUiMode = AudioUiMode.IDLE,
     characterMode: AssistantCharacterMode = AssistantCharacterMode.NORMAL,
+    connectivityState: ConnectivityState = ConnectivityState.ONLINE_READY,
     modifier: Modifier = Modifier
 ) {
     val motionFrame by LocalMotionFrame.current
@@ -6195,7 +6197,7 @@ internal fun Orb(
     val pulse = 0.94f + motionFrame.oscillation(pulsePeriod) * 0.12f
     val orbitSpeed = if (audioMode == AudioUiMode.LISTENING || audioMode == AudioUiMode.SPEAKING) 540f else 360f
     val rotation = motionFrame.rotation(18_000L, orbitSpeed)
-    OrbCanvas(state, audioMode, characterMode, pulse, rotation, modifier)
+    OrbCanvas(state, audioMode, characterMode, connectivityState, pulse, rotation, modifier)
 }
 
 @Composable
@@ -6203,6 +6205,7 @@ private fun OrbCanvas(
     state: MotionState,
     audioMode: AudioUiMode,
     characterMode: AssistantCharacterMode,
+    connectivityState: ConnectivityState,
     scale: Float,
     rotation: Float,
     modifier: Modifier = Modifier
@@ -6215,18 +6218,24 @@ private fun OrbCanvas(
     val personaAccent = Color(characterTheme.primaryAccentArgb)
     val accentSecondary = Color(characterTheme.secondaryAccentArgb)
     val activeGlow = Color(characterTheme.activeGlowArgb)
-    val targetColor = when (audioMode) {
-        AudioUiMode.LISTENING -> activeGlow
-        AudioUiMode.SPEAKING -> accentSecondary
-        AudioUiMode.ERROR -> MaterialTheme.colorScheme.error
-        AudioUiMode.THINKING -> accentSecondary
-        AudioUiMode.IDLE -> when (state) {
-            MotionState.COMPLETED -> personaAccent
-            MotionState.VERIFIED -> activeGlow
-            MotionState.FAILED, MotionState.CANCELLED -> MaterialTheme.colorScheme.error
-            MotionState.AWAITING_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
-            MotionState.PAUSED -> accentSecondary
-            else -> personaAccent
+    val targetColor = when {
+        audioMode == AudioUiMode.IDLE &&
+            state == MotionState.IDLE &&
+            connectivityState != ConnectivityState.ONLINE_READY ->
+            Color(CharacterStatusColorTokens.warningArgb)
+        else -> when (audioMode) {
+            AudioUiMode.LISTENING -> activeGlow
+            AudioUiMode.SPEAKING -> accentSecondary
+            AudioUiMode.ERROR -> MaterialTheme.colorScheme.error
+            AudioUiMode.THINKING -> accentSecondary
+            AudioUiMode.IDLE -> when (state) {
+                MotionState.COMPLETED -> personaAccent
+                MotionState.VERIFIED -> activeGlow
+                MotionState.FAILED, MotionState.CANCELLED -> MaterialTheme.colorScheme.error
+                MotionState.AWAITING_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
+                MotionState.PAUSED -> accentSecondary
+                else -> personaAccent
+            }
         }
     }
     val color by animateColorAsState(
@@ -6239,22 +6248,32 @@ private fun OrbCanvas(
     val coreHighlight = Color(characterTheme.elevatedSurfaceArgb)
     val orbOnSurface = MaterialTheme.colorScheme.onSurface
     Canvas(modifier.size(148.dp).semantics {
-        contentDescription = when (audioMode) {
-            AudioUiMode.LISTENING -> "DEADSHOT শুনছে"
-            AudioUiMode.SPEAKING -> "DEADSHOT কথা বলছে"
-            AudioUiMode.THINKING -> "DEADSHOT voice command প্রক্রিয়া করছে"
-            AudioUiMode.ERROR -> "Voice system-এ সমস্যা হয়েছে"
-            AudioUiMode.IDLE -> when (state) {
-                MotionState.IDLE -> "DEADSHOT প্রস্তুত"
-                MotionState.COMPLETED -> "ইঞ্জিনের কাজ শেষ হয়েছে; যাচাই বাকি"
-                MotionState.VERIFIED -> "কাজ স্বাধীনভাবে যাচাই হয়েছে"
-                MotionState.FAILED -> "কাজে সমস্যা হয়েছে"
-                MotionState.CANCELLED -> "কাজ বাতিল হয়েছে"
-                MotionState.AWAITING_APPROVAL -> "অনুমতির অপেক্ষায়"
-                MotionState.PAUSED -> "কাজ বিরতিতে"
-                MotionState.VERIFYING -> "ফল যাচাই হচ্ছে"
-                MotionState.EXECUTING -> "কাজ চলছে"
-                else -> "DEADSHOT প্রস্তুতি নিচ্ছে"
+        contentDescription = when {
+            audioMode == AudioUiMode.IDLE &&
+                state == MotionState.IDLE &&
+                connectivityState == ConnectivityState.OFFLINE_LOCAL ->
+                "DEADSHOT অফলাইন লোকাল মোডে প্রস্তুত; ক্লাউড সংযোগ নেই"
+            audioMode == AudioUiMode.IDLE &&
+                state == MotionState.IDLE &&
+                connectivityState == ConnectivityState.ONLINE_DEGRADED ->
+                "DEADSHOT-এর নেটওয়ার্ক সংযোগ এখনো যাচাই সম্পূর্ণ করেনি"
+            else -> when (audioMode) {
+                AudioUiMode.LISTENING -> "DEADSHOT শুনছে"
+                AudioUiMode.SPEAKING -> "DEADSHOT কথা বলছে"
+                AudioUiMode.THINKING -> "DEADSHOT voice command প্রক্রিয়া করছে"
+                AudioUiMode.ERROR -> "Voice system-এ সমস্যা হয়েছে"
+                AudioUiMode.IDLE -> when (state) {
+                    MotionState.IDLE -> "DEADSHOT প্রস্তুত"
+                    MotionState.COMPLETED -> "ইঞ্জিনের কাজ শেষ হয়েছে; যাচাই বাকি"
+                    MotionState.VERIFIED -> "কাজ স্বাধীনভাবে যাচাই হয়েছে"
+                    MotionState.FAILED -> "কাজে সমস্যা হয়েছে"
+                    MotionState.CANCELLED -> "কাজ বাতিল হয়েছে"
+                    MotionState.AWAITING_APPROVAL -> "অনুমতির অপেক্ষায়"
+                    MotionState.PAUSED -> "কাজ বিরতিতে"
+                    MotionState.VERIFYING -> "ফল যাচাই হচ্ছে"
+                    MotionState.EXECUTING -> "কাজ চলছে"
+                    else -> "DEADSHOT প্রস্তুতি নিচ্ছে"
+                }
             }
         }
     }) {
@@ -6266,6 +6285,25 @@ private fun OrbCanvas(
             radius = radius * 0.98f
         )
         drawCircle(brush = outerGlow, radius = radius * 0.98f, center = center)
+
+        // Static perimeter segments communicate degraded/offline connectivity
+        // without inventing activity or adding another continuously animated layer.
+        if (connectivityState != ConnectivityState.ONLINE_READY) {
+            val warning = Color(CharacterStatusColorTokens.warningArgb)
+            for (segment in 0 until 4) {
+                drawArc(
+                    color = warning.copy(
+                        alpha = if (connectivityState == ConnectivityState.OFFLINE_LOCAL) 0.86f else 0.52f
+                    ),
+                    startAngle = segment * 90f + 12f,
+                    sweepAngle = 42f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - radius * 0.94f, center.y - radius * 0.94f),
+                    size = androidx.compose.ui.geometry.Size(radius * 1.88f, radius * 1.88f),
+                    style = Stroke(width = radius * 0.018f, cap = StrokeCap.Round)
+                )
+            }
+        }
 
         // Layered energy shell with independent counter-rotating rings.
         drawCircle(color.copy(alpha = 0.055f), radius * 0.97f, center)
