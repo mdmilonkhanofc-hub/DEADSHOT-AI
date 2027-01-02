@@ -167,6 +167,7 @@ import com.deadshot.ai.di.AppContainer
 import com.deadshot.ai.ui.McpServerSettingsViewModel
 import com.deadshot.ai.ui.PluginMarketplaceViewModel
 import com.deadshot.ai.ui.PluginMarketplaceCard
+import com.deadshot.ai.ui.AudioPipelineDiagnosticsCard
 import com.deadshot.ai.ui.LocalMotionIntensity
 import com.deadshot.ai.ui.rememberMotionIntensity
 import kotlinx.coroutines.CancellationException
@@ -5527,6 +5528,7 @@ private fun SettingsScreen(
                     }
                 }
             }
+            AudioPipelineDiagnosticsCard()
             }
         }
         }
