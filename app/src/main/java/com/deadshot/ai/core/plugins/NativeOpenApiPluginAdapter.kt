@@ -114,6 +114,7 @@ internal object NativeOpenApiSpecParser {
             val shared = parseParameters(item.optJSONArray("parameters"))
             methods.forEach { method ->
                 val operation = item.optJSONObject(method) ?: return@forEach
+                validateOperationSecurity(root, operation)
                 val operationId = operation.optString("operationId").trim()
                 require(operationPattern.matches(operationId)) { "Each operation needs a valid operationId." }
                 require(seenIds.add(operationId.lowercase(Locale.ROOT))) { "OpenAPI operationIds must be unique." }
@@ -172,12 +173,44 @@ internal object NativeOpenApiSpecParser {
         )
     }
 
+    /**
+     * An operation may only repeat the single global API-key/Bearer requirement.
+     * Anonymous overrides, OAuth scopes and alternate schemes are rejected so an
+     * imported document cannot trick the host into silently dropping authentication.
+     */
+    private fun validateOperationSecurity(root: JSONObject, operation: JSONObject) {
+        if (!operation.has("security")) return
+        val globalArray = root.getJSONArray("security")
+        val global = globalArray.getJSONObject(0)
+        val globalNames = global.keys().asSequence().toSet()
+        require(globalNames.size == 1) { "Exactly one global API-key/Bearer scheme is required." }
+        val operationSecurity = operation.optJSONArray("security")
+            ?: error("Operation security override is invalid.")
+        require(operationSecurity.length() == 1) {
+            "Per-operation anonymous or alternative security overrides are not supported."
+        }
+        val declared = operationSecurity.getJSONObject(0)
+        require(declared.keys().asSequence().toSet() == globalNames) {
+            "Each operation must use the exact same global API-key/Bearer security scheme."
+        }
+        val scopes = declared.optJSONArray(globalNames.single())
+            ?: error("Operation security scopes are invalid.")
+        require(scopes.length() == 0) {
+            "OAuth scopes are not accepted by the API-key/Bearer-only native adapter."
+        }
+    }
+
     private fun parseAuth(root: JSONObject): Pair<String, String> {
         val security = root.optJSONArray("security") ?: error("A global API-key/Bearer security requirement is required.")
         require(security.length() == 1) { "Use exactly one global API-key/Bearer security requirement." }
         val requirement = security.optJSONObject(0) ?: error("Invalid OpenAPI security requirement.")
         val names = requirement.keys().asSequence().toList()
         require(names.size == 1) { "Exactly one API-key/Bearer security scheme is supported." }
+        val declaredScopes = requirement.optJSONArray(names.single())
+            ?: error("OpenAPI security requirement scopes are invalid.")
+        require(declaredScopes.length() == 0) {
+            "OAuth scopes are not accepted by the API-key/Bearer-only native adapter."
+        }
         val scheme = root.optJSONObject("components")?.optJSONObject("securitySchemes")?.optJSONObject(names.single())
             ?: error("The global security scheme is not declared.")
         return when (scheme.optString("type")) {
@@ -381,7 +414,9 @@ class NativeOpenApiPluginRuntimeAdapter(
         }
 
     override fun requiresOwnerApproval(manifest: PluginManifest, toolId: String): Boolean =
-        verify(manifest).operations.singleOrNull { it.toolId == toolId }?.isReadOnly != true
+        runCatching {
+            verify(manifest).operations.singleOrNull { it.toolId == toolId }?.isReadOnly != true
+        }.getOrDefault(true)
 
     override fun requiredPermissionIds(
         manifest: PluginManifest,
@@ -591,6 +626,14 @@ private object OpenApiPathEncoder {
                 is Number, is Boolean -> raw.toString()
                 else -> error("Path parameter '$name' must be scalar.")
             }
+            val typeMatches = when (declared.getValue(name).type) {
+                "string" -> raw is String
+                "integer" -> raw is Byte || raw is Short || raw is Int || raw is Long
+                "number" -> raw is Number && raw.toDouble().isFinite()
+                "boolean" -> raw is Boolean
+                else -> false
+            }
+            require(typeMatches) { "Path parameter '$name' has the wrong scalar type." }
             require(value.isNotBlank() && value.length <= 2_048 && value.none { it == '\r' || it == '\n' }) {
                 "Path parameter '$name' is invalid."
             }
