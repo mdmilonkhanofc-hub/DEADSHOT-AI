@@ -44,7 +44,7 @@ fun RagDocumentLibraryCard(
         ) {
             Text("LOCAL DOCUMENT KNOWLEDGE", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "Documents are imported only after you select them. Extracted text and chunks are encrypted with Android Keystore-backed AES-GCM and stay on this device. The current retriever is BM25 lexical search; no embedding model is configured.",
+                "Documents are imported only after you select them. Extracted text and chunks are encrypted with Android Keystore-backed AES-GCM and stay on this device. Excerpts are attached only to Local Brain requests; cloud providers do not receive imported documents automatically. Retrieval currently uses BM25 lexical search; no embedding model is configured.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
