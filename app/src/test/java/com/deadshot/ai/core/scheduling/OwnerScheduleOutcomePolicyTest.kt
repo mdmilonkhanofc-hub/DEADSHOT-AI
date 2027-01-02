@@ -94,6 +94,107 @@ class OwnerScheduleOutcomePolicyTest {
     }
 
     @Test
+    fun networkRequiredTasksWaitAndResumeWhenConnectivityReturns() {
+        assertEquals(
+            OwnerScheduleStatus.WAITING_FOR_NETWORK,
+            OwnerScheduleOutcomePolicy.initialStatus(
+                requiresNetwork = true,
+                networkAvailable = false
+            )
+        )
+        assertEquals(
+            OwnerScheduleStatus.SCHEDULED,
+            OwnerScheduleOutcomePolicy.initialStatus(
+                requiresNetwork = true,
+                networkAvailable = true
+            )
+        )
+        assertEquals(
+            OwnerScheduleStatus.SCHEDULED,
+            OwnerScheduleOutcomePolicy.initialStatus(
+                requiresNetwork = false,
+                networkAvailable = false
+            )
+        )
+    }
+
+    @Test
+    fun localOnlyTaskPausesWhenOfflineWithoutLoadedLocalBrain() {
+        assertTrue(
+            OwnerScheduleOutcomePolicy.shouldPauseForOffline(
+                requiresNetwork = false,
+                networkAvailable = false,
+                localBrainReady = false
+            )
+        )
+        assertFalse(
+            OwnerScheduleOutcomePolicy.shouldPauseForOffline(
+                requiresNetwork = false,
+                networkAvailable = false,
+                localBrainReady = true
+            )
+        )
+        assertFalse(
+            OwnerScheduleOutcomePolicy.shouldPauseForOffline(
+                requiresNetwork = true,
+                networkAvailable = false,
+                localBrainReady = false
+            )
+        )
+        assertFalse(
+            OwnerScheduleOutcomePolicy.shouldPauseForOffline(
+                requiresNetwork = false,
+                networkAvailable = true,
+                localBrainReady = false
+            )
+        )
+    }
+
+    @Test
+    fun offlinePausedTaskRequiresExplicitOwnerResumeAndAvailableRuntime() {
+        assertTrue(
+            OwnerScheduleOutcomePolicy.canOwnerResume(
+                status = OwnerScheduleStatus.PAUSED_OFFLINE,
+                requiresNetwork = false,
+                networkAvailable = false,
+                localBrainReady = true
+            )
+        )
+        assertTrue(
+            OwnerScheduleOutcomePolicy.canOwnerResume(
+                status = OwnerScheduleStatus.NEEDS_OWNER_RESUME,
+                requiresNetwork = true,
+                networkAvailable = true,
+                localBrainReady = false
+            )
+        )
+        assertFalse(
+            OwnerScheduleOutcomePolicy.canOwnerResume(
+                status = OwnerScheduleStatus.PAUSED_OFFLINE,
+                requiresNetwork = true,
+                networkAvailable = false,
+                localBrainReady = true
+            )
+        )
+        assertFalse(
+            OwnerScheduleOutcomePolicy.canOwnerResume(
+                status = OwnerScheduleStatus.PAUSED_OFFLINE,
+                requiresNetwork = false,
+                networkAvailable = false,
+                localBrainReady = false
+            )
+        )
+        assertFalse(
+            OwnerScheduleOutcomePolicy.canOwnerResume(
+                status = OwnerScheduleStatus.RUNNING,
+                requiresNetwork = false,
+                networkAvailable = true,
+                localBrainReady = true
+            )
+        )
+    }
+
+    @Test
     fun periodicWorkContinuesOnlyForEnabledVerifiedCompletion() {
         val now = System.currentTimeMillis()
         val periodic = OwnerScheduledTask(
