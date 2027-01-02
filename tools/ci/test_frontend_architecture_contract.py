@@ -18,6 +18,7 @@ DEVICE_SKILL = ROOT / "app/src/main/java/com/deadshot/ai/core/skills/AndroidDevi
 DEVICE_UI_PARSER = ROOT / "app/src/main/java/com/deadshot/ai/core/device/DeviceUiCommandParser.kt"
 DEVICE_UI_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/device/DeviceUiCommandParserTest.kt"
 BROWSER_CONTROLLER = ROOT / "app/src/main/java/com/deadshot/ai/core/browser/BrowserSessionController.kt"
+BROWSER_AUTOMATION_SKILL = ROOT / "app/src/main/java/com/deadshot/ai/core/skills/BrowserAutomationSkill.kt"
 BROWSER_PINNED_LOADER = ROOT / "app/src/main/java/com/deadshot/ai/core/browser/PinnedHttpsBrowserResourceLoader.kt"
 BROWSER_POLICY_TESTS = ROOT / "app/src/test/java/com/deadshot/ai/core/browser/PinnedBrowserRequestPolicyTest.kt"
 
@@ -40,6 +41,7 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         cls.device_ui_parser = DEVICE_UI_PARSER.read_text(encoding="utf-8")
         cls.device_ui_tests = DEVICE_UI_TESTS.read_text(encoding="utf-8")
         cls.browser_controller = BROWSER_CONTROLLER.read_text(encoding="utf-8")
+        cls.browser_automation_skill = BROWSER_AUTOMATION_SKILL.read_text(encoding="utf-8")
         cls.browser_pinned_loader = BROWSER_PINNED_LOADER.read_text(encoding="utf-8")
         cls.browser_policy_tests = BROWSER_POLICY_TESTS.read_text(encoding="utf-8")
 
@@ -204,13 +206,21 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         surfaces = self.app[enum_start:enum_end]
         self.assertNotIn("BOARD_ROOM", surfaces)
         self.assertNotIn("PERSONAL_AGENTS", surfaces)
+        self.assertNotIn("BROWSER", surfaces)
         self.assertNotIn("ContextualSurface.BOARD_ROOM", self.app)
         self.assertNotIn("ContextualSurface.PERSONAL_AGENTS", self.app)
+        self.assertNotIn("ContextualSurface.BROWSER", self.app)
+        self.assertIn("class BrowserAutomationSkill", self.browser_automation_skill)
+        self.assertIn("SEARCH_AND_INSPECT", self.browser_automation_skill)
+        self.assertIn("UNTRUSTED DATA", self.browser_automation_skill)
         ui_dir = ROOT / "app/src/main/java/com/deadshot/ai/ui"
         for forbidden_screen in (
             "BoardRoomPanel.kt",
             "PersonalAgentCenterScreen.kt",
             "PersonalAgentScreens.kt",
+            "BrowserScreen.kt",
+            "BrowserPanel.kt",
+            "BrowserWorkspace.kt",
         ):
             self.assertFalse(
                 (ui_dir / forbidden_screen).exists(),
