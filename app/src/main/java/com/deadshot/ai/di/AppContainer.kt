@@ -114,6 +114,12 @@ import com.deadshot.ai.core.mcp.EncryptedMcpServerConfigurationStore
 import com.deadshot.ai.core.mcp.EncryptedMcpAuditStore
 import com.deadshot.ai.core.mcp.McpServerRegistry
 import com.deadshot.ai.core.mcp.McpServerManager
+import com.deadshot.ai.core.plugins.EncryptedPluginRegistryPersistence
+import com.deadshot.ai.core.plugins.PluginMarketplaceRegistry
+import com.deadshot.ai.core.plugins.McpPluginCatalogSource
+import com.deadshot.ai.core.plugins.McpPluginRuntimeAdapter
+import com.deadshot.ai.core.plugins.PluginMarketplaceManager
+import com.deadshot.ai.ui.PluginMarketplaceViewModel
 import com.deadshot.ai.core.mcp.McpToolGateway
 import com.deadshot.ai.core.mcp.McpOAuthTokenProvider
 import com.deadshot.ai.core.mcp.McpSecretProvider
@@ -230,6 +236,13 @@ class AppContainer(context: Context) {
         apiKeyVault,
         mcpAuditStore,
         mcpOAuthTokenProvider
+    )
+    val pluginMarketplaceManager = PluginMarketplaceManager(
+        registry = PluginMarketplaceRegistry(
+            EncryptedPluginRegistryPersistence(context.applicationContext)
+        ),
+        catalogSource = McpPluginCatalogSource(mcpServerManager),
+        runtime = McpPluginRuntimeAdapter(mcpServerManager)
     )
     // Disable any saved legacy OpenRouter preference, but do not instantiate or expose that provider.
     private val legacyOpenRouterPreferenceDisabled: Unit =
@@ -768,6 +781,9 @@ class AppContainer(context: Context) {
     }
     val githubConnectorFactory = factory { GitHubConnectorViewModel(apiKeyVault, githubRestClient) }
     val mcpSettingsFactory = factory { McpServerSettingsViewModel(mcpServerManager) }
+    val pluginMarketplaceFactory = factory {
+        PluginMarketplaceViewModel(pluginMarketplaceManager)
+    }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
     val ownerAutonomyFactory = factory { OwnerAutonomyViewModel(ownerAutonomyGrantStore) }
     val audioSettingsFactory = factory {
