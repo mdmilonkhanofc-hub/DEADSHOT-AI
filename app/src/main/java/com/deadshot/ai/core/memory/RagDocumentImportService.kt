@@ -15,9 +15,73 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
+internal data class ResolvedRagImportFormat(
+    val originalName: String,
+    val parserFileName: String,
+    val extension: String,
+    val mimeType: String
+)
+
+/** Resolves providers that return MIME metadata but omit a filename extension. */
+internal object RagImportFormatResolver {
+    private val mimeToExtension = mapOf(
+        "application/pdf" to "pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to "docx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to "xlsx",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" to "pptx",
+        "text/csv" to "csv",
+        "application/csv" to "csv",
+        "text/plain" to "txt",
+        "text/markdown" to "md",
+        "text/x-markdown" to "md"
+    )
+
+    private val extensionToMime = mapOf(
+        "pdf" to "application/pdf",
+        "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx" to "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "csv" to "text/csv",
+        "txt" to "text/plain",
+        "md" to "text/markdown",
+        "markdown" to "text/markdown"
+    )
+
+    private val supportedExtensions = extensionToMime.keys
+
+    fun resolve(fileName: String, providerMimeType: String?): ResolvedRagImportFormat {
+        val safeName = fileName
+            .replace(Regex("[\\r\\n\\t\\u0000-\\u001f]"), "_")
+            .substringAfterLast('/')
+            .take(180)
+            .ifBlank { "owner-document" }
+        val providerMime = providerMimeType.orEmpty().substringBefore(';').trim().lowercase()
+        val givenExtension = safeName.substringAfterLast('.', "").lowercase()
+        val extension = when {
+            givenExtension in supportedExtensions -> givenExtension
+            providerMime in mimeToExtension -> mimeToExtension.getValue(providerMime)
+            else -> error(
+                "Unsupported document type. Import PDF, DOCX, XLSX, PPTX, CSV, TXT or Markdown."
+            )
+        }
+        val parserName = if (givenExtension in supportedExtensions) safeName
+        else "$safeName.$extension"
+        val mimeType = providerMime
+            .takeUnless { it.isBlank() || it == "application/octet-stream" || it == "binary/octet-stream" }
+            ?: extensionToMime.getValue(extension)
+        return ResolvedRagImportFormat(
+            originalName = safeName,
+            parserFileName = parserName,
+            extension = extension,
+            mimeType = mimeType
+        )
+    }
+}
+
 /**
  * Imports owner-selected files into the encrypted local RAG index. Only known,
  * read-only document formats are accepted; imports never execute macros or scripts.
+ * ContentResolver metadata queries and all parsing/OCR are dispatched to IO.
  */
 class RagDocumentImportService(
     context: Context,
@@ -26,19 +90,20 @@ class RagDocumentImportService(
     private val appContext = context.applicationContext
 
     suspend fun importDocument(uri: Uri): RagDocumentSummary {
-        val name = displayName(uri)
-        val extension = name.substringAfterLast('.', "").lowercase()
-        require(extension in SUPPORTED_EXTENSIONS) {
-            "Unsupported document type. Import PDF, DOCX, XLSX, PPTX, CSV, TXT or Markdown."
+        val format = withContext(Dispatchers.IO) {
+            val rawName = displayName(uri)
+            val providerMimeType = runCatching {
+                appContext.contentResolver.getType(uri)
+            }.getOrNull()
+            RagImportFormatResolver.resolve(rawName, providerMimeType)
         }
-        val mimeType = appContext.contentResolver.getType(uri)
-            ?: MIME_FALLBACK[extension]
-            ?: "application/octet-stream"
 
-        val imported = if (extension == "pdf") {
+        val imported = if (format.extension == "pdf") {
             val file = copyPdfToPrivateCache(uri)
             try {
-                PdfAttachmentTextExtractor(appContext).extract(file, name)
+                withContext(Dispatchers.IO) {
+                    PdfAttachmentTextExtractor(appContext).extract(file, format.parserFileName)
+                }
             } finally {
                 file.delete()
             }
@@ -48,8 +113,8 @@ class RagDocumentImportService(
                 appContext.contentResolver.openInputStream(uri)?.use { input ->
                     OfficeArtifactImportEngine.importStream(
                         input = input,
-                        mimeType = mimeType,
-                        fileName = name,
+                        mimeType = format.mimeType,
+                        fileName = format.parserFileName,
                         cacheDirectory = cache
                     )
                 } ?: error("Android could not open the selected document.")
@@ -57,8 +122,8 @@ class RagDocumentImportService(
         }
         return index.ingest(
             title = imported.title,
-            sourceName = name,
-            mimeType = mimeType,
+            sourceName = format.originalName,
+            mimeType = format.mimeType,
             extractedText = imported.body
         )
     }
@@ -71,10 +136,7 @@ class RagDocumentImportService(
             }
         }.getOrNull()
         val fallback = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-        val name = (fromProvider ?: fallback ?: "owner-document.txt")
-            .replace(Regex("[\\r\\n\\t\\u0000-\\u001f]"), "_")
-            .take(180)
-        return name
+        return fromProvider ?: fallback ?: "owner-document"
     }
 
     private suspend fun copyPdfToPrivateCache(uri: Uri): File = withContext(Dispatchers.IO) {
@@ -90,13 +152,14 @@ class RagDocumentImportService(
                 BufferedInputStream(source).use { bufferedInput ->
                     BufferedOutputStream(FileOutputStream(target)).use { output ->
                         val buffer = ByteArray(COPY_BUFFER_BYTES)
-                        val stat = StatFs(directory.absolutePath)
                         while (true) {
                             currentCoroutineContext().ensureActive()
                             val count = bufferedInput.read(buffer)
                             if (count < 0) break
-                            require(stat.availableBytes >= STORAGE_RESERVE_BYTES + count) {
-                                "Not enough free storage to stage this PDF safely."
+                            if (count == 0) continue
+                            val available = StatFs(directory.absolutePath).availableBytes
+                            require(available - count >= STORAGE_RESERVE_BYTES) {
+                                "Not enough free storage to stage this PDF while preserving the device reserve."
                             }
                             output.write(buffer, 0, count)
                         }
@@ -113,18 +176,7 @@ class RagDocumentImportService(
     }
 
     private companion object {
-        val SUPPORTED_EXTENSIONS = setOf("pdf", "docx", "xlsx", "pptx", "csv", "txt", "md", "markdown")
         const val COPY_BUFFER_BYTES = 32 * 1024
         const val STORAGE_RESERVE_BYTES = 16L * 1024L * 1024L
-        val MIME_FALLBACK = mapOf(
-            "pdf" to "application/pdf",
-            "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "pptx" to "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            "csv" to "text/csv",
-            "txt" to "text/plain",
-            "md" to "text/markdown",
-            "markdown" to "text/markdown"
-        )
     }
 }
