@@ -32,7 +32,7 @@ class LocalModelMemoryBudgetTest {
     fun budgetIncludesModelWorkingSetUiAndOtherSkills() {
         val modelBytes = 1_000L * 1024L * 1024L
         val required = LocalModelMemoryBudget.requiredRamBytes(modelBytes)
-        val expected = modelBytes + modelBytes / 16L +
+        val expected = modelBytes / 2L + modelBytes / 16L +
             192L * 1024L * 1024L +
             2_048L * 16L * 1024L +
             96L * 1024L * 1024L +
@@ -54,12 +54,12 @@ class LocalModelMemoryBudgetTest {
             concurrentAudioWorkers = 1
         )
         assertEquals(512L * 1024L * 1024L, base - (
-            modelBytes + modelBytes / 16L + 192L * 1024L * 1024L +
+            modelBytes / 2L + modelBytes / 16L + 192L * 1024L * 1024L +
                 2_048L * 16L * 1024L + 96L * 1024L * 1024L +
                 384L * 1024L * 1024L
         ))
         assertEquals(960L * 1024L * 1024L, audio - (
-            modelBytes + modelBytes / 16L + 192L * 1024L * 1024L +
+            modelBytes / 2L + modelBytes / 16L + 192L * 1024L * 1024L +
                 2_048L * 16L * 1024L + 96L * 1024L * 1024L +
                 384L * 1024L * 1024L
         ))
@@ -101,6 +101,19 @@ class LocalModelMemoryBudgetTest {
             0,
             LocalModelMemoryBudget.largestAdmissibleContextTokens(minimum - 1, modelBytes)
         )
+    }
+
+    @Test
+    fun mmapModelCanUseAvailableFourGiBRamWithContextDynamicallyReduced() {
+        val modelBytes = 1_285_494_304L
+        val availableRam = 2_048L * 1024L * 1024L
+        val selected = LocalModelMemoryBudget.largestAdmissibleContextTokens(
+            availableRamBytes = availableRam,
+            modelBytes = modelBytes
+        )
+        assertTrue("A 4 GiB device with 2 GiB currently available should admit a safe context.", selected >= LocalModelMemoryBudget.MIN_CONTEXT_TOKENS)
+        assertTrue("Context must remain within Qwen's native window.", selected <= LocalModelMemoryBudget.MAX_CONTEXT_TOKENS)
+        assertTrue("Context should shrink below 32K when RAM is constrained.", selected < LocalModelMemoryBudget.MAX_CONTEXT_TOKENS)
     }
 
     @Test
