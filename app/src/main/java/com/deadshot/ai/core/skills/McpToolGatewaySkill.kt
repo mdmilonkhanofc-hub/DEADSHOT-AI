@@ -125,7 +125,9 @@ class McpToolGatewaySkill(
         if (plugin != null) {
             val marketplace = pluginMarketplaceManager ?: return true
             val operationPermissions = runCatching {
-                marketplace.requiredPermissionIdsForTool(plugin.manifest.id, toolName)
+                marketplace.requiredPermissionIdsForTool(
+                    plugin.manifest.id, toolName, task.sensitivity
+                )
             }.getOrElse { return true }
             if (operationPermissions.isEmpty()) return true
             val taskScopeFailure = AgentPluginPermissionPolicy.denialReason(
@@ -162,7 +164,9 @@ class McpToolGatewaySkill(
         }
         val requiredTaskPermissions = if (plugin != null) {
             val marketplace = requireNotNull(pluginMarketplaceManager)
-            marketplace.requiredPermissionIdsForTool(plugin.manifest.id, toolName).also {
+            marketplace.requiredPermissionIdsForTool(
+                plugin.manifest.id, toolName, task.sensitivity
+            ).also {
                 require(it.isNotEmpty()) { "No active least-privilege permission mapping exists for this plugin operation." }
             }
         } else {
