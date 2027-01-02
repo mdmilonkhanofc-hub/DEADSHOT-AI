@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
+import kotlinx.coroutines.CancellationException
 import com.deadshot.ai.core.brain.DataSensitivity
 
 data class McpAvailableTool(
