@@ -212,7 +212,13 @@ private enum class Destination(val title: String) {
 
 
 private enum class ContextualSurface(val title: String) {
-    NONE(""), BROWSER("Browser"), DOCUMENT_STUDIO("Document Studio"), CREATOR_STUDIO("Creator Studio"), PERSONAL_AGENTS("Personal Agent Center")
+    NONE(""),
+    SYSTEM_DASHBOARD("System Dashboard"),
+    BOARD_ROOM("Agent Board Room"),
+    BROWSER("Browser"),
+    DOCUMENT_STUDIO("Document Studio"),
+    CREATOR_STUDIO("Creator Studio"),
+    PERSONAL_AGENTS("Personal Agent Center")
 }
 
 class ChatViewModel(
@@ -1948,8 +1954,11 @@ fun DeadshotApp(container: AppContainer) {
             deviceAdapterRegistered = "android_device_operator" in registeredIds
         )
     }
-    LaunchedEffect(destination) {
-        if (destination == Destination.CHAT) {
+    LaunchedEffect(destination, contextualSurface) {
+        val refreshOperationalState = destination == Destination.CHAT &&
+            (contextualSurface == ContextualSurface.NONE ||
+                contextualSurface == ContextualSurface.SYSTEM_DASHBOARD)
+        if (refreshOperationalState) {
             dashboardRefresh += 1
             settings.refresh()
             audioSettings.refresh()
@@ -1998,10 +2007,36 @@ fun DeadshotApp(container: AppContainer) {
                 ).forEach { (item, icon) ->
                     NavigationDrawerItem(
                         label = { Text(item.title) },
-                        selected = destination == item,
+                        selected = destination == item && contextualSurface == ContextualSurface.NONE,
                         onClick = {
                             contextualSurface = ContextualSurface.NONE
                             destination = item
+                            scope.launch(DeadshotMotionDurationScale) { drawer.close() }
+                        },
+                        icon = { Icon(icon, contentDescription = null) }
+                    )
+                }
+                Divider()
+                Text(
+                    "WORKSPACES",
+                    Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                listOf(
+                    ContextualSurface.SYSTEM_DASHBOARD to Icons.Default.Settings,
+                    ContextualSurface.BOARD_ROOM to Icons.Default.Chat,
+                    ContextualSurface.BROWSER to Icons.Default.Language,
+                    ContextualSurface.DOCUMENT_STUDIO to Icons.Default.Description,
+                    ContextualSurface.CREATOR_STUDIO to Icons.Default.Description,
+                    ContextualSurface.PERSONAL_AGENTS to Icons.Default.Chat
+                ).forEach { (surface, icon) ->
+                    NavigationDrawerItem(
+                        label = { Text(surface.title) },
+                        selected = destination == Destination.CHAT && contextualSurface == surface,
+                        onClick = {
+                            destination = Destination.CHAT
+                            contextualSurface = surface
                             scope.launch(DeadshotMotionDurationScale) { drawer.close() }
                         },
                         icon = { Icon(icon, contentDescription = null) }
@@ -2051,16 +2086,12 @@ fun DeadshotApp(container: AppContainer) {
                         ContextualSurface.NONE -> ChatScreen(
                             chat,
                             Modifier.padding(padding),
-                            audioVm = audioSettings,
-                            providerVm = settings,
-                            memoryVm = memorySettings,
-                            mcpVm = mcpSettings,
-                            onOpenBrowser = { contextualSurface = ContextualSurface.BROWSER },
-                            onOpenStudio = { contextualSurface = ContextualSurface.DOCUMENT_STUDIO },
-                            onOpenCreatorStudio = { contextualSurface = ContextualSurface.CREATOR_STUDIO },
-                            onOpenPersonalAgents = { contextualSurface = ContextualSurface.PERSONAL_AGENTS },
-                            dashboard = dashboard,
-                            onRefreshDashboard = {
+                            audioVm = audioSettings
+                        )
+                        ContextualSurface.SYSTEM_DASHBOARD -> SystemDashboardScreen(
+                            chat, settings, audioSettings, memorySettings, mcpSettings, dashboard,
+                            Modifier.padding(padding),
+                            onRefresh = {
                                 dashboardRefresh += 1
                                 settings.refresh()
                                 audioSettings.refresh()
@@ -2068,6 +2099,7 @@ fun DeadshotApp(container: AppContainer) {
                                 mcpSettings.refresh()
                             }
                         )
+                        ContextualSurface.BOARD_ROOM -> BoardRoomScreen(chat, Modifier.padding(padding))
                         ContextualSurface.BROWSER -> BrowserScreen(
                             container.browserSessionController,
                             sharedBrowserView,
@@ -2089,6 +2121,88 @@ fun DeadshotApp(container: AppContainer) {
         }
     }
     }
+    }
+}
+
+@Composable
+private fun SystemDashboardScreen(
+    vm: ChatViewModel,
+    providerVm: ProviderSettingsViewModel,
+    audioVm: AudioRuntimeViewModel,
+    memoryVm: MemoryRuntimeViewModel,
+    mcpVm: McpServerSettingsViewModel,
+    readiness: DashboardReadiness,
+    modifier: Modifier = Modifier,
+    onRefresh: () -> Unit
+) {
+    val audio by audioVm.state.collectAsStateWithLifecycle()
+    val providers by providerVm.state.collectAsStateWithLifecycle()
+    val memory by memoryVm.state.collectAsStateWithLifecycle()
+    val mcp by mcpVm.state.collectAsStateWithLifecycle()
+    val listening by audioVm.listening.collectAsStateWithLifecycle()
+    val network by vm.connectivity.collectAsStateWithLifecycle()
+    val screen by LiveScreenShareSession.state.collectAsStateWithLifecycle()
+    val debate by vm.debateState.collectAsStateWithLifecycle()
+    val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
+    val recoveryReview by vm.recoveryReview.collectAsStateWithLifecycle()
+    val recoveryReady by vm.recoveryReady.collectAsStateWithLifecycle()
+    val recoveryError by vm.recoveryError.collectAsStateWithLifecycle()
+
+    Column(
+        modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("SYSTEM DASHBOARD", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Live system state and operational evidence. Registered capabilities are not counted as verified acceptance.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        SystemDashboardCard(
+            readiness = readiness,
+            audio = audio,
+            providers = providers,
+            memoryEntryCount = memory.entries.size,
+            memoryError = memory.message,
+            mcpServerCount = mcp.servers.size,
+            mcpConnectedToolCount = mcp.connectedTools.size,
+            mcpBusy = mcp.busy,
+            listening = listening,
+            network = network,
+            screenShareActive = screen.active,
+            debateActive = debate.session != null,
+            pendingWorkflowApproval = pendingApproval,
+            workflowRecoveryReview = recoveryReview,
+            workflowRecoveryReady = recoveryReady,
+            workflowRecoveryError = recoveryError,
+            onRefresh = onRefresh
+        )
+        ScreenIntelligenceCard(screen)
+    }
+}
+
+@Composable
+private fun BoardRoomScreen(
+    vm: ChatViewModel,
+    modifier: Modifier = Modifier
+) {
+    val sessions by vm.boardMeetings.collectAsStateWithLifecycle()
+    val characterMode by vm.characterMode.collectAsStateWithLifecycle()
+    Column(
+        modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("AGENT BOARD ROOM", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Owner-chaired specialist workflow. Final responses return to Chat; meeting controls and evidence stay in this workspace.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        BoardRoomPanel(vm = vm, sessions = sessions, characterMode = characterMode)
     }
 }
 
@@ -2862,16 +2976,7 @@ private fun DashboardStatusRow(
 private fun ChatScreen(
     vm: ChatViewModel,
     modifier: Modifier,
-    audioVm: AudioRuntimeViewModel,
-    providerVm: ProviderSettingsViewModel,
-    memoryVm: MemoryRuntimeViewModel,
-    mcpVm: McpServerSettingsViewModel,
-    onOpenBrowser: () -> Unit,
-    onOpenStudio: () -> Unit,
-    onOpenCreatorStudio: () -> Unit,
-    onOpenPersonalAgents: () -> Unit,
-    dashboard: DashboardReadiness,
-    onRefreshDashboard: () -> Unit
+    audioVm: AudioRuntimeViewModel
 ) {
     val context = LocalContext.current
     val messages by vm.messages.collectAsStateWithLifecycle()
@@ -2881,9 +2986,6 @@ private fun ChatScreen(
     val motionSource by vm.motionSource.collectAsStateWithLifecycle()
     val audioState by vm.audioState.collectAsStateWithLifecycle()
     val audioRuntime by audioVm.state.collectAsStateWithLifecycle()
-    val providerRuntime by providerVm.state.collectAsStateWithLifecycle()
-    val memoryRuntime by memoryVm.state.collectAsStateWithLifecycle()
-    val mcpRuntime by mcpVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
     val voiceModeEnabled by vm.voiceModeEnabled.collectAsStateWithLifecycle()
     val network by vm.connectivity.collectAsStateWithLifecycle()
@@ -2944,12 +3046,10 @@ private fun ChatScreen(
         }
         audioVm.startListening(context)
     }
-    val screenState by LiveScreenShareSession.state.collectAsStateWithLifecycle()
     val pendingApproval by vm.pendingApproval.collectAsStateWithLifecycle()
     val recoveryReview by vm.recoveryReview.collectAsStateWithLifecycle()
     val debateState by vm.debateState.collectAsStateWithLifecycle()
     val characterMode by vm.characterMode.collectAsStateWithLifecycle()
-    val boardSessions by vm.boardMeetings.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
 
@@ -3047,55 +3147,10 @@ private fun ChatScreen(
                             )
                         }
                     }
-                    SystemDashboardCard(
-                        readiness = dashboard,
-                        audio = audioRuntime,
-                        providers = providerRuntime,
-                        memoryEntryCount = memoryRuntime.entries.size,
-                        memoryError = memoryRuntime.message,
-                        mcpServerCount = mcpRuntime.servers.size,
-                        mcpConnectedToolCount = mcpRuntime.connectedTools.size,
-                        mcpBusy = mcpRuntime.busy,
-                        listening = listening,
-                        network = network,
-                        screenShareActive = screenState.active,
-                        debateActive = debateState.session != null,
-                        pendingWorkflowApproval = pendingApproval,
-                        workflowRecoveryReview = recoveryReview,
-                        workflowRecoveryReady = vm.recoveryReady.collectAsStateWithLifecycle().value,
-                        workflowRecoveryError = vm.recoveryError.collectAsStateWithLifecycle().value,
-                        onRefresh = onRefreshDashboard
-                    )
-                    BoardRoomPanel(vm = vm, sessions = boardSessions, characterMode = characterMode)
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        TextButton(onClick = onOpenBrowser) {
-                            Icon(Icons.Default.Language, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Open browser")
-                        }
-                        TextButton(onClick = onOpenStudio) {
-                            Icon(Icons.Default.Description, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Open Document Studio")
-                        }
-                        TextButton(onClick = onOpenCreatorStudio, modifier = Modifier.testTag("open-creator-studio")) {
-                            Text("Creator Studio")
-                        }
-                        TextButton(onClick = onOpenPersonalAgents, modifier = Modifier.testTag("open-personal-agent-center")) {
-                            Text("Personal Agent Center")
-                        }
-                    }
                     if (motion != MotionState.IDLE) {
                         MotionEntrance(key = "execution-state-" + motion.name, durationMillis = 320L) {
                             MotionStatusCard(motion, motionSource)
                         }
-                    }
-                    MotionEntrance(key = "screen-intelligence-" + screenState.active) {
-                        ScreenIntelligenceCard(screenState)
                     }
                     debateState.session?.let { session ->
                         MotionEntrance(key = "debate-session-" + session.id) {
