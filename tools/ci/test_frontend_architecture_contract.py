@@ -188,8 +188,10 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertNotIn("Intent.ACTION_CALL", self.device_executor)
         self.assertNotIn("sendTextMessage(", self.device_executor)
         self.assertIn("ownerApproved", self.device_executor)
-        self.assertIn("DeviceUiActionType.DIAL_NUMBER", self.device_skill)
-        self.assertIn("DeviceUiActionType.COMPOSE_SMS", self.device_skill)
+        self.assertIn("DeviceUiActionRiskPolicy.requiresOwnerApproval(ownerCommand)", self.device_skill)
+        self.assertIn("executor.execute(ownerCommand, ownerApproved = task.ownerApproved)", self.device_skill)
+        self.assertIn("DeviceUiActionType.DIAL_NUMBER", self.device_executor)
+        self.assertIn("DeviceUiActionType.COMPOSE_SMS", self.device_executor)
         self.assertIn("requiresOwnerApproval", self.device_skill)
         self.assertIn("parsesSmsComposerCommandAndPreservesMessageCase", self.device_ui_tests)
 
