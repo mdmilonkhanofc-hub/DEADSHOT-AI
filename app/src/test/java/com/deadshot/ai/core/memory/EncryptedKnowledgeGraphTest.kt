@@ -122,6 +122,14 @@ class EncryptedKnowledgeGraphTest {
         assertTrue(facts.isEmpty())
     }
 
+    @Test
+    fun extractorDoesNotTreatBengaliNounNamAsNegation() {
+        val facts = KnowledgeGraphFactExtractor.extract("প্রজেক্টের নাম হলো DEADSHOT AI।")
+        assertEquals(1, facts.size)
+        assertEquals("প্রজেক্টের নাম", facts.single().subject)
+        assertEquals("DEADSHOT AI", facts.single().objectLabel)
+    }
+
     private class MemoryGraphPersistence : KnowledgeGraphPersistence {
         private var json = "[]"
         override fun load(): JSONArray = JSONArray(json)
