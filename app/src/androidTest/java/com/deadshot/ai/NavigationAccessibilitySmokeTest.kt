@@ -60,8 +60,7 @@ class NavigationAccessibilitySmokeTest {
     private fun waitForDisplayedText(text: String) {
         composeRule.waitUntil(timeoutMillis = 10_000L) {
             runCatching {
-                composeRule.onAllNodesWithText(text, substring = false)
-                    [0].assertIsDisplayed()
+                composeRule.onAllNodesWithText(text, substring = false)[0].assertIsDisplayed()
             }.isSuccess
         }
     }
@@ -69,8 +68,7 @@ class NavigationAccessibilitySmokeTest {
     private fun waitForDisplayedDescription(description: String) {
         composeRule.waitUntil(timeoutMillis = 10_000L) {
             runCatching {
-                composeRule.onAllNodesWithContentDescription(description)
-                    [0].assertIsDisplayed()
+                composeRule.onAllNodesWithContentDescription(description)[0].assertIsDisplayed()
             }.isSuccess
         }
     }
