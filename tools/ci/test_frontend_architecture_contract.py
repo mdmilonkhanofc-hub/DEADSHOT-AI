@@ -220,22 +220,27 @@ class FrontendArchitectureContractTest(unittest.TestCase):
         self.assertIn("blocksHttpsDowngradeLocalRedirectAndCredentialRedirect", self.browser_policy_tests)
         self.assertIn("allowsOnlyReadOnlyHttpMethods", self.browser_policy_tests)
 
-    def test_offline_voice_is_owner_installed_and_releases_local_llm_only_after_prerequisites(self):
+    def test_offline_voice_is_owner_installed_direct_start_is_optional_kws_and_preserves_local_brain(self):
         audio_vm = (ROOT / "app/src/main/java/com/deadshot/ai/ui/DeadshotApp.kt").read_text()
         self.assertIn("asr.downloadModel()", audio_vm)
         self.assertNotIn("asr.installBundledModel()", audio_vm)
+        app_container = (ROOT / "app/src/main/java/com/deadshot/ai/di/AppContainer.kt").read_text()
+        self.assertNotIn("releaseLocalModelForAudio", app_container)
         voice_factory = (ROOT / "app/src/main/java/com/deadshot/ai/core/audio/DeadshotAudioSessionFactory.kt").read_text()
         wake_model_lookup = voice_factory.index("val wake = installer.installedWakeWordModelOrNull()")
-        missing_wake_diagnostic = voice_factory.index(
-            "Verified wake-word model pack is not installed."
+        optional_wake_diagnostic = voice_factory.index(
+            "Wake-word pack is not installed; direct Start Listening remains available."
         )
-        local_model_release = voice_factory.index("releaseLocalModelForAudio()")
-        self.assertLess(wake_model_lookup, missing_wake_diagnostic)
-        self.assertLess(missing_wake_diagnostic, local_model_release)
+        self.assertLess(wake_model_lookup, optional_wake_diagnostic)
+        self.assertNotIn("releaseLocalModelForAudio()", voice_factory)
+        self.assertIn("if (wakeProcessor != null)", voice_factory)
         self.assertIn("if (wake == null)", voice_factory)
+        self.assertIn("DirectAudioProcessorSession", voice_factory)
+        self.assertIn("AudioFrameBus.register", voice_factory)
         self.assertIn("AudioPipelineStage.WAKE_WORD_ENGINE", voice_factory)
         self.assertIn("AudioPipelineStatus.UNAVAILABLE", voice_factory)
         self.assertIn("asr.verifyInstalled()", voice_factory)
+        self.assertIn("asr.requireInferenceHeadroom()", voice_factory)
 
     def test_online_provider_surface_is_exactly_five_gemini_plus_groq(self):
         provider_vm = (ROOT / "app/src/main/java/com/deadshot/ai/ui/DeadshotApp.kt").read_text()
