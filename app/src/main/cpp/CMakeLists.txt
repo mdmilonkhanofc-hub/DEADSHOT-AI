@@ -80,3 +80,43 @@ target_link_libraries(ai-chat PRIVATE
     android
     log
 )
+
+ 
+# GPL-3.0-or-later eSpeak NG native phonemizer. CI fetches the exact source revision
+# and its license/corresponding-source notice before the Android build.
+set(ESPEAK_SRC_CANDIDATES "${CMAKE_CURRENT_LIST_DIR}/../../../../.ci/espeak-ng")
+set(ESPEAK_SRC "")
+foreach(candidate IN LISTS ESPEAK_SRC_CANDIDATES)
+    if(EXISTS "${candidate}/CMakeLists.txt")
+        get_filename_component(ESPEAK_SRC "${candidate}" REALPATH)
+        break()
+    endif()
+endforeach()
+if(ESPEAK_SRC STREQUAL "")
+    message(FATAL_ERROR "Pinned eSpeak NG source is missing; CI must prepare .ci/espeak-ng.")
+endif()
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+set(COMPILE_INTONATIONS OFF CACHE BOOL "" FORCE)
+set(USE_ASYNC OFF CACHE BOOL "" FORCE)
+set(USE_MBROLA OFF CACHE BOOL "" FORCE)
+set(USE_LIBSONIC OFF CACHE BOOL "" FORCE)
+set(USE_LIBPCAUDIO OFF CACHE BOOL "" FORCE)
+set(USE_SPEECHPLAYER OFF CACHE BOOL "" FORCE)
+set(BUILD_NVDA_ADDON OFF CACHE BOOL "" FORCE)
+
+# eSpeak NG generates phoneme data by executing its CLI during CMake build.
+# Android executables cannot run on the Linux CI host, so CI builds this same
+# pinned source revision as a host-native tool and supplies it as NATIVEBUILD.
+set(NATIVEBUILD "${CMAKE_CURRENT_LIST_DIR}/../../../../.ci/espeak-ng-host/src/espeak-ng"
+    CACHE FILEPATH "Host-native eSpeak NG data compiler" FORCE)
+if(CMAKE_CROSSCOMPILING AND NOT EXISTS "${NATIVEBUILD}")
+    message(FATAL_ERROR "Pinned host-native eSpeak NG compiler is missing: ${NATIVEBUILD}")
+endif()
+
+add_subdirectory("${ESPEAK_SRC}" "${CMAKE_CURRENT_BINARY_DIR}/build-espeak-ng" EXCLUDE_FROM_ALL)
+
+add_library(deadshot_espeak SHARED deadshot_espeak.c)
+target_include_directories(deadshot_espeak PRIVATE "${ESPEAK_SRC}/src/include")
+target_link_libraries(deadshot_espeak PRIVATE espeak-ng log)

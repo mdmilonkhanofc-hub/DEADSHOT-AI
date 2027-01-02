@@ -82,7 +82,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
             return runCatching { service.performGlobalAction(globalAction) }.getOrDefault(false)
         }
 
- 
+
         /**
          * Reads only accessible text from the current foreground window after an
          * exact owner command. Nothing is logged, saved or uploaded by this service.

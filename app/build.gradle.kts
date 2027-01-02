@@ -1,3 +1,6 @@
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -69,6 +72,9 @@ android {
             isMinifyEnabled = false
         }
     }
+    androidResources {
+        noCompress += listOf("gguf", "gzasset", "tflite")
+    }
     buildFeatures {
         compose = true
         buildConfig = false
@@ -78,6 +84,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            pickFirsts += "**/libonnxruntime.so"
+        }
         resources {
             excludes += setOf("/META-INF/AL2.0", "/META-INF/LGPL2.1")
         }
@@ -86,6 +96,44 @@ android {
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
+
+// Sherpa-ONNX and the directly pinned ONNX Runtime AAR must carry the same native payload.
+// Keep one packaged copy only after validating byte identity for both app variants.
+val verifySharedOnnxRuntime by tasks.registering {
+    doLast {
+        listOf("debugRuntimeClasspath", "releaseRuntimeClasspath").forEach { configurationName ->
+            val copies = configurations.getByName(configurationName).resolvedConfiguration.resolvedArtifacts
+                .filter { it.type == "aar" }
+                .mapNotNull { artifact ->
+                    ZipFile(artifact.file).use { zip ->
+                        val entry = zip.getEntry("jni/arm64-v8a/libonnxruntime.so")
+                            ?: zip.getEntry("lib/arm64-v8a/libonnxruntime.so")
+                            ?: return@use null
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        zip.getInputStream(entry).use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                digest.update(buffer, 0, count)
+                            }
+                        }
+                        artifact.moduleVersion.id.toString() to
+                            digest.digest().joinToString("") { "%02x".format(it) }
+                    }
+                }
+            require(copies.size >= 2) {
+                "$configurationName must resolve both ONNX Runtime AAR payloads; found ${copies.size}."
+            }
+            require(copies.map { it.second }.distinct().size == 1) {
+                "$configurationName contains incompatible libonnxruntime.so binaries: " +
+                    copies.joinToString { "${it.first}=${it.second}" }
+            }
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(verifySharedOnnxRuntime) }
+
 dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.activity:activity-compose:1.12.0")
@@ -108,6 +156,13 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // Runtime dependencies used by the imported native TTS, navigation and media frontends.
+    implementation("com.google.android.gms:play-services-litert:17.0.0")
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
+    implementation("org.commonmark:commonmark:0.24.0")
+    implementation("androidx.navigation:navigation-compose:2.9.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.27.1")
     // Offline speech/audio runtime; model weights are user-installed and SHA-256 verified.
     implementation("com.github.k2-fsa:sherpa-onnx:1.13.5") {
         exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
