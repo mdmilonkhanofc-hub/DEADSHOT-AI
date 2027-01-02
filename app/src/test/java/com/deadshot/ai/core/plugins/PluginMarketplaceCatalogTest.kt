@@ -41,7 +41,7 @@ class PluginMarketplaceCatalogTest {
             "outlook", "onedrive", "microsoft-teams", "word", "excel",
             "powerpoint", "microsoft-todo", "sharepoint", "clickup", "ticktick",
             "monday", "linear", "bitbucket", "netlify", "box", "make", "ifttt",
-            "together-ai"
+            "together-ai", "jira", "salesforce", "groq", "google-chat"
         ).forEach { assertTrue("Missing catalogue entry: $it", it in ids) }
     }
 
