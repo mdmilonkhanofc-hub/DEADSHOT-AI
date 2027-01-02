@@ -27,15 +27,17 @@ internal data class McpOAuthDiscovery(
 )
 
 /** HTTPS-only pinned connection builder used for OAuth discovery and AppAuth token refresh. */
-internal class McpOAuthPinnedConnectionBuilder : ConnectionBuilder {
+internal class McpOAuthPinnedConnectionBuilder(
+    private val connectTimeoutMs: Int = CONNECT_TIMEOUT_MS
+) : ConnectionBuilder {
     override fun openConnection(uri: Uri): java.net.HttpURLConnection {
         val parsed = validatePublicHttpsUrl(uri.toString(), allowQuery = true)
         val host = requireNotNull(parsed.host)
         val addresses = PublicInternetHostPolicy.resolvePublicDnsAddresses(host)
         val connection = URL(uri.toString()).openConnection() as? HttpsURLConnection
             ?: throw IOException("MCP OAuth endpoints must use HTTPS.")
-        connection.sslSocketFactory = PinnedDnsSslSocketFactory(host, addresses, CONNECT_TIMEOUT_MS)
-        connection.connectTimeout = CONNECT_TIMEOUT_MS
+        connection.sslSocketFactory = PinnedDnsSslSocketFactory(host, addresses, connectTimeoutMs)
+        connection.connectTimeout = connectTimeoutMs
         connection.readTimeout = READ_TIMEOUT_MS
         connection.instanceFollowRedirects = false
         connection.useCaches = false
