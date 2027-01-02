@@ -124,6 +124,7 @@ class SkillBackedSpecialistWorkerAdapter(
                         (failure.message ?: failure.javaClass.simpleName),
                     adapterId = adapterId,
                     adapterVersion = version
+                    agentId = task.agentId
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -137,6 +138,7 @@ class SkillBackedSpecialistWorkerAdapter(
                     (failure.message ?: failure.javaClass.simpleName),
                 adapterId = adapterId,
                 adapterVersion = version
+                agentId = task.agentId
             )
         }
 
@@ -159,6 +161,7 @@ class SkillBackedSpecialistWorkerAdapter(
                     (failure.message ?: failure.javaClass.simpleName),
                 adapterId = adapterId,
                 adapterVersion = version
+                agentId = task.agentId
             )
         }
         if (skillReceipt != null && !skillReceipt.matches(brainTask, result)) {
@@ -169,6 +172,7 @@ class SkillBackedSpecialistWorkerAdapter(
                 output = "Skill verifier returned a stale or mismatched receipt.",
                 adapterId = adapterId,
                 adapterVersion = version
+                agentId = task.agentId
             )
         }
         val agentReceipt = skillReceipt?.let {
@@ -194,6 +198,7 @@ class SkillBackedSpecialistWorkerAdapter(
             output = output,
             adapterId = adapterId,
             adapterVersion = version,
+            agentId = task.agentId,
             claims = emptyList(),
             provenance = listOf(
                 "skill:" + skillId,
@@ -219,6 +224,7 @@ class SkillBackedSpecialistWorkerAdapter(
         output = reason,
         adapterId = adapterId,
         adapterVersion = version
+        agentId = task.agentId
     )
 
     private companion object {
