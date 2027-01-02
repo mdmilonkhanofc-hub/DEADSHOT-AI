@@ -61,7 +61,7 @@ class NavigationAccessibilitySmokeTest {
         composeRule.waitUntil(timeoutMillis = 10_000L) {
             runCatching {
                 composeRule.onAllNodesWithText(text, substring = false)
-                    .onFirst().assertIsDisplayed()
+                    [0].assertIsDisplayed()
             }.isSuccess
         }
     }
@@ -70,7 +70,7 @@ class NavigationAccessibilitySmokeTest {
         composeRule.waitUntil(timeoutMillis = 10_000L) {
             runCatching {
                 composeRule.onAllNodesWithContentDescription(description)
-                    .onFirst().assertIsDisplayed()
+                    [0].assertIsDisplayed()
             }.isSuccess
         }
     }
@@ -86,7 +86,7 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun switchingConversationModesKeepsChatAndNavigationAlive() {
-        composeRule.onAllNodesWithText("DEADSHOT AI", substring = false).onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("DEADSHOT AI", substring = false)[0].assertIsDisplayed()
 
         sendCharacterModeCommand("normal mode")
         waitForConfirmation("Normal mode সক্রিয়")
@@ -109,7 +109,7 @@ class NavigationAccessibilitySmokeTest {
 
     @Test
     fun drawerNavigatesBetweenChatHistoryAndSettings() {
-        composeRule.onAllNodesWithText("Chat", substring = false).onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Chat", substring = false)[0].assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Open navigation")
             .assertHasClickAction()
@@ -154,7 +154,7 @@ class NavigationAccessibilitySmokeTest {
         composeRule.onNodeWithContentDescription("Return to Chat")
             .assertHasClickAction()
             .performClick()
-        composeRule.onAllNodesWithText("DEADSHOT AI", substring = false).onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("DEADSHOT AI", substring = false)[0].assertIsDisplayed()
     }
 
     @Test
