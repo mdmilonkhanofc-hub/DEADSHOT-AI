@@ -44,8 +44,14 @@ class AndroidDeviceOperatorSkill(
                 appendLine("[ANDROID DEVICE OPERATION]")
                 appendLine("Owner command: $ownerCommand")
                 appendLine("Accepted by Android: ${result.acceptedByAndroid}")
+                appendLine("Verification: ${result.verification.name}")
+                result.verificationEvidence?.let { appendLine("Evidence: " + it) }
                 appendLine(result.message)
-                append("An accepted navigation request is not an independently verified postcondition.")
+                if (!result.postconditionObserved) {
+                    append("The Android request was accepted or returned a non-verified status; do not claim that the requested UI change completed.")
+                } else {
+                    append("The reported screen content was directly observed; this does not prove an unrelated action or state change.")
+                }
             }
         )
     } catch (cancelled: CancellationException) {
