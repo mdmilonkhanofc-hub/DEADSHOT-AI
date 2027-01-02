@@ -55,7 +55,7 @@ class ModelRouterTest {
             )
         )
         assertTrue(result is ModelRouteResult.Unavailable)
-        assertTrue(result.reason.contains("personal-data sharing"))
+        assertTrue((result as ModelRouteResult.Unavailable).reason.contains("personal-data sharing"))
     }
 
     @Test fun personalCloudDataIsAvailableAfterProviderSpecificOwnerConsent() {
