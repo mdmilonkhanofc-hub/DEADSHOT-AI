@@ -80,4 +80,29 @@ object DeviceUiCommandParser {
         .lowercase()
         .replace(Regex("\\s+"), " ")
         .trimEnd('.', '!', '?', '।')
+
 }
+
+/**
+ * Host-side approval policy for exact owner-authored accessibility commands.
+ * Routine navigation and scrolling remain frictionless; external, destructive and
+ * payment-related targets require a workflow approval before Android is invoked.
+ */
+object DeviceUiActionRiskPolicy {
+    fun requiresOwnerApproval(ownerText: String): Boolean {
+        val action = DeviceUiCommandParser.parse(ownerText) ?: return false
+        if (action.type == DeviceUiActionType.DIAL_NUMBER ||
+            action.type == DeviceUiActionType.COMPOSE_SMS
+        ) return true
+
+        val context = listOfNotNull(ownerText, action.target, action.value)
+            .joinToString("\\n")
+        val kind = when (action.type) {
+            DeviceUiActionType.TAP_EXACT_TEXT -> com.deadshot.ai.core.domain.ActionKind.NAVIGATE_UI
+            DeviceUiActionType.TYPE_IN_FIELD -> com.deadshot.ai.core.domain.ActionKind.EDIT_LOCAL_DRAFT
+            else -> return false
+        }
+        return com.deadshot.ai.core.domain.ActionRiskPolicy.decision(kind, context).required ||
+            com.deadshot.ai.core.domain.ActionRiskPolicy.isFinancialOperation(kind, context)
+    }
+
