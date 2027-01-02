@@ -1,5 +1,6 @@
 package com.deadshot.ai.ui
 
+import com.deadshot.ai.BuildConfig
 import android.Manifest
 import android.content.Context
 import android.content.ContextWrapper
@@ -4629,9 +4630,7 @@ private fun SettingsScreen(
         SettingsSectionEntry(SettingsHubCategory.DEVICE, "Live Screen Intelligence", "screen capture OCR MediaProjection", "Live screen analysis and on-device OCR."),
         SettingsSectionEntry(SettingsHubCategory.DEVICE, "Screen permissions", "screen sharing permission privacy", "Screen capture permission, session and privacy controls."),
         SettingsSectionEntry(SettingsHubCategory.DEVICE, "Android Device Operator", "accessibility automation phone", "Accessibility-based device control and action safety."),
-        SettingsSectionEntry(SettingsHubCategory.INTEGRATIONS, "Plugin Marketplace", "plugins marketplace mcp connectors install enable update uninstall", "Discover and manage owner-configured plugin connectors."),
-        SettingsSectionEntry(SettingsHubCategory.INTEGRATIONS, "Google and YouTube", "OAuth publishing upload channel", "Google account consent, channel metadata and publishing approvals."),
-        SettingsSectionEntry(SettingsHubCategory.INTEGRATIONS, "Connectors", "MCP plugins OAuth tools GitHub", "MCP, GitHub and external service connection management."),
+        SettingsSectionEntry(SettingsHubCategory.INTEGRATIONS, "Plugin Marketplace", "plugins marketplace apps services oauth tools install enable update remove", "Discover supported apps, connect accounts, authorize capabilities and manage installed integrations."),
         SettingsSectionEntry(SettingsHubCategory.SECURITY, "Privacy and security", "secrets permissions audit encryption", "Credential protection, access control and security diagnostics.")
     )
     val showSettingsMenu = settingsQuery.isBlank() && selectedSettingsSectionKey.isNullOrBlank()
@@ -4643,16 +4642,11 @@ private fun SettingsScreen(
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
     val ragDocumentState by ragVm.state.collectAsStateWithLifecycle()
-    val mcpState by mcpVm.state.collectAsStateWithLifecycle()
     val pluginState by pluginVm.state.collectAsStateWithLifecycle()
     val ownerAutonomyState by ownerAutonomyVm.state.collectAsStateWithLifecycle()
     val githubVm: GitHubConnectorViewModel = viewModel(factory = githubConnectorFactory)
     val githubState by githubVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
-    // Deliberately not saveable: a PAT must not enter Android saved-instance state.
-    var githubTokenDraft by remember { mutableStateOf("") }
-    var githubOAuthClientIdDraft by remember { mutableStateOf("") }
-    var editingGithubToken by remember { mutableStateOf(false) }
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
     val youtubeConnected by youtubeOAuthSession.connectedState
     val youtubeStatus by youtubeOAuthSession.statusState
@@ -4835,11 +4829,12 @@ private fun SettingsScreen(
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        modifier = Modifier.weight(1f).wrapContentHeight(),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
                                             entry.title,
@@ -4857,7 +4852,7 @@ private fun SettingsScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    Text("›", style = MaterialTheme.typography.headlineSmall)
+                                    Text("›", modifier = Modifier.widthIn(min = 24.dp), style = MaterialTheme.typography.headlineSmall)
                                 }
                             }
                         }
@@ -5167,25 +5162,51 @@ private fun SettingsScreen(
             }
         }
         }
-        if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Plugin Marketplace", "plugins marketplace mcp connectors install enable update uninstall")) {
+        if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Plugin Marketplace", "plugins marketplace apps services oauth tools install enable update remove")) {
         item {
             MotionEntrance(key = "settings-plugin-marketplace", durationMillis = 420L) {
                 PluginMarketplaceCard(
                     state = pluginState,
                     onQuery = pluginVm::setQuery,
                     onRefresh = pluginVm::refresh,
-                    onInstall = pluginVm::install,
+                    onConnect = pluginVm::connect,
                     onEnable = pluginVm::enable,
                     onDisable = pluginVm::disable,
                     onUpdate = pluginVm::update,
-                    onUninstall = pluginVm::uninstall,
-                    onConnectPublicListing = pluginVm::connectPublicListing,
-                    onImportOpenApi = pluginVm::importOpenApiDocument
+                    onUninstall = pluginVm::uninstall
                 )
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("GitHub account", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (githubState.connected) "Connected as ${githubState.login.orEmpty()}."
+                            else githubState.message ?: "Connect GitHub through the app-managed authorization flow.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (BuildConfig.GITHUB_OAUTH_CLIENT_ID.isBlank()) {
+                            Text(
+                                "GitHub sign-in is not configured in this build. The app needs its public OAuth client registration; no token, endpoint or client ID is entered manually by the owner.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else if (!githubState.connected) {
+                            Button(
+                                enabled = !githubState.busy,
+                                onClick = { githubVm.connectWithOAuthDeviceFlow(BuildConfig.GITHUB_OAUTH_CLIENT_ID) }
+                            ) { Text(if (githubState.busy) "Connecting…" else "Connect GitHub") }
+                        } else {
+                            OutlinedButton(
+                                enabled = !githubState.busy,
+                                onClick = { githubVm.disconnect() }
+                            ) { Text("Disconnect GitHub") }
+                        }
+                    }
+                }
             }
         }
         }
-        if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Google and YouTube", "OAuth publishing upload channel")) {
+        if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Plugin Marketplace", "plugins marketplace apps services oauth tools install enable update remove")) {
         item {
             MotionEntrance(key = "settings-panel-06", durationMillis = 460L) {
             Text("Google / YouTube Connector", style = MaterialTheme.typography.titleLarge)
@@ -5847,191 +5868,6 @@ private fun SettingsScreen(
                 }
             }
             AudioPipelineDiagnosticsCard()
-            }
-        }
-        }
-        if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Connectors", "MCP plugins OAuth tools GitHub")) {
-        item {
-            MotionEntrance(key = "settings-panel-13", durationMillis = 460L) {
-            Text("Connectors", style = MaterialTheme.typography.titleLarge)
-            Card(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("GitHub REST connector", style = MaterialTheme.typography.titleMedium)
-                        if (githubState.busy) MotionSpinner(Modifier.size(18.dp))
-                    }
-                    Text(
-                        if (githubState.connected) {
-                            "Authenticated as ${githubState.login.orEmpty()}."
-                        } else {
-                            "Connect with GitHub OAuth Device Flow or use the fine-grained PAT fallback. Credentials are encrypted in the Android Keystore-backed vault."
-                        },
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedTextField(
-                        value = githubOAuthClientIdDraft,
-                        onValueChange = { githubOAuthClientIdDraft = it.take(120) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        enabled = !githubState.busy,
-                        label = { Text("GitHub OAuth App Client ID") },
-                        supportingText = {
-                            Text("Use a public Client ID from an OAuth App with Device Flow enabled. No client secret is accepted or stored. The repo scope is broad; keep external mutations behind exact owner approval.")
-                        }
-                    )
-                    Button(
-                        enabled = !githubState.busy && githubOAuthClientIdDraft.isNotBlank(),
-                        onClick = { githubVm.connectWithOAuthDeviceFlow(githubOAuthClientIdDraft) }
-                    ) {
-                        if (githubState.busy) MotionSpinner(Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
-                        Text("Connect with GitHub OAuth")
-                    }
-                    if (!githubState.deviceUserCode.isNullOrBlank()) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("One-time GitHub device code", style = MaterialTheme.typography.labelLarge)
-                                Text(
-                                    githubState.deviceUserCode.orEmpty(),
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    "Open GitHub verification on this or another device and enter the code above. Return here after account approval.",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                OutlinedButton(
-                                    enabled = !githubState.deviceVerificationUri.isNullOrBlank(),
-                                    onClick = {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW, Uri.parse(githubState.deviceVerificationUri))
-                                            )
-                                        }.onFailure { githubVm.cancelOAuthDeviceFlow() }
-                                    }
-                                ) { Text("Open GitHub verification page") }
-                                TextButton(onClick = { githubVm.cancelOAuthDeviceFlow() }) {
-                                    Text("Cancel OAuth")
-                                }
-                            }
-                        }
-                    }
-                    Text("Manual PAT fallback", style = MaterialTheme.typography.labelLarge)
-                    if (!githubState.connected || editingGithubToken) {
-                        OutlinedTextField(
-                            value = githubTokenDraft,
-                            onValueChange = { githubTokenDraft = it.take(8_192) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            enabled = !githubState.busy,
-                            label = { Text("GitHub fine-grained personal access token") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            supportingText = {
-                                Text("Use a fine-grained token scoped only to the repositories and permissions you need.")
-                            }
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (githubState.connected && !editingGithubToken) {
-                            OutlinedButton(
-                                enabled = !githubState.busy,
-                                onClick = { editingGithubToken = true }
-                            ) { Text("Change token") }
-                            OutlinedButton(
-                                enabled = !githubState.busy,
-                                onClick = { githubVm.disconnect() }
-                            ) { Text("Disconnect") }
-                        } else {
-                            Button(
-                                enabled = !githubState.busy && githubTokenDraft.isNotBlank(),
-                                onClick = {
-                                    val candidate = githubTokenDraft
-                                    githubTokenDraft = ""
-                                    editingGithubToken = false
-                                    githubVm.connect(candidate)
-                                }
-                            ) {
-                                if (githubState.busy) MotionSpinner(Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
-                                Text("Verify & connect")
-                            }
-                            if (githubState.hasStoredToken) {
-                                OutlinedButton(
-                                    enabled = !githubState.busy,
-                                    onClick = {
-                                        githubVm.disconnect()
-                                        githubTokenDraft = ""
-                                        editingGithubToken = false
-                                    }
-                                ) { Text("Remove saved token") }
-                            }
-                            if (githubState.connected && editingGithubToken) {
-                                TextButton(
-                                    enabled = !githubState.busy,
-                                    onClick = {
-                                        githubTokenDraft = ""
-                                        editingGithubToken = false
-                                    }
-                                ) { Text("Cancel") }
-                            }
-                        }
-                        TextButton(
-                            enabled = !githubState.busy,
-                            onClick = { githubVm.refresh() }
-                        ) { Text("Refresh identity") }
-                    }
-                    githubState.message?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (githubState.connected) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Divider()
-                    Text(
-                        "Available: identity/repository listing, branch and commit listing, branch creation, bounded repository-tree listing and branch comparison, file read/write, issue creation, and pull-request listing/creation. Updating a file requires its current SHA. Mutations follow owner-authority and approval rules. This REST adapter is not a local Git clone/object database or merge engine; GitHub Actions management is not exposed.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        "YouTube uses Google Identity OAuth scopes. MCP uses owner-approved Streamable HTTP servers with encrypted credentials and tool allowlists. AI-provider keys and connector credentials remain separate.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            McpServerSettingsCard(
-                state = mcpState,
-                onServerId = mcpVm::setServerId,
-                onEndpoint = mcpVm::setEndpoint,
-                onToken = mcpVm::setBearerToken,
-                onOAuthClientId = mcpVm::setOAuthClientId,
-                onOAuthClientMetadataUrl = mcpVm::setOAuthClientMetadataUrl,
-                onAuthorizeOAuth = mcpVm::authorizeWithOAuth,
-                onApprovedTools = mcpVm::setApprovedToolIds,
-                onReadOnlyTools = mcpVm::setReadOnlyToolIds,
-                onLowRiskTools = mcpVm::setLowRiskToolIds,
-                onAllowPersonalData = mcpVm::setAllowPersonalData,
-                onSaveAndConnect = mcpVm::saveAndConnect,
-                onConnect = mcpVm::connect,
-                onDisable = mcpVm::disable,
-                onRemove = mcpVm::remove
-            )
             }
         }
         }

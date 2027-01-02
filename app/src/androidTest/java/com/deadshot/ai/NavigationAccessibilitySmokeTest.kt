@@ -150,12 +150,15 @@ class NavigationAccessibilitySmokeTest {
             .assertIsDisplayed()
             .performClick()
         settleMotionTransitions()
-        compose.onNodeWithText("Connectors", substring = false)
+        compose.onNodeWithText("Plugin Marketplace", substring = false)
             .assertIsDisplayed()
             .performClick()
         settleMotionTransitions()
-        waitForText("GitHub REST connector")
-        waitForText("GitHub fine-grained personal access token")
+        waitForText("PLUGIN MARKETPLACE")
+        waitForText("SUPPORTED APPS")
+        compose.onNodeWithText("Connectors", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("MCP HTTPS endpoint", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("GitHub fine-grained personal access token", substring = false).assertDoesNotExist()
     }
 
     @Test(timeout = 90_000)

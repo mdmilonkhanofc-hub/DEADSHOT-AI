@@ -319,6 +319,18 @@ class PluginMarketplaceViewModel(
         }
     }
 
+    fun connect(pluginId: String, approvedPermissions: Set<String>) =
+        runLifecycleAction("Plugin connection failed") {
+            val item = requireNotNull(manager.search("").firstOrNull { it.manifest.id == pluginId }) {
+                "This app is no longer available in the marketplace. Refresh and try again."
+            }
+            require(approvedPermissions == item.manifest.requiredPermissionIds) {
+                "Selected permissions must exactly match this app's declared permission set."
+            }
+            if (item.installed == null) manager.install(pluginId, approvedPermissions)
+            manager.enable(pluginId)
+        }
+
     fun install(pluginId: String, approvedPermissions: Set<String>) = runLifecycleAction("Plugin install failed") {
         val item = requireNotNull(manager.search("").firstOrNull { it.manifest.id == pluginId }) {
             "Plugin listing is no longer available. Refresh the catalog."

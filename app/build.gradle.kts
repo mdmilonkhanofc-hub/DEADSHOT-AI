@@ -93,6 +93,13 @@ val releaseKeystorePath = providers.environmentVariable("DEADSHOT_RELEASE_KEYSTO
 val releaseStorePassword = providers.environmentVariable("DEADSHOT_RELEASE_STORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("DEADSHOT_RELEASE_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("DEADSHOT_RELEASE_KEY_PASSWORD").orNull
+val githubOAuthClientId = providers.gradleProperty("deadshotGithubOAuthClientId")
+    .orElse(providers.environmentVariable("DEADSHOT_GITHUB_OAUTH_CLIENT_ID"))
+    .getOrElse("")
+val escapedGithubOAuthClientId = githubOAuthClientId
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 val configuredAndroidAbis = providers.environmentVariable("DEADSHOT_ANDROID_ABIS")
     .orNull
     ?.split(',')
@@ -149,6 +156,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 1
         versionName = "0.1.0-foundation"
+        buildConfigField("String", "GITHUB_OAUTH_CLIENT_ID", "\"$escapedGithubOAuthClientId\"")
         manifestPlaceholders["appAuthRedirectScheme"] = "com.deadshot.ai.mcp.oauth"
     }
     externalNativeBuild {
@@ -174,7 +182,7 @@ android {
     }
     buildFeatures {
         compose = true
-        buildConfig = false
+        buildConfig = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
