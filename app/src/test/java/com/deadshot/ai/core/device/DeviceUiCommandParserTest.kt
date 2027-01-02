@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.device
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -8,13 +10,13 @@ class DeviceUiCommandParserTest {
     @Test fun parsesExactOwnerRequestedAppLaunch() {
         val action = DeviceUiCommandParser.parse("Deadshot open app YouTube")
         assertEquals(DeviceUiActionType.OPEN_APP, action?.type)
-        assertEquals("youtube", action?.target)
+        assertEquals("YouTube", action?.target)
     }
 
     @Test fun parsesExactTextTapWithoutCoordinatesOrScripts() {
         val action = DeviceUiCommandParser.parse("ডেডশট tap text: Settings")
         assertEquals(DeviceUiActionType.TAP_EXACT_TEXT, action?.type)
-        assertEquals("settings", action?.target)
+        assertEquals("Settings", action?.target)
     }
 
     @Test fun parsesBoundedTextEntryIntoNamedField() {
@@ -22,8 +24,8 @@ class DeviceUiCommandParserTest {
             "deadshot type text: Search for Android updates into field: Search"
         )
         assertEquals(DeviceUiActionType.TYPE_IN_FIELD, action?.type)
-        assertEquals("search", action?.target)
-        assertEquals("search for android updates", action?.value)
+        assertEquals("Search", action?.target)
+        assertEquals("Search for Android updates", action?.value)
     }
 
     @Test fun parsesScrollDirections() {
@@ -64,6 +66,36 @@ class DeviceUiCommandParserTest {
         assertNull(
             DeviceUiCommandParser.parse(
                 "deadshot compose sms to +8801712345678 message: " + "x".repeat(501)
+            )
+        )
+    }
+
+    @Test fun sensitiveTapActionsRequireExplicitOwnerApproval() {
+        listOf("Publish", "Send", "Delete", "Pay now", "Transfer").forEach { label ->
+            assertTrue(
+                "Sensitive tap target must require approval: " + label,
+                DeviceUiActionRiskPolicy.requiresOwnerApproval("deadshot tap text: " + label)
+            )
+        }
+        assertFalse(DeviceUiActionRiskPolicy.requiresOwnerApproval("deadshot tap text: Settings"))
+        assertFalse(DeviceUiActionRiskPolicy.requiresOwnerApproval("deadshot open app YouTube"))
+        assertFalse(DeviceUiActionRiskPolicy.requiresOwnerApproval("deadshot scroll down"))
+    }
+
+    @Test fun sensitiveTextEntryRequiresExplicitOwnerApproval() {
+        assertTrue(
+            DeviceUiActionRiskPolicy.requiresOwnerApproval(
+                "deadshot type text: publish the video into field: Description"
+            )
+        )
+        assertTrue(
+            DeviceUiActionRiskPolicy.requiresOwnerApproval(
+                "deadshot type text: pay now into field: Search"
+            )
+        )
+        assertFalse(
+            DeviceUiActionRiskPolicy.requiresOwnerApproval(
+                "deadshot type text: Android updates into field: Search"
             )
         )
     }

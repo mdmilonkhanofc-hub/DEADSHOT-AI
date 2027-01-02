@@ -1,22 +1,29 @@
 package com.deadshot.ai.core.agent
 
 import com.deadshot.ai.core.character.AssistantCharacterMode
+import com.deadshot.ai.core.mission.MissionRuntime
 import java.util.Locale
 
 sealed interface OwnerAssistantCommand {
     data object ListAgents : OwnerAssistantCommand
     data class ConveneBoard(val requestedMode: AgentBoardroomMode?, val topic: String) : OwnerAssistantCommand
     data class TalkToAgent(val agentId: String, val message: String) : OwnerAssistantCommand
+    data class DelegateSixAgents(val objective: String) : OwnerAssistantCommand
 }
 
 data class OwnerAssistantCommandReply(
     val text: String,
     val source: String,
-    val voiceCompleted: Boolean = false
+    val voiceCompleted: Boolean = false,
+    val agentId: String? = null,
+    val voiceReason: String? = null
 )
 
 /** Deterministic parser for owner roster, Board and named-Agent commands. */
 object OwnerAssistantCommandParser {
+    private val sixAgentMissionPhrase = Regex(
+        """(?iu)^\s*(?:delegate\s+to\s+all\s+six\s+agents|coordinate\s+all\s+six\s+agents|run\s+all\s+six\s+agents|six[- ]agent\s+mission|ছয়\s+এজেন্ট\s+দিয়ে|ছয়\s+এজেন্ট\s+দিয়ে|ছয়টি\s+এজেন্ট\s+দিয়ে|ছয়টি\s+এজেন্ট\s+দিয়ে)\s*(?:[:,-]\s*)?(.+)$"""
+    )
     private val englishRoster = Regex(
         """(?iu)\b(?:list|show)\s+(?:my\s+)?agents?\b|\bwho\s+are\s+my\s+agents?\b|\bmy\s+agents?\s+list\b|\b(?:list|show)\s+(?:my\s+)?board\s+members?\b|\bwho\s+are\s+my\s+board\s+members?\b"""
     )
@@ -50,6 +57,10 @@ object OwnerAssistantCommandParser {
         if (clean.isBlank()) return null
         if (englishRoster.containsMatchIn(clean) || bengaliRoster.containsMatchIn(clean)) {
             return OwnerAssistantCommand.ListAgents
+        }
+        sixAgentMissionPhrase.matchEntire(clean)?.let { match ->
+            val objective = match.groupValues[1].trim()
+            if (objective.isNotBlank()) return OwnerAssistantCommand.DelegateSixAgents(objective)
         }
         if (boardPhrase.containsMatchIn(clean) &&
             (boardAction.containsMatchIn(clean) ||
@@ -113,7 +124,8 @@ class OwnerAssistantCommandRouter(
     private val directory: PersonalAgentCatalog.Directory,
     private val conversations: PersonalAgentConversationRuntime,
     private val boardroom: PersonalAgentBoardroomRuntime,
-    private val activeMode: () -> AssistantCharacterMode
+    private val activeMode: () -> AssistantCharacterMode,
+    private val missionRuntime: MissionRuntime? = null
 ) {
     suspend fun handle(
         input: String,
@@ -128,6 +140,62 @@ class OwnerAssistantCommandRouter(
             is OwnerAssistantCommand.ConveneBoard ->
                 OwnerAssistantCommandReply(conveneBoard(command, speakBoardTurns), "agent-boardroom-summary")
             is OwnerAssistantCommand.TalkToAgent -> talkToAgent(command, speakAgentReplies)
+            is OwnerAssistantCommand.DelegateSixAgents -> delegateSixAgents(command)
+        }
+    }
+
+    private suspend fun delegateSixAgents(
+        command: OwnerAssistantCommand.DelegateSixAgents
+    ): OwnerAssistantCommandReply {
+        val runtime = missionRuntime
+            ?: return OwnerAssistantCommandReply(
+                "Six-Agent Mission runtime configured নয়; কোনো delegation শুরু হয়নি।",
+                "six-agent-mission-unavailable"
+            )
+        return try {
+            val plan = SixAgentMissionPlanFactory.create(
+                objective = command.objective,
+                profiles = directory.allAgents()
+            )
+            val execution = runtime.executeAgentDelegation(plan)
+            val report = execution.delegation
+            val labels = report.results.joinToString("\\n") { result ->
+                val name = directory.findAgent(result.agentId.orEmpty())?.displayName ?: result.agentId ?: result.roleId
+                val state = when {
+                    result.status == AgentExecutionStatus.SUCCEEDED && result.verificationReceipt != null -> "VERIFIED"
+                    result.status == AgentExecutionStatus.SUCCEEDED_UNVERIFIED -> "UNVERIFIED"
+                    else -> result.status.name
+                }
+                name + ": " + state
+            }
+            val status = if (report.isFullyVerified && execution.mission.state.name == "COMPLETED") {
+                "SIX-AGENT MISSION VERIFIED"
+            } else {
+                "SIX-AGENT MISSION PARTIAL / BLOCKED"
+            }
+            OwnerAssistantCommandReply(
+                text = buildString {
+                    appendLine(status)
+                    appendLine("Mission ID: " + execution.mission.missionId)
+                    appendLine("Dependency waves: " + report.dependencyWaves)
+                    appendLine("Verified Agents: " + report.verifiedTaskIds.size + "/6")
+                    appendLine("Blocked tasks: " + report.blockedTaskIds.size)
+                    appendLine(labels)
+                    appendLine()
+                    appendLine("Mission state: " + execution.mission.state.name)
+                    appendLine("A successful discussion is not an external-action approval; this mission ran with network and action permissions disabled.")
+                    if (report.conflicts.isNotEmpty()) appendLine("Conflicting claims require owner review: " + report.conflicts.size)
+                    if (report.unresolvedEvidence.isNotEmpty()) appendLine("Unresolved evidence claims: " + report.unresolvedEvidence.size)
+                }.trim(),
+                source = "six-agent-mission"
+            )
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            OwnerAssistantCommandReply(
+                "Six-Agent mission শুরু করা যায়নি: " + (failure.message ?: failure.javaClass.simpleName).take(220),
+                "six-agent-mission-error"
+            )
         }
     }
 
@@ -220,7 +288,9 @@ class OwnerAssistantCommandRouter(
             OwnerAssistantCommandReply(
                 text = profile.displayName + ": " + response.text,
                 source = "agent-conversation",
-                voiceCompleted = response.voiceCompleted
+                voiceCompleted = response.voiceCompleted,
+                agentId = profile.id,
+                voiceReason = response.voiceReason
             )
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled

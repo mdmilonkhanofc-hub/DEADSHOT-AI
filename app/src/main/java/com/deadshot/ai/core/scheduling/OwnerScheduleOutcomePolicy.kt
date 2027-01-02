@@ -34,6 +34,40 @@ object OwnerScheduleOutcomePolicy {
         }
     }
 
+    /**
+     * A RUNNING journal row is not evidence that a worker is still alive. During
+     * startup recovery we preserve only a WorkManager job that is actually RUNNING;
+     * ENQUEUED/FAILED/absent jobs may have lost an uncommitted external result.
+     */
+    fun shouldReconcileInterruptedRun(
+        status: OwnerScheduleStatus,
+        hasActiveWorkManagerWorker: Boolean
+    ): Boolean =
+        status == OwnerScheduleStatus.RUNNING && !hasActiveWorkManagerWorker
+
+    fun initialStatus(requiresNetwork: Boolean, networkAvailable: Boolean): OwnerScheduleStatus =
+        if (requiresNetwork && !networkAvailable) {
+            OwnerScheduleStatus.WAITING_FOR_NETWORK
+        } else {
+            OwnerScheduleStatus.SCHEDULED
+        }
+
+    fun shouldPauseForOffline(
+        requiresNetwork: Boolean,
+        networkAvailable: Boolean,
+        localBrainReady: Boolean
+    ): Boolean = !requiresNetwork && !networkAvailable && !localBrainReady
+
+    fun canOwnerResume(
+        status: OwnerScheduleStatus,
+        requiresNetwork: Boolean,
+        networkAvailable: Boolean,
+        localBrainReady: Boolean
+    ): Boolean =
+        status in setOf(OwnerScheduleStatus.PAUSED_OFFLINE, OwnerScheduleStatus.NEEDS_OWNER_RESUME) &&
+            (!requiresNetwork || networkAvailable) &&
+            (networkAvailable || localBrainReady)
+
     fun shouldContinuePeriodic(
         task: OwnerScheduledTask,
         outcome: OwnerScheduleStatus

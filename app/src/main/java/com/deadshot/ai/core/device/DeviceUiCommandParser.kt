@@ -27,22 +27,22 @@ object DeviceUiCommandParser {
             return DeviceUiAction(DeviceUiActionType.COMPOSE_SMS, target = number, value = message)
         }
 
-        Regex("""^(?:deadshot|ডেডশট)[, ]+(?:open app|launch app)\s+(.{1,100})$""")
-            .find(value)?.let {
+        Regex("""(?i)^(?:deadshot|ডেডশট)[, ]+(?:open app|launch app)\s+(.{1,100})$""")
+            .find(ownerText.trim())?.let {
                 return DeviceUiAction(
                     DeviceUiActionType.OPEN_APP,
                     target = it.groupValues[1].trim()
                 )
             }
-        Regex("""^(?:deadshot|ডেডশট)[, ]+(?:tap text|click text)\s*[:：]\s*(.{1,120})$""")
-            .find(value)?.let {
+        Regex("""(?i)^(?:deadshot|ডেডশট)[, ]+(?:tap text|click text)\s*[:：]\s*(.{1,120})$""")
+            .find(ownerText.trim())?.let {
                 return DeviceUiAction(
                     DeviceUiActionType.TAP_EXACT_TEXT,
                     target = it.groupValues[1].trim()
                 )
             }
-        Regex("""^(?:deadshot|ডেডশট)[, ]+type text\s*[:：]\s*(.{1,500})\s+into field\s*[:：]\s*(.{1,100})$""")
-            .find(value)?.let {
+        Regex("""(?is)^(?:deadshot|ডেডশট)[, ]+type text\s*[:：]\s*(.{1,500})\s+into field\s*[:：]\s*(.{1,100})$""")
+            .find(ownerText.trim())?.let {
                 return DeviceUiAction(
                     DeviceUiActionType.TYPE_IN_FIELD,
                     target = it.groupValues[2].trim(),
@@ -80,4 +80,30 @@ object DeviceUiCommandParser {
         .lowercase()
         .replace(Regex("\\s+"), " ")
         .trimEnd('.', '!', '?', '।')
+
+}
+
+/**
+ * Host-side approval policy for exact owner-authored accessibility commands.
+ * Routine navigation and scrolling remain frictionless; external, destructive and
+ * payment-related targets require a workflow approval before Android is invoked.
+ */
+object DeviceUiActionRiskPolicy {
+    fun requiresOwnerApproval(ownerText: String): Boolean {
+        val action = DeviceUiCommandParser.parse(ownerText) ?: return false
+        if (action.type == DeviceUiActionType.DIAL_NUMBER ||
+            action.type == DeviceUiActionType.COMPOSE_SMS
+        ) return true
+
+        val context = listOfNotNull(ownerText, action.target, action.value)
+            .joinToString("\n")
+        val kind = when (action.type) {
+            DeviceUiActionType.TAP_EXACT_TEXT -> com.deadshot.ai.core.domain.ActionKind.NAVIGATE_UI
+            DeviceUiActionType.TYPE_IN_FIELD -> com.deadshot.ai.core.domain.ActionKind.EDIT_LOCAL_DRAFT
+            else -> return false
+        }
+        return com.deadshot.ai.core.domain.ActionRiskPolicy.decision(kind, context).required ||
+            com.deadshot.ai.core.domain.ActionRiskPolicy.isFinancialOperation(kind, context)
+    }
+
 }

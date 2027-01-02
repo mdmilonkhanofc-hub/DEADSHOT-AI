@@ -51,6 +51,8 @@ import com.deadshot.ai.core.agent.EncryptedPersonalAgentMemoryStore
 import com.deadshot.ai.core.agent.EncryptedPersonalAgentBoardroomStore
 import com.deadshot.ai.core.agent.OwnerAssistantCommandRouter
 import com.deadshot.ai.core.brain.ModelRouter
+import com.deadshot.ai.core.brain.ProviderRuntimeMetrics
+import com.deadshot.ai.core.brain.ProviderRuntimeMetricsStore
 import com.deadshot.ai.core.brain.MasterBrain
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
@@ -101,6 +103,7 @@ import com.deadshot.ai.core.agent.DynamicAgentRegistry
 import com.deadshot.ai.core.agent.AgentRoleCatalog
 import com.deadshot.ai.core.agent.AgentRoleSkillBindings
 import com.deadshot.ai.core.agent.ModelAssistedSpecialistWorkerAdapter
+import com.deadshot.ai.core.agent.AgentDelegationOrchestrator
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.network.ConnectivityMonitor
 import com.deadshot.ai.core.security.ApiKeyVault
@@ -112,6 +115,25 @@ import com.deadshot.ai.core.mcp.EncryptedMcpServerConfigurationStore
 import com.deadshot.ai.core.mcp.EncryptedMcpAuditStore
 import com.deadshot.ai.core.mcp.McpServerRegistry
 import com.deadshot.ai.core.mcp.McpServerManager
+import com.deadshot.ai.core.plugins.EncryptedPluginRegistryPersistence
+import com.deadshot.ai.core.plugins.PluginMarketplaceRegistry
+import com.deadshot.ai.core.plugins.McpPluginCatalogSource
+import com.deadshot.ai.core.plugins.McpPluginRuntimeAdapter
+import com.deadshot.ai.core.plugins.CompositePluginCatalogSource
+import com.deadshot.ai.core.plugins.CompositePluginRuntimeAdapter
+import com.deadshot.ai.core.plugins.PluginTransport
+import com.deadshot.ai.core.plugins.GitHubNativePluginCatalogSource
+import com.deadshot.ai.core.plugins.GitHubNativePluginRuntimeAdapter
+import com.deadshot.ai.core.plugins.NativeYouTubePluginCatalogSource
+import com.deadshot.ai.core.plugins.NativeGoogleDrivePluginCatalogSource
+import com.deadshot.ai.core.plugins.NativeGoogleDrivePluginRuntimeAdapter
+import com.deadshot.ai.core.plugins.GoogleDriveApiClient
+import com.deadshot.ai.core.plugins.NativeYouTubePluginRuntimeAdapter
+import com.deadshot.ai.core.plugins.PluginMarketplaceManager
+import com.deadshot.ai.core.plugins.NativeOpenApiPluginCatalogSource
+import com.deadshot.ai.core.plugins.NativeOpenApiPluginRuntimeAdapter
+import com.deadshot.ai.core.plugins.OfficialMcpRegistryClient
+import com.deadshot.ai.ui.PluginMarketplaceViewModel
 import com.deadshot.ai.core.mcp.McpToolGateway
 import com.deadshot.ai.core.mcp.McpOAuthTokenProvider
 import com.deadshot.ai.core.mcp.McpSecretProvider
@@ -129,6 +151,16 @@ import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.device.DeviceOwnerCommandExecutor
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.memory.LocalMemoryContextCompiler
+import com.deadshot.ai.core.memory.EncryptedRagDocumentIndex
+import com.deadshot.ai.core.memory.EncryptedKnowledgeGraph
+import com.deadshot.ai.core.memory.EncryptedKnowledgeGraphPersistence
+import com.deadshot.ai.core.memory.EncryptedSemanticVectorIndex
+import com.deadshot.ai.core.memory.GeminiTextEmbeddingProvider
+import com.deadshot.ai.core.memory.RemoteEmbeddingConsentStore
+import com.deadshot.ai.core.memory.SemanticRagRetriever
+import com.deadshot.ai.core.memory.MultilingualE5EmbeddingModel
+import com.deadshot.ai.core.memory.LocalFirstTextEmbeddingProvider
+import com.deadshot.ai.ui.RagDocumentLibraryViewModel
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.skills.MotionIntensity
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
@@ -194,10 +226,18 @@ class AppContainer(context: Context) {
         }
     )
     val motionRuntime = MotionRuntime()
-    val missionRuntime = MissionRuntime(EncryptedMissionJournal(context.applicationContext))
     val specialistWorkerRegistry = SpecialistWorkerRegistry()
     val specialistWorkerOrchestrator by lazy {
         SpecialistWorkerOrchestrator(specialistWorkerRegistry, dynamicAgentGate = dynamicAgentRegistry)
+    }
+    val agentDelegationOrchestrator by lazy {
+        AgentDelegationOrchestrator(specialistWorkerOrchestrator)
+    }
+    val missionRuntime by lazy {
+        MissionRuntime(
+            journal = EncryptedMissionJournal(context.applicationContext),
+            agentDelegationOrchestrator = agentDelegationOrchestrator
+        )
     }
     val apiKeyVault = ApiKeyVault(context.applicationContext)
     val githubRestClient = GitHubRestClient {
@@ -229,11 +269,41 @@ class AppContainer(context: Context) {
         mcpAuditStore,
         mcpOAuthTokenProvider
     )
+    val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
+    val youtubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
+    val nativeOpenApiPluginCatalogSource = NativeOpenApiPluginCatalogSource(context.applicationContext, apiKeyVault)
+    val pluginMarketplaceManager = PluginMarketplaceManager(
+        registry = PluginMarketplaceRegistry(
+            EncryptedPluginRegistryPersistence(context.applicationContext)
+        ),
+        catalogSource = CompositePluginCatalogSource(
+            listOf(
+                McpPluginCatalogSource(mcpServerManager),
+                GitHubNativePluginCatalogSource(),
+                NativeYouTubePluginCatalogSource(),
+                NativeGoogleDrivePluginCatalogSource(),
+                nativeOpenApiPluginCatalogSource
+            )
+        ),
+        runtime = CompositePluginRuntimeAdapter(
+            mapOf(
+                PluginTransport.REMOTE_MCP to McpPluginRuntimeAdapter(mcpServerManager),
+                PluginTransport.NATIVE_GITHUB to GitHubNativePluginRuntimeAdapter(githubRestClient),
+                PluginTransport.NATIVE_YOUTUBE to NativeYouTubePluginRuntimeAdapter(
+                    youtubeApiClient,
+                    youtubeOAuthSession
+                ),
+                PluginTransport.NATIVE_GOOGLE_DRIVE to NativeGoogleDrivePluginRuntimeAdapter(
+                    GoogleDriveApiClient(youtubeOAuthSession),
+                    youtubeOAuthSession
+                ),
+                PluginTransport.NATIVE_OPENAPI to NativeOpenApiPluginRuntimeAdapter(nativeOpenApiPluginCatalogSource, apiKeyVault)
+            )
+        )
+    )
     // Disable any saved legacy OpenRouter preference, but do not instantiate or expose that provider.
     private val legacyOpenRouterPreferenceDisabled: Unit =
         OpenRouterConfiguration(context.applicationContext).setEnabled(false)
-    val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
-    val youtubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
     // Single atomic commit boundary for ordinary app-owned generated artifacts.
     // Room, Keystore-backed stores, Creator projects and Board/Debate stores keep their own
     // purpose-built transactional persistence.
@@ -243,8 +313,49 @@ class AppContainer(context: Context) {
     val localLlamaRuntime = LocalLlamaRuntime.getInstance(context.applicationContext)
     val localLlamaProvider = LocalLlamaProvider(localLlamaRuntime)
     val encryptedMemoryStore = EncryptedMemoryStore(context.applicationContext)
+    val encryptedKnowledgeGraph = EncryptedKnowledgeGraph(context.applicationContext)
+    val encryptedRagDocumentIndex = EncryptedRagDocumentIndex(
+        context.applicationContext,
+        knowledgeGraph = encryptedKnowledgeGraph
+    )
+    // Dense vectors are encrypted locally. Remote embedding calls remain disabled until
+    // the owner explicitly grants data-transfer consent in the RAG settings surface.
+    val remoteEmbeddingConsentStore = RemoteEmbeddingConsentStore(context.applicationContext)
+    val encryptedSemanticVectorIndex = EncryptedSemanticVectorIndex(context.applicationContext)
+    val multilingualE5EmbeddingModel = MultilingualE5EmbeddingModel(context.applicationContext)
+    val semanticRagRetriever by lazy {
+        SemanticRagRetriever(
+            encryptedRagDocumentIndex,
+            encryptedSemanticVectorIndex,
+            LocalFirstTextEmbeddingProvider(
+                localProvider = multilingualE5EmbeddingModel,
+                localAvailable = { multilingualE5EmbeddingModel.isInstalled },
+                remoteProvider = GeminiTextEmbeddingProvider(
+                apiKeyProvider = {
+                    var key: String? = null
+                    for (slot in UnifiedProviderConfiguration.GEMINI_SLOTS) {
+                        val candidate = apiKeyVault.getForAdapter(slot.id)
+                        if (!candidate.isNullOrBlank()) {
+                            key = candidate
+                            break
+                        }
+                    }
+                    key
+                },
+                consentGranted = remoteEmbeddingConsentStore::isGranted
+                ),
+                remoteConsentGranted = remoteEmbeddingConsentStore::isGranted
+            )
+        )
+    }
     val knowledgeContextProvider = LocalKnowledgeContextProvider(context.applicationContext)
-    val localMemoryContextCompiler = LocalMemoryContextCompiler(encryptedMemoryStore, knowledgeContextProvider)
+    val localMemoryContextCompiler = LocalMemoryContextCompiler(
+        encryptedMemoryStore,
+        knowledgeContextProvider,
+        encryptedRagDocumentIndex,
+        encryptedKnowledgeGraph,
+        semanticRagRetriever
+    )
     val unifiedProviderConfiguration = UnifiedProviderConfiguration(context.applicationContext)
     val geminiProviders = UnifiedProviderConfiguration.GEMINI_SLOTS.map { slot ->
         GeminiModelProvider(
@@ -257,10 +368,18 @@ class AppContainer(context: Context) {
         apiKey = { apiKeyVault.getForAdapter(UnifiedProviderConfiguration.GROQ_ID) },
         configuration = unifiedProviderConfiguration
     )
+    // Persist aggregate health/cooldown telemetry across process restarts. No prompts,
+    // model output, credentials or user content are stored in this metrics record.
+    val providerRuntimeMetricsStore = ProviderRuntimeMetricsStore(context.applicationContext)
+    val providerRuntimeMetrics = ProviderRuntimeMetrics(
+        persistSnapshot = providerRuntimeMetricsStore::save,
+        initialSnapshots = providerRuntimeMetricsStore.load()
+    )
     // Online inference is restricted to the five Gemini slots and one Groq slot.
     // A legacy OpenRouter key may remain encrypted for migration, but it is not routable.
     val modelRouter = ModelRouter(
-        geminiProviders + listOf(groqProvider, localLlamaProvider)
+        geminiProviders + listOf(groqProvider, localLlamaProvider),
+        performanceMetrics = providerRuntimeMetrics
     )
     val parallelProviderCoordinator = ParallelProviderCoordinator(
         modelRouter,
@@ -586,7 +705,8 @@ class AppContainer(context: Context) {
         professionalSkillRegistry.register(
             McpToolGatewaySkill(
                 profile("mcp_tool_gateway"),
-                mcpToolGateway
+                mcpToolGateway,
+                pluginMarketplaceManager = pluginMarketplaceManager
             )
         )
         PersonalAgentSkillProfiles.connectorBindings.forEach { binding ->
@@ -595,7 +715,8 @@ class AppContainer(context: Context) {
                     profile(binding.profile.id),
                     mcpToolGateway,
                     allowedToolNamePattern = binding.allowedToolNamePattern,
-                    forceOwnerApproval = binding.requiresOwnerApproval
+                    forceOwnerApproval = binding.requiresOwnerApproval,
+                    pluginMarketplaceManager = pluginMarketplaceManager
                 )
             )
         }
@@ -722,7 +843,8 @@ class AppContainer(context: Context) {
         directory = personalAgentDirectory,
         conversations = personalAgentConversationRuntime,
         boardroom = personalAgentBoardroomRuntime,
-        activeMode = { characterModeStore.mode.value }
+        activeMode = { characterModeStore.mode.value },
+        missionRuntime = missionRuntime
     )
 
     private val execution = ExecutionController(
@@ -758,7 +880,25 @@ class AppContainer(context: Context) {
     }
     val githubConnectorFactory = factory { GitHubConnectorViewModel(apiKeyVault, githubRestClient) }
     val mcpSettingsFactory = factory { McpServerSettingsViewModel(mcpServerManager) }
+    val pluginMarketplaceFactory = factory {
+        PluginMarketplaceViewModel(
+            manager = pluginMarketplaceManager,
+            publicRegistry = OfficialMcpRegistryClient(),
+            mcpServerManager = mcpServerManager,
+            nativeOpenApiCatalog = nativeOpenApiPluginCatalogSource,
+            context = context.applicationContext
+        )
+    }
     val memoryFactory = factory { MemoryRuntimeViewModel(encryptedMemoryStore) }
+    val ragDocumentLibraryFactory = factory {
+        RagDocumentLibraryViewModel(
+            context.applicationContext,
+            encryptedRagDocumentIndex,
+            semanticRagRetriever,
+            remoteEmbeddingConsentStore,
+            multilingualE5EmbeddingModel
+        )
+    }
     val ownerAutonomyFactory = factory { OwnerAutonomyViewModel(ownerAutonomyGrantStore) }
     val audioSettingsFactory = factory {
         AudioRuntimeViewModel(context.applicationContext, audioModelPackInstaller, offlineAsrRuntime, speechOutput)
@@ -766,7 +906,6 @@ class AppContainer(context: Context) {
     val audioSessionFactory = DeadshotAudioSessionFactory(
         installer = audioModelPackInstaller,
         asr = offlineAsrRuntime,
-        releaseLocalModelForAudio = { localLlamaRuntime.unloadModel() },
         onTranscript = { transcription ->
             val conversationHistory = chats.fullConversationHistory()
             chats.add("user", transcription.text, "voice")

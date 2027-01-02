@@ -19,7 +19,8 @@ interface InferenceEngine {
     /**
      * Load a model from the given path.
      *
-     * @throws UnsupportedArchitectureException if model architecture not supported
+     * @throws UnsupportedArchitectureException only when a preflight check proves the model architecture is unsupported.
+     * Generic native load failures are reported as I/O/runtime failures, not guessed architecture errors.
      */
     suspend fun loadModel(
         pathToModel: String,

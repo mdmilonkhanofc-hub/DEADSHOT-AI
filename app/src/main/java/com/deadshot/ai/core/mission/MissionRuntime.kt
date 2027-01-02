@@ -1,6 +1,10 @@
 package com.deadshot.ai.core.mission
 
 import android.content.Context
+import com.deadshot.ai.core.agent.AgentDelegationOrchestrator
+import com.deadshot.ai.core.agent.AgentDelegationPlan
+import com.deadshot.ai.core.agent.AgentDelegationReport
+import com.deadshot.ai.core.agent.AgentExecutionStatus
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.system.Os
@@ -97,6 +101,11 @@ data class MissionRecord(
     val createdAt: Long,
     val updatedAt: Long,
     val expiresAt: Long
+)
+
+data class AgentMissionExecution(
+    val mission: MissionRecord,
+    val delegation: AgentDelegationReport
 )
 
 object MissionPlanValidator {
@@ -404,7 +413,8 @@ class EncryptedMissionJournal(context: Context) {
 /** Durable mission ledger with optimistic sequence checks and explicit transition validation. */
 class MissionRuntime(
     private val journal: EncryptedMissionJournal,
-    private val approvalVerifier: MissionApprovalVerifier = DenyAllMissionApprovalVerifier
+    private val approvalVerifier: MissionApprovalVerifier = DenyAllMissionApprovalVerifier,
+    private val agentDelegationOrchestrator: AgentDelegationOrchestrator? = null
 ) {
     suspend fun create(plan: MissionPlan): MissionRecord {
         val ordered = MissionPlanValidator.topologicalOrder(plan)
@@ -427,6 +437,120 @@ class MissionRuntime(
         )
         journal.insert(record)
         return record
+    }
+
+    /**
+     * Runs an Agent dependency graph inside the durable mission state machine.
+     * A step becomes VERIFIED only after a receipt is bound to its exact task.
+     */
+    suspend fun executeAgentDelegation(
+        plan: AgentDelegationPlan,
+        planVersion: String = "1.0.0",
+        lifetimeMillis: Long = DEFAULT_AGENT_MISSION_LIFETIME_MS
+    ): AgentMissionExecution {
+        val delegator = requireNotNull(agentDelegationOrchestrator) {
+            "The six-Agent delegation runtime is not registered in this MissionRuntime."
+        }
+        AgentDelegationOrchestrator.validate(plan)
+        require(planVersion.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+")))
+        require(lifetimeMillis in 60_000L..24L * 60L * 60L * 1_000L)
+        val now = System.currentTimeMillis()
+        val goal = plan.steps.joinToString("\\n") { step ->
+            "Task " + step.task.id + " (" + step.task.roleId + "): " +
+                step.task.instruction.take(240)
+        }.take(8_000)
+        val missionPlan = MissionPlan(
+            missionId = plan.missionId,
+            goal = goal,
+            planVersion = planVersion,
+            steps = plan.steps.map { step ->
+                MissionStepSpec(
+                    id = step.task.id,
+                    capabilityId = "agent.delegation",
+                    dependencies = step.dependsOnTaskIds.toList()
+                )
+            },
+            expiresAt = Math.addExact(now, lifetimeMillis)
+        )
+        val orderedSteps = MissionPlanValidator.topologicalOrder(missionPlan)
+        var record = create(missionPlan)
+        record = transition(record.missionId, record.sequence, MissionState.CLASSIFIED)
+        record = transition(record.missionId, record.sequence, MissionState.PLANNED)
+        record = transition(record.missionId, record.sequence, MissionState.PREFLIGHT)
+        record = transition(record.missionId, record.sequence, MissionState.RUNNING)
+
+        val report = try {
+            delegator.execute(plan)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            val failed = transition(
+                record.missionId,
+                record.sequence,
+                MissionState.FAILED,
+                evidenceReference = "agent-delegation-error:" + failure.javaClass.simpleName
+            )
+            return AgentMissionExecution(
+                failed,
+                AgentDelegationReport(
+                    missionId = plan.missionId,
+                    results = emptyList(),
+                    blockedTaskIds = plan.steps.map { it.task.id }.toSet(),
+                    verifiedTaskIds = emptySet(),
+                    dependencyWaves = 0,
+                    conflicts = emptyMap(),
+                    unresolvedEvidence = emptyList()
+                )
+            )
+        }
+        val resultsById = report.results.associateBy { it.taskId }
+        for (step in orderedSteps) {
+            val result = resultsById[step.id]
+            when {
+                result == null || result.status == AgentExecutionStatus.BLOCKED -> {
+                    record = updateStep(
+                        record.missionId, record.sequence, step.id, MissionStepState.BLOCKED,
+                        evidenceReference = "agent-blocked:" + step.id
+                    )
+                }
+                result.status == AgentExecutionStatus.SUCCEEDED && result.verificationReceipt != null -> {
+                    record = updateStep(record.missionId, record.sequence, step.id, MissionStepState.RUNNING)
+                    record = updateStep(
+                        record.missionId,
+                        record.sequence,
+                        step.id,
+                        MissionStepState.VERIFIED,
+                        evidenceReference = result.verificationReceipt.evidenceReference
+                    )
+                }
+                result.status == AgentExecutionStatus.SUCCEEDED_UNVERIFIED -> {
+                    record = updateStep(record.missionId, record.sequence, step.id, MissionStepState.RUNNING)
+                    record = updateStep(
+                        record.missionId, record.sequence, step.id, MissionStepState.BLOCKED,
+                        evidenceReference = "agent-unverified:" + step.id
+                    )
+                }
+                else -> {
+                    record = updateStep(record.missionId, record.sequence, step.id, MissionStepState.RUNNING)
+                    record = updateStep(
+                        record.missionId, record.sequence, step.id, MissionStepState.FAILED,
+                        evidenceReference = "agent-failed:" + step.id
+                    )
+                }
+            }
+        }
+        record = if (report.isFullyVerified && MissionCompletionPolicy.canComplete(record.steps)) {
+            val verifying = transition(record.missionId, record.sequence, MissionState.VERIFYING)
+            transition(verifying.missionId, verifying.sequence, MissionState.COMPLETED)
+        } else {
+            val terminal = if (record.steps.any { it.state == MissionStepState.FAILED }) {
+                MissionState.FAILED
+            } else {
+                MissionState.BLOCKED
+            }
+            transition(record.missionId, record.sequence, terminal)
+        }
+        return AgentMissionExecution(record, report)
     }
 
     suspend fun transition(
@@ -565,6 +689,7 @@ class MissionRuntime(
     suspend fun find(id: String): MissionRecord? = journal.find(id)
 
     companion object {
+        private const val DEFAULT_AGENT_MISSION_LIFETIME_MS = 60L * 60L * 1_000L
         private val TERMINAL_STATES = setOf(MissionState.COMPLETED, MissionState.FAILED, MissionState.BLOCKED, MissionState.CANCELLED)
     }
 }

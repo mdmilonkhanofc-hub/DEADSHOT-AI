@@ -3,6 +3,8 @@ package com.deadshot.ai.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.deadshot.ai.core.github.GitHubRestClient
+import com.deadshot.ai.core.github.GitHubOAuthDeviceFlowClient
+import kotlinx.coroutines.Job
 import com.deadshot.ai.core.security.ApiKeyVault
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -18,14 +20,19 @@ data class GitHubConnectionUiState(
     val hasStoredToken: Boolean = false,
     val login: String? = null,
     val busy: Boolean = false,
-    val message: String? = null
+    val message: String? = null,
+    val deviceUserCode: String? = null,
+    val deviceVerificationUri: String? = null,
+    val deviceExpiresAtEpochMillis: Long? = null
 )
 
 /** GitHub PAT never enters a StateFlow; only identity and operation status are exposed. */
 class GitHubConnectorViewModel(
     private val vault: ApiKeyVault,
-    private val client: GitHubRestClient
+    private val client: GitHubRestClient,
+    private val deviceFlow: GitHubOAuthDeviceFlowClient = GitHubOAuthDeviceFlowClient()
 ) : ViewModel() {
+    private var deviceFlowJob: Job? = null
     private val mutableState = MutableStateFlow(GitHubConnectionUiState())
     val state: StateFlow<GitHubConnectionUiState> = mutableState.asStateFlow()
 
@@ -152,6 +159,121 @@ class GitHubConnectorViewModel(
                 mutableState.value = mutableState.value.copy(busy = false)
             }
         }
+    }
+
+    /**
+     * Public OAuth App Device Flow. No client secret is accepted or stored.
+     * Device code and access token never enter the UI state.
+     */
+    fun connectWithOAuthDeviceFlow(clientId: String) {
+        val value = clientId.trim()
+        if (!GitHubOAuthDeviceFlowClient.isValidClientId(value)) {
+            mutableState.value = mutableState.value.copy(
+                message = "GitHub OAuth App Client ID is invalid. Use a public Client ID from an OAuth App with Device Flow enabled."
+            )
+            return
+        }
+        if (mutableState.value.busy) return
+        val previousUiState = mutableState.value
+        mutableState.value = previousUiState.copy(
+            busy = true,
+            deviceUserCode = null,
+            deviceVerificationUri = null,
+            deviceExpiresAtEpochMillis = null,
+            message = "Requesting GitHub device authorization…"
+        )
+        deviceFlowJob = viewModelScope.launch {
+            var previousToken: String? = null
+            var previousTokenRead = false
+            var tokenWriteAttempted = false
+
+            suspend fun restorePreviousToken(): Result<Unit> {
+                if (!previousTokenRead || !tokenWriteAttempted) return Result.success(Unit)
+                return withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching {
+                        if (previousToken == null) vault.remove(GITHUB_PROVIDER_ID)
+                        else vault.put(GITHUB_PROVIDER_ID, previousToken!!)
+                    }
+                }
+            }
+
+            try {
+                previousToken = withContext(Dispatchers.IO) {
+                    vault.getForAdapter(GITHUB_PROVIDER_ID)
+                }
+                previousTokenRead = true
+                val authorization = deviceFlow.requestDeviceAuthorization(value)
+                mutableState.value = mutableState.value.copy(
+                    deviceUserCode = authorization.userCode,
+                    deviceVerificationUri = authorization.verificationUri,
+                    deviceExpiresAtEpochMillis = authorization.expiresAtEpochMillis,
+                    message = "Open ${authorization.verificationUri} on this or another device and enter code ${authorization.userCode}. Waiting for explicit GitHub account consent…"
+                )
+                val token = deviceFlow.awaitAccessToken(value, authorization) { progress ->
+                    mutableState.value = mutableState.value.copy(message = progress)
+                }
+                tokenWriteAttempted = true
+                withContext(Dispatchers.IO) { vault.put(GITHUB_PROVIDER_ID, token) }
+                val identity = client.verifyIdentity()
+                mutableState.value = GitHubConnectionUiState(
+                    connected = true,
+                    hasStoredToken = true,
+                    login = identity.login,
+                    message = "GitHub OAuth connected as ${identity.login}. The credential is encrypted in Android Keystore-backed storage."
+                )
+            } catch (cancelled: CancellationException) {
+                val restored = restorePreviousToken()
+                mutableState.value = when {
+                    restored.isFailure -> GitHubConnectionUiState(
+                        connected = false,
+                        hasStoredToken = true,
+                        message = "OAuth was cancelled and the previous credential could not be restored. Refresh the connection and revoke or rotate credentials if necessary."
+                    )
+                    previousTokenRead && previousToken != null && previousUiState.hasStoredToken ->
+                        previousUiState.copy(
+                            connected = false,
+                            message = "GitHub OAuth was cancelled; the previous encrypted credential was restored."
+                        )
+                    else -> GitHubConnectionUiState(
+                        connected = false,
+                        message = "GitHub OAuth was cancelled. No unverified credential was retained."
+                    )
+                }
+                throw cancelled
+            } catch (failure: Exception) {
+                val restored = restorePreviousToken()
+                mutableState.value = when {
+                    restored.isFailure -> GitHubConnectionUiState(
+                        connected = false,
+                        hasStoredToken = true,
+                        message = "GitHub OAuth failed and the previous credential could not be restored. Refresh connection state before using GitHub again."
+                    )
+                    previousTokenRead && previousToken != null && previousUiState.hasStoredToken ->
+                        previousUiState.copy(
+                            connected = false,
+                            message = "GitHub OAuth was not completed; the previous encrypted credential was restored. " +
+                                (failure.message ?: failure.javaClass.simpleName).take(180)
+                        )
+                    else -> GitHubConnectionUiState(
+                        connected = false,
+                        message = "GitHub OAuth was not completed: " +
+                            (failure.message ?: failure.javaClass.simpleName).take(220)
+                    )
+                }
+            } finally {
+                mutableState.value = mutableState.value.copy(
+                    busy = false,
+                    deviceUserCode = null,
+                    deviceVerificationUri = null,
+                    deviceExpiresAtEpochMillis = null
+                )
+                deviceFlowJob = null
+            }
+        }
+    }
+
+    fun cancelOAuthDeviceFlow() {
+        deviceFlowJob?.cancel()
     }
 
     fun disconnect() {

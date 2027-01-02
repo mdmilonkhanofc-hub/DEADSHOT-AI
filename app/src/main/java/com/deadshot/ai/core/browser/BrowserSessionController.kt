@@ -570,10 +570,22 @@ class BrowserSessionController(context: Context? = null) : BrowserSessionReader 
     private fun inspectPageContext(callback: (String?) -> Unit) {
         val script = """
             (function() {
+              var links = Array.from(document.querySelectorAll('a[href]'))
+                .map(function(anchor) {
+                  return {
+                    url: anchor.href || '',
+                    text: (anchor.innerText || anchor.textContent || '').trim().slice(0, 160)
+                  };
+                })
+                .filter(function(link) {
+                  return link.url.indexOf('https://') === 0 && link.text.length > 0;
+                })
+                .slice(0, 12);
               return JSON.stringify({
                 url: location.href || '',
                 title: document.title || '',
-                text: document.body ? document.body.innerText.slice(0, 12000) : ''
+                text: document.body ? document.body.innerText.slice(0, 8000) : '',
+                links: links
               });
             })();
         """.trimIndent()
@@ -583,10 +595,28 @@ class BrowserSessionController(context: Context? = null) : BrowserSessionReader 
             val url = json?.optString("url").orEmpty()
             val title = json?.optString("title").orEmpty()
             val pageText = json?.optString("text").orEmpty().take(MAX_PAGE_TEXT_CHARS)
+            val sourceLinks = json?.optJSONArray("links")?.let { links ->
+                buildList {
+                    for (index in 0 until links.length()) {
+                        val link = links.optJSONObject(index) ?: continue
+                        val linkUrl = link.optString("url")
+                        val label = link.optString("text").take(160)
+                        if (label.isNotBlank() && isAllowedHttpsUrl(linkUrl)) {
+                            add("$label — $linkUrl")
+                        }
+                    }
+                }
+            }.orEmpty()
             if (json == null || !isAllowedHttpsUrl(url) || (title.isBlank() && pageText.isBlank())) {
                 callback(null)
             } else {
-                callback(url + "\\n" + title + "\\n" + pageText)
+                callback(buildString {
+                    append(url).append('\n').append(title).append('\n').append(pageText)
+                    if (sourceLinks.isNotEmpty()) {
+                        append("\n\nSOURCE LINKS (unverified search/page links):\n")
+                        sourceLinks.forEach { append("- ").append(it).append('\n') }
+                    }
+                })
             }
         }
     }
@@ -631,7 +661,7 @@ class BrowserSessionController(context: Context? = null) : BrowserSessionReader 
         const val MAX_URL_CHARS = 2_048
         const val MAX_LABEL_CHARS = 120
         const val MAX_FIELD_VALUE_CHARS = 2_000
-        const val MAX_PAGE_TEXT_CHARS = 12_000
+        const val MAX_PAGE_TEXT_CHARS = 8_000
         val SENSITIVE_FIELD_LABEL = Regex(
             """(?i)(password|passcode|pin|otp|one.time.code|cvv|cvc|card number|account number|security code|পাসওয়ার্ড|পাসওয়ার্ড|পিন|ওটিপি|কার্ড নম্বর)"""
         )

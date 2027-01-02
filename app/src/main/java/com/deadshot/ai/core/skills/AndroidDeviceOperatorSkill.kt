@@ -2,8 +2,7 @@ package com.deadshot.ai.core.skills
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.device.DeviceOwnerCommandExecutor
-import com.deadshot.ai.core.device.DeviceUiCommandParser
-import com.deadshot.ai.core.device.DeviceUiActionType
+import com.deadshot.ai.core.device.DeviceUiActionRiskPolicy
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -22,10 +21,7 @@ class AndroidDeviceOperatorSkill(
         val ownerCommand = OWNER_COMMAND.find(task.instruction)?.groupValues?.get(1)
             ?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()
             ?: return false
-        return DeviceUiCommandParser.parse(ownerCommand)?.type in setOf(
-            DeviceUiActionType.DIAL_NUMBER,
-            DeviceUiActionType.COMPOSE_SMS
-        )
+        return DeviceUiActionRiskPolicy.requiresOwnerApproval(ownerCommand)
     }
 
     override suspend fun execute(task: BrainTask): Result<String> = try {
@@ -44,8 +40,14 @@ class AndroidDeviceOperatorSkill(
                 appendLine("[ANDROID DEVICE OPERATION]")
                 appendLine("Owner command: $ownerCommand")
                 appendLine("Accepted by Android: ${result.acceptedByAndroid}")
+                appendLine("Verification: ${result.verification.name}")
+                result.verificationEvidence?.let { appendLine("Evidence: " + it) }
                 appendLine(result.message)
-                append("An accepted navigation request is not an independently verified postcondition.")
+                if (!result.postconditionObserved) {
+                    append("The Android request was accepted or returned a non-verified status; do not claim that the requested UI change completed.")
+                } else {
+                    append("The reported screen content was directly observed; this does not prove an unrelated action or state change.")
+                }
             }
         )
     } catch (cancelled: CancellationException) {

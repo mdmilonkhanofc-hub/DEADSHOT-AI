@@ -10,6 +10,16 @@ import android.os.StatFs
 import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
 import com.arm.aichat.isModelLoaded
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.EOFException
+import java.net.ConnectException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,11 +39,34 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
 import com.deadshot.ai.core.audio.ContentRangeParser
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.io.CancellableFileDigest
+import com.deadshot.ai.core.mcp.McpOAuthPinnedConnectionBuilder
+import com.deadshot.ai.core.network.PublicInternetHostPolicy
+import javax.net.ssl.HttpsURLConnection
+import java.net.URI
+import java.util.Locale
 
+/**
+ * Live transfer state for the owner-controlled Qwen download.
+ * Byte counts are persisted in the .part file and therefore survive retries/restarts.
+ */
+data class LocalModelDownloadProgress(
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 1_285_494_304L,
+    val isDownloading: Boolean = false
+) {
+    val fraction: Float
+        get() = if (totalBytes <= 0L) 0f
+        else (downloadedBytes.toDouble() / totalBytes).toFloat().coerceIn(0f, 1f)
+}
+
+private class RetryableQwenDownloadException(
+    message: String,
+    val retryAfterMs: Long? = null,
+    val discardPartial: Boolean = false
+) : IOException(message)
 /**
  * App-private GGUF import and llama.cpp engine lifecycle.
  * Model files are downloaded on demand and remain on-device; only the explicit Qwen Cloud provider may receive owner-approved requests.
@@ -50,6 +83,9 @@ class LocalLlamaRuntime private constructor(
     }
     // File operations serialize imports/downloads; engine operations serialize
     // load, unload, inference and the final model-file replacement.
+    private val mutableDownloadProgress = MutableStateFlow(LocalModelDownloadProgress())
+    val downloadProgress = mutableDownloadProgress.asStateFlow()
+
     private val modelFileMutex = Mutex()
     private val engineMutex = Mutex()
     private val resourceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -219,139 +255,296 @@ class LocalLlamaRuntime private constructor(
      */
     suspend fun downloadQwen25(): File =
         modelFileMutex.withLock { withContext(Dispatchers.IO) {
+            val partial = File(modelDirectory, "$QWEN25_FILE_NAME.part")
+            mutableDownloadProgress.value = LocalModelDownloadProgress(
+                downloadedBytes = partial.length().coerceAtMost(QWEN25_EXACT_SIZE_BYTES),
+                isDownloading = true
+            )
+            try {
+                downloadQwen25WithRetry(partial)
+            } catch (cancelled: CancellationException) {
+                mutableDownloadProgress.value = LocalModelDownloadProgress(
+                    downloadedBytes = partial.length().coerceAtMost(QWEN25_EXACT_SIZE_BYTES),
+                    isDownloading = false
+                )
+                throw cancelled
+            } catch (error: Exception) {
+                mutableDownloadProgress.value = LocalModelDownloadProgress(
+                    downloadedBytes = partial.length().coerceAtMost(QWEN25_EXACT_SIZE_BYTES),
+                    isDownloading = false
+                )
+                throw error
+            }
+        } }
+
+    private suspend fun downloadQwen25WithRetry(partial: File): File {
         val destination = File(modelDirectory, QWEN25_FILE_NAME)
         if (destination.isFile &&
-            destination.length() in MINIMUM_QWEN25_SIZE_BYTES..MAX_MODEL_BYTES &&
+            destination.length() == QWEN25_EXACT_SIZE_BYTES &&
             CancellableFileDigest.sha256(destination).equals(QWEN25_SHA256, ignoreCase = true)
         ) {
             saveQwenSelection(destination)
-            return@withContext destination
+            mutableDownloadProgress.value = LocalModelDownloadProgress(QWEN25_EXACT_SIZE_BYTES, isDownloading = false)
+            return destination
         }
 
-        val partial = File(modelDirectory, "$QWEN25_FILE_NAME.part")
-        if (partial.isFile && partial.length() in MINIMUM_QWEN25_SIZE_BYTES..MAX_MODEL_BYTES) {
-            val partialIsComplete = runCatchingCancellable {
+        // A previous process may have completed the transfer just before it was killed.
+        if (partial.isFile && partial.length() == QWEN25_EXACT_SIZE_BYTES) {
+            val valid = runCatchingCancellable {
                 validateGgufHeader(partial)
                 CancellableFileDigest.sha256(partial).equals(QWEN25_SHA256, ignoreCase = true)
             }.getOrDefault(false)
-            if (partialIsComplete) {
+            if (valid) {
                 replaceQwenFile(partial, destination)
-                return@withContext destination
+                mutableDownloadProgress.value = LocalModelDownloadProgress(QWEN25_EXACT_SIZE_BYTES, isDownloading = false)
+                return destination
             }
+            check(partial.delete()) { "The incomplete or invalid saved Qwen file could not be cleared." }
+        } else if (partial.length() > QWEN25_EXACT_SIZE_BYTES) {
+            check(partial.delete()) { "The oversized saved Qwen partial could not be cleared." }
         }
 
-        // Account for bytes already downloaded. The exact server artifact length is checked
-        // again from Content-Range/Content-Length before opening the output stream.
-        val existingBytes = partial.length()
-        require(existingBytes in 0L..MAX_MODEL_BYTES) {
-            "The partial Qwen download exceeds the mobile model-size limit."
-        }
-        val availableBytes = StatFs(modelDirectory.absolutePath).availableBytes
-        val minimumRemainingBytes = (MINIMUM_QWEN25_SIZE_BYTES - existingBytes).coerceAtLeast(0L)
-        require(availableBytes >= minimumRemainingBytes + MINIMUM_FREE_SPACE_BYTES) {
-            "Not enough free storage to resume Qwen2.5-1.5B while keeping at least 1 GiB free."
-        }
-
-        var connection: HttpURLConnection? = null
-        try {
-            connection = (URL(QWEN25_DOWNLOAD_URL).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 20_000
-                readTimeout = 45_000
-                requestMethod = "GET"
-                setRequestProperty("Accept-Encoding", "identity")
-                setRequestProperty("User-Agent", "DEADSHOT-AI-Android/1.0")
-                if (existingBytes > 0L) setRequestProperty("Range", "bytes=$existingBytes-")
+        var lastNetworkError: Exception? = null
+        for (attempt in 0..MAX_QWEN_DOWNLOAD_RETRIES) {
+            currentCoroutineContext().ensureActive()
+            val existingBytes = partial.length()
+            require(existingBytes in 0L..QWEN25_EXACT_SIZE_BYTES) {
+                "The saved Qwen partial exceeds the exact pinned model size."
+            }
+            val remainingBytes = QWEN25_EXACT_SIZE_BYTES - existingBytes
+            val availableBytes = StatFs(modelDirectory.absolutePath).availableBytes
+            require(availableBytes >= remainingBytes + MINIMUM_FREE_SPACE_BYTES) {
+                "Not enough free storage to download/resume Qwen2.5-1.5B while keeping at least 1 GiB free. " +
+                    "Required now: ${(remainingBytes + MINIMUM_FREE_SPACE_BYTES) / (1024L * 1024L)} MiB; " +
+                    "available: ${availableBytes / (1024L * 1024L)} MiB."
             }
 
-            val responseCode = connection.responseCode
-            if (responseCode == 416) {
-                partial.delete()
-                throw IOException("The saved Qwen partial was rejected by the server. Retry the download from the beginning.")
-            }
-            require(responseCode == HttpURLConnection.HTTP_OK || responseCode == HttpURLConnection.HTTP_PARTIAL) {
-                "Qwen download server returned HTTP $responseCode."
-            }
-            val append = existingBytes > 0L && responseCode == HttpURLConnection.HTTP_PARTIAL
-            if (existingBytes > 0L && !append) partial.delete()
-            val offset = if (append) existingBytes else 0L
-
-            val contentRange = connection.getHeaderField("Content-Range").orEmpty()
-            val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
-            val parsedRange = if (responseCode == HttpURLConnection.HTTP_PARTIAL) {
-                ContentRangeParser.parse(contentRange)
-                    ?: throw IOException("Qwen server returned an invalid Content-Range header.")
-            } else null
-            if (parsedRange != null) {
-                require(
-                    parsedRange.start == offset &&
-                        parsedRange.end == parsedRange.total - 1L &&
-                        parsedRange.total in MINIMUM_QWEN25_SIZE_BYTES..MAX_MODEL_BYTES
-                ) {
-                    "Qwen server returned a byte range that does not match the requested remainder."
-                }
-                if (contentLength >= 0L) {
-                    require(contentLength == parsedRange.end - parsedRange.start + 1L) {
-                        "Qwen Content-Length did not match the returned byte range."
-                    }
-                }
-            }
-            val expectedTotal = parsedRange?.total
-                ?: if (contentLength > 0L) offset + contentLength else -1L
-            if (expectedTotal > 0L) {
-                require(expectedTotal in MINIMUM_QWEN25_SIZE_BYTES..MAX_MODEL_BYTES) {
-                    "The downloaded file size is outside the pinned Qwen model safety range."
-                }
-                require(StatFs(modelDirectory.absolutePath).availableBytes >= expectedTotal - offset + MINIMUM_FREE_SPACE_BYTES) {
-                    "Free storage became too low while preparing the Qwen download."
-                }
-            }
-
-            connection.inputStream.buffered().use { input ->
-                val outputStream = FileOutputStream(partial, append)
-                outputStream.buffered(256 * 1024).use { output ->
-                    val buffer = ByteArray(COPY_BUFFER_BYTES)
-                    var total = offset
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        total += read
-                        require(total <= MAX_MODEL_BYTES) { "Qwen download exceeded the 1.5 GiB safety limit." }
-                        output.write(buffer, 0, read)
-                    }
-                    output.flush()
-                }
-            }
-
-            val finalLength = partial.length()
-            require(finalLength in MINIMUM_QWEN25_SIZE_BYTES..MAX_MODEL_BYTES) {
-                "The Qwen download is incomplete or has an unexpected size. Retry to resume it."
-            }
-            if (expectedTotal > 0L) {
-                require(finalLength == expectedTotal) {
-                    "Qwen download is incomplete ($finalLength of $expectedTotal bytes). Retry to resume it."
-                }
-            }
+            var currentDownloadUrl = QWEN25_DOWNLOAD_URL
+            var redirectCount = 0
+            var retryDelayMs: Long? = null
             try {
-                validateGgufHeader(partial)
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    var connection: HttpsURLConnection? = null
+                    try {
+                        val currentUri = URI(currentDownloadUrl)
+                        val currentHost = currentUri.host?.lowercase(Locale.ROOT)?.trimEnd('.')
+                            ?: throw IOException("Qwen model redirect has no hostname.")
+                        require(
+                            currentUri.scheme.equals("https", ignoreCase = true) &&
+                                currentUri.userInfo == null &&
+                                currentUri.fragment == null &&
+                                QwenModelDownloadPolicy.isTrustedHost(currentHost) &&
+                                PublicInternetHostPolicy.isAllowedHttpsUrl(currentDownloadUrl)
+                        ) {
+                            "Qwen model download redirected outside the allowlisted public HTTPS hosts."
+                        }
+
+                        connection = McpOAuthPinnedConnectionBuilder(QWEN_DOWNLOAD_CONNECT_TIMEOUT_MS)
+                            .openConnection(Uri.parse(currentDownloadUrl)) as HttpsURLConnection
+                        // The OAuth builder's default is tuned for short metadata requests.
+                        // Override it for this large, owner-requested transfer.
+                        connection.connectTimeout = QWEN_DOWNLOAD_CONNECT_TIMEOUT_MS
+                        connection.readTimeout = QWEN_DOWNLOAD_READ_TIMEOUT_MS
+                        connection.requestMethod = "GET"
+                        connection.setRequestProperty("Accept-Encoding", "identity")
+                        connection.setRequestProperty("User-Agent", "DEADSHOT-AI-Android/1.0")
+                        if (existingBytes > 0L) connection.setRequestProperty("Range", "bytes=$existingBytes-")
+
+                        val responseCode = connection.responseCode
+                        if (responseCode in 300..399) {
+                            val location = connection.getHeaderField("Location")
+                                ?: throw IOException("Qwen server returned a redirect without a Location header.")
+                            require(redirectCount++ < MAX_QWEN_DOWNLOAD_REDIRECTS) {
+                                "Qwen model download exceeded the redirect limit."
+                            }
+                            val resolved = currentUri.resolve(location)
+                            val nextUrl = resolved.toString()
+                            val nextHost = resolved.host?.lowercase(Locale.ROOT)?.trimEnd('.')
+                                ?: throw IOException("Qwen model redirect target has no hostname.")
+                            require(
+                                resolved.scheme.equals("https", ignoreCase = true) &&
+                                    resolved.userInfo == null &&
+                                    resolved.fragment == null &&
+                                    QwenModelDownloadPolicy.isTrustedHost(nextHost) &&
+                                    PublicInternetHostPolicy.isAllowedHttpsUrl(nextUrl)
+                            ) {
+                                "Qwen model redirect target is not an allowlisted public HTTPS host."
+                            }
+                            currentDownloadUrl = nextUrl
+                            continue
+                        }
+
+                        if (responseCode == 416) {
+                            throw RetryableQwenDownloadException(
+                                "The saved Qwen partial was rejected by the server; restarting this transfer.",
+                                retryAfterMs = 1_000L,
+                                discardPartial = true
+                            )
+                        }
+                        if (responseCode == 408 || responseCode == 429 || responseCode in 500..599) {
+                            val retryAfter = connection.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
+                                ?.coerceIn(1L, 60L)?.times(1_000L)
+                            throw RetryableQwenDownloadException(
+                                "Qwen model host temporarily returned HTTP $responseCode.",
+                                retryAfterMs = retryAfter
+                            )
+                        }
+                        require(
+                            responseCode == HttpURLConnection.HTTP_OK ||
+                                responseCode == HttpURLConnection.HTTP_PARTIAL
+                        ) {
+                            "Qwen download server returned HTTP $responseCode."
+                        }
+
+                        val append = existingBytes > 0L && responseCode == HttpURLConnection.HTTP_PARTIAL
+                        if (existingBytes > 0L && !append) {
+                            check(partial.delete()) { "Could not restart a Qwen transfer after the server declined byte-range resume." }
+                        }
+                        val offset = if (append) existingBytes else 0L
+                        val contentRange = connection.getHeaderField("Content-Range").orEmpty()
+                        val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
+                        val parsedRange = if (responseCode == HttpURLConnection.HTTP_PARTIAL) {
+                            ContentRangeParser.parse(contentRange)
+                                ?: throw IOException("Qwen server returned an invalid Content-Range header.")
+                        } else null
+
+                        if (parsedRange != null) {
+                            require(
+                                parsedRange.start == offset &&
+                                    parsedRange.end == parsedRange.total - 1L &&
+                                    parsedRange.total == QWEN25_EXACT_SIZE_BYTES
+                            ) {
+                                "Qwen server returned a byte range that does not match the exact pinned artifact."
+                            }
+                            if (contentLength >= 0L) {
+                                require(contentLength == parsedRange.end - parsedRange.start + 1L) {
+                                    "Qwen Content-Length did not match the returned byte range."
+                                }
+                            }
+                        }
+                        val expectedTotal = parsedRange?.total
+                            ?: if (contentLength > 0L) offset + contentLength else QWEN25_EXACT_SIZE_BYTES
+                        require(expectedTotal == QWEN25_EXACT_SIZE_BYTES) {
+                            "Hugging Face returned an unexpected Qwen artifact length ($expectedTotal bytes; " +
+                                "expected $QWEN25_EXACT_SIZE_BYTES)."
+                        }
+                        val freeNow = StatFs(modelDirectory.absolutePath).availableBytes
+                        require(freeNow >= expectedTotal - offset + MINIMUM_FREE_SPACE_BYTES) {
+                            "Free storage became too low while preparing the Qwen download."
+                        }
+
+                        connection.inputStream.buffered().use { input ->
+                            FileOutputStream(partial, append).buffered(256 * 1024).use { output ->
+                                val buffer = ByteArray(COPY_BUFFER_BYTES)
+                                var total = offset
+                                var lastPublished = offset
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val read = input.read(buffer)
+                                    if (read < 0) break
+                                    if (read == 0) continue
+                                    total += read
+                                    require(total <= MAX_MODEL_BYTES) {
+                                        "Qwen download exceeded the 1.5 GiB safety limit."
+                                    }
+                                    output.write(buffer, 0, read)
+                                    if (total - lastPublished >= QWEN_PROGRESS_UPDATE_INTERVAL_BYTES) {
+                                        mutableDownloadProgress.value = LocalModelDownloadProgress(
+                                            downloadedBytes = total,
+                                            totalBytes = expectedTotal,
+                                            isDownloading = true
+                                        )
+                                        lastPublished = total
+                                    }
+                                }
+                                output.flush()
+                            }
+                        }
+
+                        val finalLength = partial.length()
+                        if (finalLength != expectedTotal) {
+                            throw RetryableQwenDownloadException(
+                                "Qwen transfer was interrupted ($finalLength of $expectedTotal bytes). " +
+                                    "The partial file is retained and will resume automatically."
+                            )
+                        }
+                        try {
+                            validateGgufHeader(partial)
+                        } catch (error: Exception) {
+                            partial.delete()
+                            throw IOException("The downloaded file is not a valid GGUF model.", error)
+                        }
+                        if (!CancellableFileDigest.sha256(partial).equals(QWEN25_SHA256, ignoreCase = true)) {
+                            partial.delete()
+                            throw IOException(
+                                "Qwen SHA-256 verification failed. The rejected file was deleted; retry the download."
+                            )
+                        }
+
+                        replaceQwenFile(partial, destination)
+                        mutableDownloadProgress.value = LocalModelDownloadProgress(
+                            downloadedBytes = QWEN25_EXACT_SIZE_BYTES,
+                            totalBytes = QWEN25_EXACT_SIZE_BYTES,
+                            isDownloading = false
+                        )
+                        return destination
+                    } finally {
+                        connection?.disconnect()
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                partial.delete()
-                throw IOException("The downloaded file is not a valid GGUF model.", error)
-            }
-            if (!CancellableFileDigest.sha256(partial).equals(QWEN25_SHA256, ignoreCase = true)) {
-                partial.delete()
-                throw IOException("Qwen SHA-256 verification failed. The rejected partial file was deleted; retry the download.")
+                if (error is RetryableQwenDownloadException && error.discardPartial) {
+                    check(!partial.exists() || partial.delete()) {
+                        "Rejected Qwen partial could not be cleared for a clean retry."
+                    }
+                }
+                if (!isRetryableQwenDownloadFailure(error) || attempt >= MAX_QWEN_DOWNLOAD_RETRIES) {
+                    if (isRetryableQwenDownloadFailure(error)) {
+                        throw IOException(
+                            "Qwen download paused after ${attempt + 1} attempts. " +
+                                "The verified prefix is retained; press Download to resume. Cause: " +
+                                (error.message ?: error.javaClass.simpleName),
+                            error
+                        )
+                    }
+                    throw error
+                }
+                lastNetworkError = error
+                retryDelayMs = (error as? RetryableQwenDownloadException)?.retryAfterMs
+                    ?: (QWEN_DOWNLOAD_RETRY_BASE_MS * (1L shl attempt))
+                mutableDownloadProgress.value = LocalModelDownloadProgress(
+                    downloadedBytes = partial.length().coerceAtMost(QWEN25_EXACT_SIZE_BYTES),
+                    totalBytes = QWEN25_EXACT_SIZE_BYTES,
+                    isDownloading = true
+                )
             }
 
-            replaceQwenFile(partial, destination)
-            destination
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } finally {
-            connection?.disconnect()
+            delay(retryDelayMs ?: QWEN_DOWNLOAD_RETRY_BASE_MS)
         }
-        } }
+        throw IOException(
+            "Qwen download could not finish after automatic retries.",
+            lastNetworkError
+        )
+    }
+
+    private fun isRetryableQwenDownloadFailure(error: Exception): Boolean {
+        if (error is RetryableQwenDownloadException) return true
+        if (error is SSLException) return false
+        var cause: Throwable? = error
+        while (cause != null) {
+            if (cause is SocketTimeoutException ||
+                cause is UnknownHostException ||
+                cause is ConnectException ||
+                cause is SocketException ||
+                cause is EOFException
+            ) return true
+            cause = cause.cause
+        }
+        return false
+    }
 
     /** Installs only the local text Master Brain. */
     suspend fun downloadQwen25MasterBrainBundle(): File = downloadQwen25()
@@ -633,6 +826,13 @@ class LocalLlamaRuntime private constructor(
         private const val QWEN25_FILE_NAME = "qwen2.5-1.5b-instruct-q5_k_m.gguf"
         private const val QWEN25_DOWNLOAD_URL = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q5_k_m.gguf"
         private const val QWEN25_SHA256 = "b46661073c18e5b56a41fa320975f866a00def1ff08feef4718e013258896f8c"
+        private const val QWEN25_EXACT_SIZE_BYTES = 1_285_494_304L
+        private const val MAX_QWEN_DOWNLOAD_REDIRECTS = 5
+        private const val MAX_QWEN_DOWNLOAD_RETRIES = 3
+        private const val QWEN_DOWNLOAD_RETRY_BASE_MS = 5_000L
+        private const val QWEN_DOWNLOAD_CONNECT_TIMEOUT_MS = 45_000
+        private const val QWEN_DOWNLOAD_READ_TIMEOUT_MS = 90_000
+        private const val QWEN_PROGRESS_UPDATE_INTERVAL_BYTES = 4L * 1024L * 1024L
         private const val MINIMUM_QWEN25_SIZE_BYTES = 1_000L * 1024L * 1024L
         private const val MODEL_ID_QWEN25 = "qwen25"
         private const val LEGACY_LFM3_MODEL_ID = "lfm3_omni"

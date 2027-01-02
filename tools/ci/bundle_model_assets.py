@@ -23,8 +23,8 @@ def build_manifest() -> dict:
             "minimum_size_bytes": 1_000 * 1024 * 1024,
             "maximum_size_bytes": 1_500 * 1024 * 1024,
             "native_context_from_model_card": 32768,
-            "app_context_profiles": [2048, 4096, 8192, 16384, 32768],
             "app_context_profile": "largest_ram_admitted",
+            "memory_accounting": "MMAP_RESIDENT_WORKING_SET_PLUS_PAGE_CACHE_HEADROOM",
             "runtime_status": "OWNER_DOWNLOAD_REQUIRED_DEVICE_BENCHMARK_REQUIRED"
         }],
         "notice": "No model weights are bundled. The local Qwen runtime is text-only; image understanding uses separate, explicitly approved lightweight OCR or online providers."

@@ -19,7 +19,9 @@ class ModelManifestTest(unittest.TestCase):
         self.assertEqual("qwen2.5-1.5b-instruct-q5_k_m.gguf", model["file"])
         self.assertEqual(1_285_494_304, model["exact_size_bytes"])
         self.assertEqual(32768, model["native_context_from_model_card"])
-        self.assertEqual([2048, 4096, 8192, 16384, 32768], model["app_context_profiles"])
+        self.assertNotIn("app_context_profiles", model)
+        self.assertEqual("largest_ram_admitted", model["app_context_profile"])
+        self.assertEqual("MMAP_RESIDENT_WORKING_SET_PLUS_PAGE_CACHE_HEADROOM", model["memory_accounting"])
         self.assertEqual("b46661073c18e5b56a41fa320975f866a00def1ff08feef4718e013258896f8c", model["sha256"])
 
 if __name__ == "__main__":

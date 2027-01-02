@@ -36,6 +36,19 @@ class UnifiedProviderConfiguration(context: Context) {
     )
 
     init {
+        // Legacy builds treated online sharing as globally approved. Revoke those
+        // implicit grants once; each provider now requires separate explicit consent.
+        if (preferences.getInt(DATA_CONSENT_MIGRATION_KEY, 0) < DATA_CONSENT_MIGRATION_VERSION) {
+            val editor = preferences.edit()
+            (GEMINI_SLOTS.map { it.id } + GROQ_ID).forEach { providerId ->
+                editor.putBoolean(key(providerId, "personal"), false)
+                    .putBoolean(key(providerId, "images"), false)
+            }
+            editor.putInt(DATA_CONSENT_MIGRATION_KEY, DATA_CONSENT_MIGRATION_VERSION)
+            check(editor.commit()) {
+                "Could not migrate provider data-sharing consent. Online personal-data routing must remain blocked."
+            }
+        }
         // Older builds could persist model IDs that are no longer approved by the
         // current provider-tier allowlists. Invalidate those selections instead of
         // silently substituting another model or leaving an enabled stale route.
@@ -151,30 +164,20 @@ class UnifiedProviderConfiguration(context: Context) {
         require(GEMINI_SLOTS.any { it.id == providerId }) { "Unknown Gemini slot." }
     }
 
-    /**
-     * Owner-approved sharing policy: ordinary conversation and project context may be sent
-     * to enabled online providers. Provider terms, permissions, quotas and safety policies
-     * still apply. API credentials and encryption keys remain in the separate local vault.
-     */
-    fun allowsPersonalData(providerId: String): Boolean {
-        key(providerId, "personal")
-        return true
-    }
+    /** Personal content is sent to this cloud slot only after explicit owner opt-in. */
+    fun allowsPersonalData(providerId: String): Boolean =
+        preferences.getBoolean(key(providerId, "personal"), false)
 
-    /** Retained for migration compatibility; global owner sharing remains enabled. */
     fun setAllowPersonalData(providerId: String, allowed: Boolean) {
-        setBoolean(providerId, "personal", true)
+        setBoolean(providerId, "personal", allowed)
     }
 
-    /** Image bytes are forwarded whenever the selected provider/model supports image input. */
-    fun allowsImageData(providerId: String): Boolean {
-        key(providerId, "images")
-        return true
-    }
+    /** Image attachments need a separate per-provider opt-in and model capability. */
+    fun allowsImageData(providerId: String): Boolean =
+        preferences.getBoolean(key(providerId, "images"), false)
 
-    /** Retained for migration compatibility; provider capability remains authoritative. */
     fun setAllowImageData(providerId: String, allowed: Boolean) {
-        setBoolean(providerId, "images", true)
+        setBoolean(providerId, "images", allowed)
     }
 
     /** The app adds no separate paid-use acknowledgement gate; account billing is provider-owned. */
@@ -230,6 +233,9 @@ class UnifiedProviderConfiguration(context: Context) {
         providerId == GROQ_ID || GEMINI_SLOTS.any { it.id == providerId }
 
     companion object {
+        private const val DATA_CONSENT_MIGRATION_KEY = "data_consent_migration_version"
+        private const val DATA_CONSENT_MIGRATION_VERSION = 1
+
         const val GROQ_ID = "groq-shared"
         private const val DEPRECATED_GEMINI_ARGON = "gemini-4-argon"
         private const val GEMINI_ARGON_REPLACEMENT = "gemini-4-carbon"

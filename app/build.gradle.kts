@@ -93,6 +93,13 @@ val releaseKeystorePath = providers.environmentVariable("DEADSHOT_RELEASE_KEYSTO
 val releaseStorePassword = providers.environmentVariable("DEADSHOT_RELEASE_STORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("DEADSHOT_RELEASE_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("DEADSHOT_RELEASE_KEY_PASSWORD").orNull
+val githubOAuthClientId = providers.gradleProperty("deadshotGithubOAuthClientId")
+    .orElse(providers.environmentVariable("DEADSHOT_GITHUB_OAUTH_CLIENT_ID"))
+    .getOrElse("")
+val escapedGithubOAuthClientId = githubOAuthClientId
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 val configuredAndroidAbis = providers.environmentVariable("DEADSHOT_ANDROID_ABIS")
     .orNull
     ?.split(',')
@@ -149,6 +156,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 1
         versionName = "0.1.0-foundation"
+        buildConfigField("String", "GITHUB_OAUTH_CLIENT_ID", "\"$escapedGithubOAuthClientId\"")
         manifestPlaceholders["appAuthRedirectScheme"] = "com.deadshot.ai.mcp.oauth"
     }
     externalNativeBuild {
@@ -174,7 +182,7 @@ android {
     }
     buildFeatures {
         compose = true
-        buildConfig = false
+        buildConfig = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -194,6 +202,15 @@ android {
             )
         }
         jniLibs {
+            // ONNX Runtime is intentionally declared directly before sherpa-onnx below.
+            // Both AARs ship libonnxruntime.so; keep the app-pinned 1.32.0 runtime
+            // (used by E5 embeddings and compatible with Sherpa's older C API) once per ABI.
+            // AAR native merge processes every packaged ABI, including ABIs not selected
+            // by this app's abiFilters. Both ORT AARs ship this same path for each ABI.
+            pickFirsts += "**/libonnxruntime.so"
+            // armeabi-v7a is intentionally unsupported by configuredAndroidAbis; exclude its
+            // duplicate ORT payload before AGP native merge (abiFilters alone does not prune AAR inputs).
+            excludes += "**/armeabi-v7a/libonnxruntime.so"
             excludes += setOf(
                 "**/darwin/**", "**/macos/**", "**/windows/**", "**/win32/**", "**/win64/**",
                 "**/linux/**", "**/linux-x86/**", "**/linux-x86_64/**", "**/linux-x64/**",
@@ -230,6 +247,9 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // On-demand, on-device multilingual semantic embeddings. Model weights are separately downloaded and SHA-256 verified.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    implementation("io.github.eix128:sentencepiece4j:1.0.2")
     // Offline speech/audio runtime; model weights are user-installed and SHA-256 verified.
     implementation("com.github.k2-fsa:sherpa-onnx:1.13.5") {
         exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")

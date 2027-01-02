@@ -70,9 +70,19 @@ class DeadshotAudioCaptureService : Service() {
         if (startupJob?.isActive == true) return START_NOT_STICKY
         ownerStopRequested.set(false)
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.MICROPHONE_PERMISSION,
+                AudioPipelineStatus.FAILED,
+                "Android RECORD_AUDIO permission is not granted."
+            )
             failService("Microphone permission is not granted. Enable RECORD_AUDIO in Android Settings before starting DEADSHOT listening.")
             return START_NOT_STICKY
         }
+        AudioPipelineDiagnostics.report(
+            AudioPipelineStage.MICROPHONE_PERMISSION,
+            AudioPipelineStatus.READY,
+            "Android RECORD_AUDIO permission is granted."
+        )
         try {
             startMicrophoneForeground()
             acquireCpuWakeLock()
@@ -84,8 +94,8 @@ class DeadshotAudioCaptureService : Service() {
     }
 
     /**
-     * Verify and attach Wake Word + Whisper before opening AudioRecord. An active microphone
-     * without a ready ASR/KWS pipeline is not reported as an active DEADSHOT listening session.
+     * Verify the offline speech pipeline before opening AudioRecord. Wake-word activation is
+     * optional; an explicit Start Listening request must not depend on a separate KWS download.
      */
     private fun prepareAudioSessionAndStartCapture() {
         synchronized(this) {
@@ -96,10 +106,20 @@ class DeadshotAudioCaptureService : Service() {
                 try {
                     val factory = AudioIntelligenceServiceBridge.factory
                         ?: throw IllegalStateException("Offline voice intelligence is not configured.")
+                    AudioPipelineDiagnostics.report(
+                        AudioPipelineStage.MODEL_INTEGRITY,
+                        AudioPipelineStatus.CHECKING,
+                        "Preparing the verified offline speech-recognition pipeline."
+                    )
                     preparedSession = factory.create(applicationContext, serviceScope)
                         ?: throw IllegalStateException(
-                            "Verified Wake Word and Whisper model packs are required before microphone capture can start."
+                            "A verified offline speech-recognition model is required. Wake-word installation is optional."
                         )
+                    AudioPipelineDiagnostics.report(
+                        AudioPipelineStage.FOREGROUND_SERVICE,
+                        AudioPipelineStatus.READY,
+                        "Microphone foreground service is active; voice models passed preflight."
+                    )
                     startupContext.ensureActive()
                     synchronized(this@DeadshotAudioCaptureService) {
                         startupContext.ensureActive()
@@ -120,7 +140,15 @@ class DeadshotAudioCaptureService : Service() {
                         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
                     }
                     throw cancelled
-                } catch (error: Exception) {
+                } catch (error: Throwable) {
+                    // Native/JNI linkage failures become a visible voice error instead of
+                    // closing the Activity. VM-fatal failures are deliberately not swallowed.
+                    if (error is VirtualMachineError || error is ThreadDeath) throw error
+                    AudioPipelineDiagnostics.report(
+                        AudioPipelineStage.FOREGROUND_SERVICE,
+                        AudioPipelineStatus.FAILED,
+                        error.message ?: error.javaClass.simpleName
+                    )
                     runCatching { preparedSession?.close() }
                     failService(
                         "Voice readiness/startup failed: ${error.message ?: error.javaClass.simpleName}"
@@ -165,7 +193,7 @@ class DeadshotAudioCaptureService : Service() {
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Preparing DEADSHOT voice")
-            .setContentText("Verifying offline Wake Word and Whisper readiness before microphone capture starts.")
+            .setContentText("Verifying offline speech recognition. Wake-word activation is optional.")
             .setOngoing(true)
             .build()
 
@@ -174,6 +202,11 @@ class DeadshotAudioCaptureService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        AudioPipelineDiagnostics.report(
+            AudioPipelineStage.FOREGROUND_SERVICE,
+            AudioPipelineStatus.RUNNING,
+            "Android microphone foreground service started."
+        )
     }
 
     private fun showListeningNotification() {
@@ -181,7 +214,7 @@ class DeadshotAudioCaptureService : Service() {
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("DEADSHOT Audio is listening")
-            .setContentText("Verified Wake Word and Whisper pipeline is active. Tap Stop in DEADSHOT to disable it.")
+            .setContentText("Offline speech recognition is active. Tap Stop in DEADSHOT to disable listening.")
             .setOngoing(true)
             .build()
         manager.notify(NOTIFICATION_ID, notification)
@@ -235,9 +268,19 @@ class DeadshotAudioCaptureService : Service() {
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
         if (minBytes <= 0) {
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.MICROPHONE_CAPTURE,
+                AudioPipelineStatus.FAILED,
+                "Android AudioRecord does not support 16 kHz mono PCM."
+            )
             failService("Android AudioRecord does not support the required 16 kHz mono microphone format.")
             return false
         }
+        AudioPipelineDiagnostics.report(
+            AudioPipelineStage.MICROPHONE_CAPTURE,
+            AudioPipelineStatus.RUNNING,
+            "Initializing Android AudioRecord (16 kHz, mono, PCM16)."
+        )
         val audioRecord = try {
             AudioRecord(
                 MediaRecorder.AudioSource.MIC,
@@ -247,11 +290,21 @@ class DeadshotAudioCaptureService : Service() {
                 maxOf(minBytes * 2, FRAME_SAMPLES * 4)
             )
         } catch (error: Exception) {
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.MICROPHONE_CAPTURE,
+                AudioPipelineStatus.FAILED,
+                error.message ?: error.javaClass.simpleName
+            )
             failService("Could not initialize Android AudioRecord: ${error.message ?: error.javaClass.simpleName}")
             return false
         }
         if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
             audioRecord.release()
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.MICROPHONE_CAPTURE,
+                AudioPipelineStatus.FAILED,
+                "Android AudioRecord returned STATE_UNINITIALIZED."
+            )
             failService("Android AudioRecord initialization failed. Check microphone permission and audio focus.")
             return false
         }
@@ -268,6 +321,11 @@ class DeadshotAudioCaptureService : Service() {
                 check(running.get() && !ownerStopRequested.get()) {
                     "Microphone startup was cancelled by the owner."
                 }
+                AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.MICROPHONE_CAPTURE,
+                    AudioPipelineStatus.RUNNING,
+                    "AudioRecord is recording and PCM frames are being routed to offline processors."
+                )
                 captureReady.set(true)
                 AudioCaptureController.markActive(true)
                 showListeningNotification()
@@ -286,6 +344,11 @@ class DeadshotAudioCaptureService : Service() {
                 // Permission can be revoked or Android can invalidate the recorder mid-session.
                 if (running.get()) {
                     captureErrorReported = true
+                    AudioPipelineDiagnostics.report(
+                        AudioPipelineStage.MICROPHONE_CAPTURE,
+                        AudioPipelineStatus.FAILED,
+                        error.message ?: error.javaClass.simpleName
+                    )
                     AudioUiStateStore.error(
                         "Microphone capture stopped: ${error.message ?: error.javaClass.simpleName}"
                     )
@@ -301,7 +364,18 @@ class DeadshotAudioCaptureService : Service() {
                 releaseCpuWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 if (endedUnexpectedly && !captureErrorReported) {
+                    AudioPipelineDiagnostics.report(
+                        AudioPipelineStage.MICROPHONE_CAPTURE,
+                        AudioPipelineStatus.FAILED,
+                        "AudioRecord ended without an owner stop request."
+                    )
                     AudioUiStateStore.error("Microphone capture ended unexpectedly. Start listening again when ready.")
+                } else if (!endedUnexpectedly) {
+                    AudioPipelineDiagnostics.report(
+                        AudioPipelineStage.MICROPHONE_CAPTURE,
+                        AudioPipelineStatus.READY,
+                        "Microphone capture stopped; raw audio buffers were released."
+                    )
                 }
                 stopSelf()
             }

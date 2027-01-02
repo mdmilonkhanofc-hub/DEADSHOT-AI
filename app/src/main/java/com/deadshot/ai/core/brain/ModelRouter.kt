@@ -74,26 +74,43 @@ class ModelRouter(
     ): List<ModelProvider> {
         val snapshot = providers
         val group = request.group
-        val eligible = snapshot.filter { provider ->
+        val exactGroupCandidates = snapshot.filter { provider ->
             isEligible(request, provider, purpose) &&
                 (group == null || provider !is GroupAwareModelProvider ||
                     group in provider.supportedGroups)
         }
+        // Fresh web research can use a configured general-text provider when a dedicated
+        // research provider is absent or fails. Independent-review purpose and modality
+        // checks are still enforced on the fallback request.
+        val generalFallbackCandidates = if (group == BrainGroup.REASONING_RESEARCH) {
+            val fallbackRequest = request.copy(group = BrainGroup.GENERAL)
+            snapshot.filter { provider ->
+                isEligible(fallbackRequest, provider, purpose) &&
+                    (provider !is GroupAwareModelProvider ||
+                        BrainGroup.GENERAL in provider.supportedGroups)
+            }
+        } else {
+            emptyList()
+        }
+        val exactIds = exactGroupCandidates.map { it.id }.toSet()
+        val eligible = (exactGroupCandidates + generalFallbackCandidates)
+            .distinctBy { it.id }
 
         return eligible.sortedWith(
-            compareBy<ModelProvider> {
-                when {
-                    it.isLocal -> 2
-                    it is GroupAwareModelProvider && group != null &&
-                        group in it.supportedGroups -> 0
-                    else -> 1
+            compareBy<ModelProvider> { if (it.id in exactIds) 0 else 1 }
+                .thenBy {
+                    when {
+                        it.isLocal -> 2
+                        it is GroupAwareModelProvider && group != null &&
+                            group in it.supportedGroups -> 0
+                        else -> 1
+                    }
+                }.thenBy {
+                    // Measured EWMA wins after a successful request. Unmeasured providers use
+                    // their configured preference, so the assigned Gemini slot starts first.
+                    performanceMetrics.latencyScore(it.id) ?: (1_000L +
+                        ((it as? GroupAwareModelProvider)?.routingPriority ?: 50) * 10L)
                 }
-            }.thenBy {
-                // Measured EWMA wins after a successful request. Unmeasured providers use
-                // their configured preference, so the assigned Gemini slot starts first.
-                performanceMetrics.latencyScore(it.id) ?: (1_000L +
-                    ((it as? GroupAwareModelProvider)?.routingPriority ?: 50) * 10L)
-            }
         )
     }
 
@@ -112,6 +129,12 @@ class ModelRouter(
         purpose: ProviderPurpose
     ): Boolean {
         if (!provider.isReady || !performanceMetrics.isEligible(provider.id)) return false
+        // Confidential data must never leave the device. Personal data requires
+        // a separate, persisted owner consent for each enabled cloud provider.
+        if (!provider.isLocal && request.sensitivity == DataSensitivity.CONFIDENTIAL) return false
+        if (!provider.isLocal && request.sensitivity == DataSensitivity.PERSONAL &&
+            !provider.supportsPersonalData
+        ) return false
         if (request.image != null && !provider.supportsImages) return false
         if (request.media.any { media -> !provider.supportsMedia(media.mimeType) }) return false
         if (purpose == ProviderPurpose.INDEPENDENT_REVIEW &&
@@ -139,9 +162,6 @@ class ModelRouter(
             ProviderMode.AUTO -> true
         }
         if (!modeAllowed) return false
-        // The owner explicitly authorized online sharing for all conversation/project
-        // content. Sensitivity remains recorded for skill receipts, but is not an app-level
-        // provider block. Credentials are held separately by ApiKeyVault.
         return true
     }
 
@@ -191,6 +211,13 @@ class ModelRouter(
     private fun unavailableReason(request: ModelRequest, purpose: ProviderPurpose): String {
         val snapshot = providers
         return when {
+            request.sensitivity == DataSensitivity.CONFIDENTIAL &&
+                request.providerMode != ProviderMode.LOCAL_ONLY ->
+                "Confidential content is restricted to on-device inference; cloud providers are never eligible."
+            request.sensitivity == DataSensitivity.PERSONAL &&
+                request.providerMode == ProviderMode.CLOUD_ONLY &&
+                snapshot.none { !it.isLocal && it.isReady && it.supportsPersonalData } ->
+                "Cloud sharing is disabled for personal data. Explicitly enable provider personal-data sharing in Settings, or use Local-only mode."
             request.image != null ->
                 "No ready image-capable provider is permitted for this group and data scope."
             request.media.isNotEmpty() ->

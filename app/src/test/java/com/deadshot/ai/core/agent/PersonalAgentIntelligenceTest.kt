@@ -6,6 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PersonalAgentIntelligenceTest {
+    @Test
+    fun ordinaryGreetingAndQuestionsStayOnDirectConversationPath() {
+        assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("hi"))
+        assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("hello"))
+        assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("কেমন আছো?"))
+        assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("What is the latest Android security update?"))
+        assertEquals(AgentRequestIntent.EXECUTION, PersonalAgentRequestClassifier.classify("আজকের খবর কী?"))
+    }
+
     @Test fun ordinaryQuestionsStayInDirectConversation() {
         assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("What can you do?"))
         assertEquals(AgentRequestIntent.CONVERSATION, PersonalAgentRequestClassifier.classify("তুমি কী কী করতে পারো?"))

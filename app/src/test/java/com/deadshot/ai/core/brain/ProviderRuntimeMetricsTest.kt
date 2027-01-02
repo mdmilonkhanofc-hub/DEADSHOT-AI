@@ -7,6 +7,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProviderRuntimeMetricsTest {
+    @Test
+    fun restoresPersistedProviderHealthWithoutLosingCooldownOrUsageCounters() {
+        val saved = ProviderHealthSnapshot(
+            providerId = "gemini-slot-01",
+            successCount = 4,
+            failureCount = 2,
+            ewmaLatencyMillis = 480,
+            lastSuccessEpochMillis = 1_700_000_000_000L,
+            lastFailureEpochMillis = 1_700_000_001_000L,
+            cooldownUntilEpochMillis = 1_700_000_030_000L,
+            hardBlocked = false,
+            lastFailureType = ProviderFailureType.RATE_LIMITED,
+            lastFailureReason = "rate limited",
+            totalInputTokens = 120,
+            totalOutputTokens = 80
+        )
+        val metrics = ProviderRuntimeMetrics(initialSnapshots = listOf(saved))
+        assertEquals(saved, metrics.snapshot("gemini-slot-01"))
+    }
+
     @Test fun emptySnapshotKeepsProviderUsageUnknown() {
         val snapshot = ProviderRuntimeMetrics().snapshot("gemini-slot-01")
         assertEquals(null, snapshot.totalInputTokens)

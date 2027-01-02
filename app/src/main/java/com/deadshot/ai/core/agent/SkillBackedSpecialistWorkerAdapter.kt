@@ -104,7 +104,10 @@ class SkillBackedSpecialistWorkerAdapter(
             instruction = task.instruction,
             skillId = skillId,
             sensitivity = sensitivity,
-            ownerApproved = task.scope.ownerApprovedAction
+            ownerApproved = task.scope.ownerApprovedAction,
+            agentId = task.agentId,
+            permissionIds = task.scope.permissionIds,
+            ownerApprovedDataTransfer = task.scope.ownerApprovedDataTransfer
         )
         if (skill.requiresOwnerApproval(brainTask) && !task.scope.ownerApprovedAction) {
             return blocked(task, "This specialist action requires a fresh, explicit owner approval.")
@@ -120,7 +123,8 @@ class SkillBackedSpecialistWorkerAdapter(
                     output = "Production skill failed: " +
                         (failure.message ?: failure.javaClass.simpleName),
                     adapterId = adapterId,
-                    adapterVersion = version
+                    adapterVersion = version,
+                    agentId = task.agentId
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -133,7 +137,8 @@ class SkillBackedSpecialistWorkerAdapter(
                 output = "Production skill failed: " +
                     (failure.message ?: failure.javaClass.simpleName),
                 adapterId = adapterId,
-                adapterVersion = version
+                adapterVersion = version,
+                agentId = task.agentId
             )
         }
 
@@ -155,7 +160,8 @@ class SkillBackedSpecialistWorkerAdapter(
                 output = "Independent skill verification failed: " +
                     (failure.message ?: failure.javaClass.simpleName),
                 adapterId = adapterId,
-                adapterVersion = version
+                adapterVersion = version,
+                agentId = task.agentId
             )
         }
         if (skillReceipt != null && !skillReceipt.matches(brainTask, result)) {
@@ -165,7 +171,8 @@ class SkillBackedSpecialistWorkerAdapter(
                 status = AgentExecutionStatus.FAILED,
                 output = "Skill verifier returned a stale or mismatched receipt.",
                 adapterId = adapterId,
-                adapterVersion = version
+                adapterVersion = version,
+                agentId = task.agentId
             )
         }
         val agentReceipt = skillReceipt?.let {
@@ -191,6 +198,7 @@ class SkillBackedSpecialistWorkerAdapter(
             output = output,
             adapterId = adapterId,
             adapterVersion = version,
+            agentId = task.agentId,
             claims = emptyList(),
             provenance = listOf(
                 "skill:" + skillId,
@@ -215,7 +223,8 @@ class SkillBackedSpecialistWorkerAdapter(
         status = AgentExecutionStatus.BLOCKED,
         output = reason,
         adapterId = adapterId,
-        adapterVersion = version
+        adapterVersion = version,
+        agentId = task.agentId
     )
 
     private companion object {

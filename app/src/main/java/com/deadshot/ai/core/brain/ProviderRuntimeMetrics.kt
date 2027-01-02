@@ -23,11 +23,14 @@ data class ProviderHealthSnapshot(
 }
 
 /**
- * Lightweight adaptive routing telemetry. Metrics are process-local observations, not
+ * Lightweight adaptive routing telemetry. Persisted values are local observations, not
  * provider-reported quota. Hard blocks require explicit owner reset after credentials,
  * permissions or billing are corrected.
  */
-class ProviderRuntimeMetrics {
+class ProviderRuntimeMetrics(
+    private val persistSnapshot: (String, ProviderHealthSnapshot?) -> Unit = { _, _ -> },
+    initialSnapshots: List<ProviderHealthSnapshot> = emptyList()
+) {
     private data class MutableStats(
         var successes: Long = 0,
         var failures: Long = 0,
@@ -45,6 +48,34 @@ class ProviderRuntimeMetrics {
     )
 
     private val stats = ConcurrentHashMap<String, MutableStats>()
+
+    init {
+        initialSnapshots.forEach(::restore)
+    }
+
+    private fun restore(snapshot: ProviderHealthSnapshot) {
+        if (snapshot.providerId.isBlank()) return
+        stats[snapshot.providerId] = MutableStats(
+            successes = snapshot.successCount.coerceAtLeast(0L),
+            failures = snapshot.failureCount.coerceAtLeast(0L),
+            ewmaLatency = snapshot.ewmaLatencyMillis?.takeIf { it > 0L }?.toDouble(),
+            lastSuccess = snapshot.lastSuccessEpochMillis,
+            lastFailure = snapshot.lastFailureEpochMillis,
+            cooldownUntil = snapshot.cooldownUntilEpochMillis.coerceAtLeast(0L),
+            hardBlocked = snapshot.hardBlocked,
+            lastFailureType = snapshot.lastFailureType,
+            lastFailureReason = snapshot.lastFailureReason?.take(300),
+            inputTokens = snapshot.totalInputTokens?.coerceAtLeast(0L) ?: 0L,
+            outputTokens = snapshot.totalOutputTokens?.coerceAtLeast(0L) ?: 0L,
+            inputUsageObserved = snapshot.totalInputTokens != null,
+            outputUsageObserved = snapshot.totalOutputTokens != null
+        )
+    }
+
+    private fun persist(providerId: String) {
+        // Telemetry persistence must never break an inference request.
+        runCatching { persistSnapshot(providerId, snapshot(providerId)) }
+    }
 
     fun recordSuccess(
         providerId: String,
@@ -72,6 +103,7 @@ class ProviderRuntimeMetrics {
             entry.lastFailureType = null
             entry.lastFailureReason = null
         }
+        persist(providerId)
     }
 
     fun recordFailure(
@@ -103,6 +135,7 @@ class ProviderRuntimeMetrics {
                 ProviderFailureType.UNKNOWN -> Unit
             }
         }
+        persist(providerId)
     }
 
     fun isEligible(providerId: String, now: Long = System.currentTimeMillis()): Boolean {
@@ -149,6 +182,7 @@ class ProviderRuntimeMetrics {
     /** Owner action after fixing the slot's key, permission or billing configuration. */
     fun reset(providerId: String) {
         stats.remove(providerId)
+        runCatching { persistSnapshot(providerId, null) }
     }
 
 

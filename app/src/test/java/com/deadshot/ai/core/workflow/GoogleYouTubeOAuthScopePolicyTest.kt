@@ -14,11 +14,12 @@ class GoogleYouTubeOAuthScopePolicyTest {
     }
 
     @Test
-    fun writeAndAnalyticsScopesAreAlwaysOptional() {
+    fun writeAnalyticsAndDriveScopesAreAlwaysOptional() {
         assertTrue(GoogleYouTubeOAuthSession.OPTIONAL_SCOPES.contains(GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_UPLOAD))
         assertTrue(GoogleYouTubeOAuthSession.OPTIONAL_SCOPES.contains(GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_MANAGE))
         assertTrue(GoogleYouTubeOAuthSession.OPTIONAL_SCOPES.contains(GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_ANALYTICS))
-        assertEquals(3, GoogleYouTubeOAuthSession.OPTIONAL_SCOPES.size)
+        assertTrue(GoogleYouTubeOAuthSession.OPTIONAL_SCOPES.contains(GoogleYouTubeOAuthSession.SCOPE_GOOGLE_DRIVE_READ))
+        assertEquals(4, GoogleYouTubeOAuthSession.OPTIONAL_SCOPES.size)
     }
 
     @Test

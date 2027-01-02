@@ -3,7 +3,6 @@ package com.arm.aichat.internal
 import android.content.Context
 import android.util.Log
 import com.arm.aichat.InferenceEngine
-import com.arm.aichat.UnsupportedArchitectureException
 import com.arm.aichat.internal.InferenceEngineImpl.Companion.getInstance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -178,14 +177,8 @@ internal class InferenceEngineImpl private constructor(
                     }
                 }
                 try {
-                    when (val loadResult = load(pathToModel, contextLengthOverride, applyQwenContextOverride)) {
-                        0 -> Unit
-                        2 -> throw IllegalArgumentException("Unsupported local model context override.")
-                        3 -> throw IOException(
-                            "The pinned Qwen2.5 context override was not accepted by llama.cpp."
-                        )
-                        else -> throw UnsupportedArchitectureException()
-                    }
+                    val loadResult = load(pathToModel, contextLengthOverride, applyQwenContextOverride)
+                    nativeModelLoadFailure(loadResult)?.let { throw it }
                     progressPoller.cancelAndJoin()
                     _loadProgress.value = 0.93f
                     prepare().let {
@@ -361,4 +354,21 @@ internal class InferenceEngineImpl private constructor(
         }
         llamaScope.cancel()
     }
+}
+
+
+/**
+ * Native status 1 is a generic model-load failure, not proof of an unsupported CPU ABI
+ * or model architecture. Keep that distinction explicit until native preflight can
+ * identify an architecture-specific rejection with evidence.
+ */
+internal fun nativeModelLoadFailure(status: Int): Exception? = when (status) {
+    0 -> null
+    2 -> IllegalArgumentException("Unsupported local model context override.")
+    3 -> IOException("The pinned Qwen2.5 context override was not accepted by llama.cpp.")
+    else -> IOException(
+        "llama.cpp could not load the GGUF model (native status $status). " +
+            "This does not prove that the device ABI or model architecture is unsupported; " +
+            "check GGUF metadata, model integrity, memory admission and native logs."
+    )
 }

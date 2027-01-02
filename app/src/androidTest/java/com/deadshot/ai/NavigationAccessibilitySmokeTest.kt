@@ -124,6 +124,7 @@ class NavigationAccessibilitySmokeTest {
 
         // assertDoesNotExist is a SemanticsNodeInteraction member, not a top-level import.
         compose.onNodeWithText("Browser").assertDoesNotExist()
+        compose.onNodeWithText("Fullboard").assertDoesNotExist()
         compose.onNodeWithText("Studio").assertDoesNotExist()
         compose.onNodeWithText("History").assertIsDisplayed().performClick()
         settleMotionTransitions()
@@ -133,25 +134,35 @@ class NavigationAccessibilitySmokeTest {
         settleMotionTransitions()
         compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
         settleMotionTransitions()
-        compose.onNodeWithTag("settings-scroll")
-            .performScrollToNode(hasText("AI model providers"))
-        compose.onNodeWithText("AI model providers").assertIsDisplayed()
-        compose.onNodeWithTag("settings-scroll")
-            .performScrollToNode(hasText("GitHub REST connector"))
-        compose.onNodeWithText("GitHub REST connector").assertIsDisplayed()
-        compose.onNodeWithText("GitHub personal access token").assertIsDisplayed()
+        compose.onNodeWithText("AI model providers", substring = false)
+            .assertIsDisplayed()
+            .performClick()
+        settleMotionTransitions()
+        waitForText("API key")
+        compose.onNodeWithText("← All Settings").performClick()
+        settleMotionTransitions()
+
+        // The Settings category chips are horizontally scrollable on phone-sized screens.
+        // Bring Integrations into the viewport before asserting visibility and selecting it.
+        compose.onNodeWithTag("settings-category-filters")
+            .performScrollToNode(hasText("Integrations"))
+        compose.onAllNodesWithText("Integrations", substring = false)[0]
+            .assertIsDisplayed()
+            .performClick()
+        settleMotionTransitions()
+        compose.onNodeWithText("Plugin Marketplace", substring = false)
+            .assertIsDisplayed()
+            .performClick()
+        settleMotionTransitions()
+        waitForText("PLUGIN MARKETPLACE")
+        waitForText("SUPPORTED APPS")
+        compose.onNodeWithText("Connectors", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("MCP HTTPS endpoint", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("GitHub fine-grained personal access token", substring = false).assertDoesNotExist()
     }
 
     @Test(timeout = 90_000)
-    fun browserAndDocumentStudioAreContextualSurfacesWithBackNavigation() {
-        openWorkspace("Browser")
-        waitForText("HTTPS address")
-        compose.onNodeWithContentDescription("Return to Chat")
-            .assertHasClickAction()
-            .performClick()
-        settleMotionTransitions()
-        waitForText("Chat")
-
+    fun documentStudioIsAContextualSurfaceWithBackNavigation() {
         openWorkspace("Document Studio")
         waitForText("Output format")
         waitForText("Import DOCX, XLSX, PPTX, CSV or TXT")
@@ -160,6 +171,18 @@ class NavigationAccessibilitySmokeTest {
             .performClick()
         settleMotionTransitions()
         waitForText("Chat")
+    }
+
+    @Test(timeout = 45_000)
+    fun browserAndFullboardAreNotUserFacingNavigationDestinations() {
+        waitForText("Chat")
+        compose.onNodeWithContentDescription("Open navigation")
+            .assertHasClickAction()
+            .performClick()
+        settleMotionTransitions()
+        compose.onNodeWithText("Browser", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("Fullboard", substring = false).assertDoesNotExist()
+        compose.onNodeWithText("Boardroom", substring = false).assertDoesNotExist()
     }
 
     @Test(timeout = 90_000)

@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CharacterVoicePolicyTest {
-    private val boardIdentities = listOf(
+    private val eightVoiceIdentities = listOf(
         "normal", "dark", "normal_n1", "normal_n2", "normal_n3",
         "dark_d1", "dark_d2", "dark_d3"
     )
@@ -24,10 +24,11 @@ class CharacterVoicePolicyTest {
         }
     }
 
-    @Test fun boardMembersNeverBorrowAnotherMembersVoiceSlot() {
-        for (available in 1..7) {
-            boardIdentities.forEach { id ->
-                assertNull(CharacterVoicePolicy.preferredVoiceIndex(id, available))
+    @Test fun partialInventoryEnablesOnlyEachIdentityReservedSlotAndNeverBorrows() {
+        for (available in 0..7) {
+            eightVoiceIdentities.forEachIndexed { slot, id ->
+                val selected = CharacterVoicePolicy.preferredVoiceIndex(id, available)
+                if (slot < available) assertEquals(slot, selected) else assertNull(selected)
             }
         }
         val indexes = boardIdentities.map { CharacterVoicePolicy.preferredVoiceIndex(it, 8) }
@@ -50,7 +51,7 @@ class CharacterVoicePolicyTest {
         assertTrue(boardIdentities.drop(2).all(CharacterVoicePolicy::hasDedicatedVoiceSlot))
     }
 
-    @Test fun theSixBoardAgentsEachOwnExactlyOneOfTheSixAgentVoiceSlots() {
+    @Test fun theSixPersonalAgentsEachOwnExactlyOneOfTheSixAgentVoiceSlots() {
         val expectedAgentSlots = linkedMapOf(
             "normal_n1" to ("voice.bn-BD.normal.n1" to 2),
             "normal_n2" to ("voice.bn-BD.normal.n2" to 3),
@@ -91,7 +92,7 @@ class CharacterVoicePolicyTest {
         assertNull(CharacterVoicePolicy.preferredVoiceIndex("dynamic.generated", 32))
     }
 
-    @Test fun eachBoardMemberHasDistinctProsodyAsWellAsVoiceIdentity() {
+    @Test fun eachReservedVoiceIdentityHasDistinctProsody() {
         val profiles = boardIdentities.map(CharacterVoicePolicy::prosody)
         assertEquals(profiles.size, profiles.distinct().size)
         assertNotEquals(CharacterVoicePolicy.prosody("normal"), CharacterVoicePolicy.prosody("dark"))

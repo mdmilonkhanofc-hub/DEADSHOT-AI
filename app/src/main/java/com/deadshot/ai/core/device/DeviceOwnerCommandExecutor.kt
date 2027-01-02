@@ -5,10 +5,37 @@ import android.net.Uri
 import android.content.Intent
 import android.content.pm.PackageManager
 
+enum class DeviceOwnerActionVerification {
+    NOT_ACCEPTED,
+    ACCEPTED_UNVERIFIED,
+    POSTCONDITION_OBSERVED
+}
+
 data class DeviceOwnerCommandResult(
     val message: String,
-    val acceptedByAndroid: Boolean
-)
+    val acceptedByAndroid: Boolean,
+    val verification: DeviceOwnerActionVerification = if (acceptedByAndroid) {
+        DeviceOwnerActionVerification.ACCEPTED_UNVERIFIED
+    } else {
+        DeviceOwnerActionVerification.NOT_ACCEPTED
+    },
+    val verificationEvidence: String? = null
+) {
+    init {
+        require(acceptedByAndroid || verification == DeviceOwnerActionVerification.NOT_ACCEPTED) {
+            "An Android action that was not accepted cannot have a verified postcondition."
+        }
+        require(
+            verification != DeviceOwnerActionVerification.POSTCONDITION_OBSERVED ||
+                (!verificationEvidence.isNullOrBlank() && acceptedByAndroid)
+        ) {
+            "A postcondition observation requires accepted execution and explicit evidence."
+        }
+    }
+
+    val postconditionObserved: Boolean
+        get() = verification == DeviceOwnerActionVerification.POSTCONDITION_OBSERVED
+}
 
 /**
  * Deterministic device command boundary. Only exact owner-authored allowlisted
@@ -64,7 +91,12 @@ class DeviceOwnerCommandExecutor(context: Context) {
             // MediaProjection is independent of the optional accessibility operator.
             val liveContext = LiveScreenShareSession.assistantContext()
             if (liveContext.isNotBlank()) {
-                return DeviceOwnerCommandResult(liveContext.take(MAX_INSPECT_CHARS), true)
+                return DeviceOwnerCommandResult(
+                    message = liveContext.take(MAX_INSPECT_CHARS),
+                    acceptedByAndroid = true,
+                    verification = DeviceOwnerActionVerification.POSTCONDITION_OBSERVED,
+                    verificationEvidence = "Active MediaProjection frame/text snapshot was observed."
+                )
             }
             if (!DeadshotAccessibilityService.isConnected(appContext)) {
                 return DeviceOwnerCommandResult(
@@ -79,7 +111,14 @@ class DeviceOwnerCommandExecutor(context: Context) {
                 } else {
                     observedText.take(MAX_INSPECT_CHARS)
                 },
-                observedText.isNotBlank()
+                observedText.isNotBlank(),
+                verification = if (observedText.isNotBlank()) {
+                    DeviceOwnerActionVerification.POSTCONDITION_OBSERVED
+                } else {
+                    DeviceOwnerActionVerification.NOT_ACCEPTED
+                },
+                verificationEvidence = observedText.takeIf { it.isNotBlank() }
+                    ?.let { "Accessibility root-node text snapshot was observed." }
             )
         }
 

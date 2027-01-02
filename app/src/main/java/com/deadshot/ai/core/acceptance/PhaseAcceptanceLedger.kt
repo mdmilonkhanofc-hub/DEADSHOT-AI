@@ -109,9 +109,17 @@ data class PhaseAcceptanceEvidence(
         }
     }
 
+    /**
+     * A phase is one verified snapshot of source. CI, emulator and device evidence
+     * from different revisions cannot be combined into a false acceptance.
+     */
     val isComplete: Boolean
-        get() = PhaseAcceptanceLedger.requiredChecks(phaseNumber).all { check ->
-            checks[check]?.isValid == true
+        get() {
+            val evidence = PhaseAcceptanceLedger.requiredChecks(phaseNumber).mapNotNull(checks::get)
+            val sameCommit = evidence.map { it.commitSha.lowercase() }.distinct().size <= 1
+            return sameCommit && PhaseAcceptanceLedger.requiredChecks(phaseNumber).all { check ->
+                checks[check]?.isValid == true
+            }
         }
 }
 
@@ -217,6 +225,12 @@ object PhaseAcceptanceLedger {
             "Check does not belong to phase ${current.phaseNumber}."
         }
         require(evidence.isValid) { "Acceptance evidence must include a URI, exact commit SHA, reviewer and timestamp." }
+        val existingRevisions = current.checks.values.map { it.commitSha.lowercase() }.distinct()
+        require(existingRevisions.size <= 1 &&
+            (existingRevisions.isEmpty() || existingRevisions.single() == evidence.commitSha.lowercase())
+        ) {
+            "All checks in a phase must be verified against the same exact commit SHA."
+        }
         return current.copy(checks = current.checks + (check to evidence))
     }
 

@@ -312,6 +312,17 @@ class SpecialistWorkerOrchestrator(
         ) {
             return blocked(task, "Task resource scope or execution nonce is invalid.")
         }
+        if (task.agentId != null && !task.agentId.matches(Regex("[a-z][a-z0-9._-]{1,63}"))) {
+            return blocked(task, "The host-resolved agent identity is invalid.")
+        }
+        if (task.scope.permissionIds.size > 32 ||
+            task.scope.permissionIds.any { !it.matches(Regex("[a-z][a-z0-9._-]{1,80}")) }
+        ) {
+            return blocked(task, "The task permission scope is invalid or exceeds its bounded grant budget.")
+        }
+        if (task.scope.permissionIds.isNotEmpty() && task.agentId == null) {
+            return blocked(task, "Agent-scoped permissions cannot be used without a host-resolved agent identity.")
+        }
         if (adapter.requiredEngineId !in task.scope.allowedEngineIds) {
             return blocked(task, "Required engine is outside this task's allowlist.")
         }

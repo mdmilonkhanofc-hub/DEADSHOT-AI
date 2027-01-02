@@ -2,6 +2,7 @@ package com.deadshot.ai.core.github
 
 import android.net.Uri
 import android.util.Base64
+import com.deadshot.ai.core.mcp.McpOAuthPinnedConnectionBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -10,7 +11,6 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 
 data class GitHubIdentity(
@@ -465,7 +465,8 @@ class GitHubRestClient(
         val token = tokenProvider()?.trim()?.takeIf { it.length in 20..8_192 }
             ?: throw IllegalStateException("GitHub is not connected. Add a personal access token in Settings.")
         require(path.startsWith("/") && !path.startsWith("//")) { "GitHub API path is invalid." }
-        val connection = (URL(API_ROOT + path).openConnection() as HttpURLConnection).apply {
+        val connection = McpOAuthPinnedConnectionBuilder()
+            .openConnection(Uri.parse(API_ROOT + path)).apply {
             requestMethod = method
             connectTimeout = TIMEOUT_MS
             readTimeout = TIMEOUT_MS

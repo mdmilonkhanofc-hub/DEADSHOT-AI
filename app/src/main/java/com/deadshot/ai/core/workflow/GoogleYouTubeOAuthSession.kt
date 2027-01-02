@@ -32,13 +32,15 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         additionalScopes: Set<String> = emptySet()
     ) {
         require(additionalScopes.all { it in OPTIONAL_SCOPES }) {
-            "Only explicitly supported YouTube upload, management and analytics scopes can be requested."
+            "Only explicitly supported YouTube and Google Drive scopes can be requested."
         }
         val previousToken = token
         val previousScopes = scopes
         val previousTokenExpiry = tokenExpiresAtMillis
         val previousConnected = connected
-        requestedScopes = READ_ONLY_SCOPES + additionalScopes
+        // Preserve optional scopes the owner previously granted while requesting a new one.
+        // This avoids silently dropping YouTube upload/analytics consent when adding Drive read.
+        requestedScopes = READ_ONLY_SCOPES + previousScopes.intersect(OPTIONAL_SCOPES) + additionalScopes
         val canRetainReadOnlySession = YouTubeScopeConsentPolicy.canRetainReadOnlySession(
             connected = previousConnected,
             token = previousToken,
@@ -260,8 +262,9 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         const val SCOPE_YOUTUBE_UPLOAD = "https://www.googleapis.com/auth/youtube.upload"
         const val SCOPE_YOUTUBE_MANAGE = "https://www.googleapis.com/auth/youtube"
         const val SCOPE_YOUTUBE_ANALYTICS = "https://www.googleapis.com/auth/yt-analytics.readonly"
+        const val SCOPE_GOOGLE_DRIVE_READ = "https://www.googleapis.com/auth/drive.readonly"
         const val TOKEN_LIFETIME_MILLIS = 55L * 60L * 1000L
         val READ_ONLY_SCOPES = setOf(SCOPE_YOUTUBE_READ)
-        val OPTIONAL_SCOPES = setOf(SCOPE_YOUTUBE_UPLOAD, SCOPE_YOUTUBE_MANAGE, SCOPE_YOUTUBE_ANALYTICS)
+        val OPTIONAL_SCOPES = setOf(SCOPE_YOUTUBE_UPLOAD, SCOPE_YOUTUBE_MANAGE, SCOPE_YOUTUBE_ANALYTICS, SCOPE_GOOGLE_DRIVE_READ)
     }
 }

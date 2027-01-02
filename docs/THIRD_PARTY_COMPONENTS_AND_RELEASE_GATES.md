@@ -19,6 +19,8 @@ Versions below are pinned directly in `app/build.gradle.kts`. The generated Cycl
 | AndroidX Room runtime / KTX / compiler | 2.8.5 | Local persistence infrastructure | Confirm against resolved POM/metadata |
 | Kotlinx Coroutines Android / Test | 1.10.2 | Structured concurrency and tests | Confirm against resolved POM/metadata |
 | Sherpa-ONNX Android runtime | 1.13.5 | Offline ASR/TTS/audio runtime | Apache-2.0 notice is included under `app/src/main/assets/licenses`; verify the exact packaged artifact's notice |
+| ONNX Runtime Android | 1.32.0 | Optional on-device multilingual-e5-small semantic embedding inference | MIT; model weights are separately downloaded from the model publisher and hash-pinned |
+| SentencePiece4J | 1.0.2 | Pure-Java multilingual SentencePiece tokenizer for local E5 inference | Apache-2.0; source and version are pinned in Gradle |
 | Tesseract4Android | 4.9.0 | On-demand OCR runtime | Exact packaged-artifact licence review remains required |
 | Apache Commons Compress | 1.27.1 | Bounded model archive extraction | Confirm Apache-2.0 metadata against resolved POM |
 | org.json | 20250517 | JSON parsing/serialization | Review the exact JSON licence notice before distribution |
@@ -27,7 +29,7 @@ Versions below are pinned directly in `app/build.gradle.kts`. The generated Cycl
 
 ## Model, voice and media provenance
 
-- Model weights are not bundled in this branch. Audio/model packs are installed only on owner request, into app-private storage, and are expected to pass pinned size/hash validation before becoming available.
+- Model weights are not bundled in the APK. Audio/model packs and the optional multilingual-e5-small ONNX embedding model are installed only on owner request, into app-private storage, and must pass pinned revision/size/SHA-256 validation before becoming available.
 - The repository retains Whisper-related MIT, Sherpa-ONNX Apache-2.0 and Tesseract fast-data Apache-2.0 notice files. A notice file does not grant rights to model weights, datasets, voices, fonts or other separately distributed material.
 - Before enabling any future model, voice, font or media asset, record the canonical source, immutable revision, cryptographic hash, licence and use restrictions, redistribution status, attribution obligation, and rollback/removal procedure.
 - Google/YouTube use remains subject to the user's Google authorization and applicable API/service terms. Access tokens remain in memory; no client secret or refresh token is committed to this repository.

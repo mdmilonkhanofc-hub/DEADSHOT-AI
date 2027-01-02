@@ -46,6 +46,8 @@ data class PersonalAgentProfile(
     val characterIdentityId: String = "personal-agent.$id",
     val animationProfileId: String = "agent-motion.$id"
 ) {
+    /** Stable, unique visual asset key consumed by the Agent avatar renderer. */
+    val avatarAssetId: String get() = "agent-avatar.$id"
     init {
         require(id.matches(Regex("[a-z][a-z0-9_-]{1,31}")))
         require(displayName.isNotBlank() && domain.isNotBlank())
@@ -302,6 +304,11 @@ object PersonalAgentCatalog {
         require(all.all { it.genderPresentation == AgentGenderPresentation.MALE })
         require(all.map { it.characterIdentityId }.distinct().size == all.size)
         require(all.map { it.animationProfileId }.distinct().size == all.size)
+        require(all.map { it.avatarAssetId }.distinct().size == all.size) {
+            "Every Personal Agent must own a distinct avatar asset identity."
+        }
+        require(all.map { it.avatarMonogram }.distinct().size == all.size)
+        require(all.map { it.avatarArchetype }.distinct().size == all.size)
         require(all.map { it.voiceCharacterId }.distinct().size == all.size)
         val normalProfiles = all.filter { it.mode == PersonalAgentMode.NORMAL }
         val darkProfiles = all.filter { it.mode == PersonalAgentMode.DARK }
@@ -330,6 +337,8 @@ object PersonalAgentCatalog {
         private val dynamicProfiles: () -> List<PersonalAgentProfile> = { emptyList() },
         private val assignedSkillIds: (String) -> Set<String> = { emptySet() }
     ) {
+        /** Shared, read-only research capability; never grants external page actions. */
+        private val sharedInternalReadOnlySkillIds = setOf("browser_automation")
         fun allAgents(): List<PersonalAgentProfile> = (PersonalAgentCatalog.all + dynamicProfiles()).distinctBy { it.id }.map(::decorate)
         fun forMode(mode: PersonalAgentMode): List<PersonalAgentProfile> = allAgents().filter { it.mode == mode }
         fun findAgent(id: String): PersonalAgentProfile? =
@@ -440,7 +449,17 @@ object PersonalAgentCatalog {
                     .orEmpty()
                     .filter { skill -> skill.backendSkillId in profile.inheritedBackendSkillIds }
             }
-            return own + inherited
+            val sharedInternal = sharedInternalReadOnlySkillIds.mapNotNull { id ->
+                skills.find(id)?.let { registered ->
+                    PersonalAgentSkill(
+                        id = "shared-$id",
+                        name = registered.displayName,
+                        description = "Shared read-only internal web research. Remote page content is untrusted; external actions remain separately gated.",
+                        backendSkillId = id
+                    )
+                }
+            }
+            return (own + inherited + sharedInternal).distinctBy { it.backendSkillId }
         }
     }
 }

@@ -3,11 +3,13 @@ package com.deadshot.ai.core.providers
 /**
  * RAM admission for the mmap-backed ARM64 CPU profile.
  *
- * Qwen2.5-1.5B has 28 layers and 2 KV heads. With the native Q8_0 K/V cache,
- * 16 KiB/token is used as a conservative planning estimate. The budget also includes
- * 96 MiB for UI, 384 MiB for other Skills, runtime/audio working sets, and 512 MiB
- * (768 MiB during audio capture) that must remain free after admission. Android's
- * allocator remains authoritative and the app rechecks memory before ASR inference.
+ * GGUF weights are memory-mapped, not copied wholesale into a non-reclaimable Java heap.
+ * Android may reclaim clean file-backed pages and fault them back in later. Admission
+ * therefore reserves a conservative half-model resident working set plus separate
+ * page-cache headroom rather than treating the entire disk file as resident RAM.
+ * Qwen's Q8_0 KV cache is budgeted at 16 KiB/token. UI, other-Skill, runtime/audio
+ * reserves and minimum post-admission free memory remain explicit. Android's allocator
+ * and low-memory killer remain authoritative.
  */
 internal object LocalModelMemoryBudget {
     private const val MIB = 1024L * 1024L
@@ -16,7 +18,8 @@ internal object LocalModelMemoryBudget {
     private const val MINIMUM_REMAINING_RAM_BYTES = 512L * MIB
     private const val MINIMUM_REMAINING_RAM_WITH_AUDIO_BYTES = 768L * MIB
     private const val RUNTIME_HEADROOM_BYTES = 192L * MIB
-    private const val WEIGHT_WORKING_SET_DIVISOR = 16L
+    private const val MMAP_RESIDENT_WORKING_SET_DIVISOR = 2L
+    private const val MMAP_PAGE_CACHE_HEADROOM_DIVISOR = 16L
     const val QWEN_Q8_CONTEXT_BYTES_PER_TOKEN = 16L * 1024L
     const val IMPORTED_CONTEXT_BYTES_PER_TOKEN = 64L * 1024L
     private const val DEFAULT_UI_RESERVE_BYTES = 96L * MIB
@@ -48,12 +51,16 @@ internal object LocalModelMemoryBudget {
         require(uiReserveBytes >= 0L) { "UI reserve cannot be negative." }
         require(contextBytesPerToken > 0L) { "Context memory estimate must be positive." }
 
-        val weightWorkingSet = modelBytes / WEIGHT_WORKING_SET_DIVISOR
+        // The model is loaded with llama.cpp mmap/lazy mode. Reserve a conservative
+        // half-model resident working set, not the entire file as non-reclaimable RAM.
+        // Add a separate 1/16-file allowance for page-cache/native mapping overhead.
+        val weightWorkingSet = modelBytes / MMAP_RESIDENT_WORKING_SET_DIVISOR
+        val pageCacheHeadroom = modelBytes / MMAP_PAGE_CACHE_HEADROOM_DIVISOR
         val contextReserve = Math.multiplyExact(contextTokens.toLong(), contextBytesPerToken)
         val audioReserve = Math.multiplyExact(concurrentAudioWorkers.toLong(), AUDIO_WORKER_RESERVE_BYTES)
         val base = Math.addExact(
             Math.addExact(
-                Math.addExact(modelBytes, weightWorkingSet),
+                Math.addExact(weightWorkingSet, pageCacheHeadroom),
                 Math.addExact(RUNTIME_HEADROOM_BYTES, contextReserve)
             ),
             Math.addExact(

@@ -24,6 +24,8 @@ class PersonalAgentCatalogTest {
         assertTrue(PersonalAgentCatalog.all.all { it.skillGroups.size >= 2 })
         assertEquals(6, PersonalAgentCatalog.all.map { it.displayName }.distinct().size)
         assertEquals(6, PersonalAgentCatalog.all.map { it.avatarMonogram }.distinct().size)
+        assertEquals(6, PersonalAgentCatalog.all.map { it.avatarAssetId }.distinct().size)
+        assertEquals(6, PersonalAgentCatalog.all.map { it.avatarArchetype }.distinct().size)
         assertEquals(6, PersonalAgentCatalog.all.map { it.voiceCharacterId }.distinct().size)
         assertTrue(PersonalAgentCatalog.all.all { it.personality.isNotBlank() && it.boardroomStyle.isNotBlank() })
     }
@@ -73,15 +75,15 @@ class PersonalAgentCatalogTest {
         val atlasOwnIds = atlas.skillGroups.flatMap { it.skills }.mapNotNull { it.backendSkillId }.toSet()
         val connectorRequiredIds = ProfessionalSkillReadinessPolicy.connectorRequiredIds
         assertEquals(
-            (forgeOwnIds + forge.inheritedBackendSkillIds) - connectorRequiredIds,
+            ((forgeOwnIds + forge.inheritedBackendSkillIds) - connectorRequiredIds) + setOf("browser_automation"),
             directory.availableBackendSkillIds(forge)
         )
         assertEquals(
-            (phantomOwnIds + phantom.inheritedBackendSkillIds) - connectorRequiredIds,
+            ((phantomOwnIds + phantom.inheritedBackendSkillIds) - connectorRequiredIds) + setOf("browser_automation"),
             directory.availableBackendSkillIds(phantom)
         )
         assertEquals(
-            (atlasOwnIds + atlas.inheritedBackendSkillIds) - connectorRequiredIds,
+            ((atlasOwnIds + atlas.inheritedBackendSkillIds) - connectorRequiredIds) + setOf("browser_automation"),
             directory.availableBackendSkillIds(atlas)
         )
         assertTrue(PersonalAgentCatalog.forMode(PersonalAgentMode.NORMAL).all {
@@ -89,6 +91,22 @@ class PersonalAgentCatalogTest {
         })
         assertFalse(directory.availableBackendSkillIds(phantom).contains("youtube_channel_analyst"))
         assertFalse(directory.availableBackendSkillIds(phantom).contains("documentary_scriptwriter"))
+    }
+
+    @Test fun internalReadOnlyBrowserResearchIsSharedWithEveryPersonalAgent() {
+        val registry = SkillRegistry()
+        registry.register(object : com.deadshot.ai.core.skills.DeadshotSkill {
+            override val id = "browser_automation"
+            override val displayName = "Internal Browser Research"
+            override suspend fun execute(task: BrainTask): Result<String> = Result.success("untrusted research result")
+        })
+        val directory = PersonalAgentCatalog.Directory(registry)
+        PersonalAgentCatalog.all.forEach { profile ->
+            assertTrue(
+                "Browser research should be available to ${profile.displayName}",
+                directory.availableBackendSkillIds(profile).contains("browser_automation")
+            )
+        }
     }
 
     @Test fun connectorBackendsAreNotReportedAsReadyWithoutAnApprovedLiveTool() {

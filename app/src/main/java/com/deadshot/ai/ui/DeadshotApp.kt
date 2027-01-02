@@ -1,5 +1,6 @@
 package com.deadshot.ai.ui
 
+import com.deadshot.ai.BuildConfig
 import android.Manifest
 import android.content.Context
 import android.content.ContextWrapper
@@ -14,12 +15,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.media.projection.MediaProjectionManager
-import android.webkit.WebView
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Description
-import com.deadshot.ai.core.browser.BrowserSessionController
-import com.deadshot.ai.core.browser.BrowserActionStatus
 import com.deadshot.ai.core.documents.OfficeArtifactEngine
 import com.deadshot.ai.core.documents.OfficeArtifactImportEngine
 import com.deadshot.ai.core.documents.OfficeArtifactFormat
@@ -38,11 +35,14 @@ import java.security.MessageDigest
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -76,6 +77,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -85,6 +87,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.deadshot.ai.core.agent.OwnerAssistantCommandRouter
+import com.deadshot.ai.core.agent.PersonalAgentCatalog
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiMode
@@ -131,6 +134,7 @@ import com.deadshot.ai.core.providers.GroqAvailableModel
 import com.deadshot.ai.core.providers.GeminiAvailableModel
 import com.deadshot.ai.core.providers.GeminiFreeTierModelPolicy
 import com.deadshot.ai.core.providers.GeminiModelCatalogClient
+import com.deadshot.ai.core.providers.GeminiModelCatalogStore
 import com.deadshot.ai.core.providers.GroqFreeTierModelPolicy
 import com.deadshot.ai.core.brain.ProviderHealthSnapshot
 import com.deadshot.ai.core.brain.BrainGroup
@@ -140,6 +144,7 @@ import com.deadshot.ai.core.brain.ProviderPurpose
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
+import com.deadshot.ai.core.memory.RagDocumentScope
 import com.deadshot.ai.core.device.LiveScreenShareService
 import com.deadshot.ai.core.device.LiveScreenShareSession
 import com.deadshot.ai.core.device.LiveScreenShareSnapshot
@@ -164,6 +169,9 @@ import com.deadshot.ai.core.workflow.sha256
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.di.AppContainer
 import com.deadshot.ai.ui.McpServerSettingsViewModel
+import com.deadshot.ai.ui.PluginMarketplaceViewModel
+import com.deadshot.ai.ui.PluginMarketplaceCard
+import com.deadshot.ai.ui.AudioPipelineDiagnosticsCard
 import com.deadshot.ai.ui.LocalMotionIntensity
 import com.deadshot.ai.ui.rememberMotionIntensity
 import kotlinx.coroutines.CancellationException
@@ -230,7 +238,6 @@ private enum class Destination(val title: String) {
 private enum class ContextualSurface(val title: String) {
     NONE(""),
     SYSTEM_DASHBOARD("System Dashboard"),
-    BROWSER("Browser"),
     DOCUMENT_STUDIO("Document Studio"),
     CREATOR_STUDIO("Creator Studio"),
 }
@@ -268,8 +275,6 @@ private object ContextualSurfaceCommandParser {
             target.contains("system dashboard") || target == "dashboard" ||
                 target.contains("সিস্টেম ড্যাশবোর্ড") || target == "ড্যাশবোর্ড" ->
                 ContextualSurface.SYSTEM_DASHBOARD
-            target == "browser" || target.contains("web browser") || target == "ব্রাউজার" ->
-                ContextualSurface.BROWSER
             target.contains("document studio") || target == "documents" ||
                 target.contains("ডকুমেন্ট স্টুডিও") ->
                 ContextualSurface.DOCUMENT_STUDIO
@@ -401,6 +406,15 @@ class ChatViewModel(
                         "assistant",
                         "${interruptedSchedules}টি scheduled workflow-এর approval execution process বন্ধ হওয়ার আগে durable outcome পায়নি। সবগুলো NEEDS_REVIEW করা হয়েছে; কোনো action পুনরায় চালানো হয়নি।",
                         "scheduled-approval-recovery"
+                    )
+                }
+                val interruptedTaskRuns =
+                    ownerTaskScheduler.reconcileInterruptedRunningExecutions()
+                if (interruptedTaskRuns > 0) {
+                    chats.add(
+                        "assistant",
+                        "${interruptedTaskRuns}টি scheduled task-এর worker আর active ছিল না এবং durable result পাওয়া যায়নি। সেগুলো NEEDS_REVIEW করা হয়েছে; কোনো external action স্বয়ংক্রিয়ভাবে replay করা হয়নি।",
+                        "scheduled-worker-recovery"
                     )
                 }
                 mutableRecoveryError.value = null
@@ -1306,8 +1320,17 @@ class ChatViewModel(
                     speakAgentReplies = voiceModeEnabled.value
                 )
                 if (ownerCommand != null) {
-                    chats.add("assistant", ownerCommand.text, ownerCommand.source)
-                    if (!ownerCommand.voiceCompleted) speakIfVoiceEnabled(ownerCommand.text)
+                    val messageSource = ownerCommand.agentId?.let { ownerCommand.source + ":" + it }
+                        ?: ownerCommand.source
+                    chats.add("assistant", ownerCommand.text, messageSource)
+                    if (!ownerCommand.voiceCompleted && voiceModeEnabled.value) {
+                        if (ownerCommand.agentId != null) {
+                            mutableFailureNotice.value = ownerCommand.voiceReason
+                                ?: "এই Agent-এর নির্ধারিত voice এখন available নয়; অন্য Agent-এর voice ব্যবহার করা হয়নি।"
+                        } else {
+                            speakIfVoiceEnabled(ownerCommand.text)
+                        }
+                    }
                     mutableStreamingText.value = ""
                     motionRuntime.dispatch(MotionEvent(taskId, 2, MotionEventType.RESET))
                     return@launch
@@ -1544,9 +1567,14 @@ data class ProviderUiState(
     val localAvailableRamBytes: Long = 0L,
     val localAvailableStorageBytes: Long = 0L,
     val localModelSizeBytes: Long = 0L,
+    val localModelDownloadBytes: Long = 0L,
+    val localModelDownloadTotalBytes: Long = 1_285_494_304L,
+    val localModelDownloadFraction: Float = 0f,
+    val localModelDownloading: Boolean = false,
     val unifiedProviderSlots: List<ProviderSlotSnapshot> = emptyList(),
     val geminiModelsBySlot: Map<String, List<GeminiAvailableModel>> = emptyMap(),
     val geminiDiscoveryBusyId: String? = null,
+    val generationTestBusyId: String? = null,
     val groqModels: List<GroqAvailableModel> = emptyList(),
     val groqModelsBusy: Boolean = false,
     val providerHealth: List<ProviderHealthSnapshot> = emptyList()
@@ -1562,6 +1590,7 @@ class ProviderSettingsViewModel(
 ) : ViewModel() {
     private val appContext = context.applicationContext
     private val geminiCatalogClient = GeminiModelCatalogClient()
+    private val geminiCatalogStore = GeminiModelCatalogStore(appContext)
 
     val catalog = UnifiedProviderConfiguration.GEMINI_SLOTS.map { slot ->
         ProviderEntry(slot.id, slot.label, slot.purpose)
@@ -1575,11 +1604,32 @@ class ProviderSettingsViewModel(
     private val mutableState = MutableStateFlow(
         ProviderUiState(
             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+            geminiModelsBySlot = restoredGeminiCatalogs(),
             providerHealth = modelRouter.providerHealthSnapshots()
         )
     )
     val state = mutableState.asStateFlow()
+
+    private fun restoredGeminiCatalogs(): Map<String, List<GeminiAvailableModel>> =
+        UnifiedProviderConfiguration.GEMINI_SLOTS.mapNotNull { slot ->
+            val cached = geminiCatalogStore.load(slot.id)
+            if (unifiedProviderConfiguration.hasDiscoveredModel(slot.id) && cached.isNotEmpty()) {
+                slot.id to cached
+            } else {
+                null
+            }
+        }.toMap()
     init {
+        viewModelScope.launch {
+            localRuntime.downloadProgress.collect { progress ->
+                mutableState.value = mutableState.value.copy(
+                    localModelDownloadBytes = progress.downloadedBytes,
+                    localModelDownloadTotalBytes = progress.totalBytes,
+                    localModelDownloadFraction = progress.fraction,
+                    localModelDownloading = progress.isDownloading
+                )
+            }
+        }
         // Exact online credential contract: five Gemini slots and one Groq slot.
         unifiedProviderConfiguration.allSnapshots()
             .filter { it.enabled && !it.modelDiscovered }
@@ -1595,6 +1645,7 @@ class ProviderSettingsViewModel(
                         mutableState.value = mutableState.value.copy(
                             saved = ids,
                             unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
+                            geminiModelsBySlot = restoredGeminiCatalogs(),
                             providerHealth = modelRouter.providerHealthSnapshots()
                         )
                     }
@@ -1631,6 +1682,9 @@ class ProviderSettingsViewModel(
                     vault.put(id, key)
                     // A replacement key invalidates the previous catalogue/model verification.
                     unifiedProviderConfiguration.clearModelId(id)
+                    if (UnifiedProviderConfiguration.GEMINI_SLOTS.any { it.id == id }) {
+                        geminiCatalogStore.clear(id)
+                    }
                 }
                     .onSuccess {
                         modelRouter.resetProviderSlotHealth(id)
@@ -1699,6 +1753,7 @@ class ProviderSettingsViewModel(
     }
 
     fun testProvider(id: String) {
+        if (mutableState.value.generationTestBusyId != null || mutableState.value.busyId != null) return
         val slot = UnifiedProviderConfiguration.GEMINI_SLOTS.firstOrNull { it.id == id }
         val group = slot?.group ?: BrainGroup.GENERAL
         val purpose = if (id == "gemini-slot-03") {
@@ -1722,7 +1777,7 @@ class ProviderSettingsViewModel(
         }
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(
-                busyId = id,
+                generationTestBusyId = id,
                 message = "Testing $id with a minimal public prompt…"
             )
             val started = System.nanoTime()
@@ -1755,7 +1810,7 @@ class ProviderSettingsViewModel(
                     message = "$id connection test failed: " + (failure.message ?: failure.javaClass.simpleName)
                 )
             } finally {
-                mutableState.value = mutableState.value.copy(busyId = null)
+                mutableState.value = mutableState.value.copy(generationTestBusyId = null)
             }
         }
     }
@@ -1776,6 +1831,7 @@ class ProviderSettingsViewModel(
                 val chosen = GeminiFreeTierModelPolicy.choose(discovered, previous)
                     ?: error("এই slot-এর জন্য অনুমোদিত Free Tier model নির্বাচন করা যায়নি।")
                 unifiedProviderConfiguration.setModelId(id, chosen.id)
+                geminiCatalogStore.save(id, discovered)
                 mutableState.value = mutableState.value.copy(
                     geminiModelsBySlot = mutableState.value.geminiModelsBySlot + (id to discovered),
                     unifiedProviderSlots = unifiedProviderConfiguration.allSnapshots(),
@@ -1786,6 +1842,7 @@ class ProviderSettingsViewModel(
                 throw cancelled
             } catch (failure: Exception) {
                 unifiedProviderConfiguration.clearModelId(id)
+                geminiCatalogStore.clear(id)
                 modelRouter.resetProviderSlotHealth(id)
                 mutableState.value = mutableState.value.copy(
                     geminiModelsBySlot = mutableState.value.geminiModelsBySlot - id,
@@ -1885,18 +1942,33 @@ class ProviderSettingsViewModel(
         }
     }
 
-    /**
-     * Legacy compatibility callbacks. Owner-authorized sharing has no additional
-     * per-provider privacy or spend-acknowledgement gate in the app.
-     */
-    fun setUnifiedProviderPersonalData(id: String, @Suppress("UNUSED_PARAMETER") allowed: Boolean) {
-        unifiedProviderConfiguration.setAllowPersonalData(id, true)
-        refreshUnifiedProviderSnapshots("Owner-authorized conversation and project sharing is enabled for $id.")
+    /** Save explicit, independently revocable provider data-sharing choices. */
+    fun setUnifiedProviderPersonalData(id: String, allowed: Boolean) {
+        try {
+            unifiedProviderConfiguration.setAllowPersonalData(id, allowed)
+            refreshUnifiedProviderSnapshots(
+                if (allowed) "Personal conversation/project data may be sent to $id."
+                else "Personal-data sharing revoked for $id; local providers remain available."
+            )
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                message = failure.message ?: "Personal-data consent could not be saved."
+            )
+        }
     }
 
-    fun setUnifiedProviderImageData(id: String, @Suppress("UNUSED_PARAMETER") allowed: Boolean) {
-        unifiedProviderConfiguration.setAllowImageData(id, true)
-        refreshUnifiedProviderSnapshots("Supported image inputs may be sent to $id when the selected model accepts them.")
+    fun setUnifiedProviderImageData(id: String, allowed: Boolean) {
+        try {
+            unifiedProviderConfiguration.setAllowImageData(id, allowed)
+            refreshUnifiedProviderSnapshots(
+                if (allowed) "Image attachments may be sent to $id when its selected model supports them."
+                else "Image-data sharing revoked for $id."
+            )
+        } catch (failure: Exception) {
+            mutableState.value = mutableState.value.copy(
+                message = failure.message ?: "Image-data consent could not be saved."
+            )
+        }
     }
 
     fun setUnifiedProviderSpendAcknowledgement(id: String, @Suppress("UNUSED_PARAMETER") acknowledged: Boolean) {
@@ -2063,18 +2135,9 @@ class ProviderSettingsViewModel(
 @Composable
 fun DeadshotTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Color(0xFF75D6F4),
-            onPrimary = Color(0xFF002B37),
-            secondary = Color(CharacterStatusColorTokens.pausedArgb),
-            background = Color(0xFF070B13),
-            surface = Color(0xFF101725),
-            surfaceVariant = Color(0xFF1A2637),
-            onBackground = Color(0xFFEAF2FA),
-            onSurface = Color(0xFFEAF2FA),
-            onSurfaceVariant = Color(0xFFB4C2D2),
-            error = Color(CharacterStatusColorTokens.dangerArgb)
-        ),
+        colorScheme = DeadshotDesignTokens.colorScheme,
+        typography = DeadshotDesignTokens.typography,
+        shapes = DeadshotDesignTokens.shapes,
         content = content
     )
 }
@@ -2086,16 +2149,8 @@ fun DeadshotApp(container: AppContainer) {
     var contextualSurface by rememberSaveable { mutableStateOf(ContextualSurface.NONE) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val sharedBrowserView = remember(container) { WebView(context) }
     val motionIntensity = rememberMotionIntensity()
     val motionFrames = rememberMotionFrameClock(motionIntensity)
-    DisposableEffect(container.browserSessionController, sharedBrowserView) {
-        container.browserSessionController.attach(sharedBrowserView)
-        onDispose {
-            container.browserSessionController.detach(sharedBrowserView, destroy = true)
-        }
-    }
     val chat: ChatViewModel = viewModel(factory = container.chatFactory)
     LaunchedEffect(chat) {
         chat.contextualSurfaceRequests.collect { requestedId ->
@@ -2152,7 +2207,9 @@ fun DeadshotApp(container: AppContainer) {
     val settings: ProviderSettingsViewModel = viewModel(factory = container.settingsFactory)
     val audioSettings: AudioRuntimeViewModel = viewModel(factory = container.audioSettingsFactory)
     val memorySettings: MemoryRuntimeViewModel = viewModel(factory = container.memoryFactory)
+    val ragDocuments: RagDocumentLibraryViewModel = viewModel(factory = container.ragDocumentLibraryFactory)
     val mcpSettings: McpServerSettingsViewModel = viewModel(factory = container.mcpSettingsFactory)
+    val pluginMarketplace: PluginMarketplaceViewModel = viewModel(factory = container.pluginMarketplaceFactory)
     val ownerAutonomy: OwnerAutonomyViewModel = viewModel(factory = container.ownerAutonomyFactory)
 
     var dashboardRefresh by rememberSaveable { mutableIntStateOf(0) }
@@ -2300,7 +2357,10 @@ fun DeadshotApp(container: AppContainer) {
                         ContextualSurface.NONE -> ChatScreen(
                             chat,
                             Modifier.padding(padding),
-                            audioVm = audioSettings
+                            audioVm = audioSettings,
+                            onOpenSystemDashboard = {
+                                contextualSurface = ContextualSurface.SYSTEM_DASHBOARD
+                            }
                         )
                         ContextualSurface.SYSTEM_DASHBOARD -> SystemDashboardScreen(
                             chat, settings, audioSettings, memorySettings, mcpSettings, dashboard,
@@ -2313,17 +2373,12 @@ fun DeadshotApp(container: AppContainer) {
                                 mcpSettings.refresh()
                             }
                         )
-                        ContextualSurface.BROWSER -> BrowserScreen(
-                            container.browserSessionController,
-                            sharedBrowserView,
-                            Modifier.padding(padding)
-                        )
                         ContextualSurface.DOCUMENT_STUDIO -> StudioScreen(Modifier.padding(padding))
                         ContextualSurface.CREATOR_STUDIO -> CreatorStudioScreen(container, Modifier.padding(padding))
                     }
                     Destination.HISTORY -> HistoryScreen(chat, Modifier.padding(padding))
                     Destination.SETTINGS -> SettingsScreen(
-                        settings, audioSettings, memorySettings, mcpSettings, ownerAutonomy,
+                        settings, audioSettings, memorySettings, ragDocuments, mcpSettings, pluginMarketplace, ownerAutonomy,
                         container.githubConnectorFactory, container.connectivityMonitor, container.youtubeOAuthSession, container.youtubeApiClient,
                         container.youtubePublishCoordinator, container.ownerTaskScheduler,
                         Modifier.padding(padding)
@@ -2364,8 +2419,11 @@ private fun SystemDashboardScreen(
         modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
             .testTag("system-dashboard-scroll")
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(
+                horizontal = DeadshotDesignTokens.Spacing.screenHorizontal,
+                vertical = DeadshotDesignTokens.Spacing.screenVertical
+            ),
+        verticalArrangement = Arrangement.spacedBy(DeadshotDesignTokens.Spacing.rowGap)
     ) {
         Text("SYSTEM DASHBOARD", style = MaterialTheme.typography.titleLarge)
         Text(
@@ -2774,199 +2832,6 @@ private fun StudioScreen(modifier: Modifier) {
 }
 
 @Composable
-private fun BrowserScreen(
-    controller: BrowserSessionController,
-    browserView: WebView,
-    modifier: Modifier
-) {
-    val state by controller.state.collectAsStateWithLifecycle()
-    var address by remember { mutableStateOf(state.address) }
-    var targetLabel by remember { mutableStateOf("") }
-    var fieldLabel by remember { mutableStateOf("") }
-    var fieldValue by remember { mutableStateOf("") }
-    LaunchedEffect(state.address) {
-        if (state.address.isNotBlank()) address = state.address
-    }
-    Column(
-        modifier.fillMaxSize().background(Color(0xFF080E18)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-        MotionEntrance(key = "browser-toolbar", durationMillis = 380L) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = address,
-                        onValueChange = { address = it.take(2_048) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        label = { Text("HTTPS address") },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Go
-                        ),
-                        keyboardActions = KeyboardActions(onGo = { controller.navigate(address) })
-                    )
-                    Button(onClick = { controller.navigate(address) }) { Text("Go") }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    OutlinedButton(onClick = controller::goBack) { Text("Back") }
-                    OutlinedButton(onClick = controller::goForward) { Text("Forward") }
-                    OutlinedButton(onClick = controller::reload) { Text("Reload") }
-                    if (state.loading) {
-                        TextButton(onClick = controller::stop) { Text("Stop") }
-                    }
-                    TextButton(onClick = controller::inspectVisibleText) { Text("Inspect") }
-                }
-            }
-        }
-
-        if (state.loading) {
-            MotionProgressTrack(
-                progress = state.progress.coerceIn(0, 100) / 100f,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val motionFrame by LocalMotionFrame.current
-                Canvas(Modifier.size(20.dp)) {
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    if (state.loading) {
-                        rotate(motionFrame.rotation(900L)) {
-                            drawArc(
-                                Color(CharacterStatusColorTokens.successArgb),
-                                20f,
-                                270f,
-                                false,
-                                topLeft = Offset(size.width * 0.12f, size.height * 0.12f),
-                                size = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.76f),
-                                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                        }
-                    } else {
-                        drawCircle(
-                            when (state.actionStatus) {
-                                BrowserActionStatus.SUCCEEDED -> Color(CharacterStatusColorTokens.successArgb)
-                                BrowserActionStatus.FAILED, BrowserActionStatus.BLOCKED -> Color(CharacterStatusColorTokens.dangerArgb)
-                                BrowserActionStatus.NEEDS_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
-                                else -> Color(CharacterStatusColorTokens.infoArgb)
-                            },
-                            size.minDimension * 0.32f,
-                            center
-                        )
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(state.title, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                    Text(state.statusMessage, style = MaterialTheme.typography.labelSmall, maxLines = 2)
-                }
-            }
-        }
-
-        AndroidView(
-            factory = { browserView },
-            modifier = Modifier.weight(1f).fillMaxWidth()
-        )
-
-        MotionEntrance(key = "browser-dom-controls", durationMillis = 420L) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Column(
-                    Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text("Page actions", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Only exact visible controls and fields are targeted. Page text is untrusted. Forms are never auto-submitted.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = targetLabel,
-                            onValueChange = { targetLabel = it.take(120) },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            label = { Text("Exact button/link text") }
-                        )
-                        Button(
-                            enabled = targetLabel.isNotBlank() && !state.loading,
-                            onClick = { controller.requestTapExactText(targetLabel) }
-                        ) { Text("Tap") }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = fieldLabel,
-                            onValueChange = { fieldLabel = it.take(120) },
-                            modifier = Modifier.weight(0.8f),
-                            singleLine = true,
-                            label = { Text("Field label") }
-                        )
-                        OutlinedTextField(
-                            value = fieldValue,
-                            onValueChange = { fieldValue = it.take(2_000) },
-                            modifier = Modifier.weight(1.2f),
-                            singleLine = true,
-                            label = { Text("Value") }
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
-                            enabled = fieldLabel.isNotBlank() && !state.loading,
-                            onClick = { controller.requestFillExactField(fieldLabel, fieldValue) }
-                        ) { Text("Fill field") }
-                        TextButton(onClick = { controller.scrollPage(down = false) }) { Text("Scroll up") }
-                        TextButton(onClick = { controller.scrollPage(down = true) }) { Text("Scroll down") }
-                    }
-                    state.pendingAction?.let { pending ->
-                        Divider()
-                        Text(
-                            pending.description,
-                            color = Color(CharacterStatusColorTokens.warningArgb),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Text(
-                            "Payment-related browser action. This exact action requires your approval.",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = controller::approvePendingAction) { Text("Approve once") }
-                            OutlinedButton(onClick = controller::rejectPendingAction) { Text("Reject") }
-                        }
-                    }
-                    if (state.pageText.isNotBlank()) {
-                        Divider()
-                        Text("Visible page excerpt", style = MaterialTheme.typography.labelMedium)
-                        Text(
-                            state.pageText.take(900),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 5
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun SystemDashboardCard(
     readiness: DashboardReadiness,
     audio: AudioRuntimeUiState,
@@ -3278,7 +3143,8 @@ private fun DashboardStatusRow(
 private fun ChatScreen(
     vm: ChatViewModel,
     modifier: Modifier,
-    audioVm: AudioRuntimeViewModel
+    audioVm: AudioRuntimeViewModel,
+    onOpenSystemDashboard: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val messages by vm.messages.collectAsStateWithLifecycle()
@@ -3295,6 +3161,7 @@ private fun ChatScreen(
     val network by vm.connectivity.collectAsStateWithLifecycle()
     var autoStartPermissionRequested by rememberSaveable { mutableStateOf(false) }
     var autoModelsInstallAttempted by rememberSaveable { mutableStateOf(false) }
+    var orbControlSurfaceVisible by rememberSaveable { mutableStateOf(false) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -3433,7 +3300,15 @@ private fun ChatScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Orb(motion, audioState.mode, characterMode)
+                        Orb(
+                            state = motion,
+                            audioMode = audioState.mode,
+                            characterMode = characterMode,
+                            connectivityState = network,
+                            modifier = Modifier.pointerInput(Unit) {
+                                detectTapGestures(onLongPress = { orbControlSurfaceVisible = true })
+                            }.testTag("chat-ai-orb")
+                        )
                         Text("কীভাবে সাহায্য করতে পারি?", style = MaterialTheme.typography.titleLarge)
                         Text(
                             "বাংলা, English অথবা Banglish-এ লিখুন বা ভয়েস কমান্ড দিন।",
@@ -3690,6 +3565,15 @@ private fun ChatScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+    if (orbControlSurfaceVisible) {
+        OrbControlSurface(
+            onDismiss = { orbControlSurfaceVisible = false },
+            onOpenSystem = {
+                orbControlSurfaceVisible = false
+                onOpenSystemDashboard()
+            }
+        )
     }
 
 }
@@ -4532,19 +4416,34 @@ private fun ScreenIntelligenceCard(state: LiveScreenShareSnapshot) {
 @Composable
 private fun MessageBubble(message: ChatMessage) {
     val user = message.role == "user"
+    val agentProfile = message.source
+        .takeIf { it.startsWith("agent-conversation:") }
+        ?.substringAfter(':')
+        ?.let { PersonalAgentCatalog.find(it) }
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = if (user) Arrangement.End else Arrangement.Start
+        horizontalArrangement = if (user) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Top
     ) {
+        if (agentProfile != null) {
+            AgentAvatar(profile = agentProfile, size = 40.dp)
+            Spacer(Modifier.width(8.dp))
+        }
         Surface(
             color = if (user) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth(0.88f)
+            modifier = if (agentProfile != null) Modifier.weight(1f)
+                else Modifier.fillMaxWidth(0.88f)
         ) {
             Column(
                 Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
+                Text(
+                    if (user) "You" else agentProfile?.displayName ?: "DEADSHOT",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (user) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
+                )
                 Text(
                     message.content,
                     color = if (user) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
@@ -4617,11 +4516,21 @@ private fun HistoryScreen(vm: ChatViewModel, modifier: Modifier) {
             items(filteredMessages, key = { it.id }) { message ->
                 MotionEntrance(key = "history-message-" + message.id) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            if (message.role == "user") "You" else "DEADSHOT",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        val agentProfile = message.source
+                            .takeIf { it.startsWith("agent-conversation:") }
+                            ?.substringAfter(':')
+                            ?.let { PersonalAgentCatalog.find(it) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (agentProfile != null) {
+                                AgentAvatar(profile = agentProfile, size = 28.dp)
+                                Spacer(Modifier.width(7.dp))
+                            }
+                            Text(
+                                if (message.role == "user") "You" else agentProfile?.displayName ?: "DEADSHOT",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         Text(message.content)
                         message.attachments.forEach { attachment ->
                             Text(
@@ -4638,12 +4547,26 @@ private fun HistoryScreen(vm: ChatViewModel, modifier: Modifier) {
     }
 }
 
+private enum class SettingsHubCategory(val label: String) {
+    ALL("All"),
+    GENERAL("General"),
+    AI("AI Brain"),
+    VOICE("Voice"),
+    MEMORY("Memory"),
+    AUTOMATION("Automation"),
+    DEVICE("Device"),
+    INTEGRATIONS("Integrations"),
+    SECURITY("Security")
+}
+
 @Composable
 private fun SettingsScreen(
     vm: ProviderSettingsViewModel,
     audioVm: AudioRuntimeViewModel,
     memoryVm: MemoryRuntimeViewModel,
+    ragVm: RagDocumentLibraryViewModel,
     mcpVm: McpServerSettingsViewModel,
+    pluginVm: PluginMarketplaceViewModel,
     ownerAutonomyVm: OwnerAutonomyViewModel,
     githubConnectorFactory: androidx.lifecycle.ViewModelProvider.Factory,
     connectivityMonitor: ConnectivityMonitor,
@@ -4654,17 +4577,76 @@ private fun SettingsScreen(
     modifier: Modifier
 ) {
     val context = LocalContext.current
+    var pendingRagScope by rememberSaveable { mutableStateOf(RagDocumentScope.OWNER.name) }
+    var pendingRagScopeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingRagTags by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val ragDocumentPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            ragVm.importDocument(
+                uri = uri,
+                scope = RagDocumentScope.valueOf(pendingRagScope),
+                scopeId = pendingRagScopeId,
+                tags = pendingRagTags.toSet()
+            )
+        }
+    }
+    var settingsQuery by rememberSaveable { mutableStateOf("") }
+    var settingsCategoryName by rememberSaveable { mutableStateOf(SettingsHubCategory.ALL.name) }
+    var selectedSettingsSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedSettingsCategory = SettingsHubCategory.entries.firstOrNull {
+        it.name == settingsCategoryName
+    } ?: SettingsHubCategory.ALL
+    fun showSettingsSection(category: SettingsHubCategory, title: String, keywords: String = ""): Boolean {
+        val query = settingsQuery.trim()
+        val categoryMatches = selectedSettingsCategory == SettingsHubCategory.ALL ||
+            selectedSettingsCategory == category
+        val searchMatches = query.isBlank() ||
+            title.contains(query, ignoreCase = true) ||
+            keywords.contains(query, ignoreCase = true) ||
+            category.label.contains(query, ignoreCase = true)
+        val contentSelected = when {
+            query.isNotBlank() -> true
+            selectedSettingsSectionKey.isNullOrBlank() -> false
+            else -> selectedSettingsSectionKey == "${category.name}:$title"
+        }
+        return categoryMatches && searchMatches && contentSelected
+    }
+    data class SettingsSectionEntry(
+        val category: SettingsHubCategory,
+        val title: String,
+        val keywords: String,
+        val description: String
+    )
+    val settingsSectionEntries = listOf(
+        SettingsSectionEntry(SettingsHubCategory.GENERAL, "Connectivity", "network internet online offline connection", "Network state, availability and online/offline behavior."),
+        SettingsSectionEntry(SettingsHubCategory.GENERAL, "Owner authority", "approval permission autonomy risk sensitive actions", "Consent boundaries, approval policy and owner-controlled autonomy."),
+        SettingsSectionEntry(SettingsHubCategory.AI, "AI model providers", "Gemini Groq API key model catalogue generation health", "Cloud model connections, model discovery and generation health."),
+        SettingsSectionEntry(SettingsHubCategory.AI, "Local Master Brain", "llama GGUF inference context RAM model", "Local model installation, runtime memory and inference diagnostics."),
+        SettingsSectionEntry(SettingsHubCategory.VOICE, "Offline voice and wake word", "microphone Whisper ASR VAD TTS Bengali", "Microphone, wake phrase, offline transcription and speech output."),
+        SettingsSectionEntry(SettingsHubCategory.MEMORY, "Encrypted personal memory", "RAG knowledge semantic retrieval", "Encrypted personal memory and local document retrieval."),
+        SettingsSectionEntry(SettingsHubCategory.AUTOMATION, "Scheduled tasks", "scheduler workmanager background task", "Background task schedule, approval and recovery state."),
+        SettingsSectionEntry(SettingsHubCategory.DEVICE, "Live Screen Intelligence", "screen capture OCR MediaProjection", "Live screen analysis and on-device OCR."),
+        SettingsSectionEntry(SettingsHubCategory.DEVICE, "Screen permissions", "screen sharing permission privacy", "Screen capture permission, session and privacy controls."),
+        SettingsSectionEntry(SettingsHubCategory.DEVICE, "Android Device Operator", "accessibility automation phone", "Accessibility-based device control and action safety."),
+        SettingsSectionEntry(SettingsHubCategory.INTEGRATIONS, "Plugin Marketplace", "plugins marketplace apps services oauth tools install enable update remove", "Discover supported apps, connect accounts, authorize capabilities and manage installed integrations."),
+        SettingsSectionEntry(SettingsHubCategory.SECURITY, "Privacy and security", "secrets permissions audit encryption", "Credential protection, access control and security diagnostics.")
+    )
+    val showSettingsMenu = settingsQuery.isBlank() && selectedSettingsSectionKey.isNullOrBlank()
+    val settingsDetailOpen = settingsQuery.isBlank() && !selectedSettingsSectionKey.isNullOrBlank()
+    BackHandler(enabled = settingsDetailOpen) {
+        selectedSettingsSectionKey = null
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     val audioState by audioVm.state.collectAsStateWithLifecycle()
     val memoryState by memoryVm.state.collectAsStateWithLifecycle()
-    val mcpState by mcpVm.state.collectAsStateWithLifecycle()
+    val ragDocumentState by ragVm.state.collectAsStateWithLifecycle()
+    val pluginState by pluginVm.state.collectAsStateWithLifecycle()
     val ownerAutonomyState by ownerAutonomyVm.state.collectAsStateWithLifecycle()
     val githubVm: GitHubConnectorViewModel = viewModel(factory = githubConnectorFactory)
     val githubState by githubVm.state.collectAsStateWithLifecycle()
     val listening by audioVm.listening.collectAsStateWithLifecycle()
-    // Deliberately not saveable: a PAT must not enter Android saved-instance state.
-    var githubTokenDraft by remember { mutableStateOf("") }
-    var editingGithubToken by remember { mutableStateOf(false) }
     val network by connectivityMonitor.state.collectAsStateWithLifecycle()
     val youtubeConnected by youtubeOAuthSession.connectedState
     val youtubeStatus by youtubeOAuthSession.statusState
@@ -4701,8 +4683,11 @@ private fun SettingsScreen(
     LaunchedEffect(youtubePublishCoordinator) {
         youtubePublishJob = youtubePublishCoordinator.listJobs().firstOrNull()
     }
-    LaunchedEffect(ownerTaskScheduler) {
-        runCatching { ownerTaskScheduler.list() }
+    LaunchedEffect(ownerTaskScheduler, network) {
+        runCatching {
+            ownerTaskScheduler.syncNetworkStatus(network != ConnectivityState.OFFLINE_LOCAL)
+            ownerTaskScheduler.list()
+        }
             .onSuccess { scheduledTasks = it }
             .onFailure { scheduleMessage = it.message ?: "Scheduled task list could not be loaded." }
     }
@@ -4769,9 +4754,119 @@ private fun SettingsScreen(
     }
     LazyColumn(
         modifier.fillMaxSize().testTag("settings-scroll"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(
+            horizontal = DeadshotDesignTokens.Spacing.screenHorizontal,
+            vertical = DeadshotDesignTokens.Spacing.screenVertical
+        ),
+        verticalArrangement = Arrangement.spacedBy(DeadshotDesignTokens.Spacing.sectionGap)
     ) {
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Settings", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Find a setting or narrow the view by system category.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = settingsQuery,
+                    onValueChange = {
+                        settingsQuery = it
+                        if (it.isNotBlank()) selectedSettingsSectionKey = null
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("settings-search"),
+                    singleLine = true,
+                    label = { Text("Search settings") }
+                )
+                if (showSettingsMenu || settingsQuery.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("settings-category-filters"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SettingsHubCategory.entries.forEach { category ->
+                            FilterChip(
+                                selected = selectedSettingsCategory == category,
+                                onClick = {
+                                    settingsCategoryName = category.name
+                                    selectedSettingsSectionKey = null
+                                },
+                                label = { Text(category.label) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (showSettingsMenu) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        if (selectedSettingsCategory == SettingsHubCategory.ALL) "Configuration sections"
+                        else "${selectedSettingsCategory.label} settings",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    settingsSectionEntries
+                        .filter {
+                            selectedSettingsCategory == SettingsHubCategory.ALL ||
+                                selectedSettingsCategory == it.category
+                        }
+                        .forEach { entry ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedSettingsSectionKey = "${entry.category.name}:${entry.title}"
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f).wrapContentHeight(),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            entry.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            entry.category.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            entry.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text("›", modifier = Modifier.widthIn(min = 24.dp), style = MaterialTheme.typography.headlineSmall)
+                                }
+                            }
+                        }
+                }
+            }
+        }
+        if (settingsQuery.isBlank() && !selectedSettingsSectionKey.isNullOrBlank()) {
+            item {
+                TextButton(onClick = { selectedSettingsSectionKey = null }) {
+                    Text("← All Settings")
+                }
+            }
+        }
+        if (showSettingsSection(SettingsHubCategory.GENERAL, "Connectivity", "network internet online offline connection")) {
         item {
             MotionEntrance(key = "settings-panel-01", durationMillis = 460L) {
             Text("Connectivity", style = MaterialTheme.typography.titleLarge)
@@ -4784,6 +4879,8 @@ private fun SettingsScreen(
             )
             }
         }
+        }
+        if (showSettingsSection(SettingsHubCategory.GENERAL, "Owner authority", "approval permission autonomy risk sensitive actions")) {
         item {
             MotionEntrance(key = "settings-panel-02", durationMillis = 460L) {
             Text("Owner authority", style = MaterialTheme.typography.titleLarge)
@@ -4828,6 +4925,8 @@ private fun SettingsScreen(
             }
             }
         }
+        }
+        if (showSettingsSection(SettingsHubCategory.AUTOMATION, "Scheduled tasks", "scheduler workmanager background task")) {
         item {
             MotionEntrance(key = "settings-panel-03", durationMillis = 460L) {
                 Text("Scheduled tasks", style = MaterialTheme.typography.titleLarge)
@@ -4855,18 +4954,59 @@ private fun SettingsScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = when (task.status) {
                                                 OwnerScheduleStatus.COMPLETED -> Color(CharacterStatusColorTokens.successArgb)
-                                                OwnerScheduleStatus.FAILED,
+                                                OwnerScheduleStatus.FAILED -> MaterialTheme.colorScheme.error
+                                                OwnerScheduleStatus.NEEDS_REVIEW,
                                                 OwnerScheduleStatus.AWAITING_APPROVAL,
                                                 OwnerScheduleStatus.APPROVAL_EXECUTING,
-                                                OwnerScheduleStatus.NEEDS_REVIEW -> MaterialTheme.colorScheme.error
+                                                OwnerScheduleStatus.PAUSED_OFFLINE,
+                                                OwnerScheduleStatus.NEEDS_OWNER_RESUME,
+                                                OwnerScheduleStatus.WAITING_FOR_NETWORK -> Color(CharacterStatusColorTokens.warningArgb)
                                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                                             }
                                         )
+                                        Text(
+                                            if (task.requiresNetwork) "Internet required" else "Local-capable task; actual offline execution still depends on Local Brain and installed skills",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            com.deadshot.ai.core.scheduling.OwnerScheduleStatusPresentation.guidance(
+                                                task.status,
+                                                task.requiresNetwork
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (task.status == OwnerScheduleStatus.NEEDS_REVIEW) {
+                                                MaterialTheme.colorScheme.error
+                                            } else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        task.lastRunAtEpochMillis?.let { lastRun ->
+                                            Text(
+                                                "Last run: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastRun)),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                         task.lastResult?.let {
                                             Text(it.take(240), style = MaterialTheme.typography.labelSmall, maxLines = 3)
                                         }
                                     }
-                                    if (task.enabled) {
+                                    if (task.status == OwnerScheduleStatus.PAUSED_OFFLINE ||
+                                        task.status == OwnerScheduleStatus.NEEDS_OWNER_RESUME
+                                    ) {
+                                        TextButton(onClick = {
+                                            youtubeScope.launch {
+                                                runCatching { ownerTaskScheduler.resumePaused(task.id) }
+                                                    .onSuccess {
+                                                        scheduledTasks = ownerTaskScheduler.list()
+                                                        scheduleMessage = "Owner resumed the paused task. Android WorkManager has a new durable execution request."
+                                                    }
+                                                    .onFailure {
+                                                        scheduleMessage = it.message ?: "Could not resume the paused task."
+                                                        scheduledTasks = ownerTaskScheduler.list()
+                                                    }
+                                            }
+                                        }) { Text("Resume") }
+                                    } else if (task.enabled) {
                                         TextButton(onClick = {
                                             youtubeScope.launch {
                                                 runCatching { ownerTaskScheduler.cancel(task.id) }
@@ -4910,6 +5050,8 @@ private fun SettingsScreen(
                 }
             }
         }
+        }
+        if (showSettingsSection(SettingsHubCategory.DEVICE, "Live Screen Intelligence", "screen capture OCR MediaProjection")) {
         item {
             MotionEntrance(key = "settings-panel-04", durationMillis = 460L) {
             Text("Live Screen Intelligence", style = MaterialTheme.typography.titleLarge)
@@ -4969,34 +5111,109 @@ private fun SettingsScreen(
             }
             }
         }
+        }
+        if (showSettingsSection(SettingsHubCategory.DEVICE, "Screen permissions", "screen sharing permission privacy microphone audio record notifications")) {
         item {
             MotionEntrance(key = "settings-panel-05", durationMillis = 460L) {
-            McpServerSettingsCard(
-                state = mcpState,
-                onServerId = mcpVm::setServerId,
-                onEndpoint = mcpVm::setEndpoint,
-                onToken = mcpVm::setBearerToken,
-                onOAuthClientId = mcpVm::setOAuthClientId,
-                onOAuthClientMetadataUrl = mcpVm::setOAuthClientMetadataUrl,
-                onAuthorizeOAuth = mcpVm::authorizeWithOAuth,
-                onApprovedTools = mcpVm::setApprovedToolIds,
-                onReadOnlyTools = mcpVm::setReadOnlyToolIds,
-                onLowRiskTools = mcpVm::setLowRiskToolIds,
-                onAllowPersonalData = mcpVm::setAllowPersonalData,
-                onSaveAndConnect = mcpVm::saveAndConnect,
-                onConnect = mcpVm::connect,
-                onDisable = mcpVm::disable,
-                onRemove = mcpVm::remove
-            )
+                val microphoneGranted =
+                    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text("Android permission status", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Microphone: " + if (microphoneGranted) "GRANTED" else "NOT GRANTED",
+                            color = if (microphoneGranted) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            "Notifications: " + if (notificationsGranted) "GRANTED" else "NOT GRANTED",
+                            color = if (notificationsGranted) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            "Screen capture: " + if (screenState.active) "ACTIVE — MediaProjection session running" else "INACTIVE",
+                            color = if (screenState.active) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            "Android owns microphone and MediaProjection consent. DEADSHOT cannot grant these permissions silently. Revoke microphone access in Android App permissions; stop an active screen session here or revoke its OS consent.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                }
+                                runCatching { context.startActivity(intent) }
+                            }) { Text("Open app permissions") }
+                            if (screenState.active) {
+                                OutlinedButton(onClick = {
+                                    context.startService(Intent(context, LiveScreenShareService::class.java).apply {
+                                        action = LiveScreenShareService.ACTION_STOP
+                                    })
+                                }) { Text("Stop screen session") }
+                            }
+                        }
+                    }
+                }
             }
         }
+        }
+        if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Plugin Marketplace", "plugins marketplace apps services oauth tools install enable update remove")) {
+        item {
+            MotionEntrance(key = "settings-plugin-marketplace", durationMillis = 420L) {
+                PluginMarketplaceCard(
+                    state = pluginState,
+                    onQuery = pluginVm::setQuery,
+                    onRefresh = pluginVm::refresh,
+                    onConnect = pluginVm::connect,
+                    onEnable = pluginVm::enable,
+                    onDisable = pluginVm::disable,
+                    onUpdate = pluginVm::update,
+                    onUninstall = pluginVm::uninstall
+                )
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("GitHub account", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (githubState.connected) "Connected as ${githubState.login.orEmpty()}."
+                            else githubState.message ?: "Connect GitHub through the app-managed authorization flow.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (BuildConfig.GITHUB_OAUTH_CLIENT_ID.isBlank()) {
+                            Text(
+                                "GitHub sign-in is not configured in this build. The app needs its public OAuth client registration; no token, endpoint or client ID is entered manually by the owner.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else if (!githubState.connected) {
+                            Button(
+                                enabled = !githubState.busy,
+                                onClick = { githubVm.connectWithOAuthDeviceFlow(BuildConfig.GITHUB_OAUTH_CLIENT_ID) }
+                            ) { Text(if (githubState.busy) "Connecting…" else "Connect GitHub") }
+                        } else {
+                            OutlinedButton(
+                                enabled = !githubState.busy,
+                                onClick = { githubVm.disconnect() }
+                            ) { Text("Disconnect GitHub") }
+                        }
+                    }
+                }
+            }
+        }
+        }
+        if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Plugin Marketplace", "plugins marketplace apps services oauth tools install enable update remove")) {
         item {
             MotionEntrance(key = "settings-panel-06", durationMillis = 460L) {
             Text("Google / YouTube Connector", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Read-only channel inspection is the default. Upload, channel-management and analytics scopes are requested separately only when needed. Video upload begins as PRIVATE; publish, schedule, visibility changes, metadata edits and destructive channel actions require a fresh payload-bound owner approval.",
+                        "Read-only channel inspection is the default. Upload, channel-management, analytics and Google Drive read scopes are requested separately only when needed. Video upload begins as PRIVATE; publish, schedule, visibility changes, metadata edits and destructive channel actions require a fresh payload-bound owner approval.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
@@ -5012,6 +5229,7 @@ private fun SettingsScreen(
                                 GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_UPLOAD -> "upload"
                                 GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_MANAGE -> "channel management"
                                 GoogleYouTubeOAuthSession.SCOPE_YOUTUBE_ANALYTICS -> "analytics"
+                                GoogleYouTubeOAuthSession.SCOPE_GOOGLE_DRIVE_READ -> "Google Drive read-only"
                                 else -> scope
                             }
                         },
@@ -5065,6 +5283,18 @@ private fun SettingsScreen(
                             }.onFailure { youtubeMessage = it.message ?: "Analytics consent could not start." }
                         }
                     ) { Text("Grant analytics read") }
+                    OutlinedButton(
+                        enabled = youtubeConnected,
+                        onClick = {
+                            val activity = context.findActivity()
+                            if (activity != null) runCatching {
+                                youtubeOAuthSession.beginAuthorization(
+                                    activity, youtubeAuthorizationLauncher,
+                                    setOf(GoogleYouTubeOAuthSession.SCOPE_GOOGLE_DRIVE_READ)
+                                )
+                            }.onFailure { youtubeMessage = it.message ?: "Google Drive read consent could not start." }
+                        }
+                    ) { Text("Grant Google Drive read") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             enabled = youtubeConnected,
@@ -5262,6 +5492,8 @@ private fun SettingsScreen(
             }
             }
         }
+        }
+        if (showSettingsSection(SettingsHubCategory.DEVICE, "Android Device Operator", "accessibility automation phone")) {
         item {
             MotionEntrance(key = "settings-panel-07", durationMillis = 460L) {
             Text("Android Device Operator", style = MaterialTheme.typography.titleLarge)
@@ -5298,6 +5530,8 @@ private fun SettingsScreen(
             }
             }
         }
+        }
+        if (showSettingsSection(SettingsHubCategory.AI, "AI model providers", "Gemini Groq API key model catalogue generation health")) {
         item {
             MotionEntrance(key = "settings-panel-08", durationMillis = 460L) {
             Text("AI model providers", style = MaterialTheme.typography.titleLarge)
@@ -5307,6 +5541,8 @@ private fun SettingsScreen(
             )
             }
         }
+        }
+        if (showSettingsSection(SettingsHubCategory.AI, "AI model providers", "Gemini Groq API key model catalogue health")) {
         items(vm.catalog, key = { it.id }) { provider ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ProviderCard(
@@ -5319,12 +5555,16 @@ private fun SettingsScreen(
                         slot = slot,
                         keySaved = state.saved.contains(provider.id),
                         onEnabled = { vm.setUnifiedProviderEnabled(provider.id, it) },
+                        onPersonalData = { vm.setUnifiedProviderPersonalData(provider.id, it) },
+                        onImageData = { vm.setUnifiedProviderImageData(provider.id, it) },
                         health = state.providerHealth.firstOrNull { it.providerId == provider.id },
                         onResetProviderHealth = { vm.resetProviderHealth(provider.id) },
                         geminiModels = state.geminiModelsBySlot[provider.id].orEmpty(),
                         geminiDiscoveryBusy = state.geminiDiscoveryBusyId == provider.id,
                         onDiscoverGemini = { vm.discoverGeminiModels(provider.id) },
                         onSelectGeminiModel = { vm.setUnifiedProviderModel(provider.id, it) },
+                        generationTestBusy = state.generationTestBusyId == provider.id,
+                        onTestProvider = { vm.testProvider(provider.id) },
                         groqModels = state.groqModels,
                         groqModelsBusy = state.groqModelsBusy,
                         onRefreshGroqModels = { vm.refreshGroqModels() },
@@ -5334,6 +5574,8 @@ private fun SettingsScreen(
             }
         }
         state.message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+        }
+        if (showSettingsSection(SettingsHubCategory.AI, "Local Master Brain", "llama GGUF inference context RAM model")) {
         item {
             MotionEntrance(key = "settings-panel-09", durationMillis = 460L) {
             Text("Local Master Brain · Qwen2.5-1.5B", style = MaterialTheme.typography.titleLarge)
@@ -5366,6 +5608,20 @@ private fun SettingsScreen(
                             (state.localAvailableStorageBytes / (1024L * 1024L)) + " MiB currently free.",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (state.localModelDownloading) {
+                        LinearProgressIndicator(
+                            progress = { state.localModelDownloadFraction },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            "Downloading: " +
+                                (state.localModelDownloadBytes / (1024L * 1024L)) + " / " +
+                                (state.localModelDownloadTotalBytes / (1024L * 1024L)) + " MiB (" +
+                                (state.localModelDownloadFraction * 100f).toInt() + "%). " +
+                                "Interrupted transfers resume automatically.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     OutlinedButton(
                         enabled = !state.localModelBusy,
                         onClick = { vm.refreshLocalModel() }
@@ -5396,6 +5652,8 @@ private fun SettingsScreen(
             }
             }
         }
+        }
+        if (showSettingsSection(SettingsHubCategory.MEMORY, "Encrypted personal memory", "RAG knowledge semantic retrieval")) {
         item {
             MotionEntrance(key = "settings-panel-11", durationMillis = 460L) {
             Text("Encrypted personal memory", style = MaterialTheme.typography.titleLarge)
@@ -5453,6 +5711,38 @@ private fun SettingsScreen(
             }
             }
         }
+        item {
+            MotionEntrance(key = "settings-rag-document-library", durationMillis = 460L) {
+                RagDocumentLibraryCard(
+                    state = ragDocumentState,
+                    onImport = { scope, scopeId, tags ->
+                        pendingRagScope = scope.name
+                        pendingRagScopeId = scopeId
+                        pendingRagTags = tags.toList()
+                        ragDocumentPicker.launch(
+                            arrayOf(
+                                "application/pdf",
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                                "text/csv",
+                                "text/plain",
+                                "text/markdown",
+                                "text/x-markdown"
+                            )
+                        )
+                    },
+                    onRefresh = ragVm::refresh,
+                    onDelete = ragVm::delete,
+                    onDeleteAll = ragVm::deleteAll,
+                    onRemoteSemanticConsentChange = ragVm::setRemoteSemanticEmbeddingConsent,
+                    onBuildSemanticIndex = ragVm::buildSemanticIndex,
+                    onInstallLocalSemanticModel = ragVm::installLocalSemanticModel
+                )
+            }
+        }
+        }
+        if (showSettingsSection(SettingsHubCategory.VOICE, "Offline voice and wake word", "microphone Whisper ASR VAD TTS Bengali")) {
         item {
             MotionEntrance(key = "settings-panel-12", durationMillis = 460L) {
             Text("Offline voice & wake word", style = MaterialTheme.typography.titleLarge)
@@ -5523,6 +5813,31 @@ private fun SettingsScreen(
                             onClick = { audioVm.stopListening(context) }
                         ) { Text("Stop") }
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            enabled = !audioState.installing && !audioState.ttsTestBusy,
+                            onClick = { audioVm.refresh() }
+                        ) { Text("Refresh diagnostics") }
+                        Button(
+                            enabled = !listening && !audioState.installing && !audioState.ttsTestBusy &&
+                                audioState.banglaOfflineVoices.isNotEmpty(),
+                            onClick = audioVm::testOfflineBanglaSpeech
+                        ) {
+                            if (audioState.ttsTestBusy) {
+                                MotionSpinner(Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(if (audioState.ttsTestBusy) "Testing offline speech…" else "Test Bengali offline speech")
+                        }
+                    }
+                    Text(
+                        "Bengali speech self-test plays through the installed offline Android TTS engine; it does not contact a Cloud AI provider. Each Agent can use only its own reserved slot: one installed voice enables the Normal self-test, while the complete eight-voice inventory is needed to enable every lead and Agent identity.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Text(
                         if (listening) "মাইক্রোফোন foreground service চালু। Stop চাপলে capture বন্ধ হবে।"
                         else "Listening বন্ধ। Start listening চাপা না পর্যন্ত audio capture হয় না।",
@@ -5552,120 +5867,11 @@ private fun SettingsScreen(
                     }
                 }
             }
+            AudioPipelineDiagnosticsCard()
             }
         }
-        item {
-            MotionEntrance(key = "settings-panel-13", durationMillis = 460L) {
-            Text("Connectors", style = MaterialTheme.typography.titleLarge)
-            Card(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("GitHub REST connector", style = MaterialTheme.typography.titleMedium)
-                        if (githubState.busy) MotionSpinner(Modifier.size(18.dp))
-                    }
-                    Text(
-                        if (githubState.connected) {
-                            "Authenticated as ${githubState.login.orEmpty()}."
-                        } else {
-                            "Connect a GitHub fine-grained personal access token. It is password-masked, cleared after submission, and never saved to Android instance state."
-                        },
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    if (!githubState.connected || editingGithubToken) {
-                        OutlinedTextField(
-                            value = githubTokenDraft,
-                            onValueChange = { githubTokenDraft = it.take(8_192) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            enabled = !githubState.busy,
-                            label = { Text("GitHub personal access token") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            supportingText = {
-                                Text("Use a fine-grained token scoped only to the repositories and permissions you need.")
-                            }
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (githubState.connected && !editingGithubToken) {
-                            OutlinedButton(
-                                enabled = !githubState.busy,
-                                onClick = { editingGithubToken = true }
-                            ) { Text("Change token") }
-                            OutlinedButton(
-                                enabled = !githubState.busy,
-                                onClick = { githubVm.disconnect() }
-                            ) { Text("Disconnect") }
-                        } else {
-                            Button(
-                                enabled = !githubState.busy && githubTokenDraft.isNotBlank(),
-                                onClick = {
-                                    val candidate = githubTokenDraft
-                                    githubTokenDraft = ""
-                                    editingGithubToken = false
-                                    githubVm.connect(candidate)
-                                }
-                            ) {
-                                if (githubState.busy) MotionSpinner(Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
-                                Text("Verify & connect")
-                            }
-                            if (githubState.hasStoredToken) {
-                                OutlinedButton(
-                                    enabled = !githubState.busy,
-                                    onClick = {
-                                        githubVm.disconnect()
-                                        githubTokenDraft = ""
-                                        editingGithubToken = false
-                                    }
-                                ) { Text("Remove saved token") }
-                            }
-                            if (githubState.connected && editingGithubToken) {
-                                TextButton(
-                                    enabled = !githubState.busy,
-                                    onClick = {
-                                        githubTokenDraft = ""
-                                        editingGithubToken = false
-                                    }
-                                ) { Text("Cancel") }
-                            }
-                        }
-                        TextButton(
-                            enabled = !githubState.busy,
-                            onClick = { githubVm.refresh() }
-                        ) { Text("Refresh identity") }
-                    }
-                    githubState.message?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (githubState.connected) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Divider()
-                    Text(
-                        "Available: identity/repository listing, branch and commit listing, branch creation, bounded repository-tree listing and branch comparison, file read/write, issue creation, and pull-request listing/creation. Updating a file requires its current SHA. Mutations follow owner-authority and approval rules. This REST adapter is not a local Git clone/object database or merge engine; GitHub Actions management is not exposed.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        "YouTube uses Google Identity OAuth scopes. MCP uses owner-approved Streamable HTTP servers with encrypted credentials and tool allowlists. AI-provider keys and connector credentials remain separate.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            }
         }
+        if (showSettingsSection(SettingsHubCategory.SECURITY, "Privacy and security", "secrets permissions audit encryption")) {
         item {
             MotionEntrance(key = "settings-panel-14", durationMillis = 460L) {
             Text("Privacy & security", style = MaterialTheme.typography.titleLarge)
@@ -5677,6 +5883,7 @@ private fun SettingsScreen(
                 )
             }
             }
+        }
         }
     }
 }
@@ -5744,12 +5951,16 @@ private fun UnifiedProviderControls(
     slot: ProviderSlotSnapshot,
     keySaved: Boolean,
     onEnabled: (Boolean) -> Unit,
+    onPersonalData: (Boolean) -> Unit,
+    onImageData: (Boolean) -> Unit,
     health: ProviderHealthSnapshot? = null,
     onResetProviderHealth: () -> Unit = {},
     geminiModels: List<GeminiAvailableModel> = emptyList(),
     geminiDiscoveryBusy: Boolean = false,
     onDiscoverGemini: () -> Unit = {},
     onSelectGeminiModel: (String) -> Unit = {},
+    generationTestBusy: Boolean = false,
+    onTestProvider: () -> Unit = {},
     groqModels: List<GroqAvailableModel> = emptyList(),
     groqModelsBusy: Boolean = false,
     onRefreshGroqModels: () -> Unit = {},
@@ -5874,6 +6085,47 @@ private fun UnifiedProviderControls(
                 }
             }
             Divider()
+            Text("DATA-SHARING PERMISSIONS", style = MaterialTheme.typography.labelMedium)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Allow personal conversation and project data", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Off by default. When enabled, this provider may receive PERSONAL data. CONFIDENTIAL data remains local-only.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = slot.allowPersonalData,
+                    enabled = keySaved,
+                    onCheckedChange = onPersonalData
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Allow image attachments", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (isGemini) "Separate consent; the selected model must also support image input."
+                        else "This Groq text-only adapter does not accept image input.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = slot.allowImageData,
+                    enabled = keySaved && isGemini,
+                    onCheckedChange = onImageData
+                )
+            }
+            Divider()
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -5913,6 +6165,17 @@ private fun UnifiedProviderControls(
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
             )
+            Button(
+                modifier = Modifier.fillMaxWidth().testTag("provider-generation-test"),
+                enabled = keySaved && slot.enabled && hasApprovedModel && !generationTestBusy,
+                onClick = onTestProvider
+            ) {
+                if (generationTestBusy) {
+                    MotionSpinner(Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(if (generationTestBusy) "Running generation test…" else "Run real generation test")
+            }
             TextButton(
                 onClick = onResetProviderHealth,
                 enabled = health?.hardBlocked == true || health?.inCooldown == true
@@ -5966,7 +6229,9 @@ private fun ProviderCard(
 internal fun Orb(
     state: MotionState,
     audioMode: AudioUiMode = AudioUiMode.IDLE,
-    characterMode: AssistantCharacterMode = AssistantCharacterMode.NORMAL
+    characterMode: AssistantCharacterMode = AssistantCharacterMode.NORMAL,
+    connectivityState: ConnectivityState = ConnectivityState.ONLINE_READY,
+    modifier: Modifier = Modifier
 ) {
     val motionFrame by LocalMotionFrame.current
     val pulsePeriod = when (audioMode) {
@@ -5979,7 +6244,7 @@ internal fun Orb(
     val pulse = 0.94f + motionFrame.oscillation(pulsePeriod) * 0.12f
     val orbitSpeed = if (audioMode == AudioUiMode.LISTENING || audioMode == AudioUiMode.SPEAKING) 540f else 360f
     val rotation = motionFrame.rotation(18_000L, orbitSpeed)
-    OrbCanvas(state, audioMode, characterMode, pulse, rotation)
+    OrbCanvas(state, audioMode, characterMode, connectivityState, pulse, rotation, modifier)
 }
 
 @Composable
@@ -5987,8 +6252,10 @@ private fun OrbCanvas(
     state: MotionState,
     audioMode: AudioUiMode,
     characterMode: AssistantCharacterMode,
+    connectivityState: ConnectivityState,
     scale: Float,
-    rotation: Float
+    rotation: Float,
+    modifier: Modifier = Modifier
 ) {
     val angle = Math.toRadians(rotation.toDouble())
     val reverseRotation = -rotation * 1.37f
@@ -5998,18 +6265,24 @@ private fun OrbCanvas(
     val personaAccent = Color(characterTheme.primaryAccentArgb)
     val accentSecondary = Color(characterTheme.secondaryAccentArgb)
     val activeGlow = Color(characterTheme.activeGlowArgb)
-    val targetColor = when (audioMode) {
-        AudioUiMode.LISTENING -> activeGlow
-        AudioUiMode.SPEAKING -> accentSecondary
-        AudioUiMode.ERROR -> MaterialTheme.colorScheme.error
-        AudioUiMode.THINKING -> accentSecondary
-        AudioUiMode.IDLE -> when (state) {
-            MotionState.COMPLETED -> personaAccent
-            MotionState.VERIFIED -> activeGlow
-            MotionState.FAILED, MotionState.CANCELLED -> MaterialTheme.colorScheme.error
-            MotionState.AWAITING_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
-            MotionState.PAUSED -> accentSecondary
-            else -> personaAccent
+    val targetColor = when {
+        audioMode == AudioUiMode.IDLE &&
+            state == MotionState.IDLE &&
+            connectivityState != ConnectivityState.ONLINE_READY ->
+            Color(CharacterStatusColorTokens.warningArgb)
+        else -> when (audioMode) {
+            AudioUiMode.LISTENING -> activeGlow
+            AudioUiMode.SPEAKING -> accentSecondary
+            AudioUiMode.ERROR -> MaterialTheme.colorScheme.error
+            AudioUiMode.THINKING -> accentSecondary
+            AudioUiMode.IDLE -> when (state) {
+                MotionState.COMPLETED -> personaAccent
+                MotionState.VERIFIED -> activeGlow
+                MotionState.FAILED, MotionState.CANCELLED -> MaterialTheme.colorScheme.error
+                MotionState.AWAITING_APPROVAL -> Color(CharacterStatusColorTokens.warningArgb)
+                MotionState.PAUSED -> accentSecondary
+                else -> personaAccent
+            }
         }
     }
     val color by animateColorAsState(
@@ -6021,23 +6294,33 @@ private fun OrbCanvas(
     val coreShell = Color(characterTheme.surfaceArgb)
     val coreHighlight = Color(characterTheme.elevatedSurfaceArgb)
     val orbOnSurface = MaterialTheme.colorScheme.onSurface
-    Canvas(Modifier.size(148.dp).semantics {
-        contentDescription = when (audioMode) {
-            AudioUiMode.LISTENING -> "DEADSHOT শুনছে"
-            AudioUiMode.SPEAKING -> "DEADSHOT কথা বলছে"
-            AudioUiMode.THINKING -> "DEADSHOT voice command প্রক্রিয়া করছে"
-            AudioUiMode.ERROR -> "Voice system-এ সমস্যা হয়েছে"
-            AudioUiMode.IDLE -> when (state) {
-                MotionState.IDLE -> "DEADSHOT প্রস্তুত"
-                MotionState.COMPLETED -> "ইঞ্জিনের কাজ শেষ হয়েছে; যাচাই বাকি"
-                MotionState.VERIFIED -> "কাজ স্বাধীনভাবে যাচাই হয়েছে"
-                MotionState.FAILED -> "কাজে সমস্যা হয়েছে"
-                MotionState.CANCELLED -> "কাজ বাতিল হয়েছে"
-                MotionState.AWAITING_APPROVAL -> "অনুমতির অপেক্ষায়"
-                MotionState.PAUSED -> "কাজ বিরতিতে"
-                MotionState.VERIFYING -> "ফল যাচাই হচ্ছে"
-                MotionState.EXECUTING -> "কাজ চলছে"
-                else -> "DEADSHOT প্রস্তুতি নিচ্ছে"
+    Canvas(modifier.size(148.dp).semantics {
+        contentDescription = when {
+            audioMode == AudioUiMode.IDLE &&
+                state == MotionState.IDLE &&
+                connectivityState == ConnectivityState.OFFLINE_LOCAL ->
+                "DEADSHOT অফলাইন লোকাল মোডে প্রস্তুত; ক্লাউড সংযোগ নেই"
+            audioMode == AudioUiMode.IDLE &&
+                state == MotionState.IDLE &&
+                connectivityState == ConnectivityState.ONLINE_DEGRADED ->
+                "DEADSHOT-এর নেটওয়ার্ক সংযোগ এখনো যাচাই সম্পূর্ণ করেনি"
+            else -> when (audioMode) {
+                AudioUiMode.LISTENING -> "DEADSHOT শুনছে"
+                AudioUiMode.SPEAKING -> "DEADSHOT কথা বলছে"
+                AudioUiMode.THINKING -> "DEADSHOT voice command প্রক্রিয়া করছে"
+                AudioUiMode.ERROR -> "Voice system-এ সমস্যা হয়েছে"
+                AudioUiMode.IDLE -> when (state) {
+                    MotionState.IDLE -> "DEADSHOT প্রস্তুত"
+                    MotionState.COMPLETED -> "ইঞ্জিনের কাজ শেষ হয়েছে; যাচাই বাকি"
+                    MotionState.VERIFIED -> "কাজ স্বাধীনভাবে যাচাই হয়েছে"
+                    MotionState.FAILED -> "কাজে সমস্যা হয়েছে"
+                    MotionState.CANCELLED -> "কাজ বাতিল হয়েছে"
+                    MotionState.AWAITING_APPROVAL -> "অনুমতির অপেক্ষায়"
+                    MotionState.PAUSED -> "কাজ বিরতিতে"
+                    MotionState.VERIFYING -> "ফল যাচাই হচ্ছে"
+                    MotionState.EXECUTING -> "কাজ চলছে"
+                    else -> "DEADSHOT প্রস্তুতি নিচ্ছে"
+                }
             }
         }
     }) {
@@ -6049,6 +6332,25 @@ private fun OrbCanvas(
             radius = radius * 0.98f
         )
         drawCircle(brush = outerGlow, radius = radius * 0.98f, center = center)
+
+        // Static perimeter segments communicate degraded/offline connectivity
+        // without inventing activity or adding another continuously animated layer.
+        if (connectivityState != ConnectivityState.ONLINE_READY) {
+            val warning = Color(CharacterStatusColorTokens.warningArgb)
+            for (segment in 0 until 4) {
+                drawArc(
+                    color = warning.copy(
+                        alpha = if (connectivityState == ConnectivityState.OFFLINE_LOCAL) 0.86f else 0.52f
+                    ),
+                    startAngle = segment * 90f + 12f,
+                    sweepAngle = 42f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - radius * 0.94f, center.y - radius * 0.94f),
+                    size = androidx.compose.ui.geometry.Size(radius * 1.88f, radius * 1.88f),
+                    style = Stroke(width = radius * 0.018f, cap = StrokeCap.Round)
+                )
+            }
+        }
 
         // Layered energy shell with independent counter-rotating rings.
         drawCircle(color.copy(alpha = 0.055f), radius * 0.97f, center)
@@ -6173,6 +6475,7 @@ data class AudioRuntimeUiState(
     val environmentMonitoringEnabled: Boolean = false,
     val banglaOfflineVoices: List<String> = emptyList(),
     val installing: Boolean = false,
+    val ttsTestBusy: Boolean = false,
     val message: String? = null
 )
 
@@ -6247,6 +6550,52 @@ class AudioRuntimeViewModel(
                 mutableState.value = mutableState.value.copy(
                     installing = false,
                     message = "Voice model setup সম্পূর্ণ হয়নি: " + (failure.message ?: failure.javaClass.simpleName)
+                )
+            }
+        }
+    }
+
+    fun testOfflineBanglaSpeech() {
+        val current = mutableState.value
+        if (current.installing || current.ttsTestBusy || AudioCaptureController.isActive) return
+        if (current.banglaOfflineVoices.isEmpty()) {
+            setMessage("No installed offline Bengali voice is available for the Normal self-test. Install a Bengali offline voice in Android Text-to-Speech settings.")
+            return
+        }
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                ttsTestBusy = true,
+                message = "Offline Bengali TTS playback test is running. No Cloud AI provider is used."
+            )
+            try {
+                val playback = speechOutput.speak(
+                    text = "ডেডশট এআই-এর বাংলা অফলাইন ভয়েস পরীক্ষা সফলভাবে শুরু হয়েছে।",
+                    languageTag = "bn-BD",
+                    characterId = "normal",
+                    voiceProfileId = "normal",
+                    speakerId = "speaker.normal"
+                )
+                mutableState.value = mutableState.value.copy(
+                    ttsTestBusy = false,
+                    message = if (playback.started) {
+                        "Offline Bengali TTS playback completed using " +
+                            (playback.voiceName ?: "the installed Normal voice") + "."
+                    } else {
+                        "Offline Bengali TTS playback did not complete: " +
+                            (playback.reason ?: "Android did not confirm playback completion.")
+                    }
+                )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    ttsTestBusy = false,
+                    message = "Offline speech test cancelled."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    ttsTestBusy = false,
+                    message = "Offline Bengali TTS self-test failed: " +
+                        (failure.message ?: failure.javaClass.simpleName).take(220)
                 )
             }
         }

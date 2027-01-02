@@ -19,7 +19,17 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 enum class OwnerScheduleStatus {
-    SCHEDULED, RUNNING, APPROVAL_EXECUTING, COMPLETED, AWAITING_APPROVAL, NEEDS_REVIEW, FAILED, CANCELLED
+    SCHEDULED,
+    WAITING_FOR_NETWORK,
+    PAUSED_OFFLINE,
+    NEEDS_OWNER_RESUME,
+    RUNNING,
+    APPROVAL_EXECUTING,
+    COMPLETED,
+    AWAITING_APPROVAL,
+    NEEDS_REVIEW,
+    FAILED,
+    CANCELLED
 }
 
 data class OwnerScheduledTask(

@@ -27,6 +27,20 @@ interface GroupAwareModelProvider {
  * whenever possible; this classifier is only the default for free-form chat.
  */
 object ProviderGroupClassifier {
+    /** Route by the owner's raw request, never by a planner/system prompt. */
+    fun classifyOwnerRequest(input: String, hasMedia: Boolean = false): BrainGroup {
+        if (hasMedia) return BrainGroup.MULTIMODAL_CREATIVE
+        val text = input.lowercase()
+        val needsFreshWebEvidence = listOf(
+            "latest", "current", "recent", "news", "weather", "market rate",
+            "search the web", "web search", "on the internet", "today's news",
+            "সর্বশেষ", "সাম্প্রতিক", "বর্তমান", "আজকের খবর", "খবর", "দাম",
+            "মূল্য", "বাজারদর", "আবহাওয়া", "আবহাওয়া", "ওয়েবে", "ওয়েবে",
+            "ইন্টারনেটে", "অনলাইনে"
+        ).any(text::contains)
+        return if (needsFreshWebEvidence) BrainGroup.REASONING_RESEARCH else classify(input)
+    }
+
     fun classify(input: String): BrainGroup {
         val text = input.lowercase()
         val engineering = listOf(

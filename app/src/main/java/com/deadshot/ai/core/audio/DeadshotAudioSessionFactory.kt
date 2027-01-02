@@ -22,20 +22,69 @@ class DeadshotAudioSessionFactory(
     private val installer: AudioModelPackInstaller,
     private val asr: OfflineAsrRuntime,
     private val onTranscript: suspend (OfflineTranscription) -> String,
-    private val onEnvironmentEvents: (List<DetectedSoundEvent>) -> Unit = {},
-    private val releaseLocalModelForAudio: suspend () -> Unit = {}
+    private val onEnvironmentEvents: (List<DetectedSoundEvent>) -> Unit = {}
 ) : AudioIntelligenceSessionFactory {
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
-        if (!asr.verifyInstalled()) return null
-        val wake = installer.installedWakeWordModelOrNull() ?: return null
-        // Whisper Tiny and a local LLM must not compete for the same limited mobile RAM.
-        // Only release the GGUF model after all mandatory voice prerequisites are ready.
-        releaseLocalModelForAudio()
-        // Check real available RAM after releasing the local LLM, before loading voice processors.
-        asr.requireInferenceHeadroom()
+        AudioPipelineDiagnostics.report(
+            AudioPipelineStage.MODEL_INTEGRITY,
+            AudioPipelineStatus.CHECKING,
+            "Verifying the installed offline speech-recognition model."
+        )
+        val asrReady = try {
+            asr.verifyInstalled()
+        } catch (failure: Exception) {
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.MODEL_INTEGRITY,
+                AudioPipelineStatus.FAILED,
+                failure.message ?: failure.javaClass.simpleName
+            )
+            throw failure
+        }
+        if (!asrReady) {
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.MODEL_INTEGRITY,
+                AudioPipelineStatus.UNAVAILABLE,
+                "No verified offline speech-recognition model is installed."
+            )
+            return null
+        }
+        AudioPipelineDiagnostics.report(
+            AudioPipelineStage.MODEL_INTEGRITY,
+            AudioPipelineStatus.SUCCEEDED,
+            "Offline speech-recognition assets and model manifest verified."
+        )
+        // Wake-word activation is optional. Explicit Start Listening works with ASR/VAD
+        // even when no wake-word pack is installed.
+        val wake = installer.installedWakeWordModelOrNull()
+        if (wake == null) {
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.WAKE_WORD_ENGINE,
+                AudioPipelineStatus.UNAVAILABLE,
+                "Wake-word pack is not installed; direct Start Listening remains available."
+            )
+        } else {
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.WAKE_WORD_ENGINE,
+                AudioPipelineStatus.CHECKING,
+                "Initializing the optional offline keyword spotter."
+            )
+        }
+        // Voice startup must not silently unload the Local Brain. Runtime lifecycles
+        // are independent; model admission is checked without destroying the brain state.
+        try {
+            asr.requireInferenceHeadroom()
+        } catch (failure: Exception) {
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.ASR_TRANSCRIPTION,
+                AudioPipelineStatus.UNAVAILABLE,
+                "Voice inference memory admission failed: " + (failure.message ?: failure.javaClass.simpleName)
+            )
+            throw failure
+        }
         val silero = installer.installedSileroVadModelOrNull()
         val ownedResources = mutableListOf<Closeable>()
         var coordinator: AudioIntelligenceCoordinator? = null
+        var directSession: DirectAudioProcessorSession? = null
         try {
             val environment = if (AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) {
                 installer.installedEnvironmentalSoundModelOrNull()?.let { model ->
@@ -53,14 +102,44 @@ class DeadshotAudioSessionFactory(
             }
             val transcriptHandler: suspend (OfflineTranscription) -> Unit = { transcription ->
                 val id = AudioUiStateStore.transcript(transcription.text)
+                AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.ASR_TRANSCRIPTION,
+                    AudioPipelineStatus.SUCCEEDED,
+                    "Offline ASR returned a non-empty transcript."
+                )
+                AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.TRANSCRIPT_DISPATCH,
+                    AudioPipelineStatus.RUNNING,
+                    "Transcript handed to the local command/chat dispatcher."
+                )
                 scope.launch {
                     try {
                         val response = onTranscript(transcription)
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.TRANSCRIPT_DISPATCH,
+                            AudioPipelineStatus.SUCCEEDED,
+                            "Transcript dispatch completed."
+                        )
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.ASSISTANT_RESPONSE,
+                            AudioPipelineStatus.SUCCEEDED,
+                            "Voice request produced a response."
+                        )
                         AudioUiStateStore.response(id, response)
                     } catch (cancelled: CancellationException) {
                         AudioUiStateStore.thinkingFinished("Voice request cancelled.")
                         throw cancelled
                     } catch (failure: Exception) {
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.TRANSCRIPT_DISPATCH,
+                            AudioPipelineStatus.FAILED,
+                            failure.message ?: failure.javaClass.simpleName
+                        )
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.ASSISTANT_RESPONSE,
+                            AudioPipelineStatus.FAILED,
+                            failure.message ?: failure.javaClass.simpleName
+                        )
                         AudioUiStateStore.error(
                             "Voice request failed: " + (failure.message ?: failure.javaClass.simpleName)
                         )
@@ -68,6 +147,11 @@ class DeadshotAudioSessionFactory(
                 }
             }
             val onError: (Throwable) -> Unit = { failure ->
+                AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.ASR_TRANSCRIPTION,
+                    AudioPipelineStatus.FAILED,
+                    failure.message ?: failure.javaClass.simpleName
+                )
                 AudioUiStateStore.error(
                     "Voice capture or transcription failed: " + (failure.message ?: failure.javaClass.simpleName)
                 )
@@ -91,40 +175,109 @@ class DeadshotAudioSessionFactory(
                 )
             }
             (commandProcessor as? Closeable)?.let(ownedResources::add)
-
-            val wakeProcessor = SherpaWakeWordProcessor(
-                modelConfig = wake.config,
-                keywordsFile = wake.keywordsFile.absolutePath,
-                onWakeWord = { detected ->
-                    coordinator?.onWakeWordDetected(detected)
-                    Unit
-                }
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.COMMAND_SEGMENTER,
+                AudioPipelineStatus.READY,
+                if (silero != null) "Silero VAD command segmentation is ready."
+                else "Bounded energy-gate segmentation fallback is ready."
             )
-            ownedResources += wakeProcessor
 
-            val createdCoordinator = AudioIntelligenceCoordinator(
-                wakeWordProcessor = wakeProcessor,
-                commandVadProcessor = commandProcessor,
-                environmentProcessor = environment,
-                onWakeWord = { AudioUiStateStore.listening() }
+            val wakeProcessor = wake?.let { installed ->
+                SherpaWakeWordProcessor(
+                    modelConfig = installed.config,
+                    keywordsFile = installed.keywordsFile.absolutePath,
+                    onWakeWord = { detected ->
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.WAKE_WORD_DETECTION,
+                            AudioPipelineStatus.SUCCEEDED,
+                            "Offline keyword spotter detected the configured wake phrase."
+                        )
+                        coordinator?.onWakeWordDetected(detected)
+                        Unit
+                    },
+                    onError = { failure ->
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.WAKE_WORD_ENGINE,
+                            AudioPipelineStatus.FAILED,
+                            failure.message ?: failure.javaClass.simpleName
+                        )
+                    }
+                ).also(ownedResources::add)
+            }
+
+            if (wakeProcessor != null) {
+                val createdCoordinator = AudioIntelligenceCoordinator(
+                    wakeWordProcessor = wakeProcessor,
+                    commandVadProcessor = commandProcessor,
+                    environmentProcessor = environment,
+                    onWakeWord = {
+                        AudioPipelineDiagnostics.report(
+                            AudioPipelineStage.ASR_TRANSCRIPTION,
+                            AudioPipelineStatus.RUNNING,
+                            "Wake phrase accepted; waiting for the owner command."
+                        )
+                        AudioUiStateStore.listening()
+                    }
+                )
+                coordinator = createdCoordinator
+                createdCoordinator.attach()
+                createdCoordinator.setEnvironmentMonitoring(environment != null)
+                AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.WAKE_WORD_ENGINE,
+                    AudioPipelineStatus.READY,
+                    "Hands-free wake word, command segmentation and ASR are attached to the shared audio stream."
+                )
+                ownedResources.clear()
+                return createdCoordinator
+            }
+
+            // Direct listening: ASR/VAD receives the shared mic stream without KWS.
+            val directProcessors = listOfNotNull(commandProcessor, environment)
+            directProcessors.forEach { processor -> AudioFrameBus.register(processor) }
+            directSession = DirectAudioProcessorSession(directProcessors)
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.WAKE_WORD_ENGINE,
+                AudioPipelineStatus.UNAVAILABLE,
+                "Direct listening is active; install a wake-word pack only for hands-free activation."
             )
-            coordinator = createdCoordinator
-            createdCoordinator.attach()
-            createdCoordinator.setEnvironmentMonitoring(environment != null)
-
-            // Ownership transfers to the coordinator only after successful attachment.
             ownedResources.clear()
-            return createdCoordinator
+            return directSession!!
         } catch (failure: Throwable) {
+            AudioPipelineDiagnostics.report(
+                AudioPipelineStage.WAKE_WORD_ENGINE,
+                AudioPipelineStatus.FAILED,
+                failure.message ?: failure.javaClass.simpleName
+            )
             val activeCoordinator = coordinator
             if (activeCoordinator != null) {
                 runCatching { activeCoordinator.close() }
+            } else if (directSession != null) {
+                runCatching { directSession?.close() }
             } else {
                 ownedResources.asReversed().forEach { resource ->
                     runCatching { resource.close() }
                 }
             }
             throw failure
+        }
+    }
+}
+
+/**
+ * Explicit Start Listening session used when the optional wake-word pack is absent.
+ * It registers processors on the single shared audio frame bus; it never creates a
+ * second AudioRecord or microphone owner.
+ */
+private class DirectAudioProcessorSession(
+    private val processors: List<AudioFrameProcessor>
+) : Closeable {
+    private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        processors.forEach(AudioFrameBus::unregister)
+        processors.asReversed().forEach { processor ->
+            runCatching { (processor as? Closeable)?.close() }
         }
     }
 }
@@ -190,8 +343,18 @@ class SharedStreamCommandTranscriber(
         val audio = completed ?: return
         scope.launch {
             try {
+                AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.ASR_TRANSCRIPTION,
+                    AudioPipelineStatus.RUNNING,
+                    "Whisper is decoding the captured command audio."
+                )
                 val result = asr.transcribeSamples(audio)
                 if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
+                else if (!closed.get()) AudioPipelineDiagnostics.report(
+                    AudioPipelineStage.ASR_TRANSCRIPTION,
+                    AudioPipelineStatus.FAILED,
+                    "Whisper returned an empty transcript."
+                )
             } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
@@ -276,8 +439,18 @@ class SileroVadCommandTranscriber(
             val owned = segment.copyOf()
             scope.launch {
                 try {
+                    AudioPipelineDiagnostics.report(
+                        AudioPipelineStage.ASR_TRANSCRIPTION,
+                        AudioPipelineStatus.RUNNING,
+                        "Whisper is decoding the VAD-delimited command audio."
+                    )
                     val result = asr.transcribeSamples(owned)
                     if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
+                    else if (!closed.get()) AudioPipelineDiagnostics.report(
+                        AudioPipelineStage.ASR_TRANSCRIPTION,
+                        AudioPipelineStatus.FAILED,
+                        "Whisper returned an empty transcript."
+                    )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {

@@ -79,6 +79,49 @@ class McpServerManager(
 
     fun configurations(): List<McpServerConfiguration> = registry.all()
 
+    /**
+     * Re-enables an existing owner-approved connector without changing its endpoint,
+     * credential, tool allowlist or risk classifications. Failed handshakes roll back
+     * the enabled bit so a broken connection cannot remain silently executable.
+     */
+    suspend fun enable(serverId: String): List<McpAvailableTool> {
+        val existing = requireNotNull(registry.get(serverId)) {
+            "MCP server is not configured in the owner's registry."
+        }
+        val changedState = !existing.enabled
+        if (changedState) {
+            registry.approve(
+                existing.copy(
+                    enabled = true,
+                    ownerApprovedAtEpochMs = System.currentTimeMillis()
+                )
+            )
+        }
+        return try {
+            gateway.connect(serverId)
+        } catch (cancelled: CancellationException) {
+            if (changedState) {
+                withContext(NonCancellable) {
+                    runCatching { gateway.disconnect(serverId) }
+                        .onFailure(cancelled::addSuppressed)
+                    runCatching { registry.disable(serverId) }
+                        .onFailure(cancelled::addSuppressed)
+                }
+            }
+            throw cancelled
+        } catch (failure: Exception) {
+            if (changedState) {
+                withContext(NonCancellable) {
+                    runCatching { gateway.disconnect(serverId) }
+                        .onFailure(failure::addSuppressed)
+                    runCatching { registry.disable(serverId) }
+                        .onFailure(failure::addSuppressed)
+                }
+            }
+            throw failure
+        }
+    }
+
     suspend fun disable(serverId: String) {
         gateway.disconnect(serverId)
         registry.disable(serverId)
@@ -192,6 +235,24 @@ class McpServerManager(
                 .onFailure(originalFailure::addSuppressed)
         }
     }
+
+    /** Calls a discovered tool through the same host allowlist, schema, risk and audit gateway. */
+    suspend fun callTool(
+        serverId: String,
+        toolName: String,
+        arguments: org.json.JSONObject,
+        ownerApproved: Boolean,
+        sensitivity: com.deadshot.ai.core.brain.DataSensitivity
+    ): McpToolResult = gateway.callTool(
+        serverId = serverId,
+        toolName = toolName,
+        arguments = arguments,
+        ownerApproved = ownerApproved,
+        sensitivity = sensitivity
+    )
+
+    fun requiresOwnerApproval(serverId: String, toolName: String): Boolean =
+        gateway.requiresOwnerApproval(serverId, toolName)
 
     fun availableTools(): List<McpAvailableTool> = gateway.availableTools()
 

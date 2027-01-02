@@ -11,9 +11,10 @@ data class CharacterVoiceProsody(
 }
 
 /**
- * Eight dedicated offline Bangla voices are reserved for the two lead characters
- * and the six speaking Board agents. Other specialist/debate profiles do not claim
- * additional voices. Dynamic agents may use only surplus, unclaimed offline voices.
+ * Exactly eight offline Bangla voice identities are reserved: six Personal Agent voices
+ * plus the Normal and Dark lead-character voices. Board surfaces reuse the active Agent
+ * or Character identity and never reserve additional voice slots. Specialist/debate profiles
+ * share an existing lead voice; they do not create or claim extra identities.
  */
 object CharacterVoicePolicy {
     private val requiredDistinctSlots = linkedMapOf(
@@ -28,7 +29,7 @@ object CharacterVoicePolicy {
     )
 
     // Debate-only expert profiles share one of the two lead timbres. They do
-    // not reserve extra voices and never take a voice assigned to one of the six agents.
+    // not reserve extra voices and never take a voice assigned to one of the six Personal Agents.
     private val sharedLeadVoiceOwners = mapOf(
         "researcher" to "normal",
         "historian" to "normal",
@@ -47,10 +48,11 @@ object CharacterVoicePolicy {
         require(characterId.matches(Regex("[a-z][a-z0-9._-]{1,63}"))) {
             "Character ID is invalid."
         }
-        // Require the complete reserved inventory so no lead/agent silently
-        // falls back to another identity's voice on devices with fewer than 8 voices.
-        if (availableVoiceCount < requiredDistinctSlots.size) return null
-        return requiredDistinctSlots[characterId]
+        // Each identity may use only its own reserved index. Partial inventories
+        // can therefore serve Normal/Dark or the installed subset of Agents without
+        // borrowing another identity's voice.
+        val reservedIndex = requiredDistinctSlots[characterId] ?: return null
+        return reservedIndex.takeIf { it < availableVoiceCount }
     }
 
     fun prosody(characterId: String): CharacterVoiceProsody = when (characterId) {
