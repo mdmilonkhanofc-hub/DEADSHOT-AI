@@ -118,6 +118,11 @@ import com.deadshot.ai.core.plugins.EncryptedPluginRegistryPersistence
 import com.deadshot.ai.core.plugins.PluginMarketplaceRegistry
 import com.deadshot.ai.core.plugins.McpPluginCatalogSource
 import com.deadshot.ai.core.plugins.McpPluginRuntimeAdapter
+import com.deadshot.ai.core.plugins.CompositePluginCatalogSource
+import com.deadshot.ai.core.plugins.CompositePluginRuntimeAdapter
+import com.deadshot.ai.core.plugins.PluginTransport
+import com.deadshot.ai.core.plugins.GitHubNativePluginCatalogSource
+import com.deadshot.ai.core.plugins.GitHubNativePluginRuntimeAdapter
 import com.deadshot.ai.core.plugins.PluginMarketplaceManager
 import com.deadshot.ai.ui.PluginMarketplaceViewModel
 import com.deadshot.ai.core.mcp.McpToolGateway
@@ -243,8 +248,18 @@ class AppContainer(context: Context) {
         registry = PluginMarketplaceRegistry(
             EncryptedPluginRegistryPersistence(context.applicationContext)
         ),
-        catalogSource = McpPluginCatalogSource(mcpServerManager),
-        runtime = McpPluginRuntimeAdapter(mcpServerManager)
+        catalogSource = CompositePluginCatalogSource(
+            listOf(
+                McpPluginCatalogSource(mcpServerManager),
+                GitHubNativePluginCatalogSource()
+            )
+        ),
+        runtime = CompositePluginRuntimeAdapter(
+            mapOf(
+                PluginTransport.REMOTE_MCP to McpPluginRuntimeAdapter(mcpServerManager),
+                PluginTransport.NATIVE_GITHUB to GitHubNativePluginRuntimeAdapter(githubRestClient)
+            )
+        )
     )
     // Disable any saved legacy OpenRouter preference, but do not instantiate or expose that provider.
     private val legacyOpenRouterPreferenceDisabled: Unit =
