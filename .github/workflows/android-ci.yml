@@ -161,7 +161,7 @@ jobs:
           retention-days: 14
 
       - name: Enable KVM for Android emulator
-        if: !cancelled() && steps.assemble_debug_apk.outcome == 'success'
+        if: ${{ !cancelled() && steps.assemble_debug_apk.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -171,7 +171,7 @@ jobs:
 
       - name: Run API 30 Android instrumentation tests
         id: api30_instrumentation
-        if: !cancelled() && steps.assemble_debug_apk.outcome == 'success'
+        if: ${{ !cancelled() && steps.assemble_debug_apk.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: 30
