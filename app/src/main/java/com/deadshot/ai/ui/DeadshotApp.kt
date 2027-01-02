@@ -73,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.deadshot.ai.core.audio.AndroidSpeechOutput
 import com.deadshot.ai.core.plugins.PluginAvailability
+import com.deadshot.ai.core.plugins.PluginCategory
 import com.deadshot.ai.core.plugins.PluginMarketplaceCatalog
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiMode
@@ -4932,7 +4933,6 @@ private fun OrbCanvas(
     )
     val coreShell = Color(characterTheme.surfaceArgb)
     val coreHighlight = Color(characterTheme.elevatedSurfaceArgb)
-    val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurface = MaterialTheme.colorScheme.onSurface
     Canvas(Modifier.size(148.dp).semantics {
         contentDescription = when (audioMode) {
