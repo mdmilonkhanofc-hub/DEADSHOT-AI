@@ -2,6 +2,7 @@ package com.deadshot.ai.ui
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.deadshot.ai.core.plugins.PluginMarketplaceItem
@@ -9,9 +10,11 @@ import com.deadshot.ai.core.plugins.PluginMarketplaceManager
 import com.deadshot.ai.core.plugins.OfficialMcpRegistryClient
 import com.deadshot.ai.core.plugins.PublicMcpServerListing
 import com.deadshot.ai.core.plugins.PublicMcpServerOnboarding
+import com.deadshot.ai.core.plugins.NativeOpenApiPluginCatalogSource
 import com.deadshot.ai.core.mcp.McpServerManager
 import com.deadshot.ai.core.mcp.McpOAuthAuthorizationActivity
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
@@ -33,6 +36,7 @@ class PluginMarketplaceViewModel(
     private val manager: PluginMarketplaceManager,
     private val publicRegistry: OfficialMcpRegistryClient = OfficialMcpRegistryClient(),
     private val mcpServerManager: McpServerManager? = null,
+    private val nativeOpenApiCatalog: NativeOpenApiPluginCatalogSource? = null,
     context: Context? = null
 ) : ViewModel() {
     private val applicationContext = context?.applicationContext
@@ -225,6 +229,68 @@ class PluginMarketplaceViewModel(
                     busy = false,
                     items = safeSearch(mutableState.value.query),
                     message = "Public connector was not connected: " +
+                        (failure.message ?: failure.javaClass.simpleName).take(240)
+                )
+            }
+        }
+    }
+
+    /**
+     * Imports an owner-selected OpenAPI JSON document. The file is read with a strict
+     * byte/character ceiling; the API key is immediately stored in the encrypted vault.
+     */
+    fun importOpenApiDocument(uri: Uri, apiKey: String, allowPersonalData: Boolean) {
+        if (mutableState.value.busy) return
+        val context = applicationContext
+        val catalog = nativeOpenApiCatalog
+        if (context == null || catalog == null) {
+            mutableState.value = mutableState.value.copy(
+                message = "Native OpenAPI import is not configured in this application build."
+            )
+            return
+        }
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                busy = true,
+                message = "Reading and validating the owner-selected OpenAPI document…"
+            )
+            try {
+                val document = withContext(Dispatchers.IO) {
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: throw IllegalStateException("Android could not open the selected OpenAPI document.")
+                    input.use { stream ->
+                        val reader = stream.bufferedReader(Charsets.UTF_8)
+                        val result = StringBuilder()
+                        val buffer = CharArray(8 * 1024)
+                        while (true) {
+                            val count = reader.read(buffer)
+                            if (count < 0) break
+                            require(result.length + count <= 512 * 1024) {
+                                "OpenAPI document exceeds the 512 KiB import limit."
+                            }
+                            result.append(buffer, 0, count)
+                        }
+                        result.toString()
+                    }
+                }
+                val manifest = catalog.importDocument(document, apiKey, allowPersonalData)
+                val refreshed = manager.refreshCatalog()
+                mutableState.value = mutableState.value.copy(
+                    items = manager.search(mutableState.value.query),
+                    busy = false,
+                    message = "Imported ${manifest.displayName} with ${manifest.toolIds.size} allowlisted API operations. Review exact permissions, then Install and Enable."
+                )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    busy = false,
+                    message = "OpenAPI import cancelled. The connector was not enabled."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    busy = false,
+                    items = safeSearch(mutableState.value.query),
+                    message = "OpenAPI import rejected: " +
                         (failure.message ?: failure.javaClass.simpleName).take(240)
                 )
             }
