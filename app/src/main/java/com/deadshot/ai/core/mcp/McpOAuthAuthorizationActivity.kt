@@ -239,10 +239,21 @@ class McpOAuthAuthorizationActivity : ComponentActivity() {
             credentialId,
             MCP_OAUTH_STATE_PREFIX + state.jsonSerializeString()
         )
-        // Connect only after the encrypted AuthState, including any refresh token, is durable.
-        container.mcpServerManager.connect(serverId)
+        // Discover tools only after the encrypted OAuth state is durable. The owner
+        // never enters an endpoint or tool ID; all discovered tools default to HIGH_RISK
+        // until the host has a trusted provider-specific risk policy.
+        val discoveredTools = container.mcpServerManager.discoverTools(serverId)
+        container.mcpServerManager.approveDiscoveredTools(serverId, discoveredTools)
+        val marketplaceItems = container.pluginMarketplaceManager.refreshCatalog()
+        val plugin = marketplaceItems.firstOrNull { it.manifest.serverId == serverId }
+            ?: throw IllegalStateException("The connected app did not register a Plugin Marketplace entry.")
+        container.pluginMarketplaceManager.install(
+            pluginId = plugin.manifest.id,
+            approvedPermissions = plugin.manifest.requiredPermissionIds
+        )
+        container.pluginMarketplaceManager.enable(plugin.manifest.id)
         setResult(RESULT_OK)
-        Toast.makeText(this, "MCP OAuth authorization completed.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "App connected and enabled in the Plugin Marketplace.", Toast.LENGTH_SHORT).show()
         finish()
     }
 
@@ -269,9 +280,15 @@ class McpOAuthAuthorizationActivity : ComponentActivity() {
                 val serverId = pendingServerId ?: intent.getStringExtra(EXTRA_SERVER_ID)
                 if (!serverId.isNullOrBlank()) {
                     withContext(NonCancellable) {
-                        runCatching {
-                            (application as DeadshotApplication).container.mcpServerManager.remove(serverId)
+                        val container = (application as DeadshotApplication).container
+                        val installed = runCatching {
+                            container.pluginMarketplaceManager.refreshCatalog()
+                                .firstOrNull { it.manifest.serverId == serverId && it.installed != null }
+                        }.getOrNull()
+                        if (installed != null) {
+                            runCatching { container.pluginMarketplaceManager.uninstall(installed.manifest.id) }
                         }
+                        runCatching { container.mcpServerManager.remove(serverId) }
                     }
                 }
             }

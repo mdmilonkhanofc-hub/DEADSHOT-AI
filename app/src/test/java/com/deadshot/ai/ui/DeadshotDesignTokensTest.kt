@@ -17,6 +17,21 @@ class DeadshotDesignTokensTest {
     }
 
     @Test
+    fun smallTextStylesKeepAdequateLineHeightForBengaliAndMixedScripts() {
+        val styles = listOf(
+            DeadshotDesignTokens.typography.bodySmall,
+            DeadshotDesignTokens.typography.labelMedium,
+            DeadshotDesignTokens.typography.labelSmall
+        )
+        styles.forEach { style ->
+            assertTrue(
+                "Small text line height must be at least 1.4x font size for wrapped Bengali text.",
+                style.lineHeight.value >= style.fontSize.value * 1.4f
+            )
+        }
+    }
+
+    @Test
     fun semanticDarkPaletteAndAccessibleTouchTargetAreDefined() {
         assertEquals(Color(0xFF070B13), DeadshotDesignTokens.colorScheme.background)
         assertEquals(48, DeadshotDesignTokens.Spacing.touchTarget.value.toInt())

@@ -51,9 +51,13 @@ fun PluginMarketplaceCard(
     onDisable: (String) -> Unit,
     onUpdate: (String, Set<String>) -> Unit,
     onUninstall: (String) -> Unit,
+    onCheckPublicListingConnection: (PublicMcpServerListing) -> Unit,
+    onConnectPublicListing: (PublicMcpServerListing, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var pendingReview by remember { mutableStateOf<PendingPluginPermissionReview?>(null) }
+    var pendingPublicConnection by remember { mutableStateOf<PublicMcpServerListing?>(null) }
+    var allowPublicPersonalData by remember { mutableStateOf(false) }
 
     Card(modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -121,7 +125,17 @@ fun PluginMarketplaceCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                state.publicListings.take(30).forEach { CommunityListingCard(it) }
+                state.publicListings.take(30).forEach { listing ->
+                    CommunityListingCard(
+                        listing = listing,
+                        busy = state.busy,
+                        onCheckAuthorization = { onCheckPublicListingConnection(listing) },
+                        onConnect = {
+                            allowPublicPersonalData = false
+                            pendingPublicConnection = listing
+                        }
+                    )
+                }
                 if (state.publicListings.size > 30) {
                     Text("Showing 30 of ${state.publicListings.size} listings. Refine the search to narrow the results.", style = MaterialTheme.typography.labelSmall)
                 }
@@ -130,6 +144,48 @@ fun PluginMarketplaceCard(
                 Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+
+    val publicConnection = pendingPublicConnection
+    if (publicConnection != null) {
+        AlertDialog(
+            onDismissRequest = { if (!state.busy) pendingPublicConnection = null },
+            title = { Text("Connect ${publicConnection.title}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "DEADSHOT verified the publisher's official sign-in metadata. Continue to the service's authorization page and approve only the access you need.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Checkbox(
+                            checked = allowPublicPersonalData,
+                            onCheckedChange = { allowPublicPersonalData = it },
+                            enabled = !state.busy
+                        )
+                        Text(
+                            "Allow this app to receive owner-approved personal data. Leave unchecked for the least-privilege default.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !state.busy,
+                    onClick = {
+                        onConnectPublicListing(publicConnection, allowPublicPersonalData)
+                        pendingPublicConnection = null
+                    }
+                ) { Text("Continue to official sign-in") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingPublicConnection = null },
+                    enabled = !state.busy
+                ) { Text("Cancel") }
+            }
+        )
     }
 
     val pending = pendingReview
@@ -151,7 +207,7 @@ fun PluginMarketplaceCard(
                     Text(item?.manifest?.displayName ?: pending.pluginId, fontWeight = FontWeight.SemiBold)
                     Text(
                         when {
-                            uninstall -> "This removes the local plugin connection and stored connector credentials where supported. Provider-side data is not deleted."
+                            uninstall -> "This removes the local plugin connection and stored connected-app credentials where supported. Provider-side data is not deleted."
                             update -> "Review the exact permissions required by this update. Saved permissions are never widened silently."
                             else -> "Review the access this app requests. After approval, supported provider sign-in and configuration are handled by DEADSHOT."
                         },
@@ -211,7 +267,12 @@ fun PluginMarketplaceCard(
 }
 
 @Composable
-private fun CommunityListingCard(listing: PublicMcpServerListing) {
+private fun CommunityListingCard(
+    listing: PublicMcpServerListing,
+    busy: Boolean,
+    onCheckAuthorization: () -> Unit,
+    onConnect: () -> Unit
+) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(listing.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -222,10 +283,25 @@ private fun CommunityListingCard(listing: PublicMcpServerListing) {
             )
             Text(listing.description, style = MaterialTheme.typography.bodySmall)
             Text(
-                "Publisher: " + listing.publisherNamespace + " · Discovery only; provider-managed connection is not available for this listing yet.",
+                "Publisher: " + listing.publisherNamespace,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            listing.authorizationCheckMessage?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            when {
+                listing.authorizationChecked && listing.supportsManagedAuthorization ->
+                    Button(onClick = onConnect, enabled = !busy) { Text("Connect") }
+                listing.authorizationChecked ->
+                    OutlinedButton(onClick = onCheckAuthorization, enabled = !busy) {
+                        Text("Check sign-in again")
+                    }
+                else ->
+                    OutlinedButton(onClick = onCheckAuthorization, enabled = !busy) {
+                        Text("Check official sign-in")
+                    }
+            }
         }
     }
 }

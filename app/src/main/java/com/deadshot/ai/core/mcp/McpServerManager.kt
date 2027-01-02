@@ -75,6 +75,41 @@ class McpServerManager(
     suspend fun connect(serverId: String): List<McpAvailableTool> =
         gateway.connect(serverId)
 
+    /** Discover remote tools after OAuth without asking the owner to type IDs or endpoints. */
+    suspend fun discoverTools(serverId: String): List<McpAvailableTool> =
+        gateway.discoverTools(serverId)
+
+    /**
+     * Persist the exact tool IDs returned by the authenticated handshake while
+     * preserving the encrypted OAuth credential and the owner's data-sharing choice.
+     * Unknown remote tools remain HIGH_RISK and require per-action approval.
+     */
+    suspend fun approveDiscoveredTools(serverId: String, tools: List<McpAvailableTool>) {
+        val existing = requireNotNull(registry.get(serverId)) {
+            "The staged app connection is no longer available."
+        }
+        require(existing.enabled) { "The staged app connection is disabled." }
+        require(tools.isNotEmpty() && tools.size <= MAX_DISCOVERED_TOOLS) {
+            "The app returned no tools or exceeded the supported tool limit."
+        }
+        require(tools.all { it.serverId == serverId }) {
+            "The app returned a tool for a different server identity."
+        }
+        val names = tools.map { it.name }
+        require(names.distinct().size == names.size &&
+            names.all { it.matches(Regex("[A-Za-z0-9_.:-]{1,128}")) }
+        ) { "The app returned duplicate or invalid tool identifiers." }
+        registry.approve(
+            existing.copy(
+                approvedToolIds = names.toSet(),
+                readOnlyToolIds = emptySet(),
+                lowRiskToolIds = emptySet(),
+                ownerApprovedAtEpochMs = System.currentTimeMillis()
+            )
+        )
+    }
+
+
     suspend fun disconnect(serverId: String) = gateway.disconnect(serverId)
 
     fun configurations(): List<McpServerConfiguration> = registry.all()
@@ -194,6 +229,8 @@ class McpServerManager(
      * Roll back both sides on failure/cancellation and attach any rollback failure so
      * the caller cannot mistake an inconsistent security state for a normal operation error.
      */
+    private companion object { const val MAX_DISCOVERED_TOOLS = 128 }
+
     private suspend fun rollbackApprovalState(
         serverId: String,
         credentialId: String,

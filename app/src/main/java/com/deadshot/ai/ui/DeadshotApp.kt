@@ -3008,8 +3008,8 @@ private fun SystemDashboardCard(
                         )
                         DashboardPhaseRow(
                             "03 · Bengali voice and perception",
-                            "Whisper ASR: ${if (audio.asrInstalled) "installed" else "missing"} · Wake-word: ${if (audio.wakeWordInstalled) "installed" else "missing"} · Silero VAD: ${if (audio.sileroInstalled) "installed" else "not installed"} · bn-BD offline voices: ${audio.banglaOfflineVoices.size}/${CharacterVoicePolicy.requiredVoiceSlots().size} unique character slots · microphone: ${if (listening) "active" else "stopped"}",
-                            if (audio.asrInstalled && audio.wakeWordInstalled && audio.sileroInstalled && audio.banglaOfflineVoices.size >= CharacterVoicePolicy.requiredVoiceSlots().size) "Voice prerequisites ready" else "Voice setup incomplete",
+                            "TinyASR: ${if (audio.asrInstalled) "installed" else "missing"} · Wake Word: ${if (audio.wakeWordInstalled) "optional / installed" else "optional / not installed"} · Integrated VAD: included · bn-BD offline voices: ${audio.banglaOfflineVoices.size}/${CharacterVoicePolicy.requiredVoiceSlots().size} voice slots · microphone: ${if (listening) "active" else "stopped"}",
+                            if (audio.asrInstalled) "TinyASR direct listening ready; Wake Word is optional" else "Install TinyASR to enable offline listening",
                             DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
@@ -3048,14 +3048,14 @@ private fun SystemDashboardCard(
                             DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
-                            "07 · MCP, OAuth, Git and connectors",
-                            "MCP servers configured: $mcpServerCount · Connected tools: $mcpConnectedToolCount · MCP skill: ${if (readiness.mcpAdapterRegistered) "registered" else "missing"} · GitHub skill: ${if (readiness.githubAdapterRegistered) "registered" else "missing"} · operation: ${if (mcpBusy) "busy" else "idle"}",
-                            if (mcpConnectedToolCount > 0) "At least one MCP tool connected" else "Connector acceptance pending",
+                            "07 · Plugins and connected services",
+                            "Connected services: $mcpServerCount · Available service tools: $mcpConnectedToolCount · Plugin runtime: ${if (readiness.mcpAdapterRegistered) "ready" else "unavailable"} · GitHub integration: ${if (readiness.githubAdapterRegistered) "ready" else "unavailable"} · status: ${if (mcpBusy) "updating" else "idle"}",
+                            if (mcpConnectedToolCount > 0) "At least one plugin tool connected" else "Plugin connection acceptance pending",
                             if (mcpConnectedToolCount > 0) DashboardPhaseState.PARTIAL else DashboardPhaseState.PARTIAL
                         )
                         DashboardPhaseRow(
-                            "08 · Browser, Android operator and screen",
-                            "Browser skill: ${if (readiness.browserAdapterRegistered) "registered" else "missing"} · Device skill: ${if (readiness.deviceAdapterRegistered) "registered" else "missing"} · Screen sharing: ${if (screenShareActive) "active" else "stopped"}",
+                            "08 · Research, Android operator and screen",
+                            "Internal research capability: ${if (readiness.browserAdapterRegistered) "ready" else "unavailable"} · Device skill: ${if (readiness.deviceAdapterRegistered) "registered" else "missing"} · Screen sharing: ${if (screenShareActive) "active" else "stopped"}",
                             "OS permissions and physical-device behaviour not accepted",
                             DashboardPhaseState.PARTIAL
                         )
@@ -3168,7 +3168,7 @@ private fun ChatScreen(
         if (result[Manifest.permission.RECORD_AUDIO] == true) {
             // Permission may return after the owner has already turned Voice Mode off.
             if (vm.voiceModeEnabled.value) {
-                if (audioRuntime.asrInstalled && audioRuntime.wakeWordInstalled) {
+                if (audioRuntime.asrInstalled) {
                     audioVm.startListening(context)
                 } else if (!audioRuntime.installing && !autoModelsInstallAttempted) {
                     autoModelsInstallAttempted = true
@@ -3207,10 +3207,10 @@ private fun ChatScreen(
             return@LaunchedEffect
         }
         autoStartPermissionRequested = true
-        if (!audioRuntime.asrInstalled || !audioRuntime.wakeWordInstalled) {
+        if (!audioRuntime.asrInstalled) {
             if (!audioRuntime.installing && !autoModelsInstallAttempted) {
                 autoModelsInstallAttempted = true
-                audioVm.setMessage("Voice Mode-এর জন্য hash-verified Whisper ও Wake Word model স্বয়ংক্রিয়ভাবে install হচ্ছে…")
+                audioVm.setMessage("Voice Mode-এর জন্য TinyASR Bengali ও English model স্বয়ংক্রিয়ভাবে install হচ্ছে…")
                 audioVm.installRequiredModels()
             }
             return@LaunchedEffect
@@ -3607,6 +3607,7 @@ private fun MotionStatusCard(state: MotionState, source: String) {
         MotionState.CANCELLED -> "কাজ বাতিল করা হয়েছে"
     }
     val motionKind = Regex("(?i)motion=([A-Z_]+)").find(source)?.groupValues?.getOrNull(1)
+        ?.let { if (it == "BROWSER") "RESEARCH" else it }
         ?.uppercase() ?: "GENERIC"
     val turn = motionFrame.rotation(1_500L)
     Card(
@@ -3672,25 +3673,6 @@ private fun MotionStatusCard(state: MotionState, source: String) {
                                 val radiusScale = if (index == 1) 0.24f + motionFrame.oscillation(900L) * 0.1f else 0.2f
                                 drawCircle(color, radius * radiusScale, point)
                             }
-                    }
-                    "BROWSER" -> {
-                        val frame = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.68f)
-                        val topLeft = Offset(size.width * 0.12f, size.height * 0.16f)
-                        drawRoundRect(
-                            color.copy(alpha = 0.22f),
-                            topLeft,
-                            frame,
-                            CornerRadius(4.dp.toPx()),
-                            style = Stroke(width = 1.6.dp.toPx())
-                        )
-                        drawLine(color.copy(alpha = 0.55f),
-                            Offset(topLeft.x, topLeft.y + frame.height * 0.22f),
-                            Offset(topLeft.x + frame.width, topLeft.y + frame.height * 0.22f),
-                            1.2.dp.toPx()
-                        )
-                        val cursorX = topLeft.x + frame.width * (0.2f + motionFrame.oscillation(1_400L) * 0.62f)
-                        val cursorY = topLeft.y + frame.height * 0.56f
-                        drawCircle(color, 2.2.dp.toPx(), Offset(cursorX, cursorY))
                     }
                     "CONNECTOR" -> {
                         val left = Offset(center.x - radius * 0.82f, center.y)
@@ -4009,244 +3991,6 @@ private fun DebateTurnCard(turn: com.deadshot.ai.core.character.DebateTurn) {
 }
 
 private const val MAX_VISIBLE_DEBATE_TURNS = 6
-
-@Composable
-private fun McpServerSettingsCard(
-    state: McpServerSettingsState,
-    onServerId: (String) -> Unit,
-    onEndpoint: (String) -> Unit,
-    onToken: (String) -> Unit,
-    onOAuthClientId: (String) -> Unit,
-    onOAuthClientMetadataUrl: (String) -> Unit,
-    onAuthorizeOAuth: (Context) -> Unit,
-    onApprovedTools: (String) -> Unit,
-    onReadOnlyTools: (String) -> Unit,
-    onLowRiskTools: (String) -> Unit,
-    onAllowPersonalData: (Boolean) -> Unit,
-    onSaveAndConnect: () -> Unit,
-    onConnect: (String) -> Unit,
-    onDisable: (String) -> Unit,
-    onRemove: (String) -> Unit
-) {
-    val oauthContext = androidx.compose.ui.platform.LocalContext.current
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("MCP CONNECTORS", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Owner-approved remote tools are connected through MCP Streamable HTTP. Only listed server/tool IDs are callable. Bearer credentials are encrypted in Android Keystore-backed storage and are never shown again.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            OutlinedTextField(
-                value = state.serverId,
-                onValueChange = onServerId,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Server ID (stable name)") },
-                singleLine = true
-            )
-            OutlinedTextField(
-                value = state.endpoint,
-                onValueChange = onEndpoint,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("MCP HTTPS endpoint") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
-            )
-            OutlinedTextField(
-                value = state.bearerToken,
-                onValueChange = onToken,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Static bearer token (optional fallback)") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-            )
-            OutlinedTextField(
-                value = state.oauthClientId,
-                onValueChange = onOAuthClientId,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Pre-registered public OAuth client ID") },
-                singleLine = true
-            )
-            OutlinedTextField(
-                value = state.oauthClientMetadataUrl,
-                onValueChange = onOAuthClientMetadataUrl,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("OAuth Client ID Metadata URL (optional)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                supportingText = {
-                    Text("When supported by the authorization server, the HTTPS metadata document must register the DEADSHOT AI redirect URI and public authorization-code client.")
-                }
-            )
-            OutlinedTextField(
-                value = state.approvedToolIds,
-                onValueChange = onApprovedTools,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Approved tool IDs (comma separated)") },
-                minLines = 2,
-                supportingText = { Text("Exact allowlist. Do not paste wildcard or tool patterns.") }
-            )
-            OutlinedTextField(
-                value = state.readOnlyToolIds,
-                onValueChange = onReadOnlyTools,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Read-only tool IDs") },
-                minLines = 1
-            )
-            OutlinedTextField(
-                value = state.lowRiskToolIds,
-                onValueChange = onLowRiskTools,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Low-risk write tool IDs") },
-                minLines = 1,
-                supportingText = { Text("Unclassified tools remain high-risk and require exact owner approval.") }
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Allow personal data", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        if (state.allowPersonalData) {
-                            "Owner-approved personal context may be sent to this server."
-                        } else {
-                            "Disabled by default. Personal context is blocked from MCP tool routing."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = state.allowPersonalData,
-                    onCheckedChange = onAllowPersonalData,
-                    enabled = !state.busy,
-                    modifier = Modifier.testTag("mcp-allow-personal-data")
-                )
-            }
-            Text(
-                "Bearer credentials remain in Android Keystore-backed storage. Only exact allowlisted tools are callable; high-risk actions still require payload-bound owner approval.",
-                style = MaterialTheme.typography.labelSmall
-            )
-            OutlinedButton(
-                onClick = { onAuthorizeOAuth(oauthContext) },
-                enabled = !state.busy && state.serverId.isNotBlank() && state.endpoint.isNotBlank() &&
-                    state.approvedToolIds.isNotBlank() &&
-                    (state.oauthClientId.isNotBlank() || state.oauthClientMetadataUrl.isNotBlank())
-            ) {
-                Text("Authorize with OAuth 2.1 + PKCE S256")
-            }
-            Button(
-                onClick = onSaveAndConnect,
-                enabled = !state.busy && state.serverId.isNotBlank() && state.endpoint.isNotBlank() &&
-                    state.approvedToolIds.isNotBlank()
-            ) {
-                if (state.busy) MotionSpinner(Modifier.size(17.dp))
-                Spacer(Modifier.width(7.dp))
-                Text("Save encrypted allowlist & connect")
-            }
-            state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            if (state.servers.isNotEmpty()) {
-                Divider()
-                Text("Saved owner-approved servers", style = MaterialTheme.typography.titleSmall)
-                state.servers.forEach { server ->
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(server.serverId, style = MaterialTheme.typography.labelMedium)
-                                Text(
-                                    server.endpoint,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                if (server.enabled) "ENABLED" else "DISABLED",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (server.enabled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            "Approved: ${server.approvedToolIds.size} · Read-only: ${server.readOnlyToolIds.size} · Low-risk: ${server.lowRiskToolIds.size}",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Text(
-                            if (server.allowPersonalData) "Personal data: ALLOWED" else "Personal data: BLOCKED",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (server.allowPersonalData) {
-                                Color(CharacterStatusColorTokens.warningArgb)
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            OutlinedButton(enabled = !state.busy, onClick = { onConnect(server.serverId) }) { Text("Connect") }
-                            OutlinedButton(enabled = !state.busy && server.enabled, onClick = { onDisable(server.serverId) }) { Text("Disable") }
-                            TextButton(enabled = !state.busy, onClick = { onRemove(server.serverId) }) { Text("Remove") }
-                        }
-                    }
-                }
-            }
-            if (state.auditEvents.isNotEmpty()) {
-                Divider()
-                Text("Encrypted MCP audit trail", style = MaterialTheme.typography.titleSmall)
-                state.auditEvents.asReversed().take(12).forEach { event ->
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                event.serverId + (event.toolName?.let { " / $it" } ?: ""),
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            Text(
-                                event.outcome.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = when (event.outcome) {
-                                    com.deadshot.ai.core.mcp.McpAuditOutcome.TOOL_SUCCEEDED,
-                                    com.deadshot.ai.core.mcp.McpAuditOutcome.CONNECTED ->
-                                        Color(CharacterStatusColorTokens.successArgb)
-                                    com.deadshot.ai.core.mcp.McpAuditOutcome.TOOL_DENIED,
-                                    com.deadshot.ai.core.mcp.McpAuditOutcome.TOOL_FAILED,
-                                    com.deadshot.ai.core.mcp.McpAuditOutcome.TOOL_AUDIT_FAILED,
-                                    com.deadshot.ai.core.mcp.McpAuditOutcome.CONNECTION_FAILED ->
-                                        Color(CharacterStatusColorTokens.warningArgb)
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
-                        Text(
-                            "UTC " + java.time.Instant.ofEpochMilli(event.occurredAtEpochMillis).toString() +
-                                (event.risk?.let { " · $it" } ?: ""),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            if (state.connectedTools.isNotEmpty()) {
-                Divider()
-                Text("Live discovered tools", style = MaterialTheme.typography.titleSmall)
-                state.connectedTools.forEach { tool ->
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(tool.serverId + " / " + tool.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                            Text(
-                                tool.risk.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = when (tool.risk) {
-                                    com.deadshot.ai.core.mcp.McpToolRisk.HIGH_RISK -> Color(CharacterStatusColorTokens.warningArgb)
-                                    else -> Color(CharacterStatusColorTokens.successArgb)
-                                }
-                            )
-                        }
-                        Text(tool.description.take(240), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun WorkflowApprovalCard(
@@ -4624,7 +4368,7 @@ private fun SettingsScreen(
         SettingsSectionEntry(SettingsHubCategory.GENERAL, "Owner authority", "approval permission autonomy risk sensitive actions", "Consent boundaries, approval policy and owner-controlled autonomy."),
         SettingsSectionEntry(SettingsHubCategory.AI, "AI model providers", "Gemini Groq API key model catalogue generation health", "Cloud model connections, model discovery and generation health."),
         SettingsSectionEntry(SettingsHubCategory.AI, "Local Master Brain", "llama GGUF inference context RAM model", "Local model installation, runtime memory and inference diagnostics."),
-        SettingsSectionEntry(SettingsHubCategory.VOICE, "Offline voice and wake word", "microphone Whisper ASR VAD TTS Bengali", "Microphone, wake phrase, offline transcription and speech output."),
+        SettingsSectionEntry(SettingsHubCategory.VOICE, "Offline voice and wake word", "microphone TinyASR ASR VAD TTS Bengali", "Microphone, wake phrase, offline transcription and speech output."),
         SettingsSectionEntry(SettingsHubCategory.MEMORY, "Encrypted personal memory", "RAG knowledge semantic retrieval", "Encrypted personal memory and local document retrieval."),
         SettingsSectionEntry(SettingsHubCategory.AUTOMATION, "Scheduled tasks", "scheduler workmanager background task", "Background task schedule, approval and recovery state."),
         SettingsSectionEntry(SettingsHubCategory.DEVICE, "Live Screen Intelligence", "screen capture OCR MediaProjection", "Live screen analysis and on-device OCR."),
@@ -5173,7 +4917,9 @@ private fun SettingsScreen(
                     onEnable = pluginVm::enable,
                     onDisable = pluginVm::disable,
                     onUpdate = pluginVm::update,
-                    onUninstall = pluginVm::uninstall
+                    onUninstall = pluginVm::uninstall,
+                    onCheckPublicListingConnection = pluginVm::checkPublicListingConnection,
+                    onConnectPublicListing = pluginVm::connectPublicListing
                 )
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -5209,7 +4955,7 @@ private fun SettingsScreen(
         if (showSettingsSection(SettingsHubCategory.INTEGRATIONS, "Plugin Marketplace", "plugins marketplace apps services oauth tools install enable update remove")) {
         item {
             MotionEntrance(key = "settings-panel-06", durationMillis = 460L) {
-            Text("Google / YouTube Connector", style = MaterialTheme.typography.titleLarge)
+            Text("YouTube Plugin", style = MaterialTheme.typography.titleLarge)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -5752,11 +5498,11 @@ private fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        "বাংলা/English voice command-এর জন্য Whisper Tiny ASR, English “Deadshot” wake-word model এবং optional Silero VAD ফোনে install হবে। Model download শুধু এই button চাপলে হবে; install-এর আগে কোনো microphone capture চালু হবে না।",
+                        "বাংলা ও English voice command-এর জন্য TinyASR offline model এবং integrated VAD install হবে। English “Deadshot” Wake Word hands-free activation-এর জন্য optional; direct Start Listening-এর জন্য প্রয়োজন নেই। Model install শেষ না হওয়া পর্যন্ত microphone capture শুরু হবে না।",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        "Whisper ASR: " + if (audioState.asrInstalled) "verified and installed" else "not installed",
+                        "TinyASR Bengali + English: " + if (audioState.asrInstalled) "verified and installed" else "not installed",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (audioState.asrInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -5766,7 +5512,7 @@ private fun SettingsScreen(
                         color = if (audioState.wakeWordInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "Silero VAD: " + if (audioState.sileroInstalled) "verified and installed" else "optional / not installed",
+                        "Speech VAD: integrated in TinyASR",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (audioState.sileroInstalled) Color(CharacterStatusColorTokens.successArgb) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -5791,11 +5537,15 @@ private fun SettingsScreen(
                             MotionSpinner(Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                         }
-                        Text(if (audioState.installing) "Installing and verifying…" else "Install voice models")
+                        Text(if (audioState.installing) "Installing and verifying…" else "Install TinyASR models")
                     }
+                    OutlinedButton(
+                        enabled = !audioState.installing && !audioState.wakeWordInstalled,
+                        onClick = audioVm::installWakeWordModel
+                    ) { Text(if (audioState.wakeWordInstalled) "Wake Word installed" else "Install optional Wake Word") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            enabled = !listening && audioState.asrInstalled && audioState.wakeWordInstalled && !audioState.installing,
+                            enabled = !listening && audioState.asrInstalled && !audioState.installing,
                             onClick = {
                                 if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                                     audioVm.startListening(context)
@@ -6518,38 +6268,70 @@ class AudioRuntimeViewModel(
     fun installRequiredModels() {
         if (mutableState.value.installing) return
         viewModelScope.launch {
-            mutableState.value = mutableState.value.copy(installing = true, message = "ফোনে hash-verified voice models install করা হচ্ছে…")
+            mutableState.value = mutableState.value.copy(
+                installing = true,
+                message = "TinyASR-এর Bengali ও English offline model pack install এবং verify করা হচ্ছে…"
+            )
             try {
                 if (!asr.verifyInstalled()) {
                     asr.downloadModel()
-                    check(asr.verifyInstalled()) { "Whisper ASR model verification failed." }
+                    check(asr.verifyInstalled()) { "TinyASR Bengali/English model verification failed." }
                 }
-                if (installer.installedWakeWordModelOrNull() == null) {
-                    installer.installWakeWordPack()
-                }
-                val sileroReady = installer.installedSileroVadModelOrNull() != null ||
-                    runCatchingCancellable { installer.installSileroVadPack() }.isSuccess
+                val wakeReady = runCatchingCancellable {
+                    installer.installedWakeWordModelOrNull() != null
+                }.getOrDefault(false)
                 mutableState.value = mutableState.value.copy(
-                    asrInstalled = asr.verifyInstalled(),
-                    wakeWordInstalled = installer.installedWakeWordModelOrNull() != null,
-                    sileroInstalled = sileroReady,
+                    asrInstalled = true,
+                    wakeWordInstalled = wakeReady,
+                    // TinyASR ships the Silero VAD helper used by its own recognizer.
+                    // A separate Sherpa VAD pack is deliberately not installed.
+                    sileroInstalled = false,
                     installing = false,
-                    message = if (sileroReady) {
-                        "Whisper, wake-word এবং Silero model files install ও integrity-check হয়েছে।"
-                    } else {
-                        "Whisper ও wake-word model verified; Silero VAD install হয়নি। Bounded energy-gate fallback থাকবে।"
-                    }
+                    message = "TinyASR Bengali + English এবং integrated VAD verified. Direct Start Listening এখনই ব্যবহার করা যাবে; Wake Word hands-free activation-এর জন্য optional."
                 )
             } catch (cancelled: CancellationException) {
                 mutableState.value = mutableState.value.copy(
                     installing = false,
-                    message = "Voice model installation cancelled. Installed model integrity will be rechecked on refresh."
+                    message = "TinyASR installation cancelled. Installed files will be verified again on refresh."
                 )
                 throw cancelled
             } catch (failure: Exception) {
                 mutableState.value = mutableState.value.copy(
                     installing = false,
-                    message = "Voice model setup সম্পূর্ণ হয়নি: " + (failure.message ?: failure.javaClass.simpleName)
+                    message = "TinyASR setup সম্পূর্ণ হয়নি: " + (failure.message ?: failure.javaClass.simpleName)
+                )
+            }
+        }
+    }
+
+    fun installWakeWordModel() {
+        if (mutableState.value.installing || mutableState.value.wakeWordInstalled) return
+        viewModelScope.launch {
+            mutableState.value = mutableState.value.copy(
+                installing = true,
+                message = "Optional hands-free Wake Word model install হচ্ছে…"
+            )
+            try {
+                installer.installWakeWordPack()
+                val ready = installer.installedWakeWordModelOrNull() != null
+                check(ready) { "Wake Word model failed its final integrity check." }
+                mutableState.value = mutableState.value.copy(
+                    wakeWordInstalled = true,
+                    installing = false,
+                    message = "Optional Wake Word model verified. Direct listening and voice commands remain available."
+                )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    installing = false,
+                    message = "Wake Word installation cancelled."
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableState.value = mutableState.value.copy(
+                    installing = false,
+                    wakeWordInstalled = false,
+                    message = "Optional Wake Word installation failed: " +
+                        (failure.message ?: failure.javaClass.simpleName)
                 )
             }
         }
@@ -6646,12 +6428,12 @@ class AudioRuntimeViewModel(
 
     fun startListening(context: Context) {
         val current = mutableState.value
-        if (!current.asrInstalled || !current.wakeWordInstalled) {
-            setMessage("আগে verified Whisper ও wake-word model install করতে হবে।")
+        if (!current.asrInstalled) {
+            setMessage("আগে verified TinyASR Bengali ও English model install করতে হবে। Wake Word optional.")
             return
         }
         AudioCaptureController.start(context)
-        setMessage("Foreground microphone service start request পাঠানো হয়েছে। Permission/service state যাচাই হচ্ছে।")
+        setMessage("TinyASR direct-listening foreground service start request পাঠানো হয়েছে।")
     }
 
     fun stopListening(context: Context) {

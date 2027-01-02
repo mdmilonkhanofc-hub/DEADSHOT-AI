@@ -63,6 +63,14 @@ jobs:
       - name: Install Android platform, NDK and CMake
         run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
 
+      - name: Set up Rust toolchain for TinyASR
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Build pinned TinyASR Android static library
+        run: bash tools/ci/build_tinyasr.sh
+
       - name: Fetch pinned llama.cpp native source
         run: bash tools/ci/bootstrap_llama_cpp.sh
 

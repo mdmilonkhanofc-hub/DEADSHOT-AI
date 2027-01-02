@@ -885,7 +885,6 @@ class AppContainer(context: Context) {
             manager = pluginMarketplaceManager,
             publicRegistry = OfficialMcpRegistryClient(),
             mcpServerManager = mcpServerManager,
-            nativeOpenApiCatalog = nativeOpenApiPluginCatalogSource,
             context = context.applicationContext
         )
     }

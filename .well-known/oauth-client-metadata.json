@@ -1,0 +1,16 @@
+{
+  "client_id": "https://raw.githubusercontent.com/mdmilonkhanofc-hub/DEADSHOT-AI/main/.well-known/oauth-client-metadata.json",
+  "client_name": "DEADSHOT AI",
+  "client_uri": "https://github.com/mdmilonkhanofc-hub/DEADSHOT-AI",
+  "redirect_uris": [
+    "com.deadshot.ai.mcp.oauth:/oauth2redirect"
+  ],
+  "grant_types": [
+    "authorization_code"
+  ],
+  "response_types": [
+    "code"
+  ],
+  "token_endpoint_auth_method": "none",
+  "scope": ""
+}

@@ -53,6 +53,12 @@ class McpToolGateway(
 
     private val runtimes = ConcurrentHashMap<String, Runtime>()
 
+    private companion object {
+        const val MAX_DISCOVERED_TOOLS = 128
+        const val MAX_TOOL_DESCRIPTION_CHARS = 2_000
+        const val OWNER_APPROVAL_TTL_MS = 5L * 60L * 1000L
+    }
+
     suspend fun connect(serverId: String): List<McpAvailableTool> {
         val configuration = requireNotNull(registry.get(serverId)) {
             "The MCP server is not configured in the owner's encrypted allowlist."
@@ -99,6 +105,48 @@ class McpToolGateway(
                     .onFailure(failure::addSuppressed)
             }
             throw failure
+        }
+    }
+
+    /**
+     * Performs a one-shot authenticated tool discovery for a newly connected app.
+     * The discovered tools are returned for host-side allowlist persistence; this
+     * temporary client is never registered as an executable runtime.
+     */
+    suspend fun discoverTools(serverId: String): List<McpAvailableTool> {
+        val configuration = requireNotNull(registry.get(serverId)) {
+            "The app connection is not staged in the encrypted registry."
+        }
+        require(configuration.enabled) { "The app connection is disabled." }
+        val client = McpStreamableHttpClient(configuration, secretProvider)
+        try {
+            client.initialize()
+            val descriptors = client.listTools()
+            require(descriptors.isNotEmpty() && descriptors.size <= MAX_DISCOVERED_TOOLS) {
+                "The app returned no tools or exceeded the supported discovery limit."
+            }
+            val names = descriptors.map { it.name }
+            require(names.distinct().size == names.size) {
+                "The app returned duplicate tool names; automatic connection was rejected."
+            }
+            return descriptors.map { descriptor ->
+                require(descriptor.name.matches(Regex("[A-Za-z0-9_.:-]{1,128}"))) {
+                    "The app returned an invalid tool identifier."
+                }
+                McpAvailableTool(
+                    serverId = serverId,
+                    name = descriptor.name,
+                    description = descriptor.description.take(MAX_TOOL_DESCRIPTION_CHARS),
+                    // Unknown remote tools fail closed. Each invocation requires an
+                    // exact owner approval until the host has a trusted risk policy.
+                    risk = McpToolRisk.HIGH_RISK,
+                    inputSchema = descriptor.inputSchema
+                )
+            }
+        } finally {
+            withContext(NonCancellable) {
+                runCatching { client.closeSession() }
+            }
         }
     }
 
@@ -270,7 +318,4 @@ class McpToolGateway(
     private fun payloadHash(serverId: String, toolName: String, arguments: JSONObject): String =
         McpActionPayloadHasher.sha256(serverId, toolName, arguments)
 
-    private companion object {
-        const val OWNER_APPROVAL_TTL_MS = 5L * 60L * 1000L
-    }
 }

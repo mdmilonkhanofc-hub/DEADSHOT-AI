@@ -5,6 +5,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,10 +55,10 @@ internal object DeadshotDesignTokens {
         titleSmall = type(14, 20, FontWeight.SemiBold, 0.1f),
         bodyLarge = type(16, 24, FontWeight.Normal, 0.15f),
         bodyMedium = type(14, 21, FontWeight.Normal, 0.15f),
-        bodySmall = type(12, 18, FontWeight.Normal, 0.2f),
+        bodySmall = type(12, 20, FontWeight.Normal, 0.1f),
         labelLarge = type(14, 20, FontWeight.SemiBold, 0.1f),
-        labelMedium = type(12, 16, FontWeight.Medium, 0.3f),
-        labelSmall = type(11, 14, FontWeight.Medium, 0.35f)
+        labelMedium = type(12, 18, FontWeight.Medium, 0.1f),
+        labelSmall = type(11, 17, FontWeight.Medium, 0.05f)
     )
 
     val shapes = Shapes(
@@ -99,6 +100,7 @@ internal object DeadshotDesignTokens {
         fontSize = sizeSp.sp,
         lineHeight = lineHeightSp.sp,
         fontWeight = weight,
-        letterSpacing = letterSpacingSp.sp
+        letterSpacing = letterSpacingSp.sp,
+        platformStyle = PlatformTextStyle(includeFontPadding = true)
     )
 }

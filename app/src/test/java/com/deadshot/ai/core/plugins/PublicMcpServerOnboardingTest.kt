@@ -2,6 +2,7 @@ package com.deadshot.ai.core.plugins
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,58 +23,80 @@ class PublicMcpServerOnboardingTest {
     )
 
     @Test
-    fun preparesStableConnectorWithOnlyOwnerSelectedToolsAndLeastPrivilegeDefault() {
-        val first = PublicMcpServerOnboarding.prepare(
-            listing, "https://api.github.com/mcp",
-            "weather.current, weather.forecast", "deadshot-public-client", "", false
-        )
-        val second = PublicMcpServerOnboarding.prepare(
-            listing, "https://api.github.com/mcp",
-            "weather.current;weather.forecast", "deadshot-public-client", "", false
-        )
+    fun preparesStableConnectionFromThePublishedListingWithoutManualInputs() {
+        val first = PublicMcpServerOnboarding.prepareAutomatically(listing, allowPersonalData = false)
+        val second = PublicMcpServerOnboarding.prepareAutomatically(listing, allowPersonalData = false)
+
         assertEquals(first.serverId, second.serverId)
-        assertEquals(setOf("weather.current", "weather.forecast"), first.approvedToolIds)
-        assertTrue(first.serverId.startsWith("public-"))
+        assertTrue(first.serverId.startsWith("app-"))
+        assertEquals("https://api.github.com/mcp", first.endpoint)
+        assertTrue(first.approvedToolIds.isEmpty())
+        assertEquals("", first.oauthClientId)
+        assertEquals(PublicMcpServerOnboarding.CLIENT_METADATA_URL, first.oauthClientMetadataUrl)
         assertFalse(first.allowPersonalData)
     }
 
     @Test
-    fun rejectsUnlistedEndpointAndInvalidToolIds() {
-        assertTrue(runCatching {
-            PublicMcpServerOnboarding.prepare(
-                listing, "https://api.github.com/other",
-                "weather.current", "client", "", false
-            )
-        }.isFailure)
-        assertTrue(runCatching {
-            PublicMcpServerOnboarding.prepare(
-                listing, "https://api.github.com/mcp",
-                "weather.current,../../secrets", "client", "", false
-            )
-        }.isFailure)
-    }
-
-    @Test
-    fun rejectsInactiveListingAndMissingOAuthClientDetails() {
-        assertTrue(runCatching {
-            PublicMcpServerOnboarding.prepare(
-                listing.copy(status = "deprecated"),
-                "https://api.github.com/mcp", "weather.current", "client", "", false
-            )
-        }.isFailure)
-        assertTrue(runCatching {
-            PublicMcpServerOnboarding.prepare(
-                listing, "https://api.github.com/mcp", "weather.current", "", "", false
-            )
-        }.isFailure)
-    }
-
-    @Test
-    fun personalDataSharingIsNeverImplicit() {
-        val prepared = PublicMcpServerOnboarding.prepare(
-            listing, "https://api.github.com/mcp", "weather.current",
-            "client", "", allowPersonalData = false
+    fun endpointAndConnectionIdentityAreDerivedOnlyFromTheSelectedListing() {
+        val first = PublicMcpServerOnboarding.prepareAutomatically(listing, allowPersonalData = false)
+        val differentEndpointListing = listing.copy(
+            remoteEndpoints = listOf("https://weather.example.org/mcp")
         )
-        assertFalse(prepared.allowPersonalData)
+        val second = PublicMcpServerOnboarding.prepareAutomatically(
+            differentEndpointListing,
+            allowPersonalData = false
+        )
+
+        assertEquals("https://weather.example.org/mcp", second.endpoint)
+        assertNotEquals(first.serverId, second.serverId)
+    }
+
+    @Test
+    fun rejectsInactiveNonLatestInvalidAndEndpointlessListings() {
+        assertTrue(runCatching {
+            PublicMcpServerOnboarding.prepareAutomatically(
+                listing.copy(status = "deprecated"),
+                allowPersonalData = false
+            )
+        }.isFailure)
+        assertTrue(runCatching {
+            PublicMcpServerOnboarding.prepareAutomatically(
+                listing.copy(isLatest = false),
+                allowPersonalData = false
+            )
+        }.isFailure)
+        assertTrue(runCatching {
+            PublicMcpServerOnboarding.prepareAutomatically(
+                listing.copy(name = "invalid-name"),
+                allowPersonalData = false
+            )
+        }.isFailure)
+        assertTrue(runCatching {
+            PublicMcpServerOnboarding.prepareAutomatically(
+                listing.copy(remoteEndpoints = emptyList()),
+                allowPersonalData = false
+            )
+        }.isFailure)
+        assertTrue(runCatching {
+            PublicMcpServerOnboarding.prepareAutomatically(
+                listing.copy(remoteEndpoints = listOf("http://weather.example.org/mcp")),
+                allowPersonalData = false
+            )
+        }.isFailure)
+    }
+
+    @Test
+    fun personalDataConsentIsOnlyEnabledWhenExplicitlySelected() {
+        val denied = PublicMcpServerOnboarding.prepareAutomatically(
+            listing,
+            allowPersonalData = false
+        )
+        val approved = PublicMcpServerOnboarding.prepareAutomatically(
+            listing,
+            allowPersonalData = true
+        )
+
+        assertFalse(denied.allowPersonalData)
+        assertTrue(approved.allowPersonalData)
     }
 }
