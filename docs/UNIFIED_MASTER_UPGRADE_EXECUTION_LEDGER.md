@@ -131,7 +131,7 @@ Source changes in this increment:
 
 Verification:
 - The prior exact-head CI run #1219 exposed three Kotlin compile errors. Those source errors were fixed and read back from the branch.
-- The latest branch CI run is #1237 for exact head `b49f223497e4cfd3acf5703ae39f662bbb9b2380`; it is still in progress at the TinyASR native build stage. Earlier runs cancelled by newer commits are not accepted results.
+- Run #1237 for head `b49f223497e4cfd3acf5703ae39f662bbb9b2380` was cancelled before Gradle verification completed and is not an accepted pass or failure. The current exact-head run is #1242 for `393c9d2414df371851c11bb6478e941a3d79570e`: TinyASR native build, llama.cpp preparation, model/audio helper tests and APK packaging validator have passed; dependency SBOM and OSV audit passed. The Android Gradle build/JVM tests/Lint step is still running, so APK compilation, emulator instrumentation and release acceptance remain unverified.
 - Voice identity policy and automated tests reserve exactly eight slots (six Personal Agents plus Normal and Dark character). This does not prove eight distinct offline Bengali timbres exist on the target device; inventory and playback acceptance remain open.
 - TinyASR's Android native/JNI integration is in source; download, model validation, JNI inference, Start Listening and sustained capture still require successful exact-head CI and physical-device testing.
 - Settings uses scrollable, content-sized Compose layouts and Bengali-aware typography tests; large-font and narrow-device screenshot/overlap acceptance remain open.
