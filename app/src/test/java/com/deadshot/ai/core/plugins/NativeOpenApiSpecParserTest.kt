@@ -304,4 +304,20 @@ class NativeOpenApiSpecParserTest {
             .put("paths", paths)
             .toString()
     }
+
+    @Test
+    fun dynamicPathParametersMustRemainOneSafeSegmentAfterServerNormalization() {
+        listOf(
+            ".", "..", "../admin", "file/other", "file\\other",
+            "%2e%2e", "%2Fadmin", "%5cadmin", "%252fadmin", "file%00id"
+        ).forEach { value ->
+            assertFalse(
+                "Unsafe path parameter should be rejected: " + value,
+                OpenApiPathSafety.isSafeParameterSegment(value)
+            )
+        }
+        assertTrue(OpenApiPathSafety.isSafeParameterSegment("file-123_ABC"))
+        assertTrue(OpenApiPathSafety.isSafeParameterSegment("বাংলা-১২৩"))
+    }
+
 }

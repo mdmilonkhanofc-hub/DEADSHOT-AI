@@ -652,9 +652,19 @@ class NativeOpenApiPluginRuntimeAdapter(
 
 /** Reject path encodings that proxies and origin servers may normalize differently. */
 internal object OpenApiPathSafety {
-    private val encodedBoundary = Regex("(?i)%2e|%2f|%5c|%00")
+    private val encodedBoundary = Regex("(?i)%2e|%2f|%5c|%00|%25")
     fun hasUnsafePathEncoding(path: String): Boolean =
         '\\\\' in path || encodedBoundary.containsMatchIn(path)
+
+    fun isSafeParameterSegment(value: String): Boolean =
+        value.isNotBlank() &&
+            value.length <= 2_048 &&
+            value != "." &&
+            value != ".." &&
+            '/' !in value &&
+            '\\' !in value &&
+            '%' !in value &&
+            value.none { it.isISOControl() }
 }
 
 private object OpenApiPathEncoder {
@@ -679,8 +689,9 @@ private object OpenApiPathEncoder {
                 else -> false
             }
             require(typeMatches) { "Path parameter '$name' has the wrong scalar type." }
-            require(value.isNotBlank() && value.length <= 2_048 && value.none { it == '\r' || it == '\n' }) {
-                "Path parameter '$name' is invalid."
+            require(OpenApiPathSafety.isSafeParameterSegment(value)) {
+                "Path parameter '$name' must be one safe path segment without traversal or encoded separators."
+            }
             }
             URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
         }
