@@ -88,7 +88,7 @@ internal class TinyAsrRuntime(context: Context) {
             assets.all { File(root, it.outputName).isFile && File(root, it.outputName).length() > 0L }
 
     val installedSizeBytes: Long
-        get() = assets.sumOf { File(root, it.outputName).takeIf(File::isFile)?.length() ?: 0L }
+        get() = assets.sumOf { asset -> File(root, asset.outputName).takeIf { it.isFile }?.length() ?: 0L }
 
     suspend fun installModels() = installMutex.withLock {
         withContext(Dispatchers.IO) {
@@ -188,11 +188,11 @@ internal class TinyAsrRuntime(context: Context) {
     }
 
     suspend fun transcribe(samples: FloatArray): OfflineTranscription =
-        inferenceMutex.withLock { withContext(Dispatchers.IO) {
+        installMutex.withLock { inferenceMutex.withLock { withContext(Dispatchers.IO) {
             require(samples.size in (SAMPLE_RATE / 2)..(SAMPLE_RATE * MAX_RECORD_SECONDS)) {
                 "Speech audio must be between 0.5 and $MAX_RECORD_SECONDS seconds."
             }
-            check(verifyInstalled()) { "Install and verify the Bengali and English TinyASR model packs first." }
+            check(verifyInstalledLocked()) { "Install and verify the Bengali and English TinyASR model packs first." }
 
             val vadPath = File(root, vadAsset.outputName).absolutePath
             val lidPath = File(root, lidAsset.outputName).absolutePath
@@ -215,7 +215,7 @@ internal class TinyAsrRuntime(context: Context) {
             } finally {
                 TinyAsrNative.nativeFree(handle)
             }
-        } }
+        } } }
 
     private fun parseLanguageDetection(value: String): Pair<String, Float> {
         val parts = value.split('|', limit = 2)
@@ -281,7 +281,6 @@ internal class TinyAsrRuntime(context: Context) {
                         output.write(buffer, 0, read)
                     }
                     output.flush()
-                    output.out.flush()
                 }
             }
             if (expectedCompressedBytes >= 0L) {
