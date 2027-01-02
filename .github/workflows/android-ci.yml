@@ -40,7 +40,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: deadshot-debug-apk-${{ github.event.pull_request.number || github.ref }}
+  group: deadshot-debug-apk-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
