@@ -203,8 +203,10 @@ class PluginMarketplaceViewModel(
                     message = "Owner allowlist saved for ${listing.title}. Complete PKCE OAuth in the system browser. All selected tools remain high-risk until individually approved; personal-data sharing is ${if (allowPersonalData) "explicitly enabled" else "disabled"}."
                 )
             } catch (cancelled: CancellationException) {
-                if (!authorizationStarted && prepared != null) {
-                    withContext(NonCancellable) { runCatching { mcp.remove(prepared.serverId) } }
+                prepared?.let { saved ->
+                    if (!authorizationStarted) {
+                        withContext(NonCancellable) { runCatching { mcp.remove(saved.serverId) } }
+                    }
                 }
                 mutableState.value = mutableState.value.copy(
                     busy = false,
@@ -213,8 +215,10 @@ class PluginMarketplaceViewModel(
                 )
                 throw cancelled
             } catch (failure: Exception) {
-                if (!authorizationStarted && prepared != null) {
-                    withContext(NonCancellable) { runCatching { mcp.remove(prepared.serverId) } }
+                prepared?.let { saved ->
+                    if (!authorizationStarted) {
+                        withContext(NonCancellable) { runCatching { mcp.remove(saved.serverId) } }
+                    }
                 }
                 mutableState.value = mutableState.value.copy(
                     busy = false,
