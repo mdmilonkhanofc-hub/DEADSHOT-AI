@@ -20,6 +20,10 @@ internal object McpToolNameRoutingPolicy {
         if (allowedToolNamePattern != null) return allowedToolNamePattern.containsMatchIn(toolName)
         return PersonalAgentSkillProfiles.connectorBindings.none { it.allows(toolName) }
     }
+
+    /** Only registered built-in native adapters may cross the generic gateway's reserved-name boundary. */
+    fun acceptsNativeMarketplaceTransport(transport: PluginTransport?): Boolean =
+        transport != null && transport != PluginTransport.REMOTE_MCP
 }
 
 /**
@@ -42,10 +46,12 @@ class McpToolGatewaySkill(
 
     private fun nativeMarketplaceTool(serverId: String, toolName: String): Boolean =
         runCatching {
-            pluginMarketplaceManager
-                ?.installedPluginForTool(serverId, toolName)
-                ?.manifest
-                ?.transport == PluginTransport.NATIVE_GITHUB
+            McpToolNameRoutingPolicy.acceptsNativeMarketplaceTransport(
+                pluginMarketplaceManager
+                    ?.installedPluginForTool(serverId, toolName)
+                    ?.manifest
+                    ?.transport
+            )
         }.getOrDefault(false)
 
     private fun acceptsResolvedTool(tool: McpAvailableTool): Boolean =
@@ -54,8 +60,8 @@ class McpToolGatewaySkill(
 
     /**
      * Exposes live owner-configured MCP tools and enabled Marketplace tools.
-     * Native GitHub tools are allowed through the generic gateway as a fixed
-     * built-in transport; arbitrary domain-scoped MCP names remain reserved.
+     * Built-in native Marketplace tools are allowed through the generic gateway;
+     * arbitrary remote MCP names remain subject to domain-scoped routing reservations.
      */
     fun availableTools(): List<McpAvailableTool> {
         val marketplaceTools = runCatching {
@@ -72,7 +78,7 @@ class McpToolGatewaySkill(
         val plugin = runCatching {
             pluginMarketplaceManager?.installedPluginForTool(serverId, toolName)
         }.getOrElse { return true }
-        val nativeMarketplace = plugin?.manifest?.transport == PluginTransport.NATIVE_GITHUB
+        val nativeMarketplace = McpToolNameRoutingPolicy.acceptsNativeMarketplaceTransport(plugin?.manifest?.transport)
         if (!(allowedToolNamePattern == null && nativeMarketplace) && !acceptsToolName(toolName)) return true
         if (availableTools().none { it.serverId == serverId && it.name == toolName }) return true
         if (plugin != null) {
@@ -89,7 +95,7 @@ class McpToolGatewaySkill(
         val toolName = field(TOOL_NAME, task.instruction)
             ?: throw IllegalArgumentException("MCP_TOOL_NAME is required.")
         val plugin = pluginMarketplaceManager?.installedPluginForTool(serverId, toolName)
-        val nativeMarketplace = plugin?.manifest?.transport == PluginTransport.NATIVE_GITHUB
+        val nativeMarketplace = McpToolNameRoutingPolicy.acceptsNativeMarketplaceTransport(plugin?.manifest?.transport)
         require((allowedToolNamePattern == null && nativeMarketplace) || acceptsToolName(toolName)) {
             "The selected tool is outside this capability's domain allowlist. No external action was performed."
         }

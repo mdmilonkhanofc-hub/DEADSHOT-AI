@@ -31,6 +31,20 @@ class McpToolNameRoutingPolicyTest {
     }
 
     @Test
+    fun genericGatewayAllowsRegisteredBuiltinNativeMarketplaceTransportsOnly() {
+        assertTrue(McpToolNameRoutingPolicy.acceptsNativeMarketplaceTransport(
+            com.deadshot.ai.core.plugins.PluginTransport.NATIVE_GITHUB
+        ))
+        assertTrue(McpToolNameRoutingPolicy.acceptsNativeMarketplaceTransport(
+            com.deadshot.ai.core.plugins.PluginTransport.NATIVE_YOUTUBE
+        ))
+        assertFalse(McpToolNameRoutingPolicy.acceptsNativeMarketplaceTransport(
+            com.deadshot.ai.core.plugins.PluginTransport.REMOTE_MCP
+        ))
+        assertFalse(McpToolNameRoutingPolicy.acceptsNativeMarketplaceTransport(null))
+    }
+
+    @Test
     fun wordpressToolsRequireTheDedicatedWordPressBinding() {
         val binding = PersonalAgentSkillProfiles.connectorBindings
             .single { it.profile.id == "wordpress_cms_backend" }
