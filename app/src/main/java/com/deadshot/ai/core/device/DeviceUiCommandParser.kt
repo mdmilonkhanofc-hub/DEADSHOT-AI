@@ -96,7 +96,7 @@ object DeviceUiActionRiskPolicy {
         ) return true
 
         val context = listOfNotNull(ownerText, action.target, action.value)
-            .joinToString("\\n")
+            .joinToString("\n")
         val kind = when (action.type) {
             DeviceUiActionType.TAP_EXACT_TEXT -> com.deadshot.ai.core.domain.ActionKind.NAVIGATE_UI
             DeviceUiActionType.TYPE_IN_FIELD -> com.deadshot.ai.core.domain.ActionKind.EDIT_LOCAL_DRAFT
