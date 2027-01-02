@@ -25,7 +25,7 @@ class RagDocumentImportService(
 ) {
     private val appContext = context.applicationContext
 
-    suspend fun import(uri: Uri): RagDocumentSummary {
+    suspend fun importDocument(uri: Uri): RagDocumentSummary {
         val name = displayName(uri)
         val extension = name.substringAfterLast('.', "").lowercase()
         require(extension in SUPPORTED_EXTENSIONS) {
