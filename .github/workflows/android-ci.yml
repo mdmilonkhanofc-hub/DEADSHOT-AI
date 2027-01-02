@@ -2,9 +2,14 @@ name: DEADSHOT AI — Android CI, verification and supply-chain checks
 
 on:
   workflow_dispatch:
+  # Run branch-push verification on canonical integration/release refs only.
+  # Feature branches with open PRs are verified by pull_request; this prevents
+  # duplicate push + PR runs for the same commit and avoids split concurrency groups.
   push:
     branches:
-      - "**"
+      - main
+      - "upgrade/**"
+      - "release/**"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:
