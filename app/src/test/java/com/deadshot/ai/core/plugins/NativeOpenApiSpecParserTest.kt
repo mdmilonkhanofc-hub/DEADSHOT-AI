@@ -93,7 +93,7 @@ class NativeOpenApiSpecParserTest {
 
     @Test
     fun perOperationAgentGrantsDoNotExposeWriteOrPersonalScopesToPublicReads() {
-        val definition = NativeOpenApiSpecParser.parse(spec(includeWrite = true, allowPersonalData = true))
+        val definition = NativeOpenApiSpecParser.parse(spec(includeWrite = true), allowPersonalData = true)
         val read = definition.operations.single { it.method == "GET" }
         val write = definition.operations.single { it.method == "POST" }
         val manifestPermissions = definition.manifest.requiredPermissionIds
@@ -126,7 +126,7 @@ class NativeOpenApiSpecParserTest {
 
     @Test
     fun personalOperationGrantCannotBeSynthesizedWhenOwnerDidNotApproveManifestScope() {
-        val definition = NativeOpenApiSpecParser.parse(spec(includeWrite = true, allowPersonalData = false))
+        val definition = NativeOpenApiSpecParser.parse(spec(includeWrite = true), allowPersonalData = false)
         val read = definition.operations.single { it.method == "GET" }
         val result = runCatching {
             NativeOpenApiPermissionPolicy.requiredForOperation(
@@ -194,7 +194,7 @@ class NativeOpenApiSpecParserTest {
 
     @Test
     fun operationPermissionsAreDerivedFromMethodAndDataSensitivity() {
-        val definition = NativeOpenApiSpecParser.parse(spec(includeWrite = true, allowPersonalData = true))
+        val definition = NativeOpenApiSpecParser.parse(spec(includeWrite = true), allowPersonalData = true)
         val read = definition.operations.single { it.method == "GET" }
         val write = definition.operations.single { it.method == "POST" }
         assertEquals(
@@ -225,7 +225,6 @@ class NativeOpenApiSpecParserTest {
     private fun spec(
         serverUrl: String = "https://api.github.com/v1",
         includeWrite: Boolean = false,
-        allowPersonalData: Boolean = false,
         authLocation: String = "header",
         operationParameterLocation: String = "query",
         pathParameterSchema: JSONObject = JSONObject().put("type", "string"),
