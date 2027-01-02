@@ -44,7 +44,7 @@ class OfficialMcpRegistryClient(
     suspend fun discover(query: String = "", maxResults: Int = DEFAULT_MAX_RESULTS): List<PublicMcpServerListing> {
         require(maxResults in 1..MAX_RESULTS) { "Public registry result limit is outside the supported range." }
         val normalizedQuery = query.trim().take(MAX_QUERY_CHARS)
-        require(normalizedQuery.isBlank() || normalizedQuery.length >= MIN_SERVER_SEARCH_CHARS) {
+        require(query.isEmpty() || normalizedQuery.length >= MIN_SERVER_SEARCH_CHARS) {
             "Public MCP Registry search requires at least three characters."
         }
 
@@ -77,7 +77,7 @@ class OfficialMcpRegistryClient(
 
     fun buildListUrl(query: String, cursor: String? = null): String {
         val normalizedQuery = query.trim()
-        require(normalizedQuery.isBlank() || normalizedQuery.length >= MIN_SERVER_SEARCH_CHARS)
+        require(query.isEmpty() || normalizedQuery.length >= MIN_SERVER_SEARCH_CHARS)
         return buildString {
             append(REGISTRY_API)
             append("?limit=").append(PAGE_SIZE)

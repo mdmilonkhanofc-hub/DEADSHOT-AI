@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.plugins
 
 import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.mcp.McpAvailableTool
+import com.deadshot.ai.core.mcp.McpToolRisk
 import org.json.JSONObject
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -384,6 +386,20 @@ class PluginMarketplaceTest {
         var lastOwnerApproved: Boolean? = null
         var failDisable: Boolean = false
         var failUninstall: Boolean = false
+
+        override fun availableTools(manifest: PluginManifest): List<McpAvailableTool> =
+            manifest.toolIds.map { toolId ->
+                McpAvailableTool(
+                    serverId = manifest.serverId,
+                    name = toolId,
+                    description = "Fake test tool.",
+                    risk = McpToolRisk.READ_ONLY,
+                    inputSchema = JSONObject()
+                        .put("type", "object")
+                        .put("properties", JSONObject())
+                        .put("additionalProperties", false)
+                )
+            }
 
         override fun requiresOwnerApproval(manifest: PluginManifest, toolId: String): Boolean =
             toolId !in manifest.toolIds

@@ -115,13 +115,17 @@ internal object NativeOpenApiSpecParser {
             require(path.startsWith("/") && path.length <= 240 && '?' !in path && '#' !in path &&
                 '\\' !in path && !OpenApiPathSafety.hasUnsafePathEncoding(path)
             ) { "Invalid OpenAPI path or encoded separator." }
-            require(path.split('/').none { it == "." || it == ".." } &&
-                URI("https://openapi.invalid" + path).path.split('/').none { it == "." || it == ".." }
-            ) { "OpenAPI path contains a dot-segment." }
             val withoutTemplates = pathPattern.replace(path, "")
             require('{' !in withoutTemplates && '}' !in withoutTemplates) {
                 "OpenAPI path contains malformed or unsupported path-template braces."
             }
+            // java.net.URI rejects OpenAPI's legal {parameter} template syntax.
+            // Validate a structurally equivalent concrete path instead, while retaining
+            // the original template for the operation allowlist and runtime substitution.
+            val concretePath = pathPattern.replace(path, "openapi-path-parameter")
+            require(path.split('/').none { it == "." || it == ".." } &&
+                URI("https://openapi.invalid" + concretePath).path.split('/').none { it == "." || it == ".." }
+            ) { "OpenAPI path contains a dot-segment." }
             val item = paths.getJSONObject(path)
             val shared = parseParameters(item.optJSONArray("parameters"))
             methods.forEach { method ->

@@ -105,8 +105,13 @@ class EncryptedKnowledgeGraph internal constructor(
         directed: Boolean = true,
         nowEpochMs: Long = System.currentTimeMillis()
     ): KnowledgeGraphEdge = withContext(Dispatchers.IO) {
-        val leftLabel = normalizeLabel(subject)
-        val rightLabel = normalizeLabel(objectLabel)
+        // Keep the owner's source spelling for display/provenance, but derive stable
+        // node identity and retrieval keys from normalized lowercase labels.
+        val leftLabel = cleanText(subject, "", MAX_LABEL_CHARS)
+        val rightLabel = cleanText(objectLabel, "", MAX_LABEL_CHARS)
+        require(leftLabel.isNotBlank() && rightLabel.isNotBlank()) { "Graph fact labels cannot be blank." }
+        val leftNormalized = normalizeLabel(leftLabel)
+        val rightNormalized = normalizeLabel(rightLabel)
         val normalizedRelation = normalizeRelation(relation)
         validateScope(scope, scopeId)
         require(sourceId.matches(Regex("[A-Za-z0-9._:-]{1,160}"))) { "Graph evidence source ID is invalid." }
@@ -120,11 +125,11 @@ class EncryptedKnowledgeGraph internal constructor(
             val nodes = current.nodes.associateBy { it.id }.toMutableMap()
             val edges = current.edges.associateBy { it.id }.toMutableMap()
             val left = upsertNode(
-                nodes, leftLabel, normalizeLabel(leftLabel), subjectKind, scope, scopeId,
+                nodes, leftLabel, leftNormalized, subjectKind, scope, scopeId,
                 sourceId, nowEpochMs
             )
             val right = upsertNode(
-                nodes, rightLabel, normalizeLabel(rightLabel), objectKind, scope, scopeId,
+                nodes, rightLabel, rightNormalized, objectKind, scope, scopeId,
                 sourceId, nowEpochMs
             )
             val edgeId = sha256(

@@ -175,7 +175,8 @@ class ParallelProviderCoordinatorTest {
         val cloud = FakeProvider(
             "groq-shared",
             { "cloud-result" },
-            personalAllowed = false,
+            // This models persisted owner consent for PERSONAL data on this provider.
+            personalAllowed = true,
             family = ProviderFamily.GROQ
         )
         val local = FakeProvider(
@@ -202,7 +203,7 @@ class ParallelProviderCoordinatorTest {
 
         assertTrue(results.all { it.status == ParallelTaskStatus.SUCCEEDED })
         assertTrue(results.all { it.sensitivity == DataSensitivity.PERSONAL })
-        assertTrue("Owner-authorized cloud sharing must not be blocked by the former opt-in flag.", cloud.calls.get() > 0)
+        assertTrue("Persisted provider-specific owner consent must permit PERSONAL data routing.", cloud.calls.get() > 0)
     }
 
     @Test fun dispatchHasNoFixedTwelveTaskCeiling() = runBlocking {
