@@ -80,3 +80,25 @@ target_link_libraries(ai-chat PRIVATE
     android
     log
 )
+
+# TinyASR is built from its pinned Rust source for each selected Android ABI by
+# tools/ci/build_tinyasr.sh before Gradle invokes the NDK/CMake build.
+set(TINYASR_PREBUILT "${CMAKE_CURRENT_LIST_DIR}/prebuilt/${ANDROID_ABI}/libtinyasr.a")
+if(NOT EXISTS "${TINYASR_PREBUILT}")
+    message(FATAL_ERROR
+        "Pinned TinyASR static library is missing for ${ANDROID_ABI}. Run tools/ci/build_tinyasr.sh before building the Android app."
+    )
+endif()
+
+add_library(tinyasr STATIC IMPORTED GLOBAL)
+set_target_properties(tinyasr PROPERTIES IMPORTED_LOCATION "${TINYASR_PREBUILT}")
+
+add_library(tinyasr-jni SHARED tinyasr_jni.cpp)
+target_include_directories(tinyasr-jni PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/third_party/tinyasr/include"
+)
+target_link_libraries(tinyasr-jni PRIVATE
+    tinyasr
+    android
+    log
+)
